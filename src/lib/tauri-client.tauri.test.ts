@@ -307,6 +307,44 @@ describe("tauri runtime client snapshots", () => {
     );
   });
 
+  it("reuses the native status queue across snapshot refreshes", async () => {
+    (globalThis as { window?: unknown }).window = { __TAURI_INTERNALS__: {} };
+    const failedQueue: QueueSnapshot = {
+      ...queue,
+      failed_count: 1,
+      jobs: [
+        {
+          id: 7,
+          audio_path: "/tmp/WakeNote/capture.m4a",
+          model_id: "whisper-medium",
+          status: "failed",
+          issue: {
+            severity: "error",
+            code: "local_io",
+            message: "Audio unavailable",
+          },
+        },
+      ],
+    };
+    mocks.invoke.mockImplementation((command: string) =>
+      command === "app_status"
+        ? Promise.resolve({ ...status, queue: failedQueue })
+        : mockInvoke(command),
+    );
+    const { loadSnapshot } = await import("./tauri-client");
+
+    const snapshots = [];
+    for (let refresh = 0; refresh < 5; refresh += 1) {
+      snapshots.push(await loadSnapshot());
+    }
+
+    expect(mocks.invoke).not.toHaveBeenCalledWith("queue_snapshot");
+    for (const snapshot of snapshots) {
+      expect(snapshot.queue).toBe(snapshot.status.queue);
+      expect(snapshot.queue).toEqual(failedQueue);
+    }
+  });
+
   it("sets system input volume through the dedicated command", async () => {
     (globalThis as { window?: unknown }).window = { __TAURI_INTERNALS__: {} };
     mocks.invoke.mockImplementation(mockInvoke);
@@ -356,7 +394,7 @@ describe("tauri runtime client snapshots", () => {
       call: (client: typeof import("./tauri-client")) => Promise<unknown>;
       command: string;
       args?: Record<string, unknown>;
-      reloadsQueue?: boolean;
+      reloadsSnapshot?: boolean;
     }> = [
       {
         call: (client) => client.openAccessibilityPermissionAssistant(),
@@ -389,7 +427,7 @@ describe("tauri runtime client snapshots", () => {
         call: (client) => client.regenerateTranscript(audioPath, "whisper-small"),
         command: "regenerate_transcript",
         args: { audioPath, modelId: "whisper-small" },
-        reloadsQueue: true,
+        reloadsSnapshot: true,
       },
       {
         call: (client) => client.openTranscriptFolder(audioPath),
@@ -400,11 +438,11 @@ describe("tauri runtime client snapshots", () => {
         call: (client) => client.cancelActivityJob(17),
         command: "cancel_activity_job",
         args: { id: 17 },
-        reloadsQueue: true,
+        reloadsSnapshot: true,
       },
     ];
 
-    for (const { call, command, args, reloadsQueue } of cases) {
+    for (const { call, command, args, reloadsSnapshot } of cases) {
       const label = args ? `${command} ${JSON.stringify(args)}` : command;
       vi.resetModules();
       mocks.invoke.mockClear();
@@ -415,9 +453,9 @@ describe("tauri runtime client snapshots", () => {
         command,
         ...(args ? [args] : []),
       );
-      if (reloadsQueue) {
+      if (reloadsSnapshot) {
         expect(mocks.invoke, `${label} reload`).toHaveBeenCalledWith(
-          "queue_snapshot",
+          "app_status",
         );
       }
     }
@@ -649,7 +687,7 @@ describe("tauri runtime client snapshots", () => {
     expect(mocks.invoke).toHaveBeenCalledWith("trash_activity_jobs", {
       ids: [7],
     });
-    expect(mocks.invoke).toHaveBeenCalledWith("queue_snapshot");
+    expect(mocks.invoke).toHaveBeenCalledWith("app_status");
   });
 
   it("moves selected Transcript bundles to Trash with exact transcript paths", async () => {
