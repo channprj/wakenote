@@ -1,7 +1,7 @@
 {
   "name": "wakenote",
   "license": "MIT",
-  "version": "0.261121.1",
+  "version": "0.261206.0",
   "private": true,
   "type": "module",
   "scripts": {
