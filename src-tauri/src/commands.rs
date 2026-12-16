@@ -15,7 +15,7 @@ use crate::audio::{
     MicHealthVerdict, dbfs_from_samples, list_input_devices,
 };
 use crate::capture::{CaptureController, CaptureControllerConfig, CaptureControllerEvent};
-use crate::cloud_transcription::TranscriptionCredentials;
+use crate::cloud_transcription::{CustomEndpointStatus, TranscriptionCredentials};
 use crate::debug_log;
 use crate::dictation::DictationStage;
 use crate::dictionary::DictionaryContext;
@@ -1305,6 +1305,37 @@ impl AppBackend {
             .map_err(|error| error.to_string())
     }
 
+    pub fn custom_endpoint_status(&self) -> Result<Option<CustomEndpointStatus>, String> {
+        self.persistence
+            .as_ref()
+            .ok_or_else(|| "App persistence is not configured".to_string())?
+            .load_custom_endpoint()
+            .map(|endpoint| endpoint.map(|endpoint| endpoint.status()))
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn save_custom_endpoint(
+        &self,
+        base_url: &str,
+        model: &str,
+        api_key: &str,
+    ) -> Result<CustomEndpointStatus, String> {
+        self.persistence
+            .as_ref()
+            .ok_or_else(|| "App persistence is not configured".to_string())?
+            .save_custom_endpoint(base_url, model, api_key)
+            .map(|endpoint| endpoint.status())
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn delete_custom_endpoint(&self) -> Result<(), String> {
+        self.persistence
+            .as_ref()
+            .ok_or_else(|| "App persistence is not configured".to_string())?
+            .delete_custom_endpoint()
+            .map_err(|error| error.to_string())
+    }
+
     pub fn transcription_credentials(&self) -> Result<TranscriptionCredentials, String> {
         let Some(persistence) = self.persistence.as_ref() else {
             return Ok(TranscriptionCredentials::default());
@@ -1318,6 +1349,11 @@ impl AppBackend {
                 .map_err(|error| error.to_string())?,
             persistence
                 .load_soniox_api_key()
+                .map_err(|error| error.to_string())?,
+        )
+        .with_custom_endpoint(
+            persistence
+                .load_custom_endpoint()
                 .map_err(|error| error.to_string())?,
         ))
     }
@@ -4664,7 +4700,11 @@ fn selectable_model_ids(model_directory: &str) -> HashSet<String> {
 
 fn model_has_selectable_runtime(store: &ModelStore, model: &ModelDescriptor) -> bool {
     match model.provider_runtime.as_str() {
-        "openrouter-stt" | "openai-stt" | "openai-realtime" | "soniox-async-stt"
+        "openrouter-stt"
+        | "openai-stt"
+        | "openai-realtime"
+        | "custom-endpoint-stt"
+        | "soniox-async-stt"
         | "soniox-realtime" => true,
         "sherpa-onnx" | "external-command" | "qwen3-asr" => store
             .verify_model(model)

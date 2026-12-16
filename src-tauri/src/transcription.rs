@@ -18,8 +18,8 @@ use whisper_rs::{
 use crate::audio_codec::convert_to_pcm_wav;
 use crate::cloud_realtime::{RealtimeStoredResult, realtime_result_store};
 use crate::cloud_transcription::{
-    CloudTranscriptionClient, CloudTranscriptionError, FailureCategory, TranscriptionCredentials,
-    TranscriptionFailure,
+    CUSTOM_ENDPOINT_PROVIDER, CloudTranscriptionClient, CloudTranscriptionError, FailureCategory,
+    TranscriptionCredentials, TranscriptionFailure,
 };
 use crate::dictionary::DictionaryContext;
 use crate::models::{
@@ -1122,7 +1122,7 @@ impl Transcriber for RuntimeTranscriber {
             let runtime = self.model_runtime(request.model_id);
             if matches!(
                 runtime.as_str(),
-                "openrouter-stt" | "openai-stt" | "soniox-async-stt"
+                "openrouter-stt" | "openai-stt" | "custom-endpoint-stt" | "soniox-async-stt"
             ) && let Some(execution) =
                 silent_audio_execution(request.audio_path, request.model_id)
             {
@@ -1137,6 +1137,10 @@ impl Transcriber for RuntimeTranscriber {
                 "openrouter-stt" => self
                     .cloud
                     .transcribe_openrouter(request.audio_path, request.language)
+                    .map_err(|error| TranscriptionError::Failure(error.into_failure())),
+                "custom-endpoint-stt" => self
+                    .cloud
+                    .transcribe_custom_endpoint(request.audio_path, request.language)
                     .map_err(|error| TranscriptionError::Failure(error.into_failure())),
                 "openai-stt" => self
                     .cloud
@@ -1192,7 +1196,7 @@ impl Transcriber for RuntimeTranscriber {
         }
         if matches!(
             runtime.as_str(),
-            "openrouter-stt" | "openai-stt" | "soniox-async-stt"
+            "openrouter-stt" | "openai-stt" | "custom-endpoint-stt" | "soniox-async-stt"
         ) && let Some(execution) = silent_audio_execution(request.audio_path, request.model_id)
         {
             return Ok(execution);
@@ -1245,11 +1249,22 @@ impl Transcriber for RuntimeTranscriber {
                 })
                 .map_err(|error| TranscriptionError::Failure(error.into_failure()));
         }
-        if runtime == "openrouter-stt" {
+        if matches!(runtime.as_str(), "openrouter-stt" | "custom-endpoint-stt") {
             let model_id = request.model_id.to_string();
-            return self
-                .cloud
-                .transcribe_openrouter(request.audio_path, request.language)
+            let (provider, result) = if runtime == "openrouter-stt" {
+                (
+                    "OpenRouter",
+                    self.cloud
+                        .transcribe_openrouter(request.audio_path, request.language),
+                )
+            } else {
+                (
+                    CUSTOM_ENDPOINT_PROVIDER,
+                    self.cloud
+                        .transcribe_custom_endpoint(request.audio_path, request.language),
+                )
+            };
+            return result
                 .map(|text| TranscriptionExecution {
                     text,
                     speaker_turns: Vec::new(),
@@ -1257,7 +1272,7 @@ impl Transcriber for RuntimeTranscriber {
                     effective_model_id: model_id,
                     fallback_from_model_id: None,
                     usage: Some(TranscriptionUsage {
-                        provider: Some("OpenRouter".to_string()),
+                        provider: Some(provider.to_string()),
                         audio_duration_ms: 0,
                         provider_cost_usd: None,
                     }),

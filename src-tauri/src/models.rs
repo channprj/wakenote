@@ -138,7 +138,7 @@ pub fn capabilities_for_model(
             maximum_request_bytes: Some(25_000_000),
             selectable_contexts: vec![TranscriptionContext::File, TranscriptionContext::Meeting],
         },
-        "openrouter-qwen3-asr-flash" => ModelCapabilities {
+        "openrouter-qwen3-asr-flash" | "custom-endpoint" => ModelCapabilities {
             file_transcription: true,
             realtime: false,
             streaming: StreamingCapability::Unsupported,
@@ -897,6 +897,7 @@ impl ModelStore {
             "openrouter-stt"
                 | "openai-stt"
                 | "openai-realtime"
+                | "custom-endpoint-stt"
                 | "soniox-async-stt"
                 | "soniox-realtime"
         ) {
@@ -1463,6 +1464,7 @@ fn merge_builtin_cloud_models(registry: &mut BTreeMap<String, ModelDescriptor>) 
         "openai-gpt-4o-transcribe-diarize",
         "soniox-async-v5",
         "soniox-realtime-v5",
+        "custom-endpoint",
     ] {
         if let Some(model) = defaults.remove(id) {
             registry.entry(id.to_string()).or_insert(model);
@@ -2004,6 +2006,13 @@ pub fn default_model_registry() -> BTreeMap<String, ModelDescriptor> {
             "Soniox · Real-time V6",
             "Soniox",
             "soniox-realtime",
+            9,
+        ),
+        (
+            "custom-endpoint",
+            "Custom endpoint · OpenAI-compatible",
+            "OpenAI-compatible",
+            "custom-endpoint-stt",
             9,
         ),
     ] {

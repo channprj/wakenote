@@ -641,6 +641,9 @@ fn persistence_files_are_private_after_creation_and_overwrite() {
         store.save_openai_api_key("test-only").unwrap();
         store.save_openrouter_api_key("test-only").unwrap();
         store.save_soniox_api_key("test-only").unwrap();
+        store
+            .save_custom_endpoint("https://stt.example.com/v1", "whisper-1", "test-only")
+            .unwrap();
         assert_eq!(
             std::fs::metadata(&root).unwrap().permissions().mode() & 0o777,
             0o700
@@ -650,6 +653,7 @@ fn persistence_files_are_private_after_creation_and_overwrite() {
             "openai-secrets.json",
             "openrouter-secrets.json",
             "soniox-secrets.json",
+            "custom-endpoint-secrets.json",
         ] {
             let path = root.join(name);
             assert_eq!(
@@ -723,4 +727,78 @@ fn backend_rejects_a_symlinked_private_storage_directory() {
     std::fs::create_dir(&target).unwrap();
     std::os::unix::fs::symlink(target, &root).unwrap();
     assert!(AppBackend::load_from_dir(root).is_err());
+}
+
+#[test]
+fn custom_endpoint_accepts_common_base_url_forms_and_rejects_unusable_ones() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let store = AppPersistence::new(tmp.path());
+
+    for (entered, saved) in [
+        (" https://stt.example.com/v1 ", "https://stt.example.com/v1"),
+        ("https://stt.example.com/v1/", "https://stt.example.com/v1"),
+        (
+            "https://stt.example.com/v1/audio/transcriptions",
+            "https://stt.example.com/v1",
+        ),
+        ("http://192.168.0.10:8000", "http://192.168.0.10:8000"),
+    ] {
+        let endpoint = store
+            .save_custom_endpoint(entered, " whisper-1 ", "")
+            .expect(entered);
+        assert_eq!(endpoint.base_url, saved);
+        assert_eq!(endpoint.model, "whisper-1");
+    }
+
+    let before = store.load_custom_endpoint().expect("load");
+    for (base_url, model) in [
+        ("", "whisper-1"),
+        ("stt.example.com/v1", "whisper-1"),
+        ("ftp://stt.example.com/v1", "whisper-1"),
+        ("https://user:secret@stt.example.com/v1", "whisper-1"),
+        ("https://stt.example.com/v1?key=secret", "whisper-1"),
+        ("https://stt.example.com/v1", "  "),
+    ] {
+        let error = store
+            .save_custom_endpoint(base_url, model, "")
+            .expect_err(base_url);
+        assert!(!error.to_string().contains("secret"), "{error}");
+    }
+    assert_eq!(store.load_custom_endpoint().expect("load"), before);
+}
+
+#[test]
+fn custom_endpoint_key_stays_with_the_server_it_was_entered_for() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let store = AppPersistence::new(tmp.path());
+    let key = |base_url: &str, api_key: &str| {
+        store
+            .save_custom_endpoint(base_url, "whisper-1", api_key)
+            .expect(base_url)
+            .api_key
+    };
+
+    assert_eq!(
+        key("https://a.example.com/v1", "first").as_deref(),
+        Some("first")
+    );
+    assert_eq!(
+        key("https://a.example.com/v2", "").as_deref(),
+        Some("first")
+    );
+    assert_eq!(
+        key("https://a.example.com/v2", "second").as_deref(),
+        Some("second")
+    );
+    assert_eq!(key("https://b.example.com/v2", ""), None);
+
+    assert_eq!(
+        key("https://a.example.com/v2", "third").as_deref(),
+        Some("third")
+    );
+    assert_eq!(key("http://a.example.com/v2", ""), None);
+
+    store.delete_custom_endpoint().expect("delete");
+    store.delete_custom_endpoint().expect("delete twice");
+    assert_eq!(store.load_custom_endpoint().expect("load"), None);
 }

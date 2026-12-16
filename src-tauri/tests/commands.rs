@@ -4215,6 +4215,11 @@ fn cloud_transcription_dispatch_snapshots_private_provider_credentials() {
     backend
         .save_soniox_api_key(" soniox-test ")
         .expect("Soniox key");
+    let endpoint = backend
+        .save_custom_endpoint("https://stt.example.com/v1", "whisper-1", " custom-test ")
+        .expect("custom endpoint");
+    assert!(endpoint.api_key_configured);
+    assert!(!format!("{endpoint:?}").contains("custom-test"));
     backend.update_settings(SettingsPatch {
         model_directory: Some(tmp.path().join("models").to_string_lossy().to_string()),
         selected_model: Some("openrouter-qwen3-asr-flash".into()),
@@ -4233,6 +4238,8 @@ fn cloud_transcription_dispatch_snapshots_private_provider_credentials() {
     assert!(!format!("{credentials:?}").contains("sk-openrouter-test"));
     assert!(!format!("{credentials:?}").contains("sk-openai-test"));
     assert!(!format!("{credentials:?}").contains("soniox-test"));
+    assert!(format!("{credentials:?}").contains("custom_endpoint_configured: true"));
+    assert!(!format!("{credentials:?}").contains("custom-test"));
 }
 
 #[test]

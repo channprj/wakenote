@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use reqwest::blocking::multipart::{Form, Part};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::dictionary::DictionaryContext;
@@ -18,12 +18,87 @@ use crate::settings::TranscriptionLanguage;
 const OPENROUTER_TRANSCRIPTIONS_URL: &str = "https://openrouter.ai/api/v1/audio/transcriptions";
 const OPENAI_TRANSCRIPTIONS_URL: &str = "https://api.openai.com/v1/audio/transcriptions";
 const CLOUD_TRANSCRIPTION_TIMEOUT: Duration = Duration::from_secs(55);
+/// A self-hosted server can queue a request and then run slower than real time.
+const CUSTOM_ENDPOINT_TIMEOUT: Duration = Duration::from_secs(600);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+pub const CUSTOM_ENDPOINT_PROVIDER: &str = "Custom endpoint";
+
+/// An OpenAI-compatible server chosen by the user. The key is stored with the
+/// URL it belongs to so that it is never sent to a different server.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CustomEndpoint {
+    pub base_url: String,
+    pub model: String,
+    pub api_key: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CustomEndpointStatus {
+    pub base_url: String,
+    pub model: String,
+    pub api_key_configured: bool,
+}
+
+impl CustomEndpoint {
+    pub fn new(base_url: &str, model: &str, api_key: &str) -> Result<Self, String> {
+        let mut url = reqwest::Url::parse(base_url.trim())
+            .ok()
+            .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
+            .ok_or("Enter a valid http:// or https:// base URL.")?;
+        if !url.username().is_empty()
+            || url.password().is_some()
+            || url.query().is_some()
+            || url.fragment().is_some()
+        {
+            return Err("Enter the base URL without credentials, a query, or a fragment.".into());
+        }
+        let path = url.path().trim_end_matches('/');
+        let path = path
+            .strip_suffix("/audio/transcriptions")
+            .unwrap_or(path)
+            .to_string();
+        url.set_path(&path);
+        let model = model.trim();
+        if model.is_empty() {
+            return Err("Enter the model name the endpoint expects.".into());
+        }
+        Ok(Self {
+            base_url: url.as_str().trim_end_matches('/').to_string(),
+            model: model.to_string(),
+            api_key: normalize_secret(Some(api_key.to_string())),
+        })
+    }
+
+    pub fn same_server(&self, other: &Self) -> bool {
+        let origin = |endpoint: &Self| {
+            reqwest::Url::parse(&endpoint.base_url)
+                .ok()
+                .map(|url| url.origin())
+        };
+        origin(self) == origin(other)
+    }
+
+    pub fn status(&self) -> CustomEndpointStatus {
+        CustomEndpointStatus {
+            base_url: self.base_url.clone(),
+            model: self.model.clone(),
+            api_key_configured: self.api_key.is_some(),
+        }
+    }
+}
+
+impl fmt::Debug for CustomEndpoint {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.status().fmt(formatter)
+    }
+}
 
 #[derive(Clone, Default)]
 pub struct TranscriptionCredentials {
     openrouter_api_key: Option<String>,
     openai_api_key: Option<String>,
     soniox_api_key: Option<String>,
+    custom_endpoint: Option<CustomEndpoint>,
 }
 
 impl TranscriptionCredentials {
@@ -36,7 +111,13 @@ impl TranscriptionCredentials {
             openrouter_api_key: normalize_secret(openrouter_api_key),
             openai_api_key: normalize_secret(openai_api_key),
             soniox_api_key: normalize_secret(soniox_api_key),
+            custom_endpoint: None,
         }
+    }
+
+    pub fn with_custom_endpoint(mut self, endpoint: Option<CustomEndpoint>) -> Self {
+        self.custom_endpoint = endpoint;
+        self
     }
 
     pub fn openrouter_configured(&self) -> bool {
@@ -67,6 +148,10 @@ impl fmt::Debug for TranscriptionCredentials {
             .field("openrouter_configured", &self.openrouter_configured())
             .field("openai_configured", &self.openai_configured())
             .field("soniox_configured", &self.soniox_configured())
+            .field(
+                "custom_endpoint_configured",
+                &self.custom_endpoint.is_some(),
+            )
             .finish()
     }
 }
@@ -175,6 +260,8 @@ pub enum CloudTranscriptionError {
     Failure(TranscriptionFailure),
     #[error("{0} API key is not configured; add it in Settings > Integrations")]
     MissingKey(&'static str),
+    #[error("Custom endpoint is not configured; add its URL and model in Settings > Integrations")]
+    MissingEndpoint,
     #[error("could not read audio for {provider}: {message}")]
     Audio {
         provider: &'static str,
@@ -201,6 +288,13 @@ impl CloudTranscriptionError {
             Self::Failure(failure) => failure,
             Self::MissingKey(provider) => TranscriptionFailure {
                 provider: Some(provider),
+                http_status: None,
+                provider_code: None,
+                safe_message,
+                category: FailureCategory::Authentication,
+            },
+            Self::MissingEndpoint => TranscriptionFailure {
+                provider: Some(CUSTOM_ENDPOINT_PROVIDER),
                 http_status: None,
                 provider_code: None,
                 safe_message,
@@ -261,8 +355,9 @@ pub enum CloudTranscriptionRequest {
         body: OpenRouterTranscriptionBody,
     },
     OpenAi {
-        url: &'static str,
-        api_key: String,
+        url: String,
+        api_key: Option<String>,
+        timeout: Duration,
         file_name: String,
         mime_type: &'static str,
         audio: Vec<u8>,
@@ -341,6 +436,7 @@ impl ReqwestCloudTranscriptionTransport {
     pub fn new() -> Result<Self, CloudTranscriptionError> {
         let client = reqwest::blocking::Client::builder()
             .timeout(CLOUD_TRANSCRIPTION_TIMEOUT)
+            .connect_timeout(CONNECT_TIMEOUT)
             .build()
             .map_err(|_| CloudTranscriptionError::Request("Cloud"))?;
         Ok(Self { client })
@@ -360,6 +456,7 @@ impl ReqwestCloudTranscriptionTransport {
             CloudTranscriptionRequest::OpenAi {
                 url,
                 api_key,
+                timeout,
                 file_name,
                 mime_type,
                 audio,
@@ -373,11 +470,11 @@ impl ReqwestCloudTranscriptionTransport {
                 for (name, value) in fields {
                     form = form.text(name, value);
                 }
-                self.client
-                    .post(url)
-                    .bearer_auth(api_key)
-                    .multipart(form)
-                    .send()
+                let mut request = self.client.post(url).timeout(timeout).multipart(form);
+                if let Some(api_key) = api_key {
+                    request = request.bearer_auth(api_key);
+                }
+                request.send()
             }
         }
         .map_err(|error| {
@@ -695,8 +792,9 @@ impl CloudTranscriptionClient {
             );
         }
         let request = CloudTranscriptionRequest::OpenAi {
-            url: OPENAI_TRANSCRIPTIONS_URL,
-            api_key,
+            url: OPENAI_TRANSCRIPTIONS_URL.to_string(),
+            api_key: Some(api_key),
+            timeout: CLOUD_TRANSCRIPTION_TIMEOUT,
             file_name: format!("audio.{format}"),
             mime_type,
             audio,
@@ -717,6 +815,37 @@ impl CloudTranscriptionClient {
             }
             parse_openai_result(PROVIDER, &response.body)
         }
+    }
+
+    pub fn transcribe_custom_endpoint(
+        &self,
+        audio_path: &Path,
+        language: TranscriptionLanguage,
+    ) -> Result<String, CloudTranscriptionError> {
+        let endpoint = self
+            .credentials
+            .custom_endpoint
+            .as_ref()
+            .ok_or(CloudTranscriptionError::MissingEndpoint)?;
+        let (audio, format, mime_type) = read_audio(audio_path, CUSTOM_ENDPOINT_PROVIDER)?;
+        // Compatible servers can reject fields they do not know, so send only
+        // the ones they all document and rely on the default JSON response.
+        let mut fields = vec![("model".to_string(), endpoint.model.clone())];
+        if let Some(language) = language.whisper_code() {
+            fields.push(("language".to_string(), language.to_string()));
+        }
+        self.execute_and_parse(
+            CUSTOM_ENDPOINT_PROVIDER,
+            CloudTranscriptionRequest::OpenAi {
+                url: format!("{}/audio/transcriptions", endpoint.base_url),
+                api_key: endpoint.api_key.clone(),
+                timeout: CUSTOM_ENDPOINT_TIMEOUT,
+                file_name: format!("audio.{format}"),
+                mime_type,
+                audio,
+                fields,
+            },
+        )
     }
 
     fn execute_stream_and_parse_result(
@@ -1067,12 +1196,13 @@ mod tests {
             mime_type,
             audio,
             fields,
+            ..
         } = &requests[0]
         else {
             panic!("OpenAI request")
         };
         assert_eq!(*url, OPENAI_TRANSCRIPTIONS_URL);
-        assert_eq!(api_key, "sk-openai-secret");
+        assert_eq!(api_key.as_deref(), Some("sk-openai-secret"));
         assert_eq!(file_name, "audio.m4a");
         assert_eq!(*mime_type, "audio/mp4");
         assert_eq!(audio, b"audio bytes");

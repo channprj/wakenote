@@ -27,7 +27,9 @@ use wakenote::audio_analysis::AudioWaveform;
 use wakenote::audio_merge::{AudioMergeResult, MergeAudioRequest, merge_audio_to_m4a};
 use wakenote::caption_layout::StableCaptionPager;
 use wakenote::cloud_realtime::{RealtimePartial, RealtimeSamplesRequest};
-use wakenote::cloud_transcription::TranscriptionCredentials;
+use wakenote::cloud_transcription::{
+    CUSTOM_ENDPOINT_PROVIDER, CustomEndpointStatus, TranscriptionCredentials,
+};
 use wakenote::commands::{
     AppBackend, AppStatus, LiveEventHandler, LiveTranscriptEvent, MainWindowCloseAction,
     MicrophoneDevice, RecentTranscript, StartedTranscriptionJob, TrashActivityJobsResult,
@@ -1619,6 +1621,31 @@ fn delete_soniox_api_key(state: State<'_, BackendState>) -> Result<SonioxKeyStat
     let backend = state.lock().map_err(|error| error.to_string())?;
     backend.delete_soniox_api_key()?;
     Ok(SonioxKeyStatus { configured: false })
+}
+
+#[tauri::command]
+fn custom_endpoint_status(
+    state: State<'_, BackendState>,
+) -> Result<Option<CustomEndpointStatus>, String> {
+    let backend = state.lock().map_err(|error| error.to_string())?;
+    backend.custom_endpoint_status()
+}
+
+#[tauri::command]
+fn save_custom_endpoint(
+    state: State<'_, BackendState>,
+    base_url: String,
+    model: String,
+    api_key: String,
+) -> Result<CustomEndpointStatus, String> {
+    let backend = state.lock().map_err(|error| error.to_string())?;
+    backend.save_custom_endpoint(&base_url, &model, &api_key)
+}
+
+#[tauri::command]
+fn delete_custom_endpoint(state: State<'_, BackendState>) -> Result<(), String> {
+    let backend = state.lock().map_err(|error| error.to_string())?;
+    backend.delete_custom_endpoint()
 }
 
 #[tauri::command]
@@ -5220,6 +5247,8 @@ fn record_meeting_transcription_cost(app: &AppHandle, save_root: &Path, id: &str
         "OpenRouter"
     } else if record.model_id.starts_with("soniox-") {
         "Soniox"
+    } else if record.model_id == "custom-endpoint" {
+        CUSTOM_ENDPOINT_PROVIDER
     } else {
         return;
     };
@@ -8989,6 +9018,7 @@ fn is_polled_query_command(command: &str) -> bool {
     matches!(
         command,
         "app_status"
+            | "custom_endpoint_status"
             | "dictionary_file_status"
             | "get_settings"
             | "get_live_webhook_stats"
@@ -9346,6 +9376,9 @@ fn main() {
             soniox_key_status,
             save_soniox_api_key,
             delete_soniox_api_key,
+            custom_endpoint_status,
+            save_custom_endpoint,
+            delete_custom_endpoint,
             overlay_caption_snapshot,
             preview_subtitle,
             debug_show_overlay_caption,

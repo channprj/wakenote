@@ -5,6 +5,7 @@ use std::path::{Component, Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::cloud_transcription::CustomEndpoint;
 use crate::queue::{COMPLETED_JOB_HISTORY_LIMIT, QueueJobStatus, TranscriptionQueue};
 use crate::settings::{AppSettings, SettingsPatch};
 
@@ -93,6 +94,8 @@ pub enum PersistenceError {
     Json(#[from] serde_json::Error),
     #[error("invalid secret: {0}")]
     InvalidSecret(String),
+    #[error("{0}")]
+    InvalidCustomEndpoint(String),
     #[error("list visibility target id cannot be blank")]
     InvalidListVisibilityTarget,
     #[error("unsupported list visibility version {0}")]
@@ -119,6 +122,7 @@ impl AppPersistence {
             self.openai_secrets_path(),
             self.openrouter_secrets_path(),
             self.soniox_secrets_path(),
+            self.custom_endpoint_secrets_path(),
         ] {
             protect_existing_file(&path)?;
         }
@@ -252,6 +256,37 @@ impl AppPersistence {
         Ok(self.load_soniox_api_key()?.is_some())
     }
 
+    pub fn load_custom_endpoint(&self) -> Result<Option<CustomEndpoint>, PersistenceError> {
+        read_json_if_exists(&self.custom_endpoint_secrets_path())
+    }
+
+    /// A blank key keeps the saved key only while the server stays the same.
+    pub fn save_custom_endpoint(
+        &self,
+        base_url: &str,
+        model: &str,
+        api_key: &str,
+    ) -> Result<CustomEndpoint, PersistenceError> {
+        let mut endpoint = CustomEndpoint::new(base_url, model, api_key)
+            .map_err(PersistenceError::InvalidCustomEndpoint)?;
+        if endpoint.api_key.is_none()
+            && let Some(saved) = self.load_custom_endpoint()?
+            && saved.same_server(&endpoint)
+        {
+            endpoint.api_key = saved.api_key;
+        }
+        write_json_atomic(&self.custom_endpoint_secrets_path(), &endpoint)?;
+        Ok(endpoint)
+    }
+
+    pub fn delete_custom_endpoint(&self) -> Result<(), PersistenceError> {
+        match std::fs::remove_file(self.custom_endpoint_secrets_path()) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error.into()),
+        }
+    }
+
     pub fn load_queue(&self) -> Result<Option<TranscriptionQueue>, PersistenceError> {
         let Some(mut queue) = read_json_if_exists::<TranscriptionQueue>(&self.queue_path())? else {
             return Ok(None);
@@ -345,6 +380,10 @@ impl AppPersistence {
 
     fn soniox_secrets_path(&self) -> PathBuf {
         self.root.join("soniox-secrets.json")
+    }
+
+    fn custom_endpoint_secrets_path(&self) -> PathBuf {
+        self.root.join("custom-endpoint-secrets.json")
     }
 
     fn list_visibility_path(&self) -> PathBuf {

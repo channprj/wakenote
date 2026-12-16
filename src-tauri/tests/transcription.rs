@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use wakenote::cloud_transcription::FailureCategory;
+use wakenote::cloud_transcription::{CustomEndpoint, FailureCategory, TranscriptionCredentials};
 use wakenote::dictionary::DictionaryContext;
 use wakenote::queue::{QueueIssueCode, QueueIssueSeverity, QueueJobStatus, TranscriptionQueue};
 use wakenote::recorder::{ChunkMetadata, ChunkSource, TranscriptionStatus, encode_wav_to_m4a};
@@ -898,4 +898,183 @@ fn write_test_wav(path: &std::path::Path) {
         writer.write_sample(sample).expect("sample");
     }
     writer.finalize().expect("finalize");
+}
+
+/// Answers one HTTP request and returns its head and body.
+fn serve_once(
+    status: &'static str,
+    response: &'static str,
+) -> (String, std::thread::JoinHandle<(String, String)>) {
+    use std::io::{BufRead, BufReader, Read, Write};
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let base_url = format!("http://{}/v1", listener.local_addr().expect("address"));
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+        let mut head = String::new();
+        while !head.ends_with("\r\n\r\n") {
+            assert_ne!(reader.read_line(&mut head).expect("request head"), 0);
+        }
+        let head = head.to_ascii_lowercase();
+        let length = head
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length: "))
+            .map_or(0, |length| length.parse().expect("content length"));
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).expect("request body");
+        write!(
+            stream,
+            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}",
+            response.len()
+        )
+        .expect("response");
+        (head, String::from_utf8_lossy(&body).into_owned())
+    });
+    (base_url, server)
+}
+
+fn transcribe_with_custom_endpoint(
+    base_url: &str,
+    api_key: &str,
+    language: TranscriptionLanguage,
+) -> Result<wakenote::transcription::TranscriptionExecution, TranscriptionError> {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let audio_path = tmp.path().join("sample.wav");
+    std::fs::write(&audio_path, b"audio bytes").expect("audio");
+    let endpoint =
+        CustomEndpoint::new(base_url, "example-transcribe-2", api_key).expect("endpoint");
+    RuntimeTranscriber::for_archival_with_credentials(
+        tmp.path(),
+        TranscriptionCredentials::default().with_custom_endpoint(Some(endpoint)),
+    )
+    .expect("transcriber")
+    .transcribe_execution(TranscriptionRequest {
+        language_hints: &[],
+        audio_path: &audio_path,
+        model_id: "custom-endpoint",
+        language,
+        dictionary: &DictionaryContext::default(),
+    })
+}
+
+#[test]
+fn custom_endpoint_receives_a_sized_openai_multipart_request() {
+    let (base_url, server) = serve_once("200 OK", r#"{"text":" hello "}"#);
+
+    let execution =
+        transcribe_with_custom_endpoint(&base_url, "sk-custom-secret", TranscriptionLanguage::Ko)
+            .expect("transcript");
+    let (head, body) = server.join().expect("server");
+
+    assert_eq!(execution.text, "hello");
+    assert_eq!(execution.effective_model_id, "custom-endpoint");
+    let usage = execution.usage.expect("usage");
+    assert_eq!(usage.provider.as_deref(), Some("Custom endpoint"));
+    assert_eq!(usage.provider_cost_usd, None);
+
+    assert!(
+        head.starts_with("post /v1/audio/transcriptions http/1.1\r\n"),
+        "{head}"
+    );
+    assert!(
+        head.contains("\r\nauthorization: bearer sk-custom-secret\r\n"),
+        "{head}"
+    );
+    assert!(head.contains("\r\ncontent-length: "), "{head}");
+    assert!(!head.contains("transfer-encoding"), "{head}");
+    let mut fields = body
+        .split("name=\"")
+        .skip(1)
+        .filter_map(|part| part.split('"').next())
+        .collect::<Vec<_>>();
+    fields.sort_unstable();
+    assert_eq!(fields, ["audio.wav", "file", "language", "model"]);
+    assert!(body.contains("\r\n\r\naudio bytes\r\n"), "{body}");
+    assert!(body.contains("\r\n\r\nexample-transcribe-2\r\n"), "{body}");
+    assert!(body.contains("\r\n\r\nko\r\n"), "{body}");
+}
+
+#[test]
+fn custom_endpoint_without_a_key_or_language_omits_both() {
+    let (base_url, server) = serve_once("200 OK", r#"{"text":"hello"}"#);
+
+    transcribe_with_custom_endpoint(&base_url, "  ", TranscriptionLanguage::Auto)
+        .expect("transcript");
+    let (head, body) = server.join().expect("server");
+
+    assert!(!head.contains("authorization"), "{head}");
+    assert!(!body.contains("name=\"language\""), "{body}");
+}
+
+#[test]
+fn custom_endpoint_failures_are_classified_without_exposing_the_response_or_key() {
+    for (status, response, category) in [
+        (
+            "401 Unauthorized",
+            r#"{"error":{"code":"invalid_api_key","message":"private sk-custom-secret"}}"#,
+            FailureCategory::Authentication,
+        ),
+        (
+            "413 Content Too Large",
+            r#"{"error":{"code":"request_too_large","message":"private"}}"#,
+            FailureCategory::Provider,
+        ),
+        (
+            "503 Service Unavailable",
+            "<html>private</html>",
+            FailureCategory::Provider,
+        ),
+        (
+            "200 OK",
+            "<html>private</html>",
+            FailureCategory::InvalidResponse,
+        ),
+        (
+            "200 OK",
+            r#"{"text":" "}"#,
+            FailureCategory::EmptyTranscript,
+        ),
+    ] {
+        let (base_url, server) = serve_once(status, response);
+        let error = transcribe_with_custom_endpoint(
+            &base_url,
+            "sk-custom-secret",
+            TranscriptionLanguage::Auto,
+        )
+        .expect_err(status);
+        server.join().expect("server");
+
+        let message = error.to_string();
+        let TranscriptionError::Failure(failure) = error else {
+            panic!("structured endpoint failure")
+        };
+        assert_eq!(failure.provider, Some("Custom endpoint"), "{status}");
+        assert_eq!(failure.category, category, "{status}");
+        assert!(!message.contains("private"), "{message}");
+        assert!(!message.contains("sk-custom-secret"), "{message}");
+    }
+}
+
+#[test]
+fn custom_endpoint_model_without_a_saved_endpoint_points_to_settings() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let error = RuntimeTranscriber::new(tmp.path())
+        .transcribe(TranscriptionRequest {
+            language_hints: &[],
+            audio_path: &tmp.path().join("missing.wav"),
+            model_id: "custom-endpoint",
+            language: TranscriptionLanguage::Auto,
+            dictionary: &DictionaryContext::default(),
+        })
+        .expect_err("missing endpoint");
+
+    let TranscriptionError::Failure(failure) = error else {
+        panic!("structured endpoint failure")
+    };
+    assert_eq!(failure.category, FailureCategory::Authentication);
+    assert_eq!(
+        failure.safe_message,
+        "Custom endpoint is not configured; add its URL and model in Settings > Integrations"
+    );
 }
