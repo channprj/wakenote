@@ -21,7 +21,7 @@ WakeNote records speech in three ways: **VOR note taking** listens in the backgr
 VOR (voice-operated recording) records only while the input is louder than a threshold. Leave WakeNote running and every stretch of sound above the threshold becomes a short recording, while long silences are never written to disk.
 
 - **Skips silence** — A dBFS threshold with attack and release timing starts a recording only when the input gets loud enough, and pre-roll, lead-in, and post-roll keep the first and last words intact. **Calibration** finds a threshold that sits above your room noise.
-- **Transcribes automatically** — Each finished recording joins the transcription queue right away. Run Whisper, sherpa-onnx, or Qwen3-ASR on your Mac, or choose a cloud provider after saving its API key.
+- **Transcribes automatically** — Each finished recording joins the transcription queue right away. Run Whisper, sherpa-onnx, or Qwen3-ASR on your Mac, or choose a cloud provider after saving its API key or endpoint.
 - **Keeps a daily record** — Results collect by date in **Transcripts**, where you can play the audio or export a whole day.
 - **Turns the day into notes** — Select transcripts in **Transcripts** and choose **Summary** or **Report**, or start from **Reports › New report**, to get Markdown notes with key points, decisions, action items, and open questions. Reports run only when you start them, after an OpenRouter API key is saved.
 - **Shows the level in the menu bar** — Turn on **Settings › General › Show input level in menu bar** to see the current input level in dB beside the menu bar icon. It is off by default.

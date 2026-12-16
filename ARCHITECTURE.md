@@ -202,7 +202,7 @@ Tauri resolves the platform app-data directory for `com.chann.wakenote`. On macO
 | `list-visibility.json` | Non-destructive hidden-item state per normalized save root |
 | `transcription-costs.json` | Bounded provider usage and local cost estimates |
 
-Secret values are loaded only for backend dispatch. Frontend snapshots expose configured booleans, never the stored keys.
+Secret values are loaded only for backend dispatch. Frontend snapshots expose configured booleans and the OpenAI-compatible endpoint's URL and model, never the stored keys.
 
 ### User-selected save root
 
@@ -271,7 +271,7 @@ Local models are the default. Cloud runtimes require a saved provider key, or a 
 
 OpenAI and Soniox protocols have separate adapters and error parsing. They converge only at credential redaction, typed failures, realtime partial/final contracts, usage accounting, Dictionary correction, and artifact persistence.
 
-The OpenAI-compatible endpoint reuses the OpenAI multipart request but sends only `file`, `model`, and `language`, because compatible servers may reject fields they do not know. Its API key is stored with the URL it belongs to and is dropped when the URL's origin changes, so a key is never sent to a server it was not entered for.
+The OpenAI-compatible endpoint reuses the OpenAI multipart request but sends only `file`, `model`, and `language`, because compatible servers may reject fields they do not know. Its API key is stored with the URL it belongs to and is dropped when the URL's origin changes, so a key is never sent to a server it was not entered for. Cloud file transcription requests do not follow redirects for the same reason.
 
 ### Recoverable history controls
 

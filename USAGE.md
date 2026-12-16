@@ -406,7 +406,7 @@ Use this to transcribe on your own server, or on any service that implements Ope
 4. Enter the **API key** if the server needs one, then choose **Save**. Saving does not contact the server.
 5. Open **Settings › Models** and switch to **Custom endpoint · OpenAI-compatible**.
 
-When you edit a saved endpoint, a blank API key keeps the saved key only if the scheme, host, and port stay the same. Pointing the endpoint at a different server clears the key, so enter the new server's key when you change the URL.
+When you edit a saved endpoint, a blank API key keeps the saved key only if the scheme, host, and port stay the same. Pointing the endpoint at a different server clears the key, so enter the new server's key when you change the URL. To remove only the key, delete the endpoint and save it again without one.
 
 WakeNote sends each audio file, or each section of a long meeting, as a `multipart/form-data` request to `{Base URL}/audio/transcriptions`:
 
@@ -420,7 +420,7 @@ WakeNote sends each audio file, or each section of a long meeting, as a `multipa
 
 The server must answer with JSON that contains a `text` field. WakeNote waits up to 10 minutes for each request.
 
-The endpoint handles transcription only. Realtime preview, streaming, and speaker separation are not available with it, and reports, translation, and Enhanced Prompt still use OpenRouter. Dictionary terms are not sent to the server, but WakeNote still applies Dictionary correction to the returned text. Its requests appear as **Not priced** in API usage and cost.
+The endpoint handles transcription only. Realtime preview, streaming, and speaker separation are not available with it, and reports, translation, and Enhanced Prompt still use OpenRouter. Dictionary terms are not sent to the server, but WakeNote still applies Dictionary correction to the returned text. Its requests appear as **Not priced** in API usage and cost, and **Cost-limit fallback** does not apply because WakeNote cannot recognize the server's billing errors.
 
 ### Transcription API usage and cost
 
@@ -689,6 +689,7 @@ For an OpenAI-compatible endpoint, the HTTP status in the error narrows the caus
 
 | Status | Check |
 | --- | --- |
+| 301, 302, 307, 308 | The server redirects to another address, which WakeNote does not follow. Enter the final URL, usually the `https://` one. |
 | 401, 403 | The API key is missing or wrong. It is cleared when you change to a different server. |
 | 404 | The Base URL lacks its version path, such as `/v1`, or the server does not know the model. |
 | 413 | The recording exceeds the server's upload limit. Use a shorter recording or raise the limit. |
