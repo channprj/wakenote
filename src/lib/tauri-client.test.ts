@@ -302,7 +302,7 @@ describe("tauri live capture client", () => {
     }
   });
 
-  it("mirrors native custom endpoint rules in the browser fallback", async () => {
+  it("validates the endpoint and drops its key on a server change in the browser fallback", async () => {
     await deleteCustomEndpoint();
     const save = (baseUrl: string, apiKey = "", model = "whisper-1") =>
       saveCustomEndpoint({ baseUrl, model, apiKey });
