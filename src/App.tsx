@@ -68,6 +68,8 @@ import {
   deleteOpenAiApiKey,
   saveSonioxApiKey,
   deleteSonioxApiKey,
+  saveCustomEndpoint,
+  deleteCustomEndpoint,
   verifyModel,
 } from "./lib/tauri-client";
 import {
@@ -897,6 +899,12 @@ export default function App() {
           },
           onDeleteSonioxApiKey: async () => {
             await runAction(deleteSonioxApiKey, true);
+          },
+          onSaveCustomEndpoint: async (endpoint) => {
+            await runAction(() => saveCustomEndpoint(endpoint), true);
+          },
+          onDeleteCustomEndpoint: async () => {
+            await runAction(deleteCustomEndpoint, true);
           },
         }}
       />

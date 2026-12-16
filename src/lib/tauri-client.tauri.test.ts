@@ -131,6 +131,15 @@ function mockInvoke(command: string) {
       return Promise.resolve({ configured: true });
     case "delete_soniox_api_key":
       return Promise.resolve({ configured: false });
+    case "custom_endpoint_status":
+    case "delete_custom_endpoint":
+      return Promise.resolve(null);
+    case "save_custom_endpoint":
+      return Promise.resolve({
+        base_url: "https://api.example.com/v1",
+        model: "whisper-1",
+        api_key_configured: false,
+      });
     case "dictionary_file_status":
     case "reload_dictionary_file":
       return Promise.resolve({
@@ -297,9 +306,11 @@ describe("tauri runtime client snapshots", () => {
     expect(snapshot.openrouter_key_configured).toBe(false);
     expect(snapshot.openai_key_configured).toBe(false);
     expect(snapshot.soniox_key_configured).toBe(false);
+    expect(snapshot.custom_endpoint).toBeNull();
     expect(snapshot.microphone_input_levels[0]?.volume_percent).toBe(63);
     expect(mocks.invoke).toHaveBeenCalledWith("openai_key_status");
     expect(mocks.invoke).toHaveBeenCalledWith("soniox_key_status");
+    expect(mocks.invoke).toHaveBeenCalledWith("custom_endpoint_status");
     expect(mocks.invoke).toHaveBeenCalledWith("dictionary_file_status");
     expect(mocks.invoke).toHaveBeenCalledWith("microphone_input_levels");
     expect(mocks.invoke.mock.calls.map(([command]) => command)).not.toContain(
@@ -422,6 +433,26 @@ describe("tauri runtime client snapshots", () => {
       {
         call: (client) => client.deleteSonioxApiKey(),
         command: "delete_soniox_api_key",
+      },
+      {
+        call: (client) =>
+          client.saveCustomEndpoint({
+            baseUrl: "https://api.example.com/v1",
+            model: "whisper-1",
+            apiKey: "",
+          }),
+        command: "save_custom_endpoint",
+        args: {
+          baseUrl: "https://api.example.com/v1",
+          model: "whisper-1",
+          apiKey: "",
+        },
+        reloadsSnapshot: true,
+      },
+      {
+        call: (client) => client.deleteCustomEndpoint(),
+        command: "delete_custom_endpoint",
+        reloadsSnapshot: true,
       },
       {
         call: (client) => client.regenerateTranscript(audioPath, "whisper-small"),

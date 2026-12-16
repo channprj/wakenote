@@ -374,7 +374,10 @@ function mockModelCapabilities(
       selectable_contexts: ["file", "meeting"],
     };
   }
-  if (model.id === "openrouter-qwen3-asr-flash") {
+  if (
+    model.id === "openrouter-qwen3-asr-flash" ||
+    model.id === "custom-endpoint"
+  ) {
     return {
       file_transcription: true,
       realtime: false,
@@ -652,6 +655,22 @@ export function mockModels(): ModelDescriptor[] {
       download_progress: null,
       download_error: null,
     },
+    {
+      id: "custom-endpoint",
+      display_name: "Custom endpoint · OpenAI-compatible",
+      engine: "OpenAI-compatible",
+      provider_runtime: "custom-endpoint-stt",
+      download_url: null,
+      checksum_sha256: null,
+      size_mb: 0,
+      languages: ["ko", "en", "ja", "zh", "es", "fr", "de", "multi"],
+      speed_score: 9,
+      accuracy_score: 9,
+      offline: false,
+      status: "ready",
+      download_progress: null,
+      download_error: null,
+    },
   ];
   return models.map((model) => ({
     ...model,
@@ -765,6 +784,7 @@ export function mockSnapshot(): AppSnapshot {
     openrouter_key_configured: false,
     openai_key_configured: false,
     soniox_key_configured: false,
+    custom_endpoint: null,
     dictionary_file_status: {
       path: "~/Library/Application Support/WakeNote/dictionary.txt",
       revision: "browser",

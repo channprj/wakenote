@@ -85,6 +85,8 @@ function renderModelsSettingsSectionBadgeTone(status: ModelStatus): string {
         onDeleteOpenAiApiKey: () => {},
         onSaveSonioxApiKey: () => {},
         onDeleteSonioxApiKey: () => {},
+        onSaveCustomEndpoint: () => {},
+        onDeleteCustomEndpoint: () => {},
       }}
     />,
   );

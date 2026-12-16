@@ -69,6 +69,7 @@ import type {
   LlmReportHistoryItem,
   LlmReportRunSnapshot,
   ApiKeyStatus,
+  CustomEndpointStatus,
   ListVisibilityState,
   SetListVisibilityRequest,
   DictionaryFileStatus,
@@ -110,6 +111,11 @@ let browserManualMeetingId: string | null = null;
 let browserOpenRouterApiKey: string | null = null;
 let browserOpenAiApiKey: string | null = null;
 let browserSonioxApiKey: string | null = null;
+let browserCustomEndpoint: {
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+} | null = null;
 let browserDictationState: DictationStatePayload = {
   state: "idle",
   error: null,
@@ -548,6 +554,7 @@ export async function loadSnapshot(): Promise<AppSnapshot> {
       openrouter_key_configured: Boolean(browserOpenRouterApiKey),
       openai_key_configured: Boolean(browserOpenAiApiKey),
       soniox_key_configured: Boolean(browserSonioxApiKey),
+      custom_endpoint: browserCustomEndpointStatus(),
     };
     return browserSnapshot;
   }
@@ -562,6 +569,7 @@ export async function loadSnapshot(): Promise<AppSnapshot> {
     openRouterKeyStatus,
     openAiKeyStatus,
     sonioxKeyStatus,
+    customEndpoint,
     dictionaryFileStatus,
   ] = await Promise.all([
     invoke<AppSettings>("get_settings"),
@@ -573,6 +581,7 @@ export async function loadSnapshot(): Promise<AppSnapshot> {
     invoke<ApiKeyStatus>("openrouter_key_status"),
     invoke<ApiKeyStatus>("openai_key_status"),
     invoke<ApiKeyStatus>("soniox_key_status"),
+    invoke<CustomEndpointStatus | null>("custom_endpoint_status"),
     invoke<DictionaryFileStatus>("dictionary_file_status"),
   ]);
 
@@ -588,6 +597,7 @@ export async function loadSnapshot(): Promise<AppSnapshot> {
     openrouter_key_configured: openRouterKeyStatus.configured,
     openai_key_configured: openAiKeyStatus.configured,
     soniox_key_configured: sonioxKeyStatus.configured,
+    custom_endpoint: customEndpoint,
     dictionary_file_status: dictionaryFileStatus,
   };
 }
@@ -889,6 +899,7 @@ export async function saveSettingsPatch(
       openrouter_key_configured: Boolean(browserOpenRouterApiKey),
       openai_key_configured: Boolean(browserOpenAiApiKey),
       soniox_key_configured: Boolean(browserSonioxApiKey),
+      custom_endpoint: browserCustomEndpointStatus(),
       dictionary_file_status: dictionaryFileStatus,
     };
     return browserSnapshot;
@@ -1025,6 +1036,57 @@ export async function deleteSonioxApiKey(): Promise<AppSnapshot> {
   }
 
   await invoke<ApiKeyStatus>("delete_soniox_api_key");
+  return loadSnapshot();
+}
+
+function browserCustomEndpointStatus(): CustomEndpointStatus | null {
+  if (!browserCustomEndpoint) return null;
+  const { baseUrl, model, apiKey } = browserCustomEndpoint;
+  return { base_url: baseUrl, model, api_key_configured: Boolean(apiKey) };
+}
+
+export async function saveCustomEndpoint(endpoint: {
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+}): Promise<AppSnapshot> {
+  if (!isTauriRuntime()) {
+    const baseUrl = endpoint.baseUrl.trim().replace(/\/+$/, "");
+    const model = endpoint.model.trim();
+    if (
+      webhookUrlError({
+        enabled: true,
+        endpoint_url: baseUrl,
+        payload_format: "json",
+      })
+    ) {
+      throw new Error("Base URL must be a valid http:// or https:// URL");
+    }
+    if (!model) {
+      throw new Error("Model cannot be blank");
+    }
+    const sameServer =
+      browserCustomEndpoint !== null &&
+      new URL(browserCustomEndpoint.baseUrl).origin ===
+        new URL(baseUrl).origin;
+    const apiKey =
+      endpoint.apiKey.trim() ||
+      (sameServer ? browserCustomEndpoint!.apiKey : "");
+    browserCustomEndpoint = { baseUrl, model, apiKey };
+    return loadSnapshot();
+  }
+
+  await invoke<CustomEndpointStatus>("save_custom_endpoint", { ...endpoint });
+  return loadSnapshot();
+}
+
+export async function deleteCustomEndpoint(): Promise<AppSnapshot> {
+  if (!isTauriRuntime()) {
+    browserCustomEndpoint = null;
+    return loadSnapshot();
+  }
+
+  await invoke("delete_custom_endpoint");
   return loadSnapshot();
 }
 

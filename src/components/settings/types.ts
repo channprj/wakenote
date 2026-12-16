@@ -34,4 +34,10 @@ export interface SettingsActions {
   onDeleteOpenAiApiKey: () => void | Promise<void>;
   onSaveSonioxApiKey: (apiKey: string) => void | Promise<void>;
   onDeleteSonioxApiKey: () => void | Promise<void>;
+  onSaveCustomEndpoint: (endpoint: {
+    baseUrl: string;
+    model: string;
+    apiKey: string;
+  }) => void | Promise<void>;
+  onDeleteCustomEndpoint: () => void | Promise<void>;
 }

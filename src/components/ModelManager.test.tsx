@@ -281,6 +281,7 @@ describe("model manager actions", () => {
       ["openai-realtime", "Requires OpenAI API key"],
       ["soniox-async-stt", "Requires Soniox API key"],
       ["soniox-realtime", "Requires Soniox API key"],
+      ["custom-endpoint-stt", "Requires an endpoint in Integrations"],
     ];
 
     for (const [providerRuntime, label] of cases) {

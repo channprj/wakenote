@@ -34,6 +34,8 @@ import {
   saveOpenRouterApiKey,
   saveOpenAiApiKey,
   saveSonioxApiKey,
+  saveCustomEndpoint,
+  deleteCustomEndpoint,
   saveSettingsPatch,
   setMicrophoneInputVolume,
   skipJob,
@@ -298,6 +300,33 @@ describe("tauri live capture client", () => {
         `${flag} after second delete`,
       ).toBe(false);
     }
+  });
+
+  it("mirrors native custom endpoint rules in the browser fallback", async () => {
+    await deleteCustomEndpoint();
+    const save = (baseUrl: string, apiKey = "", model = "whisper-1") =>
+      saveCustomEndpoint({ baseUrl, model, apiKey });
+
+    for (const baseUrl of ["  ", "api.example.com", "ftp://example.com"]) {
+      await expect(save(baseUrl), baseUrl).rejects.toThrow("Base URL");
+    }
+    await expect(save("https://api.example.com", "", " ")).rejects.toThrow(
+      "Model",
+    );
+    expect((await loadSnapshot()).custom_endpoint).toBeNull();
+
+    const saved = await save(" https://api.example.com/v1/ ", "secret");
+    expect(saved.custom_endpoint).toEqual({
+      base_url: "https://api.example.com/v1",
+      model: "whisper-1",
+      api_key_configured: true,
+    });
+    const sameServer = await save("https://api.example.com/v2");
+    expect(sameServer.custom_endpoint?.api_key_configured).toBe(true);
+    const otherServer = await save("https://other.example.com/v1");
+    expect(otherServer.custom_endpoint?.api_key_configured).toBe(false);
+
+    expect((await deleteCustomEndpoint()).custom_endpoint).toBeNull();
   });
 
   it("tracks browser fallback OpenRouter key state and completed durable runs", async () => {

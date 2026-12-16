@@ -34,6 +34,8 @@ const actions: SettingsActions = {
   onDeleteOpenAiApiKey: vi.fn(),
   onSaveSonioxApiKey: vi.fn(),
   onDeleteSonioxApiKey: vi.fn(),
+  onSaveCustomEndpoint: vi.fn(),
+  onDeleteCustomEndpoint: vi.fn(),
 };
 
 function renderSection(

@@ -10,7 +10,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { defaultSettings } from "@/lib/app-state";
-import type { AppSnapshot } from "@/lib/types";
+import type { AppSnapshot, CustomEndpointStatus } from "@/lib/types";
 import { SettingSlider, SettingsCard, SettingsGrid } from "./settings-controls";
 import type { SettingsActions } from "./types";
 import { SettingsTextEditor } from "./SettingsTextEditor";
@@ -70,6 +70,11 @@ export function IntegrationsSettings({
             setSonioxApiKey("");
           }}
           onDelete={actions.onDeleteSonioxApiKey}
+        />
+        <CustomEndpointRow
+          saved={snapshot.custom_endpoint}
+          onSave={actions.onSaveCustomEndpoint}
+          onDelete={actions.onDeleteCustomEndpoint}
         />
       </SettingsCard>
 
@@ -132,23 +137,7 @@ export function IntegrationsSettings({
   );
 }
 
-function ApiCredentialRow({
-  provider,
-  description,
-  value,
-  configured,
-  onChange,
-  onSave,
-  onDelete,
-}: {
-  provider: "OpenRouter" | "OpenAI" | "Soniox";
-  description: string;
-  value: string;
-  configured: boolean;
-  onChange: (value: string) => void;
-  onSave: () => void | Promise<void>;
-  onDelete: () => void | Promise<void>;
-}) {
+function useCredentialAction() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -166,6 +155,27 @@ function ApiCredentialRow({
       setPending(false);
     }
   }
+  return { pending, error, perform };
+}
+
+function ApiCredentialRow({
+  provider,
+  description,
+  value,
+  configured,
+  onChange,
+  onSave,
+  onDelete,
+}: {
+  provider: "OpenRouter" | "OpenAI" | "Soniox";
+  description: string;
+  value: string;
+  configured: boolean;
+  onChange: (value: string) => void;
+  onSave: () => void | Promise<void>;
+  onDelete: () => void | Promise<void>;
+}) {
+  const { pending, error, perform } = useCredentialAction();
   return (
     <Field orientation="responsive" className="settings-row">
       <FieldContent>
@@ -209,6 +219,120 @@ function ApiCredentialRow({
       </div>
       <StatusBadge tone={configured ? "success" : "warning"}>
         {configured ? "API key saved" : "API key missing"}
+      </StatusBadge>
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </Field>
+  );
+}
+
+const ENDPOINT_LABEL = "OpenAI-compatible endpoint";
+
+function CustomEndpointRow({
+  saved,
+  onSave,
+  onDelete,
+}: {
+  saved: CustomEndpointStatus | null;
+  onSave: SettingsActions["onSaveCustomEndpoint"];
+  onDelete: () => void | Promise<void>;
+}) {
+  // null means untouched: the field follows the saved value, so snapshot
+  // polling never overwrites text being edited.
+  const [baseUrlDraft, setBaseUrlDraft] = useState<string | null>(null);
+  const [modelDraft, setModelDraft] = useState<string | null>(null);
+  const [apiKey, setApiKey] = useState("");
+  const { pending, error, perform } = useCredentialAction();
+  const baseUrl = baseUrlDraft ?? saved?.base_url ?? "";
+  const model = modelDraft ?? saved?.model ?? "";
+  const resetDrafts = () => {
+    setBaseUrlDraft(null);
+    setModelDraft(null);
+    setApiKey("");
+  };
+  return (
+    <Field orientation="responsive" className="settings-row">
+      <FieldContent>
+        <FieldLabel>{ENDPOINT_LABEL}</FieldLabel>
+        <FieldDescription>
+          Audio is sent to this server for transcription. Reports and translation
+          still use OpenRouter. Changing to a different server clears the saved
+          key.
+        </FieldDescription>
+      </FieldContent>
+      <div className="settings-endpoint-control">
+        <Input
+          type="url"
+          autoComplete="off"
+          spellCheck={false}
+          aria-label={`${ENDPOINT_LABEL} Base URL`}
+          value={baseUrl}
+          disabled={pending}
+          placeholder="https://api.example.com/v1"
+          onChange={(event) => setBaseUrlDraft(event.currentTarget.value)}
+        />
+        <Input
+          autoComplete="off"
+          spellCheck={false}
+          aria-label={`${ENDPOINT_LABEL} Model`}
+          value={model}
+          disabled={pending}
+          placeholder="whisper-1"
+          onChange={(event) => setModelDraft(event.currentTarget.value)}
+        />
+        <Input
+          type="password"
+          autoComplete="off"
+          aria-label={`${ENDPOINT_LABEL} API key`}
+          value={apiKey}
+          disabled={pending}
+          placeholder={
+            saved?.api_key_configured
+              ? "Leave blank to keep the saved key"
+              : "API key (optional)"
+          }
+          onChange={(event) => setApiKey(event.currentTarget.value)}
+        />
+        <div className="settings-action-row">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={pending || !baseUrl.trim() || !model.trim()}
+            onClick={() =>
+              void perform(async () => {
+                await onSave({ baseUrl, model, apiKey });
+                resetDrafts();
+              })
+            }
+          >
+            <KeyRoundIcon data-icon="inline-start" />
+            Save
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={pending || !saved}
+            onClick={() =>
+              void perform(async () => {
+                await onDelete();
+                resetDrafts();
+              })
+            }
+          >
+            <Trash2Icon data-icon="inline-start" />
+            Delete
+          </Button>
+        </div>
+      </div>
+      <StatusBadge tone={saved ? "success" : "warning"}>
+        {saved
+          ? `Endpoint saved · ${saved.api_key_configured ? "API key saved" : "no API key"}`
+          : "Endpoint not set"}
       </StatusBadge>
       {error ? (
         <p role="alert" className="text-sm text-destructive">

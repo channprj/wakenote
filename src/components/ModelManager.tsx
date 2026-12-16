@@ -58,6 +58,8 @@ export function cloudCredentialLabel(providerRuntime: string): string | null {
     case "soniox-async-stt":
     case "soniox-realtime":
       return "Requires Soniox API key";
+    case "custom-endpoint-stt":
+      return "Requires an endpoint in Integrations";
     default:
       return null;
   }

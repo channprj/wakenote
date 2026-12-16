@@ -833,6 +833,12 @@ export interface MicrophoneCaptureStatus {
   level: LevelSnapshot;
 }
 
+export interface CustomEndpointStatus {
+  base_url: string;
+  model: string;
+  api_key_configured: boolean;
+}
+
 export interface AppSnapshot {
   settings: AppSettings;
   status: AppStatus;
@@ -845,5 +851,6 @@ export interface AppSnapshot {
   openrouter_key_configured: boolean;
   openai_key_configured: boolean;
   soniox_key_configured: boolean;
+  custom_endpoint: CustomEndpointStatus | null;
   dictionary_file_status: DictionaryFileStatus;
 }

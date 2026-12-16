@@ -91,6 +91,7 @@ describe("app state derivation", () => {
       "openai-gpt-4o-transcribe-diarize",
       "soniox-async-v5",
       "soniox-realtime-v5",
+      "custom-endpoint",
     ]);
     const whisperModels = models.filter(
       (model) => model.provider_runtime === "whisper-rs",
@@ -119,6 +120,16 @@ describe("app state derivation", () => {
       provider_runtime: "openrouter-stt",
       offline: false,
       status: "ready",
+    });
+    const openRouter = models.find(
+      (model) => model.id === "openrouter-qwen3-asr-flash",
+    )!;
+    expect(models.find((model) => model.id === "custom-endpoint")).toEqual({
+      ...openRouter,
+      id: "custom-endpoint",
+      display_name: "Custom endpoint · OpenAI-compatible",
+      engine: "OpenAI-compatible",
+      provider_runtime: "custom-endpoint-stt",
     });
     expect(
       models.find((model) => model.id === "openai-gpt-transcribe"),

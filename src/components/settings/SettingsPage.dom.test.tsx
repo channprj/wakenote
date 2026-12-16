@@ -12,6 +12,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/lib/app-state";
+import type { AppSnapshot } from "@/lib/types";
 import { SettingsPage } from "./SettingsPage";
 import type { SettingsActions } from "./types";
 
@@ -139,6 +140,8 @@ function makeActions(): SettingsActions {
     onDeleteOpenAiApiKey: vi.fn(),
     onSaveSonioxApiKey: vi.fn(),
     onDeleteSonioxApiKey: vi.fn(),
+    onSaveCustomEndpoint: vi.fn(),
+    onDeleteCustomEndpoint: vi.fn(),
   };
 }
 
@@ -1393,6 +1396,110 @@ describe("SettingsPage interactions", () => {
     expect(actions.onDeleteSonioxApiKey).toHaveBeenCalledOnce();
 
     expect(screen.getByText("OpenRouter reports")).toBeTruthy();
+  });
+
+  function renderEndpoint(
+    saved: AppSnapshot["custom_endpoint"] = null,
+    actions = makeActions(),
+  ) {
+    const page = (custom_endpoint: AppSnapshot["custom_endpoint"]) => (
+      <SettingsPage
+        section="integrations"
+        onSectionChange={() => {}}
+        snapshot={{ ...mockSnapshot(), custom_endpoint }}
+        actions={actions}
+      />
+    );
+    const view = render(page(saved));
+    const field = (name: string) =>
+      screen.getByLabelText(
+        `OpenAI-compatible endpoint ${name}`,
+      ) as HTMLInputElement;
+    const baseUrl = field("Base URL");
+    const row = within(baseUrl.closest(".settings-row") as HTMLElement);
+    return {
+      actions,
+      baseUrl,
+      model: field("Model"),
+      apiKey: field("API key"),
+      row,
+      save: row.getByRole("button", { name: /Save/ }) as HTMLButtonElement,
+      remove: row.getByRole("button", { name: /Delete/ }) as HTMLButtonElement,
+      poll: (next: AppSnapshot["custom_endpoint"]) => view.rerender(page(next)),
+    };
+  }
+
+  const savedEndpoint = {
+    base_url: "https://api.example.com/v1",
+    model: "whisper-1",
+    api_key_configured: true,
+  };
+
+  it.each(["", "endpoint-secret"])(
+    "saves a custom endpoint with API key %j",
+    async (key) => {
+      const user = userEvent.setup();
+      const endpoint = renderEndpoint();
+      expect(endpoint.row.getByText("Endpoint not set")).toBeTruthy();
+      await user.type(endpoint.baseUrl, "https://api.example.com/v1");
+      expect(endpoint.save.disabled).toBe(true);
+      await user.type(endpoint.model, "whisper-1");
+      if (key) await user.type(endpoint.apiKey, key);
+      await user.click(endpoint.save);
+      expect(endpoint.actions.onSaveCustomEndpoint).toHaveBeenCalledWith({
+        baseUrl: "https://api.example.com/v1",
+        model: "whisper-1",
+        apiKey: key,
+      });
+      await waitFor(() => expect(endpoint.apiKey.value).toBe(""));
+      endpoint.poll({ ...savedEndpoint, api_key_configured: Boolean(key) });
+      expect(endpoint.baseUrl.value).toBe("https://api.example.com/v1");
+      expect(endpoint.model.value).toBe("whisper-1");
+      expect(
+        endpoint.row.getByText(
+          `Endpoint saved · ${key ? "API key saved" : "no API key"}`,
+        ),
+      ).toBeTruthy();
+    },
+  );
+
+  it("keeps endpoint edits across polling and a failed save", async () => {
+    const user = userEvent.setup();
+    const actions = makeActions();
+    actions.onSaveCustomEndpoint = vi
+      .fn()
+      .mockRejectedValue("Base URL is not reachable");
+    const endpoint = renderEndpoint(savedEndpoint, actions);
+    expect(endpoint.baseUrl.value).toBe("https://api.example.com/v1");
+    expect(endpoint.model.value).toBe("whisper-1");
+    expect(endpoint.apiKey.value).toBe("");
+
+    await user.clear(endpoint.model);
+    await user.type(endpoint.model, "other-model");
+    await user.type(endpoint.apiKey, "endpoint-secret");
+    endpoint.poll({ ...savedEndpoint });
+    expect(endpoint.model.value).toBe("other-model");
+    await user.click(endpoint.save);
+
+    expect((await endpoint.row.findByRole("alert")).textContent).toBe(
+      "Base URL is not reachable",
+    );
+    expect(endpoint.baseUrl.value).toBe("https://api.example.com/v1");
+    expect(endpoint.model.value).toBe("other-model");
+    expect(endpoint.apiKey.value).toBe("endpoint-secret");
+  });
+
+  it("deletes a custom endpoint and clears its inputs", async () => {
+    const user = userEvent.setup();
+    const endpoint = renderEndpoint(savedEndpoint);
+    await user.type(endpoint.apiKey, "endpoint-secret");
+    await user.click(endpoint.remove);
+    expect(endpoint.actions.onDeleteCustomEndpoint).toHaveBeenCalledOnce();
+    await waitFor(() => expect(endpoint.apiKey.value).toBe(""));
+    endpoint.poll(null);
+    expect(endpoint.baseUrl.value).toBe("");
+    expect(endpoint.model.value).toBe("");
+    expect(endpoint.remove.disabled).toBe(true);
   });
 
   it("only emits solid caption colors and both opacity boundaries", async () => {
