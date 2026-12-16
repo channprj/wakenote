@@ -1,17 +1,20 @@
 use std::path::PathBuf;
 
-use wakenote::cloud_transcription::{CustomEndpoint, FailureCategory, TranscriptionCredentials};
+use wakenote::cloud_transcription::{
+    CustomEndpoint, FailureCategory, TranscriptionCredentials, TranscriptionFailure,
+};
 use wakenote::dictionary::DictionaryContext;
 use wakenote::queue::{QueueIssueCode, QueueIssueSeverity, QueueJobStatus, TranscriptionQueue};
 use wakenote::recorder::{ChunkMetadata, ChunkSource, TranscriptionStatus, encode_wav_to_m4a};
 use wakenote::settings::{DictionaryEntry, TranscriptionLanguage};
 use wakenote::transcription::{
-    DecodedSegmentQuality, RuntimeTranscriber, Transcriber, TranscriptArtifactReason,
-    TranscriptionError, TranscriptionJobOutcome, TranscriptionRequest, TranscriptionWorker,
-    TranscriptionWorkerOptions, WhisperTranscriber, apply_outcome, apply_outcome_at,
-    decode_audio_for_whisper, default_whisper_context_parameters, model_supports_live_partials,
-    should_skip_low_signal_audio, should_suppress_low_confidence_decode,
-    should_suppress_transcript_artifact, transcript_artifact_reason,
+    DecodedSegmentQuality, FallbackTranscriber, RuntimeTranscriber, Transcriber,
+    TranscriptArtifactReason, TranscriptionError, TranscriptionJobOutcome, TranscriptionRequest,
+    TranscriptionWorker, TranscriptionWorkerOptions, WhisperTranscriber, apply_outcome,
+    apply_outcome_at, decode_audio_for_whisper, default_whisper_context_parameters,
+    model_supports_live_partials, should_skip_low_signal_audio,
+    should_suppress_low_confidence_decode, should_suppress_transcript_artifact,
+    transcript_artifact_reason,
 };
 
 use chrono::TimeZone;
@@ -1083,4 +1086,60 @@ fn custom_endpoint_model_without_a_saved_endpoint_points_to_settings() {
         failure.safe_message,
         "Custom endpoint is not configured; add its URL and model in Settings > Integrations"
     );
+}
+
+struct BillingLimitTranscriber;
+
+impl Transcriber for BillingLimitTranscriber {
+    fn transcribe(&self, _: TranscriptionRequest<'_>) -> Result<String, TranscriptionError> {
+        Err(TranscriptionError::Failure(TranscriptionFailure {
+            provider: Some("OpenAI"),
+            http_status: Some(429),
+            provider_code: Some("insufficient_quota".into()),
+            safe_message: "OpenAI quota exhausted".into(),
+            category: FailureCategory::BillingLimit,
+        }))
+    }
+}
+
+#[test]
+fn cost_limit_fallback_can_retry_on_another_api_provider() {
+    let (base_url, server) = serve_once("200 OK", r#"{"text":"from the endpoint"}"#);
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let audio_path = tmp.path().join("sample.wav");
+    std::fs::write(&audio_path, b"audio bytes").expect("audio");
+    let endpoint = CustomEndpoint::new(&base_url, "example-transcribe-2", "").expect("endpoint");
+    let runtime = RuntimeTranscriber::for_archival_with_credentials(
+        tmp.path(),
+        TranscriptionCredentials::default().with_custom_endpoint(Some(endpoint)),
+    )
+    .expect("transcriber");
+
+    let execution = FallbackTranscriber::configured(
+        BillingLimitTranscriber,
+        runtime,
+        Some("custom-endpoint".into()),
+        false,
+        false,
+    )
+    .transcribe_execution(TranscriptionRequest {
+        language_hints: &[],
+        audio_path: &audio_path,
+        model_id: "openai-gpt-transcribe",
+        language: TranscriptionLanguage::Ko,
+        dictionary: &DictionaryContext::default(),
+    })
+    .expect("fallback transcript");
+    let (head, _) = server.join().expect("server");
+
+    assert!(head.starts_with("post /v1/audio/transcriptions "), "{head}");
+    assert_eq!(execution.text, "from the endpoint");
+    assert_eq!(execution.requested_model_id, "openai-gpt-transcribe");
+    assert_eq!(execution.effective_model_id, "custom-endpoint");
+    assert_eq!(
+        execution.fallback_from_model_id.as_deref(),
+        Some("openai-gpt-transcribe")
+    );
+    let usage = execution.usage.expect("usage");
+    assert_eq!(usage.provider.as_deref(), Some("Custom endpoint"));
 }

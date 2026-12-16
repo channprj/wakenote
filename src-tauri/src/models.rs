@@ -246,7 +246,9 @@ pub fn validate_model_options(
             .as_deref()
             .and_then(|fallback_id| models.iter().find(|model| model.id == fallback_id))
             .is_some_and(|fallback| {
-                fallback.offline
+                // A billing limit covers the whole provider account, so an API
+                // fallback has to bill a different provider.
+                (fallback.offline || fallback.engine != primary.engine)
                     && fallback.id != primary.id
                     && matches!(fallback.status, ModelStatus::Installed | ModelStatus::Ready)
                     && fallback.capabilities.file_transcription
@@ -2199,27 +2201,77 @@ mod tests {
         assert!(optional.cost_limit_fallback_enabled);
     }
 
+    fn cost_limit_fallback_enabled(
+        registry: &[ModelDescriptor],
+        primary_id: &str,
+        fallback_id: &str,
+    ) -> bool {
+        let normalized = validate_model_options(
+            registry,
+            primary_id,
+            &crate::settings::TranscriptionOptions {
+                streaming_enabled: false,
+                cost_limit_fallback_enabled: true,
+                cost_limit_fallback_model_id: Some(fallback_id.into()),
+            },
+        );
+        assert_eq!(
+            normalized.cost_limit_fallback_model_id.as_deref(),
+            Some(fallback_id)
+        );
+        normalized.cost_limit_fallback_enabled
+    }
+
     #[test]
     fn unavailable_fallback_keeps_its_id_but_cannot_enable() {
         let registry = default_model_registry().into_values().collect::<Vec<_>>();
         for fallback_id in [
             "whisper-medium",
-            "openrouter-qwen3-asr-flash",
             "missing-local-model",
+            "openai-gpt-transcribe",
+            "openai-gpt-4o-transcribe-diarize",
+            "openai-gpt-live-transcribe",
+            "soniox-realtime-v5",
         ] {
-            let normalized = validate_model_options(
-                &registry,
-                "openai-gpt-transcribe",
-                &crate::settings::TranscriptionOptions {
-                    streaming_enabled: false,
-                    cost_limit_fallback_enabled: true,
-                    cost_limit_fallback_model_id: Some(fallback_id.into()),
-                },
+            assert!(
+                !cost_limit_fallback_enabled(&registry, "openai-gpt-transcribe", fallback_id),
+                "{fallback_id}"
             );
-            assert!(!normalized.cost_limit_fallback_enabled, "{fallback_id}");
-            assert_eq!(
-                normalized.cost_limit_fallback_model_id.as_deref(),
-                Some(fallback_id)
+        }
+    }
+
+    #[test]
+    fn api_models_from_another_provider_can_be_cost_limit_fallbacks() {
+        let registry = default_model_registry().into_values().collect::<Vec<_>>();
+        for (primary_id, fallback_id) in [
+            ("openai-gpt-transcribe", "openrouter-qwen3-asr-flash"),
+            ("openai-gpt-transcribe", "soniox-async-v5"),
+            ("openai-gpt-transcribe", "custom-endpoint"),
+            ("soniox-realtime-v5", "openai-gpt-transcribe"),
+            (
+                "openrouter-qwen3-asr-flash",
+                "openai-gpt-4o-transcribe-diarize",
+            ),
+        ] {
+            assert!(
+                cost_limit_fallback_enabled(&registry, primary_id, fallback_id),
+                "{primary_id} -> {fallback_id}"
+            );
+        }
+        for (primary_id, fallback_id) in [
+            // A billing limit covers the whole provider account.
+            ("soniox-realtime-v5", "soniox-async-v5"),
+            // Speaker turns would be lost.
+            (
+                "openai-gpt-4o-transcribe-diarize",
+                "openrouter-qwen3-asr-flash",
+            ),
+            // Fallback recovers API charges only.
+            ("whisper-medium", "openai-gpt-transcribe"),
+        ] {
+            assert!(
+                !cost_limit_fallback_enabled(&registry, primary_id, fallback_id),
+                "{primary_id} -> {fallback_id}"
             );
         }
     }

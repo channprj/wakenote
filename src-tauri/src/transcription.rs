@@ -198,7 +198,7 @@ pub trait Transcriber {
 #[derive(Debug, Clone)]
 pub struct FallbackTranscriber<P, L> {
     primary: P,
-    local: L,
+    secondary: L,
     fallback_model_id: Option<String>,
     fallback_supports_diarization: bool,
     diarization_required: bool,
@@ -207,14 +207,14 @@ pub struct FallbackTranscriber<P, L> {
 impl<P, L> FallbackTranscriber<P, L> {
     pub fn new(
         primary: P,
-        local: L,
+        secondary: L,
         fallback_model_id: impl Into<String>,
         fallback_supports_diarization: bool,
         diarization_required: bool,
     ) -> Self {
         Self {
             primary,
-            local,
+            secondary,
             fallback_model_id: Some(fallback_model_id.into()),
             fallback_supports_diarization,
             diarization_required,
@@ -223,14 +223,14 @@ impl<P, L> FallbackTranscriber<P, L> {
 
     pub fn configured(
         primary: P,
-        local: L,
+        secondary: L,
         fallback_model_id: Option<String>,
         fallback_supports_diarization: bool,
         diarization_required: bool,
     ) -> Self {
         Self {
             primary,
-            local,
+            secondary,
             fallback_model_id,
             fallback_supports_diarization,
             diarization_required,
@@ -262,7 +262,7 @@ impl<P: Transcriber, L: Transcriber> Transcriber for FallbackTranscriber<P, L> {
                     model_id: fallback_model_id,
                     ..request
                 };
-                match self.local.transcribe_execution(fallback_request) {
+                match self.secondary.transcribe_execution(fallback_request) {
                     Ok(mut execution) => {
                         execution.requested_model_id = requested_model_id.clone();
                         execution.effective_model_id = fallback_model_id.to_string();
