@@ -2649,13 +2649,17 @@ fn process_dictation_recording(
         .iter()
         .find(|model| model.id == dictation_model)
         .is_some_and(|model| model.capabilities.diarization);
+    let cancel_app = app.clone();
     let transcriber = FallbackTranscriber::configured(
         transcriber.clone(),
         transcriber,
         fallback_model_id,
         fallback_supports_diarization,
         diarization_required,
-    );
+    )
+    .with_cancellation(Arc::new(move || {
+        !dictation_operation_is_active(&cancel_app, operation_id)
+    }));
     let dictionary = DictionaryContext::from_settings(&settings);
     let ((archive_result, archive_elapsed), result, transcription_elapsed) = if matches!(
         dictation_model.as_str(),
@@ -8040,16 +8044,17 @@ fn spawn_transcription_job(
 
         let cancel_backend = backend_state.clone();
         let job_id = started.job.id;
+        let is_cancelled: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || {
+            cancel_backend
+                .lock()
+                .map(|backend| backend.transcription_job_was_cancelled(job_id))
+                .unwrap_or(true)
+        });
         let transcriber = match started.credentials.and_then(|credentials| {
             let replay = started.job.replay_recorded_audio.then(|| {
                 wakenote::recorded_realtime::RecordedRealtimeOptions {
                     credentials: credentials.clone(),
-                    is_cancelled: Arc::new(move || {
-                        cancel_backend
-                            .lock()
-                            .map(|backend| backend.transcription_job_was_cancelled(job_id))
-                            .unwrap_or(true)
-                    }),
+                    is_cancelled: is_cancelled.clone(),
                 }
             });
             RuntimeTranscriber::for_archival_with_credentials(started.model_directory, credentials)
@@ -8088,7 +8093,8 @@ fn spawn_transcription_job(
             },
             started.fallback_supports_diarization,
             started.diarization_required,
-        );
+        )
+        .with_cancellation(is_cancelled);
         let worker = TranscriptionWorker::with_options_and_dictionary(
             fallback,
             TranscriptionWorkerOptions {

@@ -195,13 +195,14 @@ pub trait Transcriber {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct FallbackTranscriber<P, L> {
     primary: P,
     secondary: L,
     fallback_model_id: Option<String>,
     fallback_supports_diarization: bool,
     diarization_required: bool,
+    is_cancelled: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
 }
 
 impl<P, L> FallbackTranscriber<P, L> {
@@ -218,6 +219,7 @@ impl<P, L> FallbackTranscriber<P, L> {
             fallback_model_id: Some(fallback_model_id.into()),
             fallback_supports_diarization,
             diarization_required,
+            is_cancelled: None,
         }
     }
 
@@ -234,7 +236,15 @@ impl<P, L> FallbackTranscriber<P, L> {
             fallback_model_id,
             fallback_supports_diarization,
             diarization_required,
+            is_cancelled: None,
         }
+    }
+
+    /// An API fallback is a second paid request, so it must not start once the
+    /// caller has given up on the result.
+    pub fn with_cancellation(mut self, is_cancelled: Arc<dyn Fn() -> bool + Send + Sync>) -> Self {
+        self.is_cancelled = Some(is_cancelled);
+        self
     }
 }
 
@@ -254,7 +264,8 @@ impl<P: Transcriber, L: Transcriber> Transcriber for FallbackTranscriber<P, L> {
                 let Some(fallback_model_id) = self.fallback_model_id.as_deref() else {
                     return Err(primary);
                 };
-                if self.diarization_required && !self.fallback_supports_diarization {
+                let cancelled = self.is_cancelled.as_ref().is_some_and(|check| check());
+                if (self.diarization_required && !self.fallback_supports_diarization) || cancelled {
                     return Err(primary);
                 }
                 let requested_model_id = request.model_id.to_string();
@@ -2429,6 +2440,30 @@ mod tests {
         assert_eq!(primary_calls[0].0, local_calls[0].0);
         assert_eq!(primary_calls[0].2, local_calls[0].2);
         assert_eq!(primary_calls[0].3, local_calls[0].3);
+    }
+
+    #[test]
+    fn fallback_transcriber_does_not_start_the_fallback_for_a_cancelled_job() {
+        let primary = ScriptedTranscriber::new(Err(billing_failure()));
+        let secondary = ScriptedTranscriber::new(Ok("must not run".into()));
+        let fallback =
+            FallbackTranscriber::new(primary, secondary.clone(), "soniox-async-v5", false, false)
+                .with_cancellation(Arc::new(|| true));
+        let directory = tempfile::tempdir().expect("tempdir");
+        let audio = directory.path().join("capture.wav");
+
+        let error = fallback
+            .transcribe_execution(TranscriptionRequest {
+                language_hints: &[],
+                audio_path: &audio,
+                model_id: "openai-gpt-transcribe",
+                language: TranscriptionLanguage::Ko,
+                dictionary: &DictionaryContext::default(),
+            })
+            .expect_err("cancelled");
+
+        assert!(error.is_billing_limit());
+        assert!(secondary.calls.lock().expect("calls").is_empty());
     }
 
     #[test]
