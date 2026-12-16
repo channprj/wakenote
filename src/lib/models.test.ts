@@ -154,6 +154,19 @@ describe("transcription model capabilities", () => {
       "custom-endpoint",
     ]);
     expect(fallbackIds("openai-gpt-4o-transcribe-diarize")).toEqual([]);
+    expect(
+      availableFallbackModels(
+        [
+          ...models,
+          {
+            ...models.find((model) => model.id === "openai-gpt-transcribe")!,
+            id: "openai-whisper-1",
+            engine: "OpenAI Whisper",
+          },
+        ],
+        models.find((candidate) => candidate.id === "openai-gpt-transcribe"),
+      ).map((candidate) => candidate.id),
+    ).not.toContain("openai-whisper-1");
 
     const primary = models.find(
       (candidate) => candidate.id === "openai-gpt-transcribe",

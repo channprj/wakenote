@@ -86,6 +86,9 @@ export function resolveMeetingModelId(
   return available[0]?.id ?? "";
 }
 
+const billingProvider = (model: ModelDescriptor) =>
+  model.provider_runtime.split("-")[0];
+
 // Mirrors validate_model_options in src-tauri/src/models.rs.
 function isCostLimitFallback(
   primary: ModelDescriptor,
@@ -94,8 +97,10 @@ function isCostLimitFallback(
   return (
     candidate.id !== primary.id &&
     // A billing limit covers the whole provider account, so an API fallback
-    // has to bill a different provider.
-    (candidate.offline || candidate.engine !== primary.engine) &&
+    // has to bill a different provider. Runtime ids start with that provider:
+    // openai-stt, openai-realtime, soniox-...
+    (candidate.offline ||
+      billingProvider(candidate) !== billingProvider(primary)) &&
     candidate.capabilities.file_transcription &&
     (candidate.status === "ready" || candidate.status === "installed") &&
     (!primary.capabilities.diarization || candidate.capabilities.diarization)

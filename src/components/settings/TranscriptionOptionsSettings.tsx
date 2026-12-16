@@ -105,11 +105,6 @@ export function TranscriptionOptionsSettings({
     (model) => model.id === fallbackId,
   );
   const unavailableFallback = fallbackChoices.persistedIsUnavailable;
-  const missingCredential =
-    selectedFallback &&
-    !credentialsSaved(credentials, selectedFallback.provider_runtime)
-      ? cloudCredentialLabel(selectedFallback.provider_runtime)
-      : null;
   const streamingCapability =
     selectedModel?.capabilities.streaming ?? "unsupported";
   const streamingDescription =
@@ -120,6 +115,12 @@ export function TranscriptionOptionsSettings({
         : "The selected model does not support streaming.";
   const fallbackAllowed = Boolean(selectedModel && !selectedModel.offline);
   const fallbackCanEnable = fallbackAllowed && Boolean(selectedFallback);
+  const missingCredential =
+    fallbackAllowed &&
+    selectedFallback &&
+    !credentialsSaved(credentials, selectedFallback.provider_runtime)
+      ? cloudCredentialLabel(selectedFallback.provider_runtime)
+      : null;
 
   const patchOptions = (next: AppSettings["transcription_options"]) =>
     onPatch({ transcription_options: next });

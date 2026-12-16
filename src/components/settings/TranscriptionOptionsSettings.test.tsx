@@ -139,6 +139,25 @@ describe("TranscriptionOptionsSettings", () => {
       { soniox_key_configured: false },
     );
     expect(screen.getByText("Requires Soniox API key")).toBeTruthy();
+
+    cleanup();
+    renderOptions(
+      "soniox-realtime-v5",
+      { ...options, cost_limit_fallback_model_id: "openai-gpt-transcribe" },
+      readyLocalModels(),
+      { openai_key_configured: false },
+    );
+    expect(screen.getByText("Requires OpenAI API key")).toBeTruthy();
+
+    // An on-device primary never uses the fallback, so its key does not matter.
+    cleanup();
+    renderOptions(
+      "whisper-medium",
+      { ...options, cost_limit_fallback_model_id: "openai-gpt-transcribe" },
+      readyLocalModels(),
+      { openai_key_configured: false },
+    );
+    expect(screen.queryByText("Requires OpenAI API key")).toBeNull();
   });
 
   it("keeps an unavailable persisted fallback visible", () => {
