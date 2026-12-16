@@ -394,7 +394,7 @@ Save or delete keys in **Settings › Integrations › External AI API keys**:
 
 Selecting a cloud model sends audio and supported context to that provider. Connectivity, retention, rate limits, privacy, and billing follow the provider account. Missing keys and classified provider failures remain visible on the selected job; WakeNote does not silently switch cloud providers.
 
-**Cost-limit fallback** is opt-in. For a cloud model, choose an installed compatible on-device model and enable the switch. WakeNote retries once only when the primary API response is classified as an exhausted balance or spend limit. Other authentication, provider, transport, decoding, and content failures do not trigger fallback. Requested, effective, and fallback model IDs are stored in provenance metadata.
+**Cost-limit fallback** is opt-in. For a cloud model, choose a **Fallback model** and enable the switch. The list offers installed on-device models and file-capable API models from a different provider, such as Soniox or the OpenAI-compatible endpoint when the primary model is OpenAI. A balance or spend limit covers the whole provider account, so models from the primary model's provider are not listed. When the primary model separates speakers, only fallbacks that also separate speakers are listed. An API fallback needs its own key or endpoint in **Settings › Integrations**, and the picker shows a warning while it is missing. Each job checks the fallback against the model that runs it, so dictation or reprocessing with a model from the fallback model's provider runs without fallback even though the switch stays on. WakeNote retries once only when the primary API response is classified as an exhausted balance or spend limit. Other authentication, provider, transport, decoding, and content failures do not trigger fallback. Requested, effective, and fallback model IDs are stored in provenance metadata.
 
 ### OpenAI-compatible endpoint
 
@@ -420,7 +420,7 @@ WakeNote sends each audio file, or each section of a long meeting, as a `multipa
 
 The server must answer with JSON that contains a `text` field. WakeNote waits up to 10 minutes for each request.
 
-The endpoint handles transcription only. Realtime preview, streaming, and speaker separation are not available with it, and reports, translation, and Enhanced Prompt still use OpenRouter. Dictionary terms are not sent to the server, but WakeNote still applies Dictionary correction to the returned text. Its requests appear as **Not priced** in API usage and cost, and **Cost-limit fallback** does not apply because WakeNote cannot recognize the server's billing errors.
+The endpoint handles transcription only. Realtime preview, streaming, and speaker separation are not available with it, and reports, translation, and Enhanced Prompt still use OpenRouter. Dictionary terms are not sent to the server, but WakeNote still applies Dictionary correction to the returned text. Its requests appear as **Not priced** in API usage and cost. As the primary model it never triggers **Cost-limit fallback**, because WakeNote cannot recognize the server's billing errors, but it can be the fallback model for another provider. If the endpoint forwards to the primary model's provider, such as OpenAI, it shares that account's limit and the fallback fails too.
 
 ### Transcription API usage and cost
 
@@ -683,7 +683,7 @@ Deletion waits until the active transcription worker acknowledges cancellation s
 - Verify the matching provider key and account status without pasting the key into logs or issue reports.
 - Check network connectivity, provider rate limits, request-size limits, and billing state.
 - Retry explicitly from Activity after correcting the cause.
-- WakeNote preserves the selected provider on ordinary failures. Only an enabled on-device cost-limit fallback handles a classified billing-limit response.
+- WakeNote preserves the selected provider on ordinary failures. Only an enabled cost-limit fallback handles a classified billing-limit response. When the fallback is an API model and also fails, the error names it; check that model's key or endpoint too.
 
 For an OpenAI-compatible endpoint, the HTTP status in the error narrows the cause:
 

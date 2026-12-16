@@ -265,7 +265,7 @@ Model descriptors define selectable contexts, streaming, diarization, and fallba
 
 ### Explicit network use
 
-Local models are the default. Cloud runtimes require a saved provider key, or a saved endpoint for the OpenAI-compatible runtime, and retain the selected model on failure. WakeNote does not silently switch between cloud providers. A user-enabled cost-limit fallback is narrower: it retries once with a selected ready on-device model only for a classified billing-limit failure.
+Local models are the default. Cloud runtimes require a saved provider key, or a saved endpoint for the OpenAI-compatible runtime, and retain the selected model on failure. WakeNote does not silently switch between cloud providers. The one exception is a user-enabled cost-limit fallback: it retries once, only for a classified billing-limit failure, with a selected ready on-device model or a file-capable API model from a different provider. Models from the same provider are refused because a billing limit covers the whole provider account; the provider is the first segment of the descriptor's `provider_runtime`, such as `openai` in both `openai-stt` and `openai-realtime`.
 
 ### Provider isolation with shared result contracts
 
