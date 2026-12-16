@@ -86,16 +86,29 @@ export function resolveMeetingModelId(
   return available[0]?.id ?? "";
 }
 
-export function isReadyOnDeviceFallback(model: ModelDescriptor) {
+// Mirrors validate_model_options in src-tauri/src/models.rs.
+function isCostLimitFallback(
+  primary: ModelDescriptor,
+  candidate: ModelDescriptor,
+) {
   return (
-    model.offline &&
-    model.capabilities.file_transcription &&
-    (model.status === "ready" || model.status === "installed")
+    candidate.id !== primary.id &&
+    // A billing limit covers the whole provider account, so an API fallback
+    // has to bill a different provider.
+    (candidate.offline || candidate.engine !== primary.engine) &&
+    candidate.capabilities.file_transcription &&
+    (candidate.status === "ready" || candidate.status === "installed") &&
+    (!primary.capabilities.diarization || candidate.capabilities.diarization)
   );
 }
 
-export function availableFallbackModels(models: ModelDescriptor[]) {
-  return models.filter(isReadyOnDeviceFallback);
+export function availableFallbackModels(
+  models: ModelDescriptor[],
+  primary: ModelDescriptor | undefined,
+) {
+  return primary
+    ? models.filter((candidate) => isCostLimitFallback(primary, candidate))
+    : [];
 }
 
 export function normalizeTranscriptionOptions(
@@ -119,17 +132,10 @@ export function normalizeTranscriptionOptions(
   }
 
   const fallback = models.find(
-    (candidate) =>
-      candidate.id === requested.cost_limit_fallback_model_id &&
-      candidate.id !== model.id,
+    (candidate) => candidate.id === requested.cost_limit_fallback_model_id,
   );
   const fallbackAvailable =
-    !model.offline &&
-    Boolean(
-      fallback &&
-        isReadyOnDeviceFallback(fallback) &&
-        (!model.capabilities.diarization || fallback.capabilities.diarization),
-    );
+    !model.offline && Boolean(fallback && isCostLimitFallback(model, fallback));
   normalized.cost_limit_fallback_enabled =
     requested.cost_limit_fallback_enabled && fallbackAvailable;
   return normalized;

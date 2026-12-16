@@ -128,19 +128,50 @@ describe("transcription model capabilities", () => {
     ).toBe(false);
   });
 
-  it("offers only ready on-device file models for fallback", () => {
+  it("offers ready on-device models and API models from other providers for fallback", () => {
     const models = mockModels().map((candidate) =>
       candidate.id === "whisper-medium"
         ? { ...candidate, status: "ready" as const }
         : candidate,
     );
-    expect(
-      availableFallbackModels(models).map((candidate) => candidate.id),
-    ).toEqual(["whisper-medium"]);
+    const fallbackIds = (primaryId: string) =>
+      availableFallbackModels(
+        models,
+        models.find((candidate) => candidate.id === primaryId),
+      ).map((candidate) => candidate.id);
+
+    expect(fallbackIds("openai-gpt-transcribe")).toEqual([
+      "whisper-medium",
+      "openrouter-qwen3-asr-flash",
+      "soniox-async-v5",
+      "custom-endpoint",
+    ]);
+    expect(fallbackIds("soniox-realtime-v5")).toEqual([
+      "whisper-medium",
+      "openrouter-qwen3-asr-flash",
+      "openai-gpt-transcribe",
+      "openai-gpt-4o-transcribe-diarize",
+      "custom-endpoint",
+    ]);
+    expect(fallbackIds("openai-gpt-4o-transcribe-diarize")).toEqual([]);
 
     const primary = models.find(
       (candidate) => candidate.id === "openai-gpt-transcribe",
     );
+    expect(
+      normalizeTranscriptionOptions(primary, models, {
+        streaming_enabled: false,
+        cost_limit_fallback_enabled: true,
+        cost_limit_fallback_model_id: "soniox-async-v5",
+      }).cost_limit_fallback_enabled,
+    ).toBe(true);
+    expect(
+      normalizeTranscriptionOptions(primary, models, {
+        streaming_enabled: false,
+        cost_limit_fallback_enabled: true,
+        cost_limit_fallback_model_id: "openai-gpt-4o-transcribe-diarize",
+      }).cost_limit_fallback_enabled,
+    ).toBe(false);
     const normalized = normalizeTranscriptionOptions(primary, models, {
       streaming_enabled: false,
       cost_limit_fallback_enabled: true,

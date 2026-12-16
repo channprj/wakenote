@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings, mockModels } from "@/lib/app-state";
-import type { AppSettings, ModelDescriptor } from "@/lib/types";
+import type { AppSettings, AppSnapshot, ModelDescriptor } from "@/lib/types";
 import {
   TranscriptionOptionsSettings,
   transcriptionFallbackOptions,
@@ -24,6 +24,7 @@ function renderOptions(
   selectedModel: string,
   options: Partial<AppSettings["transcription_options"]> = {},
   models: ModelDescriptor[] = readyLocalModels(),
+  credentials: Partial<AppSnapshot> = {},
 ) {
   const onPatch = vi.fn();
   render(
@@ -37,6 +38,13 @@ function renderOptions(
         },
       }}
       models={models}
+      credentials={{
+        openrouter_key_configured: true,
+        openai_key_configured: true,
+        soniox_key_configured: true,
+        custom_endpoint: null,
+        ...credentials,
+      }}
       onPatch={onPatch}
     />,
   );
@@ -87,7 +95,7 @@ describe("TranscriptionOptionsSettings", () => {
     });
   });
 
-  it("shows only ready on-device fallback choices", () => {
+  it("offers ready on-device models and file-capable API models from other providers", () => {
     const choices = transcriptionFallbackOptions(
       readyLocalModels(),
       "openai-gpt-transcribe",
@@ -96,7 +104,41 @@ describe("TranscriptionOptionsSettings", () => {
     expect(choices.options.map((option) => option.label)).toEqual([
       "None",
       "Whisper Medium",
+      "OpenRouter · Qwen3 ASR Flash",
+      "Soniox · Async V6",
+      "Custom endpoint · OpenAI-compatible",
     ]);
+  });
+
+  it("enables an API fallback and warns until its credentials are saved", () => {
+    const options = {
+      cost_limit_fallback_enabled: true,
+      cost_limit_fallback_model_id: "custom-endpoint",
+    };
+    renderOptions("openai-gpt-transcribe", options);
+    expect(
+      screen.getByRole("switch", { name: "Cost-limit fallback" }).getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(screen.getByText("Requires an endpoint in Integrations")).toBeTruthy();
+
+    cleanup();
+    renderOptions("openai-gpt-transcribe", options, readyLocalModels(), {
+      custom_endpoint: {
+        base_url: "https://api.example.com/v1",
+        model: "whisper-1",
+        api_key_configured: false,
+      },
+    });
+    expect(screen.queryByText("Requires an endpoint in Integrations")).toBeNull();
+
+    cleanup();
+    renderOptions(
+      "openai-gpt-transcribe",
+      { ...options, cost_limit_fallback_model_id: "soniox-async-v5" },
+      readyLocalModels(),
+      { soniox_key_configured: false },
+    );
+    expect(screen.getByText("Requires Soniox API key")).toBeTruthy();
   });
 
   it("keeps an unavailable persisted fallback visible", () => {

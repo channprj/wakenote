@@ -1,10 +1,11 @@
+import { cloudCredentialLabel } from "@/components/ModelManager";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   availableFallbackModels,
   formatModelLabel,
   normalizeTranscriptionOptions,
 } from "@/lib/models";
-import type { AppSettings, ModelDescriptor } from "@/lib/types";
+import type { AppSettings, AppSnapshot, ModelDescriptor } from "@/lib/types";
 import {
   SettingSelect,
   SettingSwitch,
@@ -13,13 +14,40 @@ import {
 
 const NO_FALLBACK = "__none__";
 
+type FallbackCredentials = Pick<
+  AppSnapshot,
+  | "openrouter_key_configured"
+  | "openai_key_configured"
+  | "soniox_key_configured"
+  | "custom_endpoint"
+>;
+
+function credentialsSaved(
+  credentials: FallbackCredentials,
+  providerRuntime: string,
+) {
+  switch (providerRuntime) {
+    case "openrouter-stt":
+      return credentials.openrouter_key_configured;
+    case "openai-stt":
+      return credentials.openai_key_configured;
+    case "soniox-async-stt":
+      return credentials.soniox_key_configured;
+    case "custom-endpoint-stt":
+      return credentials.custom_endpoint !== null;
+    default:
+      return true;
+  }
+}
+
 export function transcriptionFallbackOptions(
   models: ModelDescriptor[],
   selectedModelId: string | undefined,
   persistedFallbackId: string | null,
 ) {
-  const ready = availableFallbackModels(models).filter(
-    (model) => model.id !== selectedModelId,
+  const ready = availableFallbackModels(
+    models,
+    models.find((model) => model.id === selectedModelId),
   );
   const persistedIsUnavailable = Boolean(
     persistedFallbackId &&
@@ -49,10 +77,12 @@ export function transcriptionFallbackOptions(
 export function TranscriptionOptionsSettings({
   settings,
   models,
+  credentials,
   onPatch,
 }: {
   settings: AppSettings;
   models: ModelDescriptor[];
+  credentials: FallbackCredentials;
   onPatch: (patch: Partial<AppSettings>) => void;
 }) {
   const selectedModel = models.find(
@@ -75,6 +105,11 @@ export function TranscriptionOptionsSettings({
     (model) => model.id === fallbackId,
   );
   const unavailableFallback = fallbackChoices.persistedIsUnavailable;
+  const missingCredential =
+    selectedFallback &&
+    !credentialsSaved(credentials, selectedFallback.provider_runtime)
+      ? cloudCredentialLabel(selectedFallback.provider_runtime)
+      : null;
   const streamingCapability =
     selectedModel?.capabilities.streaming ?? "unsupported";
   const streamingDescription =
@@ -92,7 +127,7 @@ export function TranscriptionOptionsSettings({
   return (
     <SettingsCard
       title="Transcription options"
-      description="Capability-aware API behavior and on-device recovery."
+      description="Capability-aware API behavior and cost-limit recovery."
     >
       <SettingSwitch
         label="Streaming"
@@ -115,14 +150,14 @@ export function TranscriptionOptionsSettings({
       />
       <SettingSwitch
         label="Cost-limit fallback"
-        description="Retry once with the selected on-device model only when the API reports an exhausted balance or spend limit."
+        description="Retry once with the selected fallback model only when the API reports an exhausted balance or spend limit."
         checked={effective.cost_limit_fallback_enabled}
         disabled={!fallbackCanEnable}
         title={
           fallbackAllowed
             ? fallbackCanEnable
               ? undefined
-              : "Choose an available on-device model first"
+              : "Choose an available fallback model first"
             : "Fallback is only used from API models"
         }
         onCheckedChange={(enabled) =>
@@ -134,7 +169,7 @@ export function TranscriptionOptionsSettings({
       />
       <SettingSelect
         label="Fallback model"
-        description="Only installed, verified, file-capable on-device models are listed."
+        description="Lists ready on-device models and file-capable API models from a different provider."
         value={fallbackId ?? NO_FALLBACK}
         options={fallbackChoices.options}
         disabled={!fallbackAllowed}
@@ -150,6 +185,12 @@ export function TranscriptionOptionsSettings({
           })
         }
       />
+      {missingCredential && selectedFallback ? (
+        <div className="transcription-fallback-unavailable">
+          <span>{selectedFallback.display_name}</span>
+          <StatusBadge tone="warning">{missingCredential}</StatusBadge>
+        </div>
+      ) : null}
       {unavailableFallback && fallbackId ? (
         <div className="transcription-fallback-unavailable">
           <span>{formatModelLabel(fallbackId, models)}</span>

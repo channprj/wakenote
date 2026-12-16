@@ -80,6 +80,7 @@ export function ModelsSettings({
       <TranscriptionOptionsSettings
         settings={settings}
         models={models}
+        credentials={snapshot}
         onPatch={actions.onPatch}
       />
 
