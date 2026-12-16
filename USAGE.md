@@ -296,10 +296,11 @@ Use the Settings UI for normal configuration. The backend persists non-secret se
 | `openrouter-secrets.json` | OpenRouter API key |
 | `openai-secrets.json` | OpenAI API key |
 | `soniox-secrets.json` | Soniox API key |
+| `custom-endpoint-secrets.json` | OpenAI-compatible endpoint URL, model, and optional API key |
 | `list-visibility.json` | Hidden-item state without deleting source files |
 | `transcription-costs.json` | Bounded provider usage and local estimates |
 
-Do not put API keys in `settings.json`. The frontend receives only a configured/missing boolean for each provider.
+Do not put API keys in `settings.json`. The frontend receives only a configured/missing boolean for each provider, plus the URL and model of the OpenAI-compatible endpoint.
 
 ### Capture defaults
 
@@ -376,6 +377,7 @@ The model picker filters by context. A model that is valid for a saved file is n
 | OpenAI · GPT-4o Transcribe Diarize | `gpt-4o-transcribe-diarize` | File, Meeting | OpenAI key; supports speaker separation |
 | Soniox · Async V6 | `stt-async-v6` | File, Dictation, Meeting | Soniox key |
 | Soniox · Real-time V6 | `stt-rt-v6` | Realtime, Dictation | Soniox key; streaming required |
+| Custom endpoint · OpenAI-compatible | the model name you enter | File, Dictation, Meeting | Endpoint URL and model in Integrations |
 
 Plain `cargo test` leaves the optional `asr-sherpa` feature disabled to keep local Rust iteration lighter. The repository packaging path enables and bundles it automatically.
 
@@ -388,10 +390,37 @@ Save or delete keys in **Settings › Integrations › External AI API keys**:
 | OpenRouter | Qwen3 ASR Flash, transcript summaries, and detailed reports |
 | OpenAI | GPT file, realtime, and diarization transcription |
 | Soniox | Async V6 and Real-time V6 transcription |
+| OpenAI-compatible endpoint | File, Dictation, and Meeting transcription on a server you choose |
 
 Selecting a cloud model sends audio and supported context to that provider. Connectivity, retention, rate limits, privacy, and billing follow the provider account. Missing keys and classified provider failures remain visible on the selected job; WakeNote does not silently switch cloud providers.
 
 **Cost-limit fallback** is opt-in. For a cloud model, choose an installed compatible on-device model and enable the switch. WakeNote retries once only when the primary API response is classified as an exhausted balance or spend limit. Other authentication, provider, transport, decoding, and content failures do not trigger fallback. Requested, effective, and fallback model IDs are stored in provenance metadata.
+
+### OpenAI-compatible endpoint
+
+Use this to transcribe on your own server, or on any service that implements OpenAI's `POST /v1/audio/transcriptions`.
+
+1. Open **Settings › Integrations › External AI API keys › OpenAI-compatible endpoint**.
+2. Enter the **Base URL**, such as `https://api.example.com/v1`. Include the version path. A pasted URL that ends in `/audio/transcriptions` is shortened to the base URL. `http://` is accepted for servers on your own network, but it sends the audio and key unencrypted.
+3. Enter the **Model** name exactly as the server expects it.
+4. Enter the **API key** if the server needs one, then choose **Save**. Saving does not contact the server.
+5. Open **Settings › Models** and switch to **Custom endpoint · OpenAI-compatible**.
+
+When you edit a saved endpoint, a blank API key keeps the saved key only if the scheme, host, and port stay the same. Pointing the endpoint at a different server clears the key, so enter the new server's key when you change the URL.
+
+WakeNote sends each audio file, or each section of a long meeting, as a `multipart/form-data` request to `{Base URL}/audio/transcriptions`:
+
+| Part | Value |
+| --- | --- |
+| `Authorization` header | `Bearer <API key>`; omitted when no key is saved |
+| `Content-Length` header | Always sent; the upload is not chunked |
+| `file` | The recorded audio |
+| `model` | The model name you entered |
+| `language` | The selected language code; omitted for automatic detection |
+
+The server must answer with JSON that contains a `text` field. WakeNote waits up to 10 minutes for each request.
+
+The endpoint handles transcription only. Realtime preview, streaming, and speaker separation are not available with it, and reports, translation, and Enhanced Prompt still use OpenRouter. Dictionary terms are not sent to the server, but WakeNote still applies Dictionary correction to the returned text. Its requests appear as **Not priced** in API usage and cost.
 
 ### Transcription API usage and cost
 
@@ -638,7 +667,7 @@ Use the actual path if WakeNote is installed somewhere other than `/Applications
 
 - Confirm Transcription is on and Pause is off.
 - Open **Settings › Models**. Local jobs wait when their selected model is not installed or verified.
-- Open **Settings › Integrations**. Cloud jobs require the matching provider key.
+- Open **Settings › Integrations**. Cloud jobs require the matching provider key, or a saved endpoint for **Custom endpoint · OpenAI-compatible**.
 - Activity jobs retain the model chosen when they were queued; selecting a different global model does not rewrite existing jobs. Use reprocessing when you intend to choose a new model.
 
 ### Activity shows a warning instead of an error
@@ -655,6 +684,15 @@ Deletion waits until the active transcription worker acknowledges cancellation s
 - Check network connectivity, provider rate limits, request-size limits, and billing state.
 - Retry explicitly from Activity after correcting the cause.
 - WakeNote preserves the selected provider on ordinary failures. Only an enabled on-device cost-limit fallback handles a classified billing-limit response.
+
+For an OpenAI-compatible endpoint, the HTTP status in the error narrows the cause:
+
+| Status | Check |
+| --- | --- |
+| 401, 403 | The API key is missing or wrong. It is cleared when you change to a different server. |
+| 404 | The Base URL lacks its version path, such as `/v1`, or the server does not know the model. |
+| 413 | The recording exceeds the server's upload limit. Use a shorter recording or raise the limit. |
+| 502, 503, 504 | The server is down, at capacity, or took too long. Retry later from Activity. |
 
 ### Dictation records but does not type
 

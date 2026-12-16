@@ -74,6 +74,7 @@ Live callbacks push frames into bounded queues so filesystem or inference work d
 - advanced external commands;
 - OpenRouter file transcription;
 - OpenAI file, realtime, and diarization endpoints;
+- one user-configured OpenAI-compatible file transcription endpoint;
 - Soniox async REST and realtime WebSocket endpoints.
 
 `cloud_transcription.rs` owns shared cloud credentials and failure categories. `openai_realtime.rs` and `soniox_realtime.rs` keep provider protocols separate while sharing the provider-neutral request, partial, and final-result store in `cloud_realtime.rs`. `soniox_async.rs` owns Soniox upload, polling, result retrieval, and best-effort remote cleanup.
@@ -196,6 +197,7 @@ Tauri resolves the platform app-data directory for `com.chann.wakenote`. On macO
 | `openrouter-secrets.json` | OpenRouter API key only |
 | `openai-secrets.json` | OpenAI API key only |
 | `soniox-secrets.json` | Soniox API key only |
+| `custom-endpoint-secrets.json` | OpenAI-compatible endpoint URL, model, and optional API key |
 | `dictionary.txt` | Human-editable canonical terms and aliases |
 | `list-visibility.json` | Non-destructive hidden-item state per normalized save root |
 | `transcription-costs.json` | Bounded provider usage and local cost estimates |
@@ -263,11 +265,13 @@ Model descriptors define selectable contexts, streaming, diarization, and fallba
 
 ### Explicit network use
 
-Local models are the default. Cloud runtimes require a saved provider key and retain the selected model on failure. WakeNote does not silently switch between cloud providers. A user-enabled cost-limit fallback is narrower: it retries once with a selected ready on-device model only for a classified billing-limit failure.
+Local models are the default. Cloud runtimes require a saved provider key, or a saved endpoint for the OpenAI-compatible runtime, and retain the selected model on failure. WakeNote does not silently switch between cloud providers. A user-enabled cost-limit fallback is narrower: it retries once with a selected ready on-device model only for a classified billing-limit failure.
 
 ### Provider isolation with shared result contracts
 
 OpenAI and Soniox protocols have separate adapters and error parsing. They converge only at credential redaction, typed failures, realtime partial/final contracts, usage accounting, Dictionary correction, and artifact persistence.
+
+The OpenAI-compatible endpoint reuses the OpenAI multipart request but sends only `file`, `model`, and `language`, because compatible servers may reject fields they do not know. Its API key is stored with the URL it belongs to and is dropped when the URL's origin changes, so a key is never sent to a server it was not entered for.
 
 ### Recoverable history controls
 
