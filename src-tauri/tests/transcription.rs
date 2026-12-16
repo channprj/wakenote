@@ -1020,6 +1020,12 @@ fn custom_endpoint_failures_are_classified_without_exposing_the_response_or_key(
             r#"{"error":{"code":"request_too_large","message":"private"}}"#,
             FailureCategory::Provider,
         ),
+        // A followed redirect could resend the key over plain HTTP.
+        (
+            "302 Found\r\nLocation: /elsewhere",
+            "",
+            FailureCategory::Provider,
+        ),
         (
             "503 Service Unavailable",
             "<html>private</html>",

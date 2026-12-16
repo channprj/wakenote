@@ -357,7 +357,9 @@ pub enum CloudTranscriptionRequest {
     OpenAi {
         url: String,
         api_key: Option<String>,
-        timeout: Duration,
+        /// Limits the whole exchange, including a streamed response body.
+        /// `None` keeps the client limit, which restarts with each read.
+        timeout: Option<Duration>,
         file_name: String,
         mime_type: &'static str,
         audio: Vec<u8>,
@@ -437,6 +439,9 @@ impl ReqwestCloudTranscriptionTransport {
         let client = reqwest::blocking::Client::builder()
             .timeout(CLOUD_TRANSCRIPTION_TIMEOUT)
             .connect_timeout(CONNECT_TIMEOUT)
+            // An HTTPS to HTTP redirect on the same host and port would resend
+            // the API key in clear text.
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|_| CloudTranscriptionError::Request("Cloud"))?;
         Ok(Self { client })
@@ -470,7 +475,10 @@ impl ReqwestCloudTranscriptionTransport {
                 for (name, value) in fields {
                     form = form.text(name, value);
                 }
-                let mut request = self.client.post(url).timeout(timeout).multipart(form);
+                let mut request = self.client.post(url).multipart(form);
+                if let Some(timeout) = timeout {
+                    request = request.timeout(timeout);
+                }
                 if let Some(api_key) = api_key {
                     request = request.bearer_auth(api_key);
                 }
@@ -794,7 +802,7 @@ impl CloudTranscriptionClient {
         let request = CloudTranscriptionRequest::OpenAi {
             url: OPENAI_TRANSCRIPTIONS_URL.to_string(),
             api_key: Some(api_key),
-            timeout: CLOUD_TRANSCRIPTION_TIMEOUT,
+            timeout: None,
             file_name: format!("audio.{format}"),
             mime_type,
             audio,
@@ -839,7 +847,7 @@ impl CloudTranscriptionClient {
             CloudTranscriptionRequest::OpenAi {
                 url: format!("{}/audio/transcriptions", endpoint.base_url),
                 api_key: endpoint.api_key.clone(),
-                timeout: CUSTOM_ENDPOINT_TIMEOUT,
+                timeout: Some(CUSTOM_ENDPOINT_TIMEOUT),
                 file_name: format!("audio.{format}"),
                 mime_type,
                 audio,
@@ -1091,6 +1099,54 @@ mod tests {
     }
 
     #[test]
+    fn a_stream_that_keeps_sending_outlasts_the_client_timeout() {
+        use std::io::{Read, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let url = format!("http://{}", listener.local_addr().expect("address"));
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let mut request = Vec::new();
+            while !request.ends_with(b"--\r\n") {
+                let mut chunk = [0; 1024];
+                let read = stream.read(&mut chunk).expect("request");
+                assert_ne!(read, 0);
+                request.extend_from_slice(&chunk[..read]);
+            }
+            write!(stream, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n").expect("head");
+            for line in 0..6 {
+                std::thread::sleep(Duration::from_millis(200));
+                writeln!(stream, "{line}").expect("line");
+            }
+        });
+        let transport = ReqwestCloudTranscriptionTransport {
+            client: reqwest::blocking::Client::builder()
+                .timeout(Duration::from_millis(800))
+                .build()
+                .expect("client"),
+        };
+        let mut lines = Vec::new();
+
+        transport
+            .execute_stream(
+                CloudTranscriptionRequest::OpenAi {
+                    url,
+                    api_key: None,
+                    timeout: None,
+                    file_name: "audio.wav".into(),
+                    mime_type: "audio/wav",
+                    audio: b"audio bytes".to_vec(),
+                    fields: Vec::new(),
+                },
+                &mut |line| lines.push(line.to_string()),
+            )
+            .expect("stream");
+        server.join().expect("server");
+
+        assert_eq!(lines, ["0", "1", "2", "3", "4", "5"]);
+    }
+
+    #[test]
     fn openai_stream_rejects_malformed_missing_and_duplicate_done_events() {
         for body in [
             "data: not-json",
@@ -1192,17 +1248,18 @@ mod tests {
         let CloudTranscriptionRequest::OpenAi {
             url,
             api_key,
+            timeout,
             file_name,
             mime_type,
             audio,
             fields,
-            ..
         } = &requests[0]
         else {
             panic!("OpenAI request")
         };
         assert_eq!(*url, OPENAI_TRANSCRIPTIONS_URL);
         assert_eq!(api_key.as_deref(), Some("sk-openai-secret"));
+        assert_eq!(*timeout, None);
         assert_eq!(file_name, "audio.m4a");
         assert_eq!(*mime_type, "audio/mp4");
         assert_eq!(audio, b"audio bytes");
