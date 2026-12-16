@@ -1,11 +1,12 @@
 import { KeyRoundIcon, Trash2Icon } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ComponentProps, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Field,
   FieldContent,
   FieldDescription,
   FieldLabel,
+  FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -254,91 +255,101 @@ function CustomEndpointRow({
     setApiKey("");
   };
   return (
-    <Field orientation="responsive" className="settings-row">
-      <FieldContent>
-        <FieldLabel>{ENDPOINT_LABEL}</FieldLabel>
-        <FieldDescription>
-          Audio is sent to this server for transcription. Reports and translation
-          still use OpenRouter. Changing to a different server clears the saved
-          key.
-        </FieldDescription>
-      </FieldContent>
-      <div className="settings-endpoint-control">
-        <Input
-          type="url"
-          autoComplete="off"
-          spellCheck={false}
-          aria-label={`${ENDPOINT_LABEL} Base URL`}
-          value={baseUrl}
-          disabled={pending}
-          placeholder="https://api.example.com/v1"
-          onChange={(event) => setBaseUrlDraft(event.currentTarget.value)}
-        />
-        <Input
-          autoComplete="off"
-          spellCheck={false}
-          aria-label={`${ENDPOINT_LABEL} Model`}
-          value={model}
-          disabled={pending}
-          placeholder="whisper-1"
-          onChange={(event) => setModelDraft(event.currentTarget.value)}
-        />
-        <Input
-          type="password"
-          autoComplete="off"
-          aria-label={`${ENDPOINT_LABEL} API key`}
-          value={apiKey}
-          disabled={pending}
-          placeholder={
-            saved?.api_key_configured
-              ? "Leave blank to keep the saved key"
-              : "API key (optional)"
-          }
-          onChange={(event) => setApiKey(event.currentTarget.value)}
-        />
-        <div className="settings-action-row">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={pending || !baseUrl.trim() || !model.trim()}
-            onClick={() =>
-              void perform(async () => {
-                await onSave({ baseUrl, model, apiKey });
-                resetDrafts();
-              })
-            }
-          >
-            <KeyRoundIcon data-icon="inline-start" />
-            Save
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={pending || !saved}
-            onClick={() =>
-              void perform(async () => {
-                await onDelete();
-                resetDrafts();
-              })
-            }
-          >
-            <Trash2Icon data-icon="inline-start" />
-            Delete
-          </Button>
-        </div>
-      </div>
-      <StatusBadge tone={saved ? "success" : "warning"}>
-        {saved
-          ? `Endpoint saved · ${saved.api_key_configured ? "API key saved" : "no API key"}`
-          : "Endpoint not set"}
-      </StatusBadge>
+    <Field className="settings-row">
+      <FieldTitle>{ENDPOINT_LABEL}</FieldTitle>
+      <FieldDescription>
+        Audio is sent to this server for transcription. Reports and translation
+        still use OpenRouter. Changing to a different server clears the saved
+        key.
+      </FieldDescription>
+      <EndpointInput
+        label="Base URL"
+        type="url"
+        value={baseUrl}
+        disabled={pending}
+        placeholder="https://api.example.com/v1"
+        onChange={(event) => setBaseUrlDraft(event.currentTarget.value)}
+      />
+      <EndpointInput
+        label="Model"
+        value={model}
+        disabled={pending}
+        placeholder="whisper-1"
+        onChange={(event) => setModelDraft(event.currentTarget.value)}
+      />
+      <EndpointInput
+        label="API key"
+        type="password"
+        value={apiKey}
+        disabled={pending}
+        placeholder={
+          saved?.api_key_configured
+            ? "Leave blank to keep the saved key"
+            : "Optional"
+        }
+        onChange={(event) => setApiKey(event.currentTarget.value)}
+      />
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       ) : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={pending || !baseUrl.trim() || !model.trim()}
+          onClick={() =>
+            void perform(async () => {
+              await onSave({ baseUrl, model, apiKey });
+              resetDrafts();
+            })
+          }
+        >
+          <KeyRoundIcon data-icon="inline-start" />
+          Save
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={pending || !saved}
+          onClick={() =>
+            void perform(async () => {
+              await onDelete();
+              resetDrafts();
+            })
+          }
+        >
+          <Trash2Icon data-icon="inline-start" />
+          Delete
+        </Button>
+        <StatusBadge tone={saved ? "success" : "warning"}>
+          {saved
+            ? `Endpoint saved · ${saved.api_key_configured ? "API key saved" : "no API key"}`
+            : "Endpoint not set"}
+        </StatusBadge>
+      </div>
+    </Field>
+  );
+}
+
+function EndpointInput({
+  label,
+  ...props
+}: { label: string } & ComponentProps<typeof Input>) {
+  const id = useId();
+  return (
+    <Field className="gap-1">
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input
+        id={id}
+        autoComplete="off"
+        spellCheck={false}
+        aria-label={`${ENDPOINT_LABEL} ${label}`}
+        {...props}
+      />
     </Field>
   );
 }
