@@ -247,8 +247,9 @@ pub fn validate_model_options(
             .and_then(|fallback_id| models.iter().find(|model| model.id == fallback_id))
             .is_some_and(|fallback| {
                 // A billing limit covers the whole provider account, so an API
-                // fallback has to bill a different provider.
-                (fallback.offline || fallback.engine != primary.engine)
+                // fallback has to bill a different provider. Runtime ids start
+                // with that provider: openai-stt, openai-realtime, soniox-...
+                (fallback.offline || billing_provider(fallback) != billing_provider(primary))
                     && fallback.id != primary.id
                     && matches!(fallback.status, ModelStatus::Installed | ModelStatus::Ready)
                     && fallback.capabilities.file_transcription
@@ -257,6 +258,10 @@ pub fn validate_model_options(
     normalized.cost_limit_fallback_enabled =
         requested.cost_limit_fallback_enabled && fallback_available;
     normalized
+}
+
+fn billing_provider(model: &ModelDescriptor) -> &str {
+    model.provider_runtime.split('-').next().unwrap_or_default()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2274,6 +2279,25 @@ mod tests {
                 "{primary_id} -> {fallback_id}"
             );
         }
+    }
+
+    #[test]
+    fn a_registry_entry_on_the_same_runtime_provider_is_not_a_fallback() {
+        let mut registry = default_model_registry().into_values().collect::<Vec<_>>();
+        let mut renamed = registry
+            .iter()
+            .find(|model| model.id == "openai-gpt-transcribe")
+            .expect("built-in OpenAI model")
+            .clone();
+        renamed.id = "openai-whisper-1".into();
+        renamed.engine = "OpenAI Whisper".into();
+        registry.push(renamed);
+
+        assert!(!cost_limit_fallback_enabled(
+            &registry,
+            "openai-gpt-transcribe",
+            "openai-whisper-1"
+        ));
     }
 
     fn descriptor(id: &str, checksum_sha256: Option<&str>) -> ModelDescriptor {
