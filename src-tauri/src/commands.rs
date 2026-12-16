@@ -807,17 +807,27 @@ impl Default for AppBackend {
     }
 }
 
+/// Keeps the user's fallback switch even when the selected model cannot use
+/// that fallback. Each job and dictation run checks it against its own model,
+/// and switching back to a compatible model should find it still on.
+fn saved_transcription_options(
+    models: &[ModelDescriptor],
+    settings: &AppSettings,
+) -> TranscriptionOptions {
+    let requested = &settings.transcription_options;
+    TranscriptionOptions {
+        cost_limit_fallback_enabled: requested.cost_limit_fallback_enabled,
+        ..validate_model_options(models, &settings.selected_model, requested)
+    }
+}
+
 impl AppBackend {
     pub fn load_from_dir(root: impl AsRef<std::path::Path>) -> Result<Self, PersistenceError> {
         let persistence = AppPersistence::new(root);
         persistence.protect_private_storage()?;
         let mut settings = persistence.load_settings()?.unwrap_or_default();
         let models = model_registry_snapshot(expand_user_path(&settings.model_directory));
-        settings.transcription_options = validate_model_options(
-            &models,
-            &settings.selected_model,
-            &settings.transcription_options,
-        );
+        settings.transcription_options = saved_transcription_options(&models, &settings);
         Ok(Self {
             live_webhook: None,
             diagnostic_log_attached: false,
@@ -1003,11 +1013,7 @@ impl AppBackend {
         candidate.apply_patch(patch);
         candidate.live_transcription_webhook.validate()?;
         let models = model_registry_snapshot(expand_user_path(&candidate.model_directory));
-        candidate.transcription_options = validate_model_options(
-            &models,
-            &candidate.selected_model,
-            &candidate.transcription_options,
-        );
+        candidate.transcription_options = saved_transcription_options(&models, &candidate);
         if let Some(persistence) = &self.persistence {
             persistence
                 .save_settings(&candidate)

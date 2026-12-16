@@ -4274,6 +4274,38 @@ fn queued_transcription_keeps_the_options_present_when_it_was_enqueued() {
     assert_eq!(started.transcription_options, queued_options);
 }
 
+#[test]
+fn switching_the_primary_model_keeps_the_saved_fallback_choice() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let mut backend = AppBackend::default();
+    let fallback = TranscriptionOptions {
+        streaming_enabled: false,
+        cost_limit_fallback_enabled: true,
+        cost_limit_fallback_model_id: Some("soniox-async-v5".into()),
+    };
+    backend.update_settings(SettingsPatch {
+        model_directory: Some(tmp.path().to_string_lossy().to_string()),
+        selected_model: Some("openai-gpt-transcribe".into()),
+        transcription_options: Some(fallback.clone()),
+        ..SettingsPatch::default()
+    });
+
+    // Soniox cannot back itself up, but the choice must survive the round trip.
+    for model in ["soniox-realtime-v5", "openai-gpt-transcribe"] {
+        backend.update_settings(SettingsPatch {
+            selected_model: Some(model.into()),
+            ..SettingsPatch::default()
+        });
+    }
+
+    let saved = backend.settings().transcription_options;
+    assert!(saved.cost_limit_fallback_enabled);
+    assert_eq!(
+        saved.cost_limit_fallback_model_id,
+        fallback.cost_limit_fallback_model_id
+    );
+}
+
 fn same_studio_microphones() -> Vec<CaptureMicrophoneEntry> {
     vec![
         CaptureMicrophoneEntry {
