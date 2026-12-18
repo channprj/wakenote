@@ -317,7 +317,7 @@ Settings patches are clamped or normalized by the Rust backend.
 | Secondary microphone | none | one input, including the same physical microphone as Primary |
 | Microphone processing | Merge Audio | Separated Audio / Merge Audio / Priority Audio |
 | Threshold | `-40 dBFS` | `-90 … -10` |
-| Voice-aware Auto Level | `on` | Local RNN speech detection, adaptive digital gain, clipping protection, and hardware input-volume recommendations when the microphone allows them |
+| Voice-aware Auto Level | `on` | Local RNN speech detection, adaptive digital gain, and digital peak limiting |
 | Mic input volume | Current macOS value | `0 … 100%`; system-authoritative and not reset with recording defaults |
 | Attack | `200 ms` | `50 … 2,000 ms` |
 | Release | `1,000 ms` | `250 … 5,000 ms` |
@@ -650,11 +650,10 @@ Use the actual path if WakeNote is installed somewhere other than `/Applications
 - Verify that the pinned device is present. WakeNote reconnects to the same device rather than silently replacing it with another physical input.
 - Both slots may use the same physical microphone. WakeNote opens that device once and feeds both slots from that capture. `System Default` is supported as Primary even when it routes to the Secondary device.
 - Watch each microphone status row for Active, Waiting, or Reconnecting state.
-- The input-volume row mirrors macOS. `Digital auto level only` means the device exposes no writable hardware volume; capture remains available and the row is intentionally read-only.
+- The input-volume slider sets the macOS input level from 0 to 100% on supported devices. Capture also works with read-only microphones.
 - Some USB interfaces manage gain with a physical knob and do not expose a macOS input-volume property.
-- With **Voice-aware Auto Level** enabled, WakeNote detects speech locally and may move a writable macOS input slider during capture. Each physical microphone is leveled once. Slots that share a microphone use that same pass.
-- `Hardware + digital auto level` combines macOS input-volume recommendations with adaptive digital gain. `Digital auto level only` keeps the local digital protection when the device is read-only.
-- Disable **Voice-aware Auto Level** to use `Manual system volume`. Samples already clipped by the microphone's analog-to-digital converter cannot be reconstructed; lower the physical gain when clipping persists.
+- **Voice-aware Auto Level** adjusts captured audio digitally and uses the macOS volume you set. Slots that share a microphone use the same processing pass.
+- If the microphone clips at the chosen volume, lower the input slider or the microphone's physical gain.
 
 ### The level moves but no chunk starts
 

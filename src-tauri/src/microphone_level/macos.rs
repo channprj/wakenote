@@ -473,6 +473,12 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::*;
+    use crate::live_capture::AudioFrame;
+    use crate::microphone_level::MicrophoneLevelService;
+    use crate::settings::CaptureMicrophoneEntry;
+    use crate::voice_leveling::{
+        AudioFrameProcessor, VoiceAwareMicrophoneProcessor, VoiceLevelingPolicy,
+    };
 
     #[derive(Clone, Default)]
     struct FakeAudioObjectApi {
@@ -723,7 +729,7 @@ mod tests {
 
     #[test]
     #[ignore = "mutates and restores the default macOS input volume"]
-    fn core_audio_default_input_volume_round_trip() {
+    fn core_audio_auto_level_preserves_system_input_volume() {
         if std::env::var("WAKENOTE_TEST_CORE_AUDIO_VOLUME").as_deref() != Ok("1") {
             return;
         }
@@ -736,12 +742,37 @@ mod tests {
             uid: uid.clone(),
             volume_percent: before.volume_percent,
         };
-        let requested = if before.volume_percent >= 95 {
-            before.volume_percent - 5
-        } else {
-            before.volume_percent + 5
+        let microphone = CaptureMicrophoneEntry {
+            id: "default".into(),
+            label: "System Default".into(),
+            core_audio_uid: Some(uid),
         };
-        let after = backend.write_volume(&uid, requested).unwrap();
-        assert!(after.volume_percent.abs_diff(requested) <= 1);
+        let service = MicrophoneLevelService::new(backend.clone());
+        for (requested, tolerance) in [(100, 0), (65, 1)] {
+            let applied = service.set_volume(&microphone, requested).unwrap();
+            let applied = applied.volume_percent.unwrap();
+            assert!(applied.abs_diff(requested) <= tolerance);
+            let mut processor =
+                VoiceAwareMicrophoneProcessor::new(48_000, VoiceLevelingPolicy::new(true));
+            let start = chrono::Utc::now();
+            for frame in 1..=500 {
+                processor.process(AudioFrame {
+                    samples: vec![1.0; 480],
+                    duration_ms: 10,
+                    captured_at: start + chrono::TimeDelta::milliseconds(frame * 10),
+                });
+            }
+            assert!(processor.take_warning().is_none());
+            let after = service
+                .level_for(&microphone)
+                .unwrap()
+                .volume_percent
+                .unwrap();
+            assert_eq!(
+                after, applied,
+                "Auto Level changed the macOS input volume from {applied}%"
+            );
+            println!("Core Audio input volume stayed at {after}%");
+        }
     }
 }

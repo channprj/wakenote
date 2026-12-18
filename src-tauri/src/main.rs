@@ -124,9 +124,7 @@ use wakenote::transcription_cost::{
     TranscriptionCostSnapshot, estimated_provider_cost_usd, ledger_path,
 };
 use wakenote::updater::RESTART_GATE;
-use wakenote::voice_leveling::{
-    ServiceHardwareLevelControl, VoiceAwareMicrophoneProcessor, VoiceLevelingPolicy,
-};
+use wakenote::voice_leveling::{VoiceAwareMicrophoneProcessor, VoiceLevelingPolicy};
 use wakenote::{debug_log, log_error, log_event};
 
 mod app_updater;
@@ -3136,7 +3134,6 @@ fn start_dictation_capture(
         .ok_or_else(|| "Voice-aware Auto Level policy is unavailable".to_string())?;
     for resolved in resolution.ready {
         let slot = resolved.input.slot;
-        let configured_microphone = resolved.input.device.clone();
         let callback_app = app.clone();
         let callback_throttle = callback_throttle.clone();
         let emit_waveform = move |frame: &AudioFrame| {
@@ -3149,9 +3146,6 @@ fn start_dictation_capture(
             );
             overlay::emit_dictation_waveform_levels(&callback_app, levels);
         };
-        // A second slot on an already-open device must not build another
-        // voice-leveling processor. That processor would read and later write
-        // the same hardware gain.
         let shares_open_device = state
             .lock()
             .map_err(|error| error.to_string())?
@@ -3163,27 +3157,12 @@ fn start_dictation_capture(
                 .map_err(|error| error.to_string())?
                 .attach_shared_slot(operation_id, resolved.input, resolved.config, emit_waveform)
         } else {
-            let hardware_control = app
-                .try_state::<MicrophoneLevelState>()
-                .map(|state| state.inner().clone())
-                .and_then(|service| {
-                    service
-                        .level_for(&configured_microphone)
-                        .ok()
-                        .filter(|level| level.writable && level.volume_percent.is_some())
-                        .map(|_| {
-                            ServiceHardwareLevelControl::new(service, configured_microphone.clone())
-                        })
-                });
             let sample_rate = resolved
                 .config
                 .sample_rate
                 .ok_or_else(|| "Dictation microphone sample rate is unavailable".to_string())?;
-            let processor = VoiceAwareMicrophoneProcessor::new(
-                sample_rate,
-                voice_leveling_policy.clone(),
-                hardware_control,
-            );
+            let processor =
+                VoiceAwareMicrophoneProcessor::new(sample_rate, voice_leveling_policy.clone());
             state
                 .lock()
                 .map_err(|error| error.to_string())?
@@ -5395,11 +5374,6 @@ fn start_manual_meeting_recording(
         configured.core_audio_uid.as_deref(),
     )
     .map_err(|error| error.to_string())?;
-    let configured_microphone = CaptureMicrophoneEntry {
-        id: resolved.device_id.clone(),
-        label: resolved.device_name.clone(),
-        core_audio_uid: resolved.core_audio_uid.clone(),
-    };
     let microphone_rate = resolved.sample_rate;
     let started_at = Utc::now();
     let title = format!(
@@ -5425,21 +5399,7 @@ fn start_manual_meeting_recording(
         .try_state::<VoiceLevelingPolicy>()
         .map(|state| state.inner().clone())
         .ok_or_else(|| "Voice-aware Auto Level policy is unavailable".to_string())?;
-    let hardware_control = app
-        .try_state::<MicrophoneLevelState>()
-        .map(|state| state.inner().clone())
-        .and_then(|service| {
-            service
-                .level_for(&configured_microphone)
-                .ok()
-                .filter(|level| level.writable && level.volume_percent.is_some())
-                .map(|_| ServiceHardwareLevelControl::new(service, configured_microphone.clone()))
-        });
-    let processor = VoiceAwareMicrophoneProcessor::new(
-        microphone_rate,
-        voice_leveling_policy,
-        hardware_control,
-    );
+    let processor = VoiceAwareMicrophoneProcessor::new(microphone_rate, voice_leveling_policy);
 
     let mut microphone = LiveCaptureRuntime::new(CpalAudioInput);
     if let Err(error) = microphone.start_processed(
@@ -6086,11 +6046,6 @@ fn start_live_capture_slot_runtime(
         requested_core_audio_uid.clone(),
     )
     .map_err(|error| error.to_string())?;
-    let configured_microphone = CaptureMicrophoneEntry {
-        id: resolved.device_id.clone(),
-        label: resolved.device_name.clone(),
-        core_audio_uid: resolved.core_audio_uid.clone(),
-    };
     if requested_device_id != "default" && resolved.used_fallback_device {
         return Err(format!(
             "{} is disconnected; waiting for the same device",
@@ -6204,21 +6159,7 @@ fn start_live_capture_slot_runtime(
             .map_err(|error| error.to_string())?
             .attach_slot(slot, &capture_config, frame_callback)
     } else {
-        let hardware_control = app
-            .try_state::<MicrophoneLevelState>()
-            .map(|state| state.inner().clone())
-            .and_then(|service| {
-                service
-                    .level_for(&configured_microphone)
-                    .ok()
-                    .filter(|level| level.writable && level.volume_percent.is_some())
-                    .map(|_| ServiceHardwareLevelControl::new(service, configured_microphone))
-            });
-        let processor = VoiceAwareMicrophoneProcessor::new(
-            sample_rate,
-            voice_leveling_policy,
-            hardware_control,
-        );
+        let processor = VoiceAwareMicrophoneProcessor::new(sample_rate, voice_leveling_policy);
         live_state
             .lock()
             .map_err(|error| error.to_string())?

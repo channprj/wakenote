@@ -158,7 +158,7 @@ export function AudioSettings({
         />
         <SettingSwitch
           label="Voice-aware Auto Level"
-          description="Detect speech locally, prevent repeated clipping, and raise quiet voices. The system input slider may move while recording."
+          description="Detect speech locally and raise quiet voices without changing the macOS input volume."
           checked={settings.voice_auto_level_enabled}
           onCheckedChange={(voice_auto_level_enabled) =>
             actions.onPatch({ voice_auto_level_enabled })
@@ -322,7 +322,6 @@ function MicrophoneInputVolumeRows({
     );
     const available = level?.available === true;
     const writable = available && level.writable;
-    const autoLevelEnabled = snapshot.settings.voice_auto_level_enabled;
     const value = level?.volume_percent ?? 0;
     const label =
       configured.length === 1
@@ -330,18 +329,14 @@ function MicrophoneInputVolumeRows({
         : `${index === 0 ? "Primary" : "Secondary"} Input Volume`;
     const valueLabel = !available
       ? "Unavailable"
-      : autoLevelEnabled
-        ? writable
-          ? "Hardware + digital auto level"
-          : "Digital auto level only"
-        : "Manual system volume";
+      : !writable
+        ? "Read-only"
+        : undefined;
     const description = !available
       ? (level?.error ?? "This microphone is not currently available.")
       : !writable
         ? "This microphone does not expose writable macOS input volume."
-        : autoLevelEnabled
-          ? "Current macOS input volume. Auto Level may adjust it while recording."
-          : "Current macOS input volume. It may also change outside WakeNote.";
+        : "Current macOS input volume.";
 
     return (
       <SettingSlider

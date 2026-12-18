@@ -1,17 +1,12 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use sonora::config::{AdaptiveDigital, FixedDigital, GainController2};
 use sonora::{AudioProcessing, Config, StreamConfig};
 
 use crate::live_capture::AudioFrame;
-use crate::microphone_level::{
-    MicrophoneLevelError, MicrophoneLevelService, MicrophoneVolumeBackend,
-};
-use crate::settings::CaptureMicrophoneEntry;
 
 pub trait AudioFrameProcessor: Send {
     fn process(&mut self, frame: AudioFrame) -> Vec<AudioFrame>;
@@ -88,95 +83,20 @@ impl TenMillisecondPacketizer {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VoiceLevelingMode {
-    Disabled,
-    Hybrid,
-    DigitalOnly,
-    PassThrough,
-}
-
-pub trait HardwareLevelControl: Send {
-    fn current_percent(&self) -> Result<u8, MicrophoneLevelError>;
-    fn set_percent(&mut self, volume_percent: u8) -> Result<u8, MicrophoneLevelError>;
-}
-
-pub struct ServiceHardwareLevelControl<B> {
-    service: Arc<MicrophoneLevelService<B>>,
-    microphone: CaptureMicrophoneEntry,
-}
-
-impl<B> ServiceHardwareLevelControl<B> {
-    pub fn new(
-        service: Arc<MicrophoneLevelService<B>>,
-        microphone: CaptureMicrophoneEntry,
-    ) -> Self {
-        Self {
-            service,
-            microphone,
-        }
-    }
-}
-
-impl<B: MicrophoneVolumeBackend> HardwareLevelControl for ServiceHardwareLevelControl<B> {
-    fn current_percent(&self) -> Result<u8, MicrophoneLevelError> {
-        let level = self.service.level_for(&self.microphone)?;
-        if !level.writable {
-            return Err(MicrophoneLevelError::ReadOnly(
-                self.microphone.label.clone(),
-            ));
-        }
-        level
-            .volume_percent
-            .ok_or_else(|| MicrophoneLevelError::VolumeUnavailable(self.microphone.label.clone()))
-    }
-
-    fn set_percent(&mut self, volume_percent: u8) -> Result<u8, MicrophoneLevelError> {
-        self.service
-            .set_volume(&self.microphone, volume_percent)?
-            .volume_percent
-            .ok_or_else(|| MicrophoneLevelError::VolumeUnavailable(self.microphone.label.clone()))
-    }
-}
-
-pub struct VoiceAwareMicrophoneProcessor<C: HardwareLevelControl> {
+pub struct VoiceAwareMicrophoneProcessor {
     sample_rate: u32,
     policy: VoiceLevelingPolicy,
     policy_generation: u64,
     enabled: bool,
     packetizer: TenMillisecondPacketizer,
     processing: Option<AudioProcessing>,
-    hardware_control: Option<C>,
-    hardware_percent: Option<u8>,
-    last_hardware_write_at: Option<Duration>,
-    processed_duration: Duration,
     terminal_fallback: bool,
     warning: Option<String>,
 }
 
-impl<C: HardwareLevelControl> VoiceAwareMicrophoneProcessor<C> {
-    pub fn new(
-        sample_rate: u32,
-        policy: VoiceLevelingPolicy,
-        mut hardware_control: Option<C>,
-    ) -> Self {
+impl VoiceAwareMicrophoneProcessor {
+    pub fn new(sample_rate: u32, policy: VoiceLevelingPolicy) -> Self {
         let snapshot = policy.snapshot();
-        let (hardware_percent, warning) = match hardware_control.as_ref() {
-            Some(control) => match control.current_percent() {
-                Ok(percent) => (Some(percent.min(100)), None),
-                Err(_) => {
-                    hardware_control = None;
-                    (
-                        None,
-                        Some(
-                            "Voice-aware Auto Level could not read the system input volume; using digital processing only"
-                                .to_string(),
-                        ),
-                    )
-                }
-            },
-            None => (None, None),
-        };
         Self {
             sample_rate,
             policy,
@@ -185,30 +105,10 @@ impl<C: HardwareLevelControl> VoiceAwareMicrophoneProcessor<C> {
             packetizer: TenMillisecondPacketizer::new(sample_rate),
             processing: snapshot
                 .enabled
-                .then(|| build_audio_processing(sample_rate, hardware_control.is_some())),
-            hardware_control,
-            hardware_percent,
-            last_hardware_write_at: None,
-            processed_duration: Duration::ZERO,
+                .then(|| build_audio_processing(sample_rate)),
             terminal_fallback: false,
-            warning,
+            warning: None,
         }
-    }
-
-    pub fn mode(&self) -> VoiceLevelingMode {
-        if !self.enabled {
-            VoiceLevelingMode::Disabled
-        } else if self.terminal_fallback {
-            VoiceLevelingMode::PassThrough
-        } else if self.hardware_control.is_some() {
-            VoiceLevelingMode::Hybrid
-        } else {
-            VoiceLevelingMode::DigitalOnly
-        }
-    }
-
-    pub fn take_warning(&mut self) -> Option<String> {
-        self.warning.take()
     }
 
     fn synchronize_policy(&mut self) {
@@ -225,61 +125,13 @@ impl<C: HardwareLevelControl> VoiceAwareMicrophoneProcessor<C> {
         self.packetizer.reset();
         self.processing = self
             .enabled
-            .then(|| build_audio_processing(self.sample_rate, self.hardware_control.is_some()));
-        self.last_hardware_write_at = None;
-        self.processed_duration = Duration::ZERO;
+            .then(|| build_audio_processing(self.sample_rate));
         self.terminal_fallback = false;
         self.warning = None;
     }
-
-    fn apply_recommendation_at(&mut self, recommended_percent: u8, at: Duration) {
-        let Some(current_percent) = self.hardware_percent else {
-            return;
-        };
-        let recommended_percent = recommended_percent.min(100);
-        if recommended_percent == current_percent {
-            return;
-        }
-        let minimum_interval = if recommended_percent < current_percent {
-            Duration::from_millis(100)
-        } else {
-            Duration::from_millis(250)
-        };
-        let interval_elapsed = self
-            .last_hardware_write_at
-            .map_or(at >= minimum_interval, |last| {
-                at.saturating_sub(last) >= minimum_interval
-            });
-        if !interval_elapsed {
-            return;
-        }
-
-        let result = self
-            .hardware_control
-            .as_mut()
-            .expect("hardware percent requires a controller")
-            .set_percent(recommended_percent);
-        match result {
-            Ok(applied) => {
-                self.hardware_percent = Some(applied.min(100));
-                self.last_hardware_write_at = Some(at);
-            }
-            Err(_) => {
-                self.hardware_control = None;
-                self.hardware_percent = None;
-                self.processing = Some(build_audio_processing(self.sample_rate, false));
-                if self.warning.is_none() {
-                    self.warning = Some(
-                        "Voice-aware Auto Level could not adjust the system input volume; continuing with digital processing only"
-                            .to_string(),
-                    );
-                }
-            }
-        }
-    }
 }
 
-impl<C: HardwareLevelControl> AudioFrameProcessor for VoiceAwareMicrophoneProcessor<C> {
+impl AudioFrameProcessor for VoiceAwareMicrophoneProcessor {
     fn process(&mut self, frame: AudioFrame) -> Vec<AudioFrame> {
         self.synchronize_policy();
         if !self.enabled || self.terminal_fallback {
@@ -293,9 +145,6 @@ impl<C: HardwareLevelControl> AudioFrameProcessor for VoiceAwareMicrophoneProces
                 self.terminal_fallback = true;
                 return vec![original];
             };
-            if let Some(percent) = self.hardware_percent {
-                processing.set_stream_analog_level(percent_to_analog_level(percent));
-            }
             let source = packet.samples.clone();
             let mut processed = vec![0.0_f32; source.len()];
             let result = processing
@@ -318,12 +167,6 @@ impl<C: HardwareLevelControl> AudioFrameProcessor for VoiceAwareMicrophoneProces
                     }
                 })
                 .collect();
-            self.processed_duration += Duration::from_millis(10);
-            if self.hardware_control.is_some() {
-                let recommendation =
-                    analog_level_to_percent(processing.recommended_stream_analog_level());
-                self.apply_recommendation_at(recommendation, self.processed_duration);
-            }
             output.push(packet);
         }
         output
@@ -334,14 +177,14 @@ impl<C: HardwareLevelControl> AudioFrameProcessor for VoiceAwareMicrophoneProces
     }
 
     fn take_warning(&mut self) -> Option<String> {
-        VoiceAwareMicrophoneProcessor::take_warning(self)
+        self.warning.take()
     }
 }
 
-fn build_audio_processing(sample_rate: u32, input_volume_controller: bool) -> AudioProcessing {
+fn build_audio_processing(sample_rate: u32) -> AudioProcessing {
     let config = Config {
         gain_controller2: Some(GainController2 {
-            input_volume_controller,
+            input_volume_controller: false,
             adaptive_digital: Some(AdaptiveDigital {
                 headroom_db: 6.0,
                 max_gain_db: 30.0,
@@ -357,15 +200,6 @@ fn build_audio_processing(sample_rate: u32, input_volume_controller: bool) -> Au
         .config(config)
         .capture_config(StreamConfig::new(sample_rate, 1))
         .build()
-}
-
-fn percent_to_analog_level(percent: u8) -> i32 {
-    ((u32::from(percent.min(100)) * 255 + 50) / 100) as i32
-}
-
-fn analog_level_to_percent(level: i32) -> u8 {
-    let level = level.clamp(0, 255) as u32;
-    ((level * 100 + 127) / 255) as u8
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -407,7 +241,6 @@ mod tests {
     use super::*;
     use chrono::{TimeDelta, TimeZone, Utc};
     use std::path::Path;
-    use std::sync::Mutex;
 
     fn frame_at(sample_count: usize, sample_rate: u32, captured_at_ms: i64) -> AudioFrame {
         AudioFrame {
@@ -417,60 +250,8 @@ mod tests {
         }
     }
 
-    #[derive(Debug)]
-    struct NoHardwareControl;
-
-    impl HardwareLevelControl for NoHardwareControl {
-        fn current_percent(&self) -> Result<u8, MicrophoneLevelError> {
-            Err(MicrophoneLevelError::UnsupportedPlatform)
-        }
-
-        fn set_percent(&mut self, _volume_percent: u8) -> Result<u8, MicrophoneLevelError> {
-            Err(MicrophoneLevelError::UnsupportedPlatform)
-        }
-    }
-
-    #[derive(Clone)]
-    struct RecordingHardwareControl {
-        state: Arc<Mutex<(u8, Vec<u8>, bool)>>,
-    }
-
-    impl RecordingHardwareControl {
-        fn new(current: u8) -> Self {
-            Self {
-                state: Arc::new(Mutex::new((current, Vec::new(), false))),
-            }
-        }
-
-        fn failing(current: u8) -> Self {
-            Self {
-                state: Arc::new(Mutex::new((current, Vec::new(), true))),
-            }
-        }
-
-        fn writes(&self) -> Vec<u8> {
-            self.state.lock().unwrap().1.clone()
-        }
-    }
-
-    impl HardwareLevelControl for RecordingHardwareControl {
-        fn current_percent(&self) -> Result<u8, MicrophoneLevelError> {
-            Ok(self.state.lock().unwrap().0)
-        }
-
-        fn set_percent(&mut self, volume_percent: u8) -> Result<u8, MicrophoneLevelError> {
-            let mut state = self.state.lock().unwrap();
-            if state.2 {
-                return Err(MicrophoneLevelError::Backend("test failure".into()));
-            }
-            state.0 = volume_percent;
-            state.1.push(volume_percent);
-            Ok(volume_percent)
-        }
-    }
-
-    fn process_in_10ms_frames<C: HardwareLevelControl>(
-        processor: &mut VoiceAwareMicrophoneProcessor<C>,
+    fn process_in_10ms_frames(
+        processor: &mut VoiceAwareMicrophoneProcessor,
         samples: &[f32],
         sample_rate: u32,
     ) -> Vec<f32> {
@@ -563,8 +344,7 @@ mod tests {
     fn quiet_voice_is_raised_after_vad_warm_up() {
         let input = quiet_voice_fixture_repeated(3);
         let policy = VoiceLevelingPolicy::new(true);
-        let mut processor =
-            VoiceAwareMicrophoneProcessor::<NoHardwareControl>::new(48_000, policy, None);
+        let mut processor = VoiceAwareMicrophoneProcessor::new(48_000, policy);
         let output = process_in_10ms_frames(&mut processor, &input, 48_000);
         let warm_up = 48_000;
 
@@ -579,8 +359,7 @@ mod tests {
     #[test]
     fn silence_is_not_pumped_and_loud_input_is_bounded() {
         let policy = VoiceLevelingPolicy::new(true);
-        let mut processor =
-            VoiceAwareMicrophoneProcessor::<NoHardwareControl>::new(48_000, policy, None);
+        let mut processor = VoiceAwareMicrophoneProcessor::new(48_000, policy);
         let silence = vec![0.0; 48_000 * 3];
         let output = process_in_10ms_frames(&mut processor, &silence, 48_000);
         assert!(rms(&output) < 0.0001);
@@ -595,42 +374,9 @@ mod tests {
     }
 
     #[test]
-    fn clipping_reduction_is_applied_before_a_rate_limited_increase() {
-        let control = RecordingHardwareControl::new(80);
-        let mut processor = VoiceAwareMicrophoneProcessor::new(
-            48_000,
-            VoiceLevelingPolicy::new(true),
-            Some(control.clone()),
-        );
-
-        processor.apply_recommendation_at(60, Duration::from_millis(100));
-        processor.apply_recommendation_at(85, Duration::from_millis(150));
-
-        assert_eq!(control.writes(), vec![60]);
-    }
-
-    #[test]
-    fn hardware_write_failure_keeps_digital_processing_alive() {
-        let control = RecordingHardwareControl::failing(80);
-        let mut processor = VoiceAwareMicrophoneProcessor::new(
-            48_000,
-            VoiceLevelingPolicy::new(true),
-            Some(control),
-        );
-        processor.apply_recommendation_at(60, Duration::from_millis(100));
-        let output = processor.process(frame_at(480, 48_000, 110));
-
-        assert!(output[0].samples.iter().all(|sample| sample.is_finite()));
-        assert_eq!(processor.mode(), VoiceLevelingMode::DigitalOnly);
-        assert!(processor.take_warning().is_some());
-        assert!(processor.take_warning().is_none());
-    }
-
-    #[test]
     fn disabled_policy_is_bit_exact_and_live_policy_changes_reset_processing() {
         let policy = VoiceLevelingPolicy::new(false);
-        let mut processor =
-            VoiceAwareMicrophoneProcessor::<NoHardwareControl>::new(48_000, policy.clone(), None);
+        let mut processor = VoiceAwareMicrophoneProcessor::new(48_000, policy.clone());
         let input = frame_at(137, 48_000, 10);
         assert_eq!(processor.process(input.clone()), vec![input.clone()]);
 

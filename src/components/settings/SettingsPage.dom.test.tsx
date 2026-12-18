@@ -970,7 +970,7 @@ describe("SettingsPage interactions", () => {
     errors.mockRestore();
   });
 
-  it("enables voice-aware auto level by default and explains hardware fallback", async () => {
+  it("enables digital voice leveling by default and explains manual input volume", async () => {
     const actions = makeActions();
     const snapshot = mockSnapshot();
     snapshot.microphone_input_levels[0] = {
@@ -990,10 +990,10 @@ describe("SettingsPage interactions", () => {
       name: "Voice-aware Auto Level",
     });
     expect(autoLevel.getAttribute("aria-checked")).toBe("true");
-    expect(screen.queryByText("Digital auto level only")).not.toBeNull();
+    expect(screen.queryByText("Read-only")).not.toBeNull();
     expect(
       screen.queryByText(
-        "Detect speech locally, prevent repeated clipping, and raise quiet voices. The system input slider may move while recording.",
+        "Detect speech locally and raise quiet voices without changing the macOS input volume.",
       ),
     ).not.toBeNull();
 
@@ -1800,9 +1800,13 @@ describe("SettingsPage interactions", () => {
     expect((source as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("routes the authoritative macOS microphone volume through its dedicated action", async () => {
+  it("sets the primary macOS input volume up to 100% through its dedicated action", async () => {
     const user = userEvent.setup();
     const snapshot = mockSnapshot();
+    snapshot.settings.capture_microphones.push({
+      id: "secondary",
+      label: "Desk Mic",
+    });
     snapshot.microphone_input_levels[0].volume_percent = 63;
     const actions = makeActions();
 
@@ -1815,13 +1819,18 @@ describe("SettingsPage interactions", () => {
       />,
     );
 
-    const slider = screen.getByRole("slider", { name: "Mic Input Volume" });
+    const slider = screen.getByRole("slider", { name: "Primary Input Volume" });
     expect(slider.getAttribute("aria-valuenow")).toBe("63");
     slider.focus();
     await user.keyboard("{ArrowRight}");
     expect(actions.onSetMicrophoneInputVolume).toHaveBeenCalledWith(
       "default",
       64,
+    );
+    await user.keyboard("{End}");
+    expect(actions.onSetMicrophoneInputVolume).toHaveBeenLastCalledWith(
+      "default",
+      100,
     );
     expect(actions.onPatch).not.toHaveBeenCalledWith(
       expect.objectContaining({ mic_input_volume_percent: expect.anything() }),
@@ -1870,7 +1879,7 @@ describe("SettingsPage interactions", () => {
     });
     expect(primary.getAttribute("aria-disabled")).toBe("true");
     expect(secondary.getAttribute("aria-disabled")).toBe("true");
-    expect(screen.queryByText("Digital auto level only")).not.toBeNull();
+    expect(screen.queryByText("Read-only")).not.toBeNull();
     expect(screen.queryByText("Unavailable")).not.toBeNull();
   });
 
