@@ -671,7 +671,7 @@ Use the actual path if WakeNote is installed somewhere other than `/Applications
 
 ### Activity shows a warning instead of an error
 
-No-speech, empty-transcript, low-confidence, and transcript-artifact outcomes are completed quality warnings. They preserve the recording and remain available for review or model-specific reprocessing. **Mark all resolved** acknowledges them without deleting history.
+No-speech and empty-transcript outcomes leave Activity immediately. Low-confidence and transcript-artifact outcomes stay as completed quality warnings so they can be reviewed or reprocessed. WakeNote removes those warning jobs from Activity after 3 days and keeps the recording and transcript files. **Mark all resolved** acknowledges remaining warnings without deleting history.
 
 ### A running Activity job does not disappear immediately after Delete
 

@@ -289,6 +289,61 @@ fn persistence_does_not_save_non_actionable_activity_outcomes() {
 }
 
 #[test]
+fn persistence_drops_low_confidence_warnings_after_three_days() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let store = AppPersistence::new(tmp.path());
+    let mut queue = TranscriptionQueue::new();
+    let expired = queue.enqueue_file("/recordings/expired-artifact.wav", "custom-endpoint");
+    let recent = queue.enqueue_file("/recordings/recent-artifact.wav", "custom-endpoint");
+    let failed = queue.enqueue_file("/recordings/failed.wav", "custom-endpoint");
+    let clean = queue.enqueue_file("/recordings/clean.wav", "custom-endpoint");
+
+    let mut expired_issue = wakenote::queue::QueueJobIssue::warning(
+        QueueIssueCode::TranscriptArtifact,
+        "Low-confidence transcript: repeated-token-run",
+    );
+    expired_issue.occurred_at = Some(
+        (chrono::Utc::now() - chrono::Duration::days(3) - chrono::Duration::seconds(1))
+            .to_rfc3339(),
+    );
+    queue
+        .mark_completed_with_issue(expired, expired_issue)
+        .expect("expired warning");
+
+    let mut recent_issue = wakenote::queue::QueueJobIssue::warning(
+        QueueIssueCode::LowConfidence,
+        "Low-confidence transcript",
+    );
+    recent_issue.occurred_at = Some(
+        (chrono::Utc::now() - chrono::Duration::days(3) + chrono::Duration::hours(1)).to_rfc3339(),
+    );
+    queue
+        .mark_completed_with_issue(recent, recent_issue)
+        .expect("recent warning");
+    queue
+        .mark_failed(failed, "model missing")
+        .expect("actionable failure");
+    queue.mark_completed(clean).expect("clean completion");
+
+    store.save_queue(&queue).expect("save queue");
+    let loaded = store.load_queue().expect("load queue").expect("queue");
+
+    assert_eq!(loaded.job(expired), None);
+    assert_eq!(
+        loaded.job(recent).expect("recent warning").status,
+        QueueJobStatus::Completed,
+    );
+    assert_eq!(
+        loaded.job(failed).expect("failed job").status,
+        QueueJobStatus::Failed,
+    );
+    assert_eq!(
+        loaded.job(clean).expect("clean job").status,
+        QueueJobStatus::Completed,
+    );
+}
+
+#[test]
 fn backend_persists_marking_all_activity_outcomes_read() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let store = AppPersistence::new(tmp.path());

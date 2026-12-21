@@ -83,7 +83,7 @@ Live callbacks push frames into bounded queues so filesystem or inference work d
 
 `queue.rs` defines the durable queue, job lifecycle, issue severity, acknowledgement state, and history pruning. `commands.rs` connects captures and imports to the queue and persists every meaningful transition.
 
-The production worker runs at most one transcription job at a time. A job retains its chosen model and transcription options. On startup, a persisted `running` job is rewritten to `pending`, allowing the worker to retry work interrupted by an app exit. Completed no-speech, empty, low-confidence, and artifact outcomes can carry warnings without being represented as processing failures.
+The production worker runs at most one transcription job at a time. A job retains its chosen model and transcription options. On startup, a persisted `running` job is rewritten to `pending`, allowing the worker to retry work interrupted by an app exit. Completed no-speech, empty, low-confidence, and artifact outcomes can carry warnings without being represented as processing failures. Low-confidence and artifact warning jobs stay in Activity for 3 days, then the queue drops them and leaves the recording files in place.
 
 Running cancellation is cooperative at the worker boundary and idempotent at the queue boundary. Once cancelled, partial events, sidecar commits, and late final outcomes are suppressed. Running deletion is two-phase: mark the job cancelled and pending deletion, wait for the active worker to acknowledge exit, then move the exact audio/text/metadata/error bundle to Trash and remove the queue record. A failed move rolls the staged bundle back and keeps the record recoverable.
 

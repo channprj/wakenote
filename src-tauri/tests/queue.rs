@@ -138,6 +138,53 @@ fn queue_discards_non_actionable_transcription_outcomes() {
 }
 
 #[test]
+fn queue_discards_low_confidence_warnings_after_three_days() {
+    let mut queue = TranscriptionQueue::new();
+    let expired = queue.enqueue_file("/recordings/expired.wav", "custom-endpoint");
+    let recent = queue.enqueue_file("/recordings/recent.wav", "custom-endpoint");
+    let failed = queue.enqueue_file("/recordings/failed.wav", "custom-endpoint");
+    let clean = queue.enqueue_file("/recordings/clean.wav", "custom-endpoint");
+    let now = chrono::Utc::now();
+
+    let mut expired_issue = QueueJobIssue::warning(
+        QueueIssueCode::TranscriptArtifact,
+        "Low-confidence transcript: repeated-token-run",
+    );
+    expired_issue.occurred_at = Some((now - chrono::Duration::days(3)).to_rfc3339());
+    queue
+        .mark_completed_with_issue(expired, expired_issue)
+        .expect("expired warning");
+
+    let mut recent_issue =
+        QueueJobIssue::warning(QueueIssueCode::LowConfidence, "Low-confidence transcript");
+    recent_issue.occurred_at =
+        Some((now - chrono::Duration::days(3) + chrono::Duration::seconds(1)).to_rfc3339());
+    queue
+        .mark_completed_with_issue(recent, recent_issue)
+        .expect("recent warning");
+    queue
+        .mark_failed(failed, "model missing")
+        .expect("actionable failure");
+    queue.mark_completed(clean).expect("clean completion");
+
+    assert!(queue.discard_expired_low_confidence_warnings(now));
+    assert_eq!(queue.job(expired), None);
+    assert_eq!(
+        queue.job(recent).expect("recent warning").status,
+        QueueJobStatus::Completed
+    );
+    assert_eq!(
+        queue.job(failed).expect("failed job").status,
+        QueueJobStatus::Failed
+    );
+    assert_eq!(
+        queue.job(clean).expect("clean job").status,
+        QueueJobStatus::Completed
+    );
+    assert!(!queue.discard_expired_low_confidence_warnings(now));
+}
+
+#[test]
 fn completed_warnings_participate_in_attention_without_becoming_errors() {
     let mut queue = TranscriptionQueue::new();
     let warning = queue.enqueue_file("/recordings/artifact.wav", "whisper-medium");

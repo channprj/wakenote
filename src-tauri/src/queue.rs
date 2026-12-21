@@ -3,12 +3,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use chrono::Utc;
+use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::settings::TranscriptionOptions;
 
 pub const COMPLETED_JOB_HISTORY_LIMIT: usize = 100;
+pub const LOW_CONFIDENCE_WARNING_RETENTION_DAYS: i64 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -98,6 +99,14 @@ impl QueueJobIssue {
             self.code,
             QueueIssueCode::EmptyTranscript | QueueIssueCode::NoSpeech
         )
+    }
+
+    pub fn is_low_confidence_warning(&self) -> bool {
+        self.severity == QueueIssueSeverity::Warning
+            && matches!(
+                self.code,
+                QueueIssueCode::LowConfidence | QueueIssueCode::TranscriptArtifact
+            )
     }
 }
 
@@ -593,6 +602,27 @@ impl TranscriptionQueue {
             !job.issue
                 .as_ref()
                 .is_some_and(QueueJobIssue::is_discardable_activity_outcome)
+        });
+        self.jobs.len() != before
+    }
+
+    pub fn discard_expired_low_confidence_warnings(&mut self, now: DateTime<Utc>) -> bool {
+        let cutoff = now - Duration::days(LOW_CONFIDENCE_WARNING_RETENTION_DAYS);
+        let before = self.jobs.len();
+        self.jobs.retain(|job| {
+            let Some(issue) = job.issue.as_ref() else {
+                return true;
+            };
+            if !issue.is_low_confidence_warning() {
+                return true;
+            }
+            let Some(occurred_at) = issue.occurred_at.as_deref() else {
+                return true;
+            };
+            let Ok(occurred) = DateTime::parse_from_rfc3339(occurred_at) else {
+                return true;
+            };
+            occurred.with_timezone(&Utc) > cutoff
         });
         self.jobs.len() != before
     }

@@ -3333,6 +3333,8 @@ impl AppBackend {
             })
         });
         self.queue
+            .discard_expired_low_confidence_warnings(chrono::Utc::now());
+        self.queue
             .prune_completed_history(COMPLETED_JOB_HISTORY_LIMIT);
         if let Some(persistence) = &self.persistence {
             let _ = persistence.save_queue(&self.queue);
