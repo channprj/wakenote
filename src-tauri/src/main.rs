@@ -2279,6 +2279,7 @@ fn type_dictation_text_on_main_thread(
     text: String,
     settings: AppSettings,
     started: Instant,
+    style_error: Option<String>,
 ) {
     let app_for_task = app.clone();
     if let Err(error) = app.run_on_main_thread(move || {
@@ -2314,6 +2315,9 @@ fn type_dictation_text_on_main_thread(
         ));
         play_dictation_cue_nonblocking_on_failure(&app_for_task, DictationCue::End, &settings);
         complete_dictation_operation(&app_for_task, operation_id);
+        if let Some(error) = style_error {
+            show_writing_style_failure(&app_for_task, error);
+        }
     }) {
         show_dictation_operation_error(
             app,
@@ -2321,6 +2325,33 @@ fn type_dictation_text_on_main_thread(
             format!("Could not schedule Dictation text input: {error}"),
         );
     }
+}
+
+/// The spoken text is already typed, so this stays out of the error stage,
+/// which would ignore the next Dictation hotkey while the bubble shows.
+fn show_writing_style_failure(app: &AppHandle, error: String) {
+    log_error!("[dictation] writing style failed: {error}");
+    let _ = app.emit(
+        "text-transform-error",
+        format!("Writing style failed, so Dictation was typed as spoken. {error}"),
+    );
+    show_dictation_overlay(
+        app,
+        overlay::DictationOverlayState::Error,
+        Some("Style failed · typed as spoken".into()),
+    );
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(1_500));
+        let idle = app.try_state::<DictationState>().is_some_and(|state| {
+            state
+                .lock()
+                .is_ok_and(|runtime| runtime.stage() == DictationStage::Idle)
+        });
+        if idle {
+            restore_overlay_after_dictation(&app);
+        }
+    });
 }
 
 fn refresh_tray_from_backend(app: &AppHandle) {
@@ -2559,10 +2590,10 @@ fn transform_dictation_output(
         app,
         overlay::DictationOverlayState::Transcribing,
         Some(
-            if settings.dictation_enhance_prompt {
-                "Enhancing prompt…"
-            } else {
-                "Translating…"
+            match request.kind {
+                wakenote::text_transform::TextTransformKind::EnhancePrompt => "Enhancing prompt…",
+                wakenote::text_transform::TextTransformKind::Translate => "Translating…",
+                _ => "Polishing…",
             }
             .into(),
         ),
@@ -2824,22 +2855,32 @@ fn process_dictation_recording(
                 );
                 return;
             }
-            let output_text = match transform_dictation_output(app, operation_id, &settings, &text)
-            {
-                Ok(output) => output,
-                Err(error) => {
-                    discard_dictation_audio_if_configured(&settings, &archive, flagged);
-                    refresh_transcript_day_index(&archive.audio_path);
-                    if dictation_operation_is_active(app, operation_id) {
-                        show_dictation_operation_error(
-                            app,
-                            operation_id,
-                            format!("{error}. The original transcript is saved in Transcripts."),
-                        );
+            let (output_text, style_error) =
+                match transform_dictation_output(app, operation_id, &settings, &text) {
+                    Ok(output) => (output, None),
+                    Err(error)
+                        if dictation_operation_is_active(app, operation_id)
+                            && wakenote::text_transform::dictation_types_original_on_failure(
+                                &settings,
+                            ) =>
+                    {
+                        (text, Some(error))
                     }
-                    return;
-                }
-            };
+                    Err(error) => {
+                        discard_dictation_audio_if_configured(&settings, &archive, flagged);
+                        refresh_transcript_day_index(&archive.audio_path);
+                        if dictation_operation_is_active(app, operation_id) {
+                            show_dictation_operation_error(
+                                app,
+                                operation_id,
+                                format!(
+                                    "{error}. The original transcript is saved in Transcripts."
+                                ),
+                            );
+                        }
+                        return;
+                    }
+                };
             if !dictation_operation_is_active(app, operation_id) {
                 return;
             }
@@ -2866,7 +2907,14 @@ fn process_dictation_recording(
                 &output_text,
                 &settings,
             );
-            type_dictation_text_on_main_thread(app, operation_id, input_text, settings, started);
+            type_dictation_text_on_main_thread(
+                app,
+                operation_id,
+                input_text,
+                settings,
+                started,
+                style_error,
+            );
         }
         Ok(None) => {
             let _ = TranscriptionSidecar::write_error(&archive, "No speech detected");

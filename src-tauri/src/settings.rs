@@ -31,6 +31,20 @@ pub enum SubtitleAnimation {
     Dissolve,
 }
 
+/// How an LLM rewrites Dictation before it is typed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DictationStyle {
+    #[default]
+    Off,
+    Clean,
+    Prompt,
+    Formal,
+    Concise,
+    Casual,
+    Custom,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SubtitleSourceMode {
@@ -601,6 +615,11 @@ pub struct AppSettings {
     #[serde(default = "default_translation_language")]
     pub dictation_translation_language: TranscriptionLanguage,
     #[serde(default)]
+    pub dictation_style: DictationStyle,
+    /// Used only by [`DictationStyle::Custom`]. Blank removes filler words only.
+    #[serde(default)]
+    pub dictation_custom_instructions: String,
+    #[serde(default)]
     pub enhance_prompt_enabled: bool,
     #[serde(default = "default_enhance_prompt_shortcut")]
     pub enhance_prompt_shortcut: String,
@@ -770,6 +789,8 @@ pub struct SettingsPatch {
     pub transcription_translation_language: Option<Option<TranscriptionLanguage>>,
     pub dictation_translation_enabled: Option<bool>,
     pub dictation_translation_language: Option<TranscriptionLanguage>,
+    pub dictation_style: Option<DictationStyle>,
+    pub dictation_custom_instructions: Option<String>,
     pub enhance_prompt_enabled: Option<bool>,
     pub enhance_prompt_shortcut: Option<String>,
     pub enhance_prompt_system_prompt: Option<String>,
@@ -1385,6 +1406,12 @@ impl AppSettings {
                 *value
             };
         }
+        if let Some(value) = patch.dictation_style {
+            self.dictation_style = value;
+        }
+        if let Some(value) = patch.dictation_custom_instructions.as_ref() {
+            self.dictation_custom_instructions = value.trim().to_string();
+        }
         if let Some(value) = patch.enhance_prompt_enabled.as_ref() {
             self.enhance_prompt_enabled = *value;
         }
@@ -1816,6 +1843,8 @@ impl Default for AppSettings {
             transcription_translation_language: None,
             dictation_translation_enabled: false,
             dictation_translation_language: default_translation_language(),
+            dictation_style: DictationStyle::default(),
+            dictation_custom_instructions: String::new(),
             enhance_prompt_enabled: false,
             enhance_prompt_shortcut: default_enhance_prompt_shortcut(),
             enhance_prompt_system_prompt: default_enhance_prompt_system_prompt(),

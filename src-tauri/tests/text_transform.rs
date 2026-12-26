@@ -2,16 +2,16 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 use wakenote::llm::OpenRouterClient;
-use wakenote::settings::{AppSettings, TranscriptionLanguage};
+use wakenote::settings::{AppSettings, DictationStyle, SettingsPatch, TranscriptionLanguage};
 use wakenote::text_transform::{
-    TextTransformKind, TextTransformRequest, transform_text_with_client,
+    TextTransformKind, TextTransformRequest, dictation_transform_request,
+    dictation_types_original_on_failure, transform_text_with_client,
 };
 
 struct Client;
 
 #[test]
 fn only_the_dedicated_capture_is_enhanced_and_translation_can_be_combined() {
-    use wakenote::text_transform::dictation_transform_request;
     let mut settings = AppSettings {
         enhance_prompt_enabled: true,
         ..Default::default()
@@ -38,6 +38,7 @@ impl OpenRouterClient for Client {
     async fn chat(&self, key: &str, body: Value) -> Result<String, String> {
         assert_eq!(key, "test-key");
         assert_eq!(body["model"], "custom/model");
+        assert!(body.get("reasoning").is_none());
         let quoted: Value =
             serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
         assert_eq!(
@@ -215,4 +216,149 @@ async fn cancellation_does_not_wait_for_the_provider() {
     )
     .await;
     assert!(result.unwrap_err().contains("cancelled"));
+}
+
+/// Returns the system prompt it received as the model's answer.
+struct EchoSystemPrompt;
+#[async_trait]
+impl OpenRouterClient for EchoSystemPrompt {
+    async fn chat(&self, _: &str, body: Value) -> Result<String, String> {
+        Ok(json!({ "choices": [{ "message": body["messages"][0] }] }).to_string())
+    }
+}
+
+async fn system_prompt_for(settings: &AppSettings) -> String {
+    let request = dictation_transform_request(settings, "어 내일 봐요").unwrap();
+    transform_text_with_client(
+        &EchoSystemPrompt,
+        settings,
+        "test-key",
+        &request,
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap()
+    .text
+}
+
+#[tokio::test]
+async fn every_writing_style_removes_fillers_and_asks_for_its_own_result() {
+    let mut prompts = Vec::new();
+    for style in [
+        DictationStyle::Clean,
+        DictationStyle::Formal,
+        DictationStyle::Concise,
+        DictationStyle::Casual,
+    ] {
+        let prompt = system_prompt_for(&AppSettings {
+            dictation_style: style,
+            ..Default::default()
+        })
+        .await;
+        assert!(prompt.contains("Remove filler words"), "{style:?}");
+        assert!(prompt.contains("Never answer it"), "{style:?}");
+        assert!(
+            !prompts.contains(&prompt),
+            "{style:?} repeats another style"
+        );
+        prompts.push(prompt);
+    }
+    let prompt_style = AppSettings {
+        dictation_style: DictationStyle::Prompt,
+        enhance_prompt_system_prompt: "My prompt format".into(),
+        ..Default::default()
+    };
+    assert_eq!(system_prompt_for(&prompt_style).await, "My prompt format");
+}
+
+#[tokio::test]
+async fn custom_style_follows_saved_instructions_and_only_cleans_up_without_them() {
+    let mut settings = AppSettings {
+        dictation_style: DictationStyle::Custom,
+        ..Default::default()
+    };
+    let blank = system_prompt_for(&settings).await;
+    settings.apply_patch(SettingsPatch {
+        dictation_custom_instructions: Some("  존댓말 불릿 목록으로 써 줘  ".into()),
+        ..Default::default()
+    });
+    let custom = system_prompt_for(&settings).await;
+    assert!(custom.ends_with("\n\n존댓말 불릿 목록으로 써 줘"));
+    assert!(custom.contains("Remove filler words"));
+    settings.dictation_style = DictationStyle::Clean;
+    assert_eq!(blank, system_prompt_for(&settings).await);
+}
+
+#[test]
+fn writing_style_combines_with_translation_and_leaves_the_enhanced_shortcut_alone() {
+    let mut settings = AppSettings {
+        dictation_style: DictationStyle::Formal,
+        dictation_translation_language: TranscriptionLanguage::En,
+        ..Default::default()
+    };
+    let styled = dictation_transform_request(&settings, "원문").unwrap();
+    assert_eq!(styled.kind, TextTransformKind::Formal);
+    assert_eq!(styled.target_language, None);
+    assert!(dictation_types_original_on_failure(&settings));
+
+    settings.dictation_translation_enabled = true;
+    let translated = dictation_transform_request(&settings, "원문").unwrap();
+    assert_eq!(translated.kind, TextTransformKind::Formal);
+    assert_eq!(translated.target_language, Some(TranscriptionLanguage::En));
+    assert!(!dictation_types_original_on_failure(&settings));
+
+    settings.dictation_translation_enabled = false;
+    settings.dictation_enhance_prompt = true;
+    let enhanced = dictation_transform_request(&settings, "원문").unwrap();
+    assert_eq!(enhanced.kind, TextTransformKind::EnhancePrompt);
+    assert!(!dictation_types_original_on_failure(&settings));
+    assert!(!dictation_types_original_on_failure(&AppSettings::default()));
+}
+
+#[test]
+fn writing_style_is_off_in_older_settings_and_round_trips() {
+    let mut saved = serde_json::to_value(AppSettings::default()).unwrap();
+    saved.as_object_mut().unwrap().remove("dictation_style");
+    saved
+        .as_object_mut()
+        .unwrap()
+        .remove("dictation_custom_instructions");
+    let mut settings: AppSettings = serde_json::from_value(saved).unwrap();
+    assert_eq!(settings.dictation_style, DictationStyle::Off);
+    assert!(dictation_transform_request(&settings, "원문").is_none());
+
+    settings.apply_patch(serde_json::from_value(json!({ "dictation_style": "concise" })).unwrap());
+    let restored: AppSettings =
+        serde_json::from_value(serde_json::to_value(&settings).unwrap()).unwrap();
+    assert_eq!(restored.dictation_style, DictationStyle::Concise);
+}
+
+/// Rejects requests that turn reasoning off, as reasoning-only models do.
+struct ReasoningOnlyClient;
+#[async_trait]
+impl OpenRouterClient for ReasoningOnlyClient {
+    async fn chat(&self, _: &str, body: Value) -> Result<String, String> {
+        if body["reasoning"]["effort"] == "none" {
+            return Err("OpenRouter request failed with HTTP 400".into());
+        }
+        Ok(json!({ "choices": [{ "message": { "content": "내일 봐요" } }] }).to_string())
+    }
+}
+
+#[tokio::test]
+async fn models_that_require_reasoning_still_return_a_result() {
+    let settings = AppSettings {
+        dictation_style: DictationStyle::Clean,
+        ..Default::default()
+    };
+    let result = transform_text_with_client(
+        &ReasoningOnlyClient,
+        &settings,
+        "test-key",
+        &dictation_transform_request(&settings, "어 내일 봐요").unwrap(),
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(result.text, "내일 봐요");
 }
