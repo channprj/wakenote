@@ -81,13 +81,13 @@ export function IntegrationsSettings({
 
       <SettingsCard
         title="Translation & prompt processing"
-        description="Translation and Enhanced Prompt use OpenRouter. Only text is sent; these features are off until enabled in their settings."
+        description="Dictation writing styles, translation, and Enhanced Prompt use OpenRouter. Only text is sent; these features are off until enabled in their settings."
       >
         <SettingsTextEditor
           label="Translation & prompt model"
           multiline={false}
           allowEmpty
-          description={`Leave blank to use the report model (${settings.openrouter_model}). Enter any compatible OpenRouter model ID.`}
+          description={`Leave blank to use the report model (${settings.openrouter_model}). Enter any compatible OpenRouter model ID. A fast model types Dictation sooner.`}
           value={settings.text_transform_model}
           defaultValue=""
           onSave={(text_transform_model) => savePatch({ text_transform_model })}

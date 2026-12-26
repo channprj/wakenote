@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -19,6 +20,7 @@ import type {
   DictationBubblePosition,
   DictationCueSound,
   DictationCueVolume,
+  DictationStyle,
   TranscriptionLanguage,
 } from "@/lib/types";
 import {
@@ -77,6 +79,47 @@ const DICTATION_BUBBLE_POSITIONS = [
   { value: "bottom_center", label: "Bottom center" },
   { value: "bottom_right", label: "Bottom right" },
 ] as const satisfies ReadonlyArray<SelectOption<DictationBubblePosition>>;
+
+const DICTATION_STYLES = [
+  {
+    value: "off",
+    label: "Off",
+    description: "Type exactly what was transcribed.",
+  },
+  {
+    value: "clean",
+    label: "Clean up",
+    description: "Remove filler words and repetition, and keep your wording.",
+  },
+  {
+    value: "prompt",
+    label: "AI prompt",
+    description:
+      "Turn speech into a prompt for an AI assistant, using the Enhanced Prompt system prompt.",
+  },
+  {
+    value: "formal",
+    label: "Business",
+    description: "Rewrite as formal writing for work email and reports.",
+  },
+  {
+    value: "concise",
+    label: "Concise",
+    description: "Summarize the main points in as few words as possible.",
+  },
+  {
+    value: "casual",
+    label: "Casual",
+    description: "Rewrite as a relaxed message to a colleague.",
+  },
+  {
+    value: "custom",
+    label: "Custom",
+    description: "Remove filler words, then follow your own instructions.",
+  },
+] as const satisfies ReadonlyArray<
+  SelectOption<DictationStyle> & { description: string }
+>;
 
 const DEFAULT_DICTATION_MODEL = "__default__";
 const USABLE_MODEL_STATUSES = new Set(["ready", "installed", "unloaded"]);
@@ -551,8 +594,50 @@ export function DictationSettings({
         onReloadFile={actions.onReloadDictionaryFile}
       />
       <SettingsCard
+        title="Writing style"
+        description="Let your OpenRouter model edit Dictation before it is typed. Provider charges may apply. If editing fails, your words are typed as spoken unless translation is on. Transcripts keep the original."
+      >
+        <SettingSelect
+          label="Dictation writing style"
+          description={
+            DICTATION_STYLES.find(
+              (style) => style.value === settings.dictation_style,
+            )?.description
+          }
+          value={settings.dictation_style}
+          options={DICTATION_STYLES}
+          disabled={!settings.dictation_enabled}
+          onValueChange={(dictation_style) =>
+            void actions.onPatch({ dictation_style })
+          }
+        />
+        {settings.dictation_style === "custom" && (
+          <SettingsTextEditor
+            label="Custom instructions"
+            description="Describe the tone, structure, or language you want. Leave blank to only remove filler words."
+            value={settings.dictation_custom_instructions}
+            rows={4}
+            allowEmpty
+            onSave={(dictation_custom_instructions) =>
+              (actions.onSavePatch ?? actions.onPatch)({
+                dictation_custom_instructions,
+              })
+            }
+          />
+        )}
+        {settings.dictation_style !== "off" &&
+          !snapshot.openrouter_key_configured && (
+            <Alert variant="destructive">
+              <AlertDescription>
+                Writing styles need an OpenRouter API key. Add one in Settings ›
+                Integrations.
+              </AlertDescription>
+            </Alert>
+          )}
+      </SettingsCard>
+      <SettingsCard
         title="Translation & Enhanced Prompt"
-        description="Keep normal Dictation as spoken text, or use a separate shortcut to turn your speech into a ready-to-use prompt."
+        description="Type a translation, or hold a separate shortcut to turn one recording into a ready-to-use prompt."
       >
         <TranslationControls
           scope="dictation"

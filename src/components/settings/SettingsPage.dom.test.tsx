@@ -1136,6 +1136,62 @@ describe("SettingsPage interactions", () => {
     });
   });
 
+  it("chooses a dictation writing style, edits custom instructions, and warns without a key", async () => {
+    const snapshot = mockSnapshot();
+    snapshot.settings.dictation_enabled = true;
+    snapshot.openrouter_key_configured = false;
+    const actions = makeActions();
+    const page = () => (
+      <SettingsPage
+        section="dictation"
+        onSectionChange={() => {}}
+        snapshot={{ ...snapshot }}
+        actions={actions}
+      />
+    );
+    const { rerender } = render(page());
+    const missingKey = /Writing styles need an OpenRouter API key/;
+    expect(screen.queryByText(missingKey)).toBeNull();
+    expect(
+      screen.queryByRole("textbox", { name: "Custom instructions" }),
+    ).toBeNull();
+
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Dictation writing style" }),
+    );
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual([
+      "Off",
+      "Clean up",
+      "AI prompt",
+      "Business",
+      "Concise",
+      "Casual",
+      "Custom",
+    ]);
+    await userEvent.click(screen.getByRole("option", { name: "Custom" }));
+    expect(actions.onPatch).toHaveBeenCalledWith({ dictation_style: "custom" });
+
+    snapshot.settings.dictation_style = "custom";
+    rerender(page());
+    expect(screen.getByText(missingKey)).toBeTruthy();
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Custom instructions" }),
+      { target: { value: "Use bullet points" } },
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Save Custom instructions" }),
+    );
+    expect(actions.onPatch).toHaveBeenCalledWith({
+      dictation_custom_instructions: "Use bullet points",
+    });
+
+    snapshot.openrouter_key_configured = true;
+    rerender(page());
+    expect(screen.queryByText(missingKey)).toBeNull();
+  });
+
   it("uses shared multiple language hints for Soniox transcription and dictation", async () => {
     const user = userEvent.setup();
     const actions = makeActions();
