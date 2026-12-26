@@ -41,6 +41,7 @@ VOR(Voice-Operated Recording)은 소리가 임계값을 넘을 때만 녹음하�
 - **토글 단축키와 취소** — 한 번 눌러 시작하고 다시 눌러 끝내는 **Toggle dictation hotkey**도 따로 정할 수 있습니다. 취소하려면 WakeNote 창에서 **Escape**를 누르거나, 전사 중에 받아쓰기 단축키를 다시 누르거나, 메뉴 막대의 **Cancel Current Operation**을 고르세요.
 - **더 깨끗한 마이크 선택** — Primary와 Secondary 마이크 중 신호가 더 깨끗한 쪽을 자동으로 씁니다. 받아쓰기 중에도 VOR 녹음은 이어지지만, 겹친 구간은 한 번만 전사합니다.
 - **최근 기록** — **Recent Dictations**에서 최근 10개 결과를 다시 읽고 복사할 수 있고, **Transcripts**에서는 받아쓰기만 골라 볼 수 있습니다.
+- **문체 다듬기(선택)** — 입력하기 전에 LLM이 "어", "음" 같은 추임새와 반복을 지우고, 고른 문체로 다듬습니다. **Clean up**, **AI prompt**, **Business**, **Concise**, **Casual** 중에서 고르거나 **Custom**에 원하는 지시문을 직접 적습니다. 실패하면 말한 그대로 입력합니다. OpenRouter를 쓰며 기본적으로 꺼져 있습니다.
 - **번역과 Enhanced Prompt(선택)** — 받아쓴 내용을 번역해 입력하거나, 별도 단축키(기본값 **Control+Option+Space**)로 말한 초안을 정리된 프롬프트로 바꿔 입력합니다. 둘 다 OpenRouter를 쓰며 기본적으로 꺼져 있습니다.
 
 받아쓰기는 **Settings › Dictation**에서 켜야 동작하고, 커서 위치에 글을 입력하려면 손쉬운 사용(Accessibility) 권한이 필요합니다. Control+Shift는 수정 키만으로 된 단축키라 Control+Shift+T 같은 다른 단축키를 누를 때도 녹음이 시작됩니다. 불편하면 일반 키가 들어간 조합으로 바꾸세요.

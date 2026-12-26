@@ -420,7 +420,7 @@ WakeNote sends each audio file, or each section of a long meeting, as a `multipa
 
 The server must answer with JSON that contains a `text` field. WakeNote waits up to 10 minutes for each request.
 
-The endpoint handles transcription only. Realtime preview, streaming, and speaker separation are not available with it, and reports, translation, and Enhanced Prompt still use OpenRouter. Dictionary terms are not sent to the server, but WakeNote still applies Dictionary correction to the returned text. Its requests appear as **Not priced** in API usage and cost. As the primary model it never triggers **Cost-limit fallback**, because WakeNote cannot recognize the server's billing errors, but it can be the fallback model for another provider. If the endpoint forwards to the primary model's provider, such as OpenAI, it shares that account's limit and the fallback fails too.
+The endpoint handles transcription only. Realtime preview, streaming, and speaker separation are not available with it, and reports, writing styles, translation, and Enhanced Prompt still use OpenRouter. Dictionary terms are not sent to the server, but WakeNote still applies Dictionary correction to the returned text. Its requests appear as **Not priced** in API usage and cost. As the primary model it never triggers **Cost-limit fallback**, because WakeNote cannot recognize the server's billing errors, but it can be the fallback model for another provider. If the endpoint forwards to the primary model's provider, such as OpenAI, it shares that account's limit and the fallback fails too.
 
 ### Transcription API usage and cost
 
@@ -485,7 +485,7 @@ Enable **Settings › Dictation › Shortcut dictation**, choose a compatible mo
 
 1. Use **Hold-to-dictate hotkey** (default **Control+Shift**) to record while holding the keys; release to stop and transcribe.
 2. Alternatively, set **Toggle dictation hotkey**. Press it once to start recording, release the keys while speaking, then press it again to stop and transcribe.
-3. WakeNote saves the dictation and types non-empty final text at the focused cursor.
+3. WakeNote saves the dictation and types non-empty final text at the focused cursor. Choose a [writing style](#writing-style) to have it edited first.
 
 Click either hotkey field and press the desired keys. Release modifier-only combinations to save them. The two hotkeys and the enabled Enhanced Prompt shortcut must not overlap. **Clear** removes the optional toggle hotkey; existing hold hotkeys are preserved when updating WakeNote, so a hotkey saved before the default changed to Control+Shift keeps working. A modifier-only hotkey such as Control+Shift starts recording as soon as those keys are held, including when they begin another shortcut such as Control+Shift+T; choose a key chord instead if that gets in the way.
 
@@ -543,13 +543,31 @@ By default, auto-type streams partial results: it appends the stable shared pref
 
 Turn on **Type final transcripts only** to type exactly the final text that **Capture › Live transcript** shows. Partial results are not typed, and Capture keeps its usual chunk length, release, pre-roll overlap, and transcription model, so recordings and transcripts match auto-type off and the **Auto-type model** is not used. Each chunk's final text is typed once, in recording order: a later chunk waits until the earlier chunk's text is typed, or until its transcription fails, is cancelled, or comes back empty. Typing starts only after a chunk is transcribed, so long chunks take longer to appear. If typing fails, an error is shown and phrases still waiting are skipped; every transcript stays in Transcripts.
 
+### Writing style
+
+**Settings › Dictation › Dictation writing style** has an OpenRouter model edit each dictation after transcription and before typing. It is **Off** by default. Every other style removes filler words, repetition, and false starts, and keeps only the corrected version when you correct yourself. A dictated question or request is edited, not answered.
+
+| Style | Result |
+| --- | --- |
+| **Off** | The transcript, exactly as transcribed. |
+| **Clean up** | Your own wording without the filler. |
+| **AI prompt** | A prompt for an AI assistant, written with the **Enhanced Prompt system prompt**. |
+| **Business** | Formal writing for work email and reports. |
+| **Concise** | A short summary of the main points. |
+| **Casual** | A relaxed message to a colleague. |
+| **Custom** | Follows your **Custom instructions**, such as "Use bullet points" or "Write in English". Left blank, it works like **Clean up**. |
+
+Writing styles need an OpenRouter key and use the **Translation & prompt model**. They send the transcript text, not audio, and provider charges may apply. WakeNote asks the model to skip reasoning so that text appears sooner; a model that cannot skip it still works but takes longer. If editing fails or takes more than 45 seconds, WakeNote types your words as spoken and shows why. Press a dictation hotkey while it is editing to cancel.
+
+With **Translate dictation** on, the edited text is written in the translation language, and nothing is typed if editing fails. The Enhanced Prompt shortcut always writes a prompt, whatever the style. Transcripts and Recent Dictations keep the original text, so the edited version exists only where it was typed and, with **Copy result to clipboard** on, in the clipboard. Writing styles do not apply to Realtime auto-type or Subtitles.
+
 ### Translation and Enhanced Prompt
 
 Save an OpenRouter key under **Settings › Integrations**. **Translation & prompt model** accepts a separate compatible OpenRouter model ID; blank uses the report model. These features send text to OpenRouter, can incur provider charges, and are disabled by default. Local ASR does not make this optional text processing local.
 
 - **Subtitles:** enable **Translate subtitles** and choose the target language in Settings › Subtitles. Original captions appear while translation is pending or unavailable. Requests are coalesced and stale results discarded; a completed translated caption receives its normal reading time.
 - **Transcripts:** choose a target language in Settings › Audio, then enable **Translate transcripts** for automatic translation of displayed rows. The target defaults to **Not set**; choosing **Not set** again turns translation off and cancels pending requests. Existing saved targets are preserved. Translation is shown separately with its own copy/retry controls. Audio and original transcript files are never replaced; translations are cached only for the current app session.
-- **Dictation:** enable **Translate dictation** in Settings › Dictation. When recording finishes, the translated text is inserted at the cursor. Failed processing does not paste an untranslated substitute; the original transcript remains saved.
+- **Dictation:** enable **Translate dictation** in Settings › Dictation. When recording finishes, the translated text is inserted at the cursor, edited in the selected writing style if one is on. Failed processing does not paste an untranslated substitute; the original transcript remains saved.
 - **Enhanced Prompt:** enable the mode in Settings › Dictation and hold its separate shortcut (default **Control+Option+Space**) while speaking. Release to rewrite the draft as a usable prompt without executing it. Normal Dictation keeps its own shortcut and behavior. Overlapping shortcuts are rejected. If Dictation translation is enabled, the enhanced prompt uses that target language too.
 
 The editable **Enhanced Prompt system prompt** starts with instructions to preserve intent, names, constraints, and uncertainty, avoid invented requirements, and use Goal/Context/Inputs/Requirements/Output format sections only where useful. It restructures your request; it does not answer it. Native automation can use `enhanced_dictation_event` with a `pressed` boolean, while `transform_text` / `cancel_text_transform` expose cancellable text processing.
