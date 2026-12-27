@@ -22,6 +22,7 @@ import {
   sortDaysDescending,
   toggleDaySelection,
 } from "@/lib/report-composer";
+import type { TextRoute } from "@/lib/text-route";
 import type { LlmReportKind, TranscriptDay } from "@/lib/types";
 
 /**
@@ -37,9 +38,8 @@ export function ReportComposer({
   days,
   daysLoading = false,
   daysError = null,
-  model,
+  routes,
   maxIterations,
-  openrouterKeyConfigured,
   hasActiveRun,
   submitting = false,
   error = null,
@@ -51,9 +51,8 @@ export function ReportComposer({
   days: readonly TranscriptDay[];
   daysLoading?: boolean;
   daysError?: string | null;
-  model: string;
+  routes: Record<LlmReportKind, TextRoute>;
   maxIterations: number;
-  openrouterKeyConfigured: boolean;
   hasActiveRun: boolean;
   submitting?: boolean;
   error?: string | null;
@@ -92,8 +91,9 @@ export function ReportComposer({
   }, [open, days]);
 
   const captures = selectedCaptureCount(days, selectedDays);
+  const route = routes[kind];
   const gate = {
-    openrouterKeyConfigured,
+    providerBlockedReason: route.blockedReason,
     hasActiveRun,
     selectedCaptureCount: captures,
     submitting,
@@ -190,7 +190,11 @@ export function ReportComposer({
             </div>
             <div>
               <dt>Model</dt>
-              <dd title={model}>{model}</dd>
+              <dd title={route.model}>
+                {route.model
+                  ? `${route.model} · ${route.providerLabel}`
+                  : `Not set up · ${route.providerLabel}`}
+              </dd>
             </div>
             <div>
               <dt>Iteration budget</dt>
@@ -212,10 +216,10 @@ export function ReportComposer({
           {blockedReason ? (
             <p
               className="report-composer__blocked"
-              data-tone={openrouterKeyConfigured ? "neutral" : "warning"}
+              data-tone={route.blockedReason ? "warning" : "neutral"}
             >
               {blockedReason}
-              {!openrouterKeyConfigured && onOpenIntegrationSettings ? (
+              {route.blockedReason && onOpenIntegrationSettings ? (
                 <Button
                   type="button"
                   size="sm"

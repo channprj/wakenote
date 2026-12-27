@@ -32,6 +32,8 @@ const actions: SettingsActions = {
   onDeleteSonioxApiKey: vi.fn(),
   onSaveCustomEndpoint: vi.fn(),
   onDeleteCustomEndpoint: vi.fn(),
+  onSaveChatEndpoint: vi.fn(),
+  onDeleteChatEndpoint: vi.fn(),
 };
 
 describe("AudioSettings", () => {

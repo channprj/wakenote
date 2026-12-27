@@ -34,6 +34,8 @@ export interface SettingsActions {
   onDeleteOpenAiApiKey: () => void | Promise<void>;
   onSaveSonioxApiKey: (apiKey: string) => void | Promise<void>;
   onDeleteSonioxApiKey: () => void | Promise<void>;
+  onSaveChatEndpoint: SettingsActions["onSaveCustomEndpoint"];
+  onDeleteChatEndpoint: () => void | Promise<void>;
   onSaveCustomEndpoint: (endpoint: {
     baseUrl: string;
     model: string;

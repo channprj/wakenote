@@ -133,8 +133,11 @@ function mockInvoke(command: string) {
       return Promise.resolve({ configured: false });
     case "custom_endpoint_status":
     case "delete_custom_endpoint":
+    case "chat_endpoint_status":
+    case "delete_chat_endpoint":
       return Promise.resolve(null);
     case "save_custom_endpoint":
+    case "save_chat_endpoint":
       return Promise.resolve({
         base_url: "https://api.example.com/v1",
         model: "whisper-1",
@@ -311,6 +314,8 @@ describe("tauri runtime client snapshots", () => {
     expect(mocks.invoke).toHaveBeenCalledWith("openai_key_status");
     expect(mocks.invoke).toHaveBeenCalledWith("soniox_key_status");
     expect(mocks.invoke).toHaveBeenCalledWith("custom_endpoint_status");
+    expect(snapshot.chat_endpoint).toBeNull();
+    expect(mocks.invoke).toHaveBeenCalledWith("chat_endpoint_status");
     expect(mocks.invoke).toHaveBeenCalledWith("dictionary_file_status");
     expect(mocks.invoke).toHaveBeenCalledWith("microphone_input_levels");
     expect(mocks.invoke.mock.calls.map(([command]) => command)).not.toContain(
@@ -452,6 +457,26 @@ describe("tauri runtime client snapshots", () => {
       {
         call: (client) => client.deleteCustomEndpoint(),
         command: "delete_custom_endpoint",
+        reloadsSnapshot: true,
+      },
+      {
+        call: (client) =>
+          client.saveChatEndpoint({
+            baseUrl: "https://api.example.com/v1/chat/completions",
+            model: "chat-model",
+            apiKey: "",
+          }),
+        command: "save_chat_endpoint",
+        args: {
+          baseUrl: "https://api.example.com/v1/chat/completions",
+          model: "chat-model",
+          apiKey: "",
+        },
+        reloadsSnapshot: true,
+      },
+      {
+        call: (client) => client.deleteChatEndpoint(),
+        command: "delete_chat_endpoint",
         reloadsSnapshot: true,
       },
       {

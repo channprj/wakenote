@@ -38,7 +38,7 @@ export function TranscriptsPanel({
   models = [],
   selectedModelId = "",
   autoPlayNext = false,
-  openrouterKeyConfigured = false,
+  reportBlockers,
   onOpenReports,
   translation,
   initialSourceFilter,
@@ -48,7 +48,7 @@ export function TranscriptsPanel({
   models?: readonly Pick<ModelDescriptor, "id" | "display_name" | "status">[];
   selectedModelId?: string;
   autoPlayNext?: boolean;
-  openrouterKeyConfigured?: boolean;
+  reportBlockers?: Readonly<Record<LlmReportKind, string | null>>;
   onOpenReports?: () => void;
   translation?: TranslationPreferences;
   initialSourceFilter?: string;
@@ -411,7 +411,7 @@ export function TranscriptsPanel({
       selectedModelId={selectedModelId}
       sourceLabels={sourceLabelsFromCustomSources(customSources)}
       autoPlayNext={autoPlayNext}
-      openrouterKeyConfigured={openrouterKeyConfigured}
+      reportBlockers={reportBlockers}
       reportError={reportError}
       reportRun={visibleRun}
       audioMergeState={audioMergeState}

@@ -145,7 +145,7 @@ describe("TranscriptsView day and archive actions", () => {
         today={new Date("2026-05-10T12:00:00+09:00")}
         days={[{ day, count: 1 }]}
         entriesByDay={new Map([[day, [entry]]])}
-        openrouterKeyConfigured
+        reportBlockers={{ summary: null, detailed_report: null }}
         onGenerateReport={vi.fn()}
         onExportAllDays={onExportAllDays}
         onExportDay={onExportDay}
@@ -174,6 +174,42 @@ describe("TranscriptsView day and archive actions", () => {
     expect(onExportDay).toHaveBeenCalledWith(day);
     expect(onReload).toHaveBeenCalledWith(day);
     expect(screen.queryByText(/Autoplay next:/)).toBeNull();
+  });
+
+  it("blocks each report kind by its own provider and explains a broken translation", async () => {
+    render(
+      <TranscriptsView
+        today={new Date("2026-05-10T12:00:00+09:00")}
+        days={[{ day, count: 1 }]}
+        entriesByDay={new Map([[day, [entry]]])}
+        reportBlockers={{ summary: null, detailed_report: "Add a chat server" }}
+        onGenerateReport={vi.fn()}
+        translation={{
+          enabled: true,
+          language: "en",
+          model: "chat",
+          configured: false,
+          blockedReason: "Add a chat server",
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByText("Translation is on but cannot run. Add a chat server."),
+    ).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: "More day actions" }),
+    );
+    expect(
+      screen
+        .getByRole("menuitem", { name: "Summary all" })
+        .getAttribute("aria-disabled"),
+    ).toBeNull();
+    expect(
+      screen
+        .getByRole("menuitem", { name: "Report all" })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
   });
 
   it("keeps unavailable report and reload actions disabled inside More", async () => {

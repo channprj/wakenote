@@ -81,6 +81,7 @@ import type {
   TrashTranscriptsResult,
   DictationStatePayload,
 } from "./types";
+import { textRoute } from "./text-route";
 import type { DevFixtures } from "./dev-fixtures";
 import {
   aggregateCosts,
@@ -111,11 +112,13 @@ let browserManualMeetingId: string | null = null;
 let browserOpenRouterApiKey: string | null = null;
 let browserOpenAiApiKey: string | null = null;
 let browserSonioxApiKey: string | null = null;
-let browserCustomEndpoint: {
+interface EndpointInput {
   baseUrl: string;
   model: string;
   apiKey: string;
-} | null = null;
+}
+let browserCustomEndpoint: EndpointInput | null = null;
+let browserChatEndpoint: EndpointInput | null = null;
 let browserDictationState: DictationStatePayload = {
   state: "idle",
   error: null,
@@ -160,7 +163,7 @@ export async function transformText(requestId: string, request: {
   text: string;
   target_language: AppSettings["transcription_language"] | null;
 }): Promise<TextTransformResult> {
-  if (!isTauriRuntime()) throw new Error("Translation and Enhanced Prompt require the WakeNote desktop app and an OpenRouter API key.");
+  if (!isTauriRuntime()) throw new Error("Translation and Enhanced Prompt require the WakeNote desktop app.");
   return invoke("transform_text", { requestId, request });
 }
 
@@ -554,7 +557,8 @@ export async function loadSnapshot(): Promise<AppSnapshot> {
       openrouter_key_configured: Boolean(browserOpenRouterApiKey),
       openai_key_configured: Boolean(browserOpenAiApiKey),
       soniox_key_configured: Boolean(browserSonioxApiKey),
-      custom_endpoint: browserCustomEndpointStatus(),
+      custom_endpoint: browserEndpointStatus(browserCustomEndpoint),
+      chat_endpoint: browserEndpointStatus(browserChatEndpoint),
     };
     return browserSnapshot;
   }
@@ -570,6 +574,7 @@ export async function loadSnapshot(): Promise<AppSnapshot> {
     openAiKeyStatus,
     sonioxKeyStatus,
     customEndpoint,
+    chatEndpoint,
     dictionaryFileStatus,
   ] = await Promise.all([
     invoke<AppSettings>("get_settings"),
@@ -582,6 +587,7 @@ export async function loadSnapshot(): Promise<AppSnapshot> {
     invoke<ApiKeyStatus>("openai_key_status"),
     invoke<ApiKeyStatus>("soniox_key_status"),
     invoke<CustomEndpointStatus | null>("custom_endpoint_status"),
+    invoke<CustomEndpointStatus | null>("chat_endpoint_status"),
     invoke<DictionaryFileStatus>("dictionary_file_status"),
   ]);
 
@@ -598,6 +604,7 @@ export async function loadSnapshot(): Promise<AppSnapshot> {
     openai_key_configured: openAiKeyStatus.configured,
     soniox_key_configured: sonioxKeyStatus.configured,
     custom_endpoint: customEndpoint,
+    chat_endpoint: chatEndpoint,
     dictionary_file_status: dictionaryFileStatus,
   };
 }
@@ -899,7 +906,8 @@ export async function saveSettingsPatch(
       openrouter_key_configured: Boolean(browserOpenRouterApiKey),
       openai_key_configured: Boolean(browserOpenAiApiKey),
       soniox_key_configured: Boolean(browserSonioxApiKey),
-      custom_endpoint: browserCustomEndpointStatus(),
+      custom_endpoint: browserEndpointStatus(browserCustomEndpoint),
+      chat_endpoint: browserEndpointStatus(browserChatEndpoint),
       dictionary_file_status: dictionaryFileStatus,
     };
     return browserSnapshot;
@@ -1039,40 +1047,49 @@ export async function deleteSonioxApiKey(): Promise<AppSnapshot> {
   return loadSnapshot();
 }
 
-function browserCustomEndpointStatus(): CustomEndpointStatus | null {
-  if (!browserCustomEndpoint) return null;
-  const { baseUrl, model, apiKey } = browserCustomEndpoint;
+function browserEndpointStatus(
+  endpoint: EndpointInput | null,
+): CustomEndpointStatus | null {
+  if (!endpoint) return null;
+  const { baseUrl, model, apiKey } = endpoint;
   return { base_url: baseUrl, model, api_key_configured: Boolean(apiKey) };
 }
 
-export async function saveCustomEndpoint(endpoint: {
-  baseUrl: string;
-  model: string;
-  apiKey: string;
-}): Promise<AppSnapshot> {
+/** Mirrors the native save: a blank key survives only on an unchanged origin. */
+function nextBrowserEndpoint(
+  current: EndpointInput | null,
+  endpoint: EndpointInput,
+): EndpointInput {
+  const baseUrl = endpoint.baseUrl.trim().replace(/\/+$/, "");
+  const model = endpoint.model.trim();
+  if (
+    webhookUrlError({
+      enabled: true,
+      endpoint_url: baseUrl,
+      payload_format: "json",
+    })
+  ) {
+    throw new Error("Base URL must be a valid http:// or https:// URL");
+  }
+  if (!model) {
+    throw new Error("Model cannot be blank");
+  }
+  const sameServer =
+    current !== null &&
+    new URL(current.baseUrl).origin === new URL(baseUrl).origin;
+  const apiKey =
+    endpoint.apiKey.trim() || (sameServer ? current.apiKey : "");
+  return { baseUrl, model, apiKey };
+}
+
+export async function saveCustomEndpoint(
+  endpoint: EndpointInput,
+): Promise<AppSnapshot> {
   if (!isTauriRuntime()) {
-    const baseUrl = endpoint.baseUrl.trim().replace(/\/+$/, "");
-    const model = endpoint.model.trim();
-    if (
-      webhookUrlError({
-        enabled: true,
-        endpoint_url: baseUrl,
-        payload_format: "json",
-      })
-    ) {
-      throw new Error("Base URL must be a valid http:// or https:// URL");
-    }
-    if (!model) {
-      throw new Error("Model cannot be blank");
-    }
-    const sameServer =
-      browserCustomEndpoint !== null &&
-      new URL(browserCustomEndpoint.baseUrl).origin ===
-        new URL(baseUrl).origin;
-    const apiKey =
-      endpoint.apiKey.trim() ||
-      (sameServer ? browserCustomEndpoint!.apiKey : "");
-    browserCustomEndpoint = { baseUrl, model, apiKey };
+    browserCustomEndpoint = nextBrowserEndpoint(
+      browserCustomEndpoint,
+      endpoint,
+    );
     return loadSnapshot();
   }
 
@@ -1087,6 +1104,28 @@ export async function deleteCustomEndpoint(): Promise<AppSnapshot> {
   }
 
   await invoke("delete_custom_endpoint");
+  return loadSnapshot();
+}
+
+export async function saveChatEndpoint(
+  endpoint: EndpointInput,
+): Promise<AppSnapshot> {
+  if (!isTauriRuntime()) {
+    browserChatEndpoint = nextBrowserEndpoint(browserChatEndpoint, endpoint);
+    return loadSnapshot();
+  }
+
+  await invoke<CustomEndpointStatus>("save_chat_endpoint", { ...endpoint });
+  return loadSnapshot();
+}
+
+export async function deleteChatEndpoint(): Promise<AppSnapshot> {
+  if (!isTauriRuntime()) {
+    browserChatEndpoint = null;
+    return loadSnapshot();
+  }
+
+  await invoke("delete_chat_endpoint");
   return loadSnapshot();
 }
 
@@ -1274,8 +1313,21 @@ function createBrowserLlmReportRun(
   request: LlmGenerateRequest,
   parentRunId: string | null,
 ): LlmReportRunSnapshot {
-  if (!browserOpenRouterApiKey) {
-    throw new Error("OpenRouter API key is not configured");
+  const settings = browserSnapshot.settings ?? defaultSettings();
+  const route = textRoute(
+    {
+      settings,
+      openrouter_key_configured: Boolean(browserOpenRouterApiKey),
+      chat_endpoint: browserEndpointStatus(browserChatEndpoint),
+    },
+    request.kind,
+  );
+  if (route.blockedReason) {
+    throw new Error(
+      route.provider === "custom"
+        ? "OpenAI-compatible chat server is not configured"
+        : "OpenRouter API key is not configured",
+    );
   }
   if (request.transcripts.length === 0) {
     throw new Error("Select at least one transcript");
@@ -1284,7 +1336,6 @@ function createBrowserLlmReportRun(
   if (active) {
     throw new Error(`Report run ${active.snapshot.run_id} is already active`);
   }
-  const settings = browserSnapshot.settings ?? defaultSettings();
   const runId = nextLlmReportRunId();
   const now = new Date().toISOString();
   const privateRequest = copyLlmGenerateRequest({
@@ -1309,7 +1360,7 @@ function createBrowserLlmReportRun(
       detail: null,
       error: null,
       progress: [],
-      model: settings.openrouter_model,
+      model: route.model,
       selected_count: privateRequest.transcripts.length,
       date_range: browserReportDateRange(privateRequest.transcripts) ?? "",
       report_id: null,

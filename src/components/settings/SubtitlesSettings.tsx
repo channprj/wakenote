@@ -49,7 +49,7 @@ export function SubtitlesSettings({
         ) : null}
         <TranslationControls
           scope="subtitle"
-          settings={settings}
+          snapshot={snapshot}
           onPatch={actions.onPatch}
         />
         <SettingSwitch

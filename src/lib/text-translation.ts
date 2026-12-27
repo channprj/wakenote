@@ -8,8 +8,10 @@ import type { TranscriptionLanguage } from "./types";
 export interface TranslationPreferences {
   enabled: boolean;
   language: TranscriptionLanguage | null;
+  /** Identifies the provider and model so cached results are not shared. */
   model: string;
   configured: boolean;
+  blockedReason?: string | null;
 }
 
 const cache = new Map<string, TextTransformResult>();

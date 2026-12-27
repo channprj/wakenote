@@ -19,9 +19,11 @@ const days: TranscriptDay[] = [
   { day: "2026-07-25", count: 3 },
 ];
 
-function gate(overrides: Partial<Parameters<typeof canGenerateReport>[0]> = {}) {
+function gate(
+  overrides: Partial<Parameters<typeof canGenerateReport>[0]> = {},
+): Parameters<typeof canGenerateReport>[0] {
   return {
-    openrouterKeyConfigured: true,
+    providerBlockedReason: null,
     hasActiveRun: false,
     selectedCaptureCount: 4,
     submitting: false,
@@ -125,7 +127,8 @@ describe("reportComposerBlockedReason", () => {
         // A missing OpenRouter key is reported before anything else.
         label: "every blocker at once",
         overrides: {
-          openrouterKeyConfigured: false,
+          providerBlockedReason:
+            "Add an OpenRouter API key in Settings › Integrations",
           hasActiveRun: true,
           selectedCaptureCount: 0,
         },

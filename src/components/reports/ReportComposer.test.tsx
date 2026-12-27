@@ -4,12 +4,25 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TranscriptDay } from "@/lib/types";
+import type { TextRoute } from "@/lib/text-route";
 import { ReportComposer } from "./ReportComposer";
 
 const days: TranscriptDay[] = [
   { day: "2026-07-25", count: 3 },
   { day: "2026-07-27", count: 4 },
 ];
+
+const ready: TextRoute = {
+  provider: "openrouter",
+  providerLabel: "OpenRouter",
+  model: "z-ai/glm-5.2",
+  blockedReason: null,
+};
+const routes = { summary: ready, detailed_report: ready };
+const noKey: TextRoute = {
+  ...ready,
+  blockedReason: "Add an OpenRouter API key in Settings › Integrations",
+};
 
 function renderComposer(overrides: Partial<Parameters<typeof ReportComposer>[0]> = {}) {
   const onGenerate = vi.fn();
@@ -19,11 +32,10 @@ function renderComposer(overrides: Partial<Parameters<typeof ReportComposer>[0]>
       days={days}
       hasActiveRun={false}
       maxIterations={3}
-      model="z-ai/glm-5.2"
+      routes={routes}
       onGenerate={onGenerate}
       onOpenChange={onOpenChange}
       open
-      openrouterKeyConfigured
       {...overrides}
     />,
   );
@@ -42,11 +54,10 @@ describe("ReportComposer", () => {
     const props = {
       hasActiveRun: false,
       maxIterations: 3,
-      model: "z-ai/glm-5.2",
+      routes,
       onGenerate,
       onOpenChange: vi.fn(),
       open: true,
-      openrouterKeyConfigured: true,
     };
     const { rerender } = render(<ReportComposer {...props} days={days} />);
 
@@ -66,11 +77,10 @@ describe("ReportComposer", () => {
     const props = {
       hasActiveRun: false,
       maxIterations: 3,
-      model: "z-ai/glm-5.2",
+      routes,
       onGenerate: vi.fn(),
       onOpenChange: vi.fn(),
       open: true,
-      openrouterKeyConfigured: true,
     };
     const { rerender } = render(<ReportComposer {...props} days={[]} />);
 
@@ -84,10 +94,9 @@ describe("ReportComposer", () => {
     const props = {
       hasActiveRun: false,
       maxIterations: 3,
-      model: "z-ai/glm-5.2",
+      routes,
       onGenerate,
       onOpenChange: vi.fn(),
-      openrouterKeyConfigured: true,
     };
     const { rerender } = render(
       <ReportComposer {...props} days={days} open />,
@@ -158,13 +167,40 @@ describe("ReportComposer", () => {
   it("blocks generation without an OpenRouter key and offers Settings", async () => {
     const user = userEvent.setup();
     const onOpenIntegrationSettings = vi.fn();
-    renderComposer({ openrouterKeyConfigured: false, onOpenIntegrationSettings });
+    renderComposer({
+      routes: { summary: noKey, detailed_report: ready },
+      onOpenIntegrationSettings,
+    });
 
     expect(generateButton().disabled).toBe(true);
     expect(screen.getByText(/OpenRouter API key/)).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Open Integrations" }));
     expect(onOpenIntegrationSettings).toHaveBeenCalled();
+  });
+
+  it("gates and names the model of the selected report kind only", async () => {
+    const user = userEvent.setup();
+    renderComposer({
+      routes: {
+        summary: ready,
+        detailed_report: {
+          provider: "custom",
+          providerLabel: "chat server",
+          model: "",
+          blockedReason: "Add an OpenAI-compatible chat server",
+        },
+      },
+    });
+
+    expect(screen.getByText("z-ai/glm-5.2 · OpenRouter")).toBeTruthy();
+    expect(generateButton().disabled).toBe(false);
+
+    await user.click(screen.getByRole("radio", { name: /Detailed report/ }));
+
+    expect(screen.getByText("Not set up · chat server")).toBeTruthy();
+    expect(screen.getByText(/OpenAI-compatible chat server/)).toBeTruthy();
+    expect(generateButton().disabled).toBe(true);
   });
 
   it("disables Generate with an explanation for prop-level gates", () => {
@@ -234,7 +270,7 @@ describe("ReportComposer", () => {
   it("shows the model and iteration budget the run will use", () => {
     renderComposer();
 
-    expect(screen.getByText("z-ai/glm-5.2")).toBeTruthy();
+    expect(screen.getByText("z-ai/glm-5.2 · OpenRouter")).toBeTruthy();
     expect(screen.getByText("Up to 3 passes")).toBeTruthy();
   });
 

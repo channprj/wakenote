@@ -691,7 +691,7 @@ function ReportDetail({
           value={item.usage?.total_tokens ?? null}
         />
         <div>
-          <span>OpenRouter cost</span>
+          <span>Provider cost</span>
           <strong>{formatCost(item.usage?.cost ?? null)}</strong>
           <small>
             {item.usage

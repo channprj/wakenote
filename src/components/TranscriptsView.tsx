@@ -92,6 +92,11 @@ import {
   weekStartFor,
 } from "./DatePagePicker";
 
+const NO_REPORT_PROVIDER: Readonly<Record<LlmReportKind, string | null>> = {
+  summary: "Set up a report provider in Settings › Integrations",
+  detailed_report: "Set up a report provider in Settings › Integrations",
+};
+
 export {
   addDays,
   formatLocalDay,
@@ -229,7 +234,7 @@ export function TranscriptsView({
   onOpenExportFolder,
   exportState = { status: "idle" },
   autoPlayNext = false,
-  openrouterKeyConfigured = false,
+  reportBlockers = NO_REPORT_PROVIDER,
   reportError = null,
   reportRun = null,
   audioMergeState = { status: "idle" },
@@ -275,7 +280,8 @@ export function TranscriptsView({
   onOpenExportFolder?: (destinationPath: string) => void | Promise<void>;
   exportState?: TranscriptExportUiState;
   autoPlayNext?: boolean;
-  openrouterKeyConfigured?: boolean;
+  /** Why each report kind cannot run, or null when its provider is ready. */
+  reportBlockers?: Readonly<Record<LlmReportKind, string | null>>;
   reportError?: string | null;
   reportRun?: LlmReportRunSnapshot | null;
   audioMergeState?: AudioMergeUiState;
@@ -610,14 +616,14 @@ export function TranscriptsView({
   const handleGenerateReport = useCallback(
     (entries: readonly RecentTranscript[], kind: LlmReportKind) => {
       if (
-        !openrouterKeyConfigured ||
+        reportBlockers[kind] ||
         (reportRun && isActiveLlmReportRun(reportRun))
       ) {
         return;
       }
       void onGenerateReport?.(entries, kind);
     },
-    [onGenerateReport, openrouterKeyConfigured, reportRun],
+    [onGenerateReport, reportBlockers, reportRun],
   );
 
   const handleClearSelection = useCallback(() => {
@@ -807,11 +813,11 @@ export function TranscriptsView({
   const canOpenContextMenu =
     canRegenerateFromContext || Boolean(onSetTranscriptsHidden);
   const canGenerateReports = Boolean(onGenerateReport) && hasEntries;
-  const reportDisabledReason = !openrouterKeyConfigured
-    ? "Save an OpenRouter API key in Advanced settings first"
-    : reportRun && isActiveLlmReportRun(reportRun)
+  const reportDisabledReason = (kind: LlmReportKind) =>
+    reportBlockers[kind] ??
+    (reportRun && isActiveLlmReportRun(reportRun)
       ? "A report is already running"
-      : undefined;
+      : undefined);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -1011,6 +1017,13 @@ export function TranscriptsView({
           </label>
         </div>
       </div>
+      {translation?.enabled &&
+      translation.language &&
+      translation.blockedReason ? (
+        <p role="status" className="warning-banner warning-banner--danger">
+          Translation is on but cannot run. {translation.blockedReason}.
+        </p>
+      ) : null}
       <article className="transcript-day transcript-day--condensed">
         <header>
           <div>
@@ -1066,8 +1079,8 @@ export function TranscriptsView({
                 {canGenerateReports ? (
                   <>
                     <DropdownMenuItem
-                      disabled={Boolean(reportDisabledReason)}
-                      title={reportDisabledReason}
+                      disabled={Boolean(reportDisabledReason("summary"))}
+                      title={reportDisabledReason("summary")}
                       onSelect={() =>
                         handleGenerateReport(filteredEntries, "summary")
                       }
@@ -1075,8 +1088,8 @@ export function TranscriptsView({
                       <FileText /> Summary all
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                      disabled={Boolean(reportDisabledReason)}
-                      title={reportDisabledReason}
+                      disabled={Boolean(reportDisabledReason("detailed_report"))}
+                      title={reportDisabledReason("detailed_report")}
                       onSelect={() =>
                         handleGenerateReport(filteredEntries, "detailed_report")
                       }
@@ -1176,8 +1189,8 @@ export function TranscriptsView({
               <>
                 <Button
                   aria-label="Summarize selected transcripts"
-                  disabled={Boolean(reportDisabledReason)}
-                  title={reportDisabledReason}
+                  disabled={Boolean(reportDisabledReason("summary"))}
+                  title={reportDisabledReason("summary")}
                   onClick={() =>
                     handleGenerateReport(selectedEntries, "summary")
                   }
@@ -1189,8 +1202,8 @@ export function TranscriptsView({
                 </Button>
                 <Button
                   aria-label="Create detailed report from selected transcripts"
-                  disabled={Boolean(reportDisabledReason)}
-                  title={reportDisabledReason}
+                  disabled={Boolean(reportDisabledReason("detailed_report"))}
+                  title={reportDisabledReason("detailed_report")}
                   onClick={() =>
                     handleGenerateReport(selectedEntries, "detailed_report")
                   }

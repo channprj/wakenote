@@ -241,7 +241,7 @@ export function AudioSettings({
         />
         <TranslationControls
           scope="transcription"
-          settings={settings}
+          snapshot={snapshot}
           onPatch={actions.onPatch}
         />
       </SettingsCard>

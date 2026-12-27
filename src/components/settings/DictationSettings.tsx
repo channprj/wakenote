@@ -35,6 +35,7 @@ import { DictionarySettingsCard } from "./DictionarySettingsCard";
 import { RecentDictations } from "./RecentDictations";
 import { SettingsTextEditor } from "./SettingsTextEditor";
 import { TranslationControls } from "./TranslationControls";
+import { textRoute } from "@/lib/text-route";
 import { defaultSettings } from "@/lib/app-state";
 import type { SettingsActions } from "./types";
 
@@ -172,6 +173,7 @@ export function DictationSettings({
   actions: SettingsActions;
 }) {
   const { settings } = snapshot;
+  const textProcessing = textRoute(snapshot, "text_transform");
   const [capturingShortcut, setCapturingShortcut] =
     useState<HotkeyField | null>(null);
   const [shortcutError, setShortcutError] = useState<string | null>(null);
@@ -595,7 +597,7 @@ export function DictationSettings({
       />
       <SettingsCard
         title="Writing style"
-        description="Let your OpenRouter model edit Dictation before it is typed. Provider charges may apply. If editing fails, your words are typed as spoken unless translation is on. Transcripts keep the original."
+        description="Let your text processing model edit Dictation before it is typed. Provider charges may apply. If editing fails, your words are typed as spoken unless translation is on. Transcripts keep the original."
       >
         <SettingSelect
           label="Dictation writing style"
@@ -625,15 +627,16 @@ export function DictationSettings({
             }
           />
         )}
-        {settings.dictation_style !== "off" &&
-          !snapshot.openrouter_key_configured && (
-            <Alert variant="destructive">
-              <AlertDescription>
-                Writing styles need an OpenRouter API key. Add one in Settings ›
-                Integrations.
-              </AlertDescription>
-            </Alert>
-          )}
+        {settings.dictation_style !== "off" && textProcessing.blockedReason && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              {textProcessing.provider === "custom"
+                ? "Writing styles need a chat server."
+                : "Writing styles need an OpenRouter API key."}{" "}
+              Add one in Settings › Integrations.
+            </AlertDescription>
+          </Alert>
+        )}
       </SettingsCard>
       <SettingsCard
         title="Translation & Enhanced Prompt"
@@ -641,17 +644,25 @@ export function DictationSettings({
       >
         <TranslationControls
           scope="dictation"
-          settings={settings}
+          snapshot={snapshot}
           onPatch={actions.onPatch}
         />
         <SettingSwitch
           label="Enhanced Prompt mode"
           checked={settings.enhance_prompt_enabled}
-          description="Requires Dictation to be enabled and an OpenRouter key. Hold the dedicated shortcut to speak; release to format and type the prompt."
+          description={`Requires Dictation to be enabled and ${textProcessing.provider === "custom" ? "a saved chat server" : "an OpenRouter key"}. Hold the dedicated shortcut to speak; release to format and type the prompt.`}
           onCheckedChange={(enhance_prompt_enabled) =>
             actions.onPatch({ enhance_prompt_enabled })
           }
         />
+        {settings.enhance_prompt_enabled && textProcessing.blockedReason && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              Enhanced Prompt is on but cannot run.{" "}
+              {textProcessing.blockedReason}.
+            </AlertDescription>
+          </Alert>
+        )}
         <SettingsTextEditor
           label="Enhanced Prompt shortcut"
           multiline={false}
