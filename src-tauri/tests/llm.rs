@@ -135,7 +135,7 @@ fn malformed_usage_does_not_discard_an_otherwise_valid_completion() {
 
 #[test]
 fn incomplete_or_filtered_chat_completions_are_rejected_without_exposing_content() {
-    for finish_reason in ["length", "content_filter"] {
+    for finish_reason in ["length", "content_filter", "error"] {
         let body = format!(
             r#"{{"choices":[{{"finish_reason":"{finish_reason}","message":{{"content":"private partial output"}}}}]}}"#
         );
@@ -155,7 +155,10 @@ fn complete_chat_finish_reasons_and_missing_finish_reason_are_accepted() {
         r#"{"message":{"content":"complete report"}}"#,
     ] {
         let body = format!(r#"{{"choices":[{choice}]}}"#);
-        assert_eq!(parse_chat_response(&body).unwrap().content, "complete report");
+        assert_eq!(
+            parse_chat_response(&body).unwrap().content,
+            "complete report"
+        );
     }
 }
 

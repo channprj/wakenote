@@ -413,24 +413,19 @@ pub fn parse_chat_content(body: &str) -> Result<String, String> {
 
 pub fn parse_chat_response(body: &str) -> Result<ChatResponse, String> {
     let value: serde_json::Value = serde_json::from_str(body).map_err(|error| error.to_string())?;
-    let choice = value
-        .get("choices")
-        .and_then(|choices| choices.as_array())
-        .and_then(|choices| choices.first())
-        .ok_or_else(|| "Chat response did not include assistant content".to_string())?;
+    let choice = &value["choices"][0];
     if matches!(
-        choice.get("finish_reason").and_then(serde_json::Value::as_str),
-        Some("length" | "content_filter")
+        choice["finish_reason"].as_str(),
+        Some("length" | "content_filter" | "error")
     ) {
         return Err("Chat response was incomplete or filtered by the provider".to_string());
     }
-    let content = choice
-        .get("message")
-        .and_then(|message| message.get("content"))
-        .and_then(|content| content.as_str())
-        .map(|content| content.trim().to_string())
+    let content = choice["message"]["content"]
+        .as_str()
+        .map(str::trim)
         .filter(|content| !content.is_empty())
-        .ok_or_else(|| "Chat response did not include assistant content".to_string())?;
+        .ok_or_else(|| "Chat response did not include assistant content".to_string())?
+        .to_string();
     let usage = value
         .get("usage")
         .filter(|usage| !usage.is_null())
