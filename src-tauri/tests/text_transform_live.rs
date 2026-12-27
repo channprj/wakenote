@@ -1,6 +1,6 @@
 //! Explicit opt-in smoke test. Reads existing settings/credentials without writing them.
 use tokio_util::sync::CancellationToken;
-use wakenote::llm::ReqwestOpenRouterClient;
+use wakenote::llm::{ChatTarget, ReqwestChatClient};
 use wakenote::persistence::AppPersistence;
 use wakenote::settings::{DictationStyle, TranscriptionLanguage};
 use wakenote::text_transform::{
@@ -19,7 +19,8 @@ async fn translates_and_enhances_synthetic_text_with_saved_provider_configuratio
         .load_openrouter_api_key()
         .unwrap()
         .expect("Configure an OpenRouter key");
-    let client = ReqwestOpenRouterClient::default();
+    let key = ChatTarget::OpenRouter(key);
+    let client = ReqwestChatClient::default();
     for (kind, source) in [
         (
             TextTransformKind::Translate,
@@ -75,7 +76,8 @@ async fn writing_styles_edit_spoken_korean_without_answering_it() {
         .load_openrouter_api_key()
         .unwrap()
         .expect("Configure an OpenRouter key");
-    let client = ReqwestOpenRouterClient::default();
+    let key = ChatTarget::OpenRouter(key);
+    let client = ReqwestChatClient::default();
     let spoken = [
         "어 그러니까 음 내일 회의는 3시, 아니 4시에 하고요, 그 민수 씨한테 어 자료 3개를 미리 보내 달라고 좀 전해 주세요. 아 그리고 음 예산은 아마 250만 원 정도 될 것 같아요.",
         "음 저기 파이썬에서 어 리스트 4개를 합치려면 그 뭐냐 어떻게 해야 돼요?",

@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use wakenote::cloud_transcription::EndpointKind;
 use wakenote::cloud_transcription::{
     CustomEndpoint, FailureCategory, TranscriptionCredentials, TranscriptionFailure,
 };
@@ -945,8 +946,13 @@ fn transcribe_with_custom_endpoint(
     let tmp = tempfile::tempdir().expect("tempdir");
     let audio_path = tmp.path().join("sample.wav");
     std::fs::write(&audio_path, b"audio bytes").expect("audio");
-    let endpoint =
-        CustomEndpoint::new(base_url, "example-transcribe-2", api_key).expect("endpoint");
+    let endpoint = CustomEndpoint::new(
+        EndpointKind::Transcription,
+        base_url,
+        "example-transcribe-2",
+        api_key,
+    )
+    .expect("endpoint");
     RuntimeTranscriber::for_archival_with_credentials(
         tmp.path(),
         TranscriptionCredentials::default().with_custom_endpoint(Some(endpoint)),
@@ -1108,7 +1114,13 @@ fn cost_limit_fallback_can_retry_on_another_api_provider() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let audio_path = tmp.path().join("sample.wav");
     std::fs::write(&audio_path, b"audio bytes").expect("audio");
-    let endpoint = CustomEndpoint::new(&base_url, "example-transcribe-2", "").expect("endpoint");
+    let endpoint = CustomEndpoint::new(
+        EndpointKind::Transcription,
+        &base_url,
+        "example-transcribe-2",
+        "",
+    )
+    .expect("endpoint");
     let runtime = RuntimeTranscriber::for_archival_with_credentials(
         tmp.path(),
         TranscriptionCredentials::default().with_custom_endpoint(Some(endpoint)),

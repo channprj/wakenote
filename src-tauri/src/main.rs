@@ -28,7 +28,7 @@ use wakenote::audio_merge::{AudioMergeResult, MergeAudioRequest, merge_audio_to_
 use wakenote::caption_layout::StableCaptionPager;
 use wakenote::cloud_realtime::{RealtimePartial, RealtimeSamplesRequest};
 use wakenote::cloud_transcription::{
-    CUSTOM_ENDPOINT_PROVIDER, CustomEndpointStatus, TranscriptionCredentials,
+    CUSTOM_ENDPOINT_PROVIDER, CustomEndpointStatus, EndpointKind, TranscriptionCredentials,
 };
 use wakenote::commands::{
     AppBackend, AppStatus, LiveEventHandler, LiveTranscriptEvent, MainWindowCloseAction,
@@ -65,6 +65,7 @@ use wakenote::live_transcription::{
 };
 use wakenote::live_webhook::history::{HistoryDetail, HistoryFilter, HistoryPage, RetryResult};
 use wakenote::live_webhook::{LiveWebhookTranscript, WebhookService, WebhookStats};
+use wakenote::llm::{ChatTarget, ReqwestChatClient};
 use wakenote::llm_runs::{LlmReportRunSnapshot, LlmRunRuntime, LlmRunStore};
 use wakenote::manual_meeting_capture::{
     MANUAL_MEETING_SAMPLE_RATE, ManualMeetingSource, ManualMeetingWriter,
@@ -196,24 +197,25 @@ fn apply_subtitle_translation(
         let app = app.clone();
         let state = state.inner().clone();
         tauri::async_runtime::spawn(async move {
-            let client = wakenote::llm::ReqwestOpenRouterClient::default();
+            let client = ReqwestChatClient::default();
             loop {
                 tokio::time::sleep(Duration::from_millis(350)).await;
                 let next = state.lock().ok().and_then(|mut queue| queue.take_next());
                 let Some((request, cancellation)) = next else {
                     break;
                 };
-                let key = app
+                let target = app
                     .state::<BackendState>()
                     .lock()
                     .map_err(|error| error.to_string())
-                    .and_then(|backend| backend.load_openrouter_api_key())
-                    .map(|key| key.unwrap_or_default());
-                let result = match key {
-                    Ok(key) => wakenote::text_transform::transform_text_with_client(
+                    .and_then(|backend| {
+                        backend.chat_target(request.settings.text_transform_provider)
+                    });
+                let result = match target {
+                    Ok(target) => wakenote::text_transform::transform_text_with_client(
                         &client,
                         &request.settings,
-                        &key,
+                        &target,
                         &wakenote::text_transform::TextTransformRequest {
                             kind: wakenote::text_transform::TextTransformKind::Translate,
                             text: request.text.clone(),
@@ -255,12 +257,11 @@ async fn transform_text(
     if request_id.is_empty() || request_id.len() > 128 {
         return Err("Invalid text-processing request id".into());
     }
-    let (settings, key) = {
+    let (settings, target) = {
         let backend = state.lock().map_err(|error| error.to_string())?;
-        (
-            backend.settings(),
-            backend.load_openrouter_api_key()?.unwrap_or_default(),
-        )
+        let settings = backend.settings();
+        let target = backend.chat_target(settings.text_transform_provider)?;
+        (settings, target)
     };
     let cancellation = tokio_util::sync::CancellationToken::new();
     {
@@ -274,9 +275,9 @@ async fn transform_text(
         pending.insert(request_id.clone(), cancellation.clone());
     }
     let result = wakenote::text_transform::transform_text_with_client(
-        &wakenote::llm::ReqwestOpenRouterClient::default(),
+        &ReqwestChatClient::default(),
         &settings,
-        &key,
+        &target,
         &request,
         &cancellation,
     )
@@ -1626,7 +1627,7 @@ fn custom_endpoint_status(
     state: State<'_, BackendState>,
 ) -> Result<Option<CustomEndpointStatus>, String> {
     let backend = state.lock().map_err(|error| error.to_string())?;
-    backend.custom_endpoint_status()
+    backend.custom_endpoint_status(EndpointKind::Transcription)
 }
 
 #[tauri::command]
@@ -1637,13 +1638,46 @@ fn save_custom_endpoint(
     api_key: String,
 ) -> Result<CustomEndpointStatus, String> {
     let backend = state.lock().map_err(|error| error.to_string())?;
-    backend.save_custom_endpoint(&base_url, &model, &api_key)
+    backend.save_custom_endpoint(EndpointKind::Transcription, &base_url, &model, &api_key)
 }
 
 #[tauri::command]
 fn delete_custom_endpoint(state: State<'_, BackendState>) -> Result<(), String> {
     let backend = state.lock().map_err(|error| error.to_string())?;
-    backend.delete_custom_endpoint()
+    backend.delete_custom_endpoint(EndpointKind::Transcription)
+}
+
+#[tauri::command]
+fn chat_endpoint_status(
+    state: State<'_, BackendState>,
+) -> Result<Option<CustomEndpointStatus>, String> {
+    let backend = state.lock().map_err(|error| error.to_string())?;
+    backend.custom_endpoint_status(EndpointKind::Chat)
+}
+
+#[tauri::command]
+fn save_chat_endpoint(
+    state: State<'_, BackendState>,
+    subtitles: State<'_, SubtitleTranslationState>,
+    base_url: String,
+    model: String,
+    api_key: String,
+) -> Result<CustomEndpointStatus, String> {
+    let backend = state.lock().map_err(|error| error.to_string())?;
+    let status = backend.save_custom_endpoint(EndpointKind::Chat, &base_url, &model, &api_key)?;
+    subtitles.lock().map_err(|error| error.to_string())?.clear();
+    Ok(status)
+}
+
+#[tauri::command]
+fn delete_chat_endpoint(
+    state: State<'_, BackendState>,
+    subtitles: State<'_, SubtitleTranslationState>,
+) -> Result<(), String> {
+    let backend = state.lock().map_err(|error| error.to_string())?;
+    backend.delete_custom_endpoint(EndpointKind::Chat)?;
+    subtitles.lock().map_err(|error| error.to_string())?.clear();
+    Ok(())
 }
 
 #[tauri::command]
@@ -2580,12 +2614,11 @@ fn transform_dictation_output(
     if !dictation_operation_is_active(app, operation_id) {
         return Err("Dictation cancelled".into());
     }
-    let key = app
+    let target = app
         .state::<BackendState>()
         .lock()
         .map_err(|error| error.to_string())?
-        .load_openrouter_api_key()?
-        .unwrap_or_default();
+        .chat_target(settings.text_transform_provider)?;
     show_dictation_overlay(
         app,
         overlay::DictationOverlayState::Transcribing,
@@ -2600,10 +2633,10 @@ fn transform_dictation_output(
     );
     let cancellation = tokio_util::sync::CancellationToken::new();
     tauri::async_runtime::block_on(async {
-        let client = wakenote::llm::ReqwestOpenRouterClient::default();
+        let client = ReqwestChatClient::default();
         tokio::select! {
             result = wakenote::text_transform::transform_text_with_client(
-                &client, settings, &key, &request, &cancellation,
+                &client, settings, &target, &request, &cancellation,
             ) => result.map(|result| result.text),
             _ = async {
                 loop {
@@ -3651,6 +3684,7 @@ fn update_settings(
 fn overlay_presentation_settings_changed(previous: &AppSettings, next: &AppSettings) -> bool {
     previous.subtitle_translation_enabled != next.subtitle_translation_enabled
         || previous.subtitle_translation_language != next.subtitle_translation_language
+        || previous.text_transform_provider != next.text_transform_provider
         || previous.effective_text_transform_model() != next.effective_text_transform_model()
         || previous.effective_floating_overlay_position()
             != next.effective_floating_overlay_position()
@@ -4611,14 +4645,6 @@ fn llm_now() -> String {
     chrono::Utc::now().to_rfc3339()
 }
 
-fn llm_settings_and_key(backend_state: &BackendState) -> Result<(AppSettings, String), String> {
-    let backend = backend_state.lock().map_err(|error| error.to_string())?;
-    let api_key = backend
-        .load_openrouter_api_key()?
-        .ok_or_else(|| "OpenRouter API key is not configured".to_string())?;
-    Ok((backend.settings(), api_key))
-}
-
 fn emit_llm_run_update(app: &AppHandle, snapshot: &LlmReportRunSnapshot) {
     let _ = app.emit(EVENT_LLM_REPORT_RUN_UPDATED, snapshot.clone());
 }
@@ -4639,7 +4665,7 @@ fn spawn_registered_llm_report_run(
     app: AppHandle,
     run_state: LlmRunState,
     settings: AppSettings,
-    api_key: String,
+    target: ChatTarget,
     snapshot: LlmReportRunSnapshot,
     request: wakenote::llm::LlmGenerateRequest,
     cancellation: tokio_util::sync::CancellationToken,
@@ -4651,9 +4677,9 @@ fn spawn_registered_llm_report_run(
         let progress_store = store.clone();
         let result = wakenote::llm::generate_transcript_report_with_client_progress_and_cancel(
             &settings,
-            &api_key,
+            &target,
             request,
-            &wakenote::llm::ReqwestOpenRouterClient::default(),
+            &ReqwestChatClient::default(),
             &cancellation,
             move |event| {
                 let update = progress_state
@@ -4746,7 +4772,12 @@ async fn start_llm_report(
     request: wakenote::llm::LlmGenerateRequest,
 ) -> Result<LlmReportRunSnapshot, String> {
     let _update_activity = RESTART_GATE.activity()?;
-    let (settings, api_key) = llm_settings_and_key(backend_state.inner())?;
+    let (settings, target) = {
+        let backend = backend_state.lock().map_err(|error| error.to_string())?;
+        let settings = backend.settings();
+        let target = backend.chat_target(request.kind.provider(&settings))?;
+        (settings, target)
+    };
     let store = LlmRunStore::new(expand_user_path(&settings.save_root));
     let max_iterations = clamp_llm_max_iterations(settings.llm_max_iterations);
     let (snapshot, private_request, cancellation) = {
@@ -4755,7 +4786,7 @@ async fn start_llm_report(
             &store,
             request,
             None,
-            &settings.openrouter_model,
+            target.model(&settings.openrouter_model),
             max_iterations,
             &llm_now(),
         )?;
@@ -4772,7 +4803,7 @@ async fn start_llm_report(
         app,
         run_state.inner().clone(),
         settings,
-        api_key,
+        target,
         snapshot.clone(),
         private_request,
         cancellation,
@@ -4823,15 +4854,23 @@ async fn retry_llm_report(
     run_id: String,
 ) -> Result<LlmReportRunSnapshot, String> {
     let _update_activity = RESTART_GATE.activity()?;
-    let (settings, api_key) = llm_settings_and_key(backend_state.inner())?;
+    let settings = backend_state
+        .lock()
+        .map_err(|error| error.to_string())?
+        .settings();
     let store = LlmRunStore::new(expand_user_path(&settings.save_root));
+    let source = store.load(&run_id)?;
+    let target = backend_state
+        .lock()
+        .map_err(|error| error.to_string())?
+        .chat_target(source.request.kind.provider(&settings))?;
     let max_iterations = clamp_llm_max_iterations(settings.llm_max_iterations);
     let (snapshot, private_request, cancellation) = {
         let mut runtime = run_state.lock().map_err(|error| error.to_string())?;
         let snapshot = runtime.retry(
             &store,
-            &run_id,
-            &settings.openrouter_model,
+            source,
+            target.model(&settings.openrouter_model),
             max_iterations,
             &llm_now(),
         )?;
@@ -4848,7 +4887,7 @@ async fn retry_llm_report(
         app,
         run_state.inner().clone(),
         settings,
-        api_key,
+        target,
         snapshot.clone(),
         private_request,
         cancellation,
@@ -9013,6 +9052,7 @@ fn is_polled_query_command(command: &str) -> bool {
     matches!(
         command,
         "app_status"
+            | "chat_endpoint_status"
             | "custom_endpoint_status"
             | "dictionary_file_status"
             | "get_settings"
@@ -9371,6 +9411,9 @@ fn main() {
             soniox_key_status,
             save_soniox_api_key,
             delete_soniox_api_key,
+            chat_endpoint_status,
+            save_chat_endpoint,
+            delete_chat_endpoint,
             custom_endpoint_status,
             save_custom_endpoint,
             delete_custom_endpoint,

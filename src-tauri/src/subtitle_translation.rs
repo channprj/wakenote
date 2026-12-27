@@ -1,5 +1,5 @@
 use crate::overlay_caption::{OverlayCaptionSnapshot, OverlayCaptionSource};
-use crate::settings::{AppSettings, TranscriptionLanguage};
+use crate::settings::{AppSettings, ChatProvider, TranscriptionLanguage};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -8,6 +8,7 @@ struct CaptionKey {
     chunk_id: Option<u64>,
     audio_path: Option<String>,
     language: TranscriptionLanguage,
+    provider: ChatProvider,
     model: String,
 }
 
@@ -38,6 +39,7 @@ impl CaptionTranslationRequest {
                     .then(|| snapshot.audio_path.clone())
                     .flatten(),
                 language: settings.subtitle_translation_language,
+                provider: settings.text_transform_provider,
                 model: settings.effective_text_transform_model().into(),
             },
             text: snapshot.text.clone(),

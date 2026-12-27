@@ -5,6 +5,7 @@ use std::{
 
 use chrono::TimeZone;
 use wakenote::audio::input_devices_from_labels;
+use wakenote::cloud_transcription::EndpointKind;
 use wakenote::commands::{
     AppBackend, AppMode, LiveTranscriptEvent, MainWindowCloseAction, TrayState,
     audio_playback_content_type, format_tray_level, live_preview_model_id,
@@ -4216,7 +4217,12 @@ fn cloud_transcription_dispatch_snapshots_private_provider_credentials() {
         .save_soniox_api_key(" soniox-test ")
         .expect("Soniox key");
     let endpoint = backend
-        .save_custom_endpoint("https://stt.example.com/v1", "whisper-1", " custom-test ")
+        .save_custom_endpoint(
+            EndpointKind::Transcription,
+            "https://stt.example.com/v1",
+            "whisper-1",
+            " custom-test ",
+        )
         .expect("custom endpoint");
     assert!(endpoint.api_key_configured);
     assert!(!format!("{endpoint:?}").contains("custom-test"));

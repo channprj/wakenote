@@ -15,7 +15,7 @@ use crate::audio::{
     MicHealthVerdict, dbfs_from_samples, list_input_devices,
 };
 use crate::capture::{CaptureController, CaptureControllerConfig, CaptureControllerEvent};
-use crate::cloud_transcription::{CustomEndpointStatus, TranscriptionCredentials};
+use crate::cloud_transcription::{CustomEndpointStatus, EndpointKind, TranscriptionCredentials};
 use crate::debug_log;
 use crate::dictation::DictationStage;
 use crate::dictionary::DictionaryContext;
@@ -41,8 +41,8 @@ use crate::recorder::{
     microphone_output_label,
 };
 use crate::settings::{
-    AppSettings, MicrophoneSlot, SettingsPatch, TranscriptionLanguage, TranscriptionOptions,
-    expand_user_path, microphone_source_key,
+    AppSettings, ChatProvider, MicrophoneSlot, SettingsPatch, TranscriptionLanguage,
+    TranscriptionOptions, expand_user_path, microphone_source_key,
 };
 use crate::storage::copy_uploaded_audio_file;
 use crate::transcription::{
@@ -1223,12 +1223,25 @@ impl AppBackend {
             .map_err(|error| error.to_string())
     }
 
-    pub fn load_openrouter_api_key(&self) -> Result<Option<String>, String> {
-        self.persistence
+    pub fn chat_target(&self, provider: ChatProvider) -> Result<crate::llm::ChatTarget, String> {
+        use crate::llm::ChatTarget;
+
+        let store = self
+            .persistence
             .as_ref()
-            .ok_or_else(|| "App persistence is not configured".to_string())?
-            .load_openrouter_api_key()
-            .map_err(|error| error.to_string())
+            .ok_or_else(|| "App persistence is not configured".to_string())?;
+        match provider {
+            ChatProvider::OpenRouter => store
+                .load_openrouter_api_key()
+                .map_err(|error| error.to_string())?
+                .map(ChatTarget::OpenRouter)
+                .ok_or_else(|| "Add an OpenRouter API key in Settings → Integrations".into()),
+            ChatProvider::Custom => store
+                .load_custom_endpoint(EndpointKind::Chat)
+                .map_err(|error| error.to_string())?
+                .map(ChatTarget::Custom)
+                .ok_or_else(|| "Configure a chat endpoint in Settings → Integrations".into()),
+        }
     }
 
     pub fn save_openrouter_api_key(&self, api_key: &str) -> Result<(), String> {
@@ -1311,17 +1324,21 @@ impl AppBackend {
             .map_err(|error| error.to_string())
     }
 
-    pub fn custom_endpoint_status(&self) -> Result<Option<CustomEndpointStatus>, String> {
+    pub fn custom_endpoint_status(
+        &self,
+        kind: EndpointKind,
+    ) -> Result<Option<CustomEndpointStatus>, String> {
         self.persistence
             .as_ref()
             .ok_or_else(|| "App persistence is not configured".to_string())?
-            .load_custom_endpoint()
+            .load_custom_endpoint(kind)
             .map(|endpoint| endpoint.map(|endpoint| endpoint.status()))
             .map_err(|error| error.to_string())
     }
 
     pub fn save_custom_endpoint(
         &self,
+        kind: EndpointKind,
         base_url: &str,
         model: &str,
         api_key: &str,
@@ -1329,16 +1346,16 @@ impl AppBackend {
         self.persistence
             .as_ref()
             .ok_or_else(|| "App persistence is not configured".to_string())?
-            .save_custom_endpoint(base_url, model, api_key)
+            .save_custom_endpoint(kind, base_url, model, api_key)
             .map(|endpoint| endpoint.status())
             .map_err(|error| error.to_string())
     }
 
-    pub fn delete_custom_endpoint(&self) -> Result<(), String> {
+    pub fn delete_custom_endpoint(&self, kind: EndpointKind) -> Result<(), String> {
         self.persistence
             .as_ref()
             .ok_or_else(|| "App persistence is not configured".to_string())?
-            .delete_custom_endpoint()
+            .delete_custom_endpoint(kind)
             .map_err(|error| error.to_string())
     }
 
@@ -1359,7 +1376,7 @@ impl AppBackend {
         )
         .with_custom_endpoint(
             persistence
-                .load_custom_endpoint()
+                .load_custom_endpoint(EndpointKind::Transcription)
                 .map_err(|error| error.to_string())?,
         ))
     }

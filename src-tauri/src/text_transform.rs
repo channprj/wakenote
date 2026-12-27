@@ -1,6 +1,4 @@
-use crate::llm::{
-    OpenRouterClient, build_openrouter_request_body_with_system, parse_openrouter_chat_content,
-};
+use crate::llm::{ChatClient, ChatTarget, build_chat_request_body, parse_chat_content};
 use crate::settings::{AppSettings, DictationStyle, TranscriptionLanguage};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -125,30 +123,30 @@ pub fn language_name(language: TranscriptionLanguage) -> Option<&'static str> {
     }
 }
 
-/// Reasoning is most of the wait before typing, so rewriting turns it off.
+/// OpenRouter supports disabling reasoning to reduce dictation latency.
 /// Models that require it reject that with HTTP 400 and are asked again with it
 /// on. Translation keeps it: without it, some answers arrive wrapped in JSON.
-async fn request_text<C: OpenRouterClient>(
+async fn request_text<C: ChatClient>(
     client: &C,
-    api_key: &str,
+    chat: &ChatTarget,
     kind: TextTransformKind,
     body: serde_json::Value,
 ) -> Result<String, String> {
-    if kind != TextTransformKind::Translate {
+    if matches!(chat, ChatTarget::OpenRouter(_)) && kind != TextTransformKind::Translate {
         let mut quick = body.clone();
         quick["reasoning"] = json!({ "effort": "none" });
-        match client.chat(api_key, quick).await {
+        match client.chat(chat, quick).await {
             Err(error) if error.ends_with("HTTP 400") => {}
             result => return result,
         }
     }
-    client.chat(api_key, body).await
+    client.chat(chat, body).await
 }
 
-pub async fn transform_text_with_client<C: OpenRouterClient>(
+pub async fn transform_text_with_client<C: ChatClient>(
     client: &C,
     settings: &AppSettings,
-    api_key: &str,
+    chat: &ChatTarget,
     request: &TextTransformRequest,
     cancellation: &CancellationToken,
 ) -> Result<TextTransformResult, String> {
@@ -159,7 +157,7 @@ pub async fn transform_text_with_client<C: OpenRouterClient>(
     if text.chars().count() > 100_000 {
         return Err("Select a shorter transcript (at most 100,000 characters)".into());
     }
-    if api_key.trim().is_empty() {
+    if matches!(chat, ChatTarget::OpenRouter(key) if key.trim().is_empty()) {
         return Err("Add an OpenRouter API key in Settings → Integrations to use writing styles, translation, or Enhanced Prompt".into());
     }
     let target = request.target_language.and_then(language_name);
@@ -168,8 +166,8 @@ pub async fn transform_text_with_client<C: OpenRouterClient>(
     {
         return Err("Choose a target language, not Auto-detect".into());
     }
-    let model = settings.effective_text_transform_model();
-    let body = build_openrouter_request_body_with_system(
+    let model = chat.model(settings.effective_text_transform_model());
+    let body = build_chat_request_body(
         model,
         &system_prompt(request.kind, settings),
         &json!({ "source_text": text, "target_language": target }).to_string(),
@@ -177,10 +175,10 @@ pub async fn transform_text_with_client<C: OpenRouterClient>(
     let response = tokio::select! {
         biased;
         _ = cancellation.cancelled() => return Err("Text processing cancelled".into()),
-        response = tokio::time::timeout(Duration::from_secs(45), request_text(client, api_key, request.kind, body)) =>
+        response = tokio::time::timeout(Duration::from_secs(45), request_text(client, chat, request.kind, body)) =>
             response.map_err(|_| "Text processing timed out. Your original transcript is unchanged.".to_string())??,
     };
-    let content = parse_openrouter_chat_content(&response)?;
+    let content = parse_chat_content(&response)?;
     if content.trim().is_empty() {
         return Err("The model returned no text. Your original transcript is unchanged.".into());
     }

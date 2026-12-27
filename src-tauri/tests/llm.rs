@@ -6,12 +6,12 @@ use tokio_util::sync::CancellationToken;
 
 use wakenote::commands::RecentTranscript;
 use wakenote::llm::{
-    LlmCompletionReason, LlmGenerateError, LlmGenerateRequest, LlmProgressStage,
-    LlmReportHistoryItem, LlmReportKind, OpenRouterClient,
-    build_openrouter_request_body_with_system, export_llm_report, format_transcripts_for_llm,
+    ChatClient, ChatTarget, LlmCompletionReason, LlmGenerateError, LlmGenerateRequest,
+    LlmProgressStage, LlmReportHistoryItem, LlmReportKind, build_chat_request_body,
+    export_llm_report, format_transcripts_for_llm,
     generate_transcript_report_with_client_and_progress,
     generate_transcript_report_with_client_progress_and_cancel, list_llm_report_history,
-    load_llm_report_history_detail, parse_openrouter_chat_response, parse_quality_evaluation,
+    load_llm_report_history_detail, parse_chat_response, parse_quality_evaluation,
     render_prompt_template,
 };
 use wakenote::recorder::ChunkSource;
@@ -76,7 +76,7 @@ fn transcript_context_formats_entries_with_date_range() {
 
 #[test]
 fn openrouter_evaluation_request_separates_system_rules_from_untrusted_report_data() {
-    let body = build_openrouter_request_body_with_system(
+    let body = build_chat_request_body(
         "z-ai/glm-5.2",
         "Judge the report against the success criteria.",
         "Transcript and candidate report",
@@ -108,7 +108,7 @@ fn openrouter_response_parser_extracts_usage_and_provider_reported_cost() {
       }
     }"#;
 
-    let response = parse_openrouter_chat_response(body).unwrap();
+    let response = parse_chat_response(body).unwrap();
 
     assert_eq!(response.content, "report body");
     let usage = response.usage.expect("usage");
@@ -127,7 +127,7 @@ fn malformed_usage_does_not_discard_an_otherwise_valid_completion() {
       "usage": { "prompt_tokens": "unknown" }
     }"#;
 
-    let response = parse_openrouter_chat_response(body).unwrap();
+    let response = parse_chat_response(body).unwrap();
 
     assert_eq!(response.content, "report body");
     assert!(response.usage.is_none());
@@ -164,8 +164,8 @@ impl ScriptedClient {
 }
 
 #[async_trait]
-impl OpenRouterClient for ScriptedClient {
-    async fn chat(&self, _api_key: &str, body: serde_json::Value) -> Result<String, String> {
+impl ChatClient for ScriptedClient {
+    async fn chat(&self, _target: &ChatTarget, body: serde_json::Value) -> Result<String, String> {
         let prompt = body["messages"]
             .as_array()
             .and_then(|messages| messages.last())
@@ -231,8 +231,8 @@ impl Drop for DropSignal {
 }
 
 #[async_trait]
-impl OpenRouterClient for PendingClient {
-    async fn chat(&self, _api_key: &str, _body: serde_json::Value) -> Result<String, String> {
+impl ChatClient for PendingClient {
+    async fn chat(&self, _target: &ChatTarget, _body: serde_json::Value) -> Result<String, String> {
         let _signal = DropSignal(self.dropped.clone());
         std::future::pending::<Result<String, String>>().await
     }
@@ -241,8 +241,8 @@ impl OpenRouterClient for PendingClient {
 struct UnexpectedClient;
 
 #[async_trait]
-impl OpenRouterClient for UnexpectedClient {
-    async fn chat(&self, _api_key: &str, _body: serde_json::Value) -> Result<String, String> {
+impl ChatClient for UnexpectedClient {
+    async fn chat(&self, _target: &ChatTarget, _body: serde_json::Value) -> Result<String, String> {
         panic!("HTTP must not start after run progress persistence fails");
     }
 }
@@ -255,7 +255,7 @@ async fn progress_persistence_failure_stops_before_http() {
 
     let error = generate_transcript_report_with_client_progress_and_cancel(
         &settings,
-        "sk-or-test",
+        &ChatTarget::OpenRouter("sk-or-test".into()),
         generation_request(LlmReportKind::Summary),
         &UnexpectedClient,
         &cancellation,
@@ -285,7 +285,7 @@ async fn cancellation_drops_the_in_flight_http_future_without_saving() {
     let task = tokio::spawn(async move {
         generate_transcript_report_with_client_progress_and_cancel(
             &settings,
-            "sk-or-test",
+            &ChatTarget::OpenRouter("sk-or-test".into()),
             generation_request(LlmReportKind::Summary),
             &client,
             &cancellation_for_task,
@@ -316,7 +316,7 @@ async fn cancellation_during_completion_event_removes_persisted_report() {
 
     let error = generate_transcript_report_with_client_progress_and_cancel(
         &settings,
-        "sk-or-test",
+        &ChatTarget::OpenRouter("sk-or-test".into()),
         generation_request(LlmReportKind::Summary),
         &client,
         &cancellation,
@@ -368,7 +368,7 @@ async fn generation_stops_after_the_first_successful_quality_evaluation() {
 
     let result = generate_transcript_report_with_client_and_progress(
         &settings,
-        "sk-or-test",
+        &ChatTarget::OpenRouter("sk-or-test".into()),
         generation_request(LlmReportKind::Summary),
         &client,
         move |event| progress_events.lock().expect("lock").push(event),
@@ -420,7 +420,7 @@ async fn generation_refines_with_quality_feedback_and_stops_when_the_second_draf
 
     let result = generate_transcript_report_with_client_and_progress(
         &settings,
-        "sk-or-test",
+        &ChatTarget::OpenRouter("sk-or-test".into()),
         generation_request(LlmReportKind::DetailedReport),
         &client,
         |_| {},
@@ -469,7 +469,7 @@ async fn generation_returns_the_latest_draft_with_an_explicit_incomplete_status_
 
     let result = generate_transcript_report_with_client_and_progress(
         &settings,
-        "sk-or-test",
+        &ChatTarget::OpenRouter("sk-or-test".into()),
         generation_request(LlmReportKind::DetailedReport),
         &client,
         move |event| progress_events.lock().expect("lock").push(event),
@@ -517,7 +517,7 @@ async fn malformed_quality_evaluation_fails_the_active_iteration_without_saving_
 
     let error = generate_transcript_report_with_client_and_progress(
         &settings,
-        "sk-or-test",
+        &ChatTarget::OpenRouter("sk-or-test".into()),
         generation_request(LlmReportKind::Summary),
         &client,
         move |event| progress_events.lock().expect("lock").push(event),
@@ -549,7 +549,7 @@ async fn generated_report_is_persisted_and_available_as_history_detail() {
 
     let result = generate_transcript_report_with_client_and_progress(
         &settings,
-        "sk-or-test",
+        &ChatTarget::OpenRouter("sk-or-test".into()),
         generation_request(LlmReportKind::DetailedReport),
         &client,
         |_| {},
@@ -672,4 +672,186 @@ fn report_export_copies_previous_markdown_and_rejects_path_traversal_ids() {
     let error =
         load_llm_report_history_detail(tmp.path().to_str().unwrap(), "../settings").unwrap_err();
     assert!(error.contains("Invalid report id"));
+}
+
+async fn chat_server(
+    replies: Vec<(u16, String)>,
+) -> (
+    String,
+    tokio::task::JoinHandle<Vec<(String, serde_json::Value)>>,
+) {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base_url = format!("http://{}/gateway/v1", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        let mut requests = Vec::new();
+        for (status, response) in replies {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut reader = BufReader::new(stream);
+            let mut head = String::new();
+            while !head.ends_with("\r\n\r\n") {
+                assert_ne!(reader.read_line(&mut head).await.unwrap(), 0);
+            }
+            let head = head.to_ascii_lowercase();
+            let length = head
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length: "))
+                .unwrap()
+                .parse()
+                .unwrap();
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).await.unwrap();
+            requests.push((head, serde_json::from_slice(&body).unwrap()));
+            let message = format!(
+                "HTTP/1.1 {status} Test\r\nLocation: /other\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}",
+                response.len()
+            );
+            reader
+                .get_mut()
+                .write_all(message.as_bytes())
+                .await
+                .unwrap();
+        }
+        requests
+    });
+    (base_url, server)
+}
+
+#[tokio::test]
+async fn custom_chat_routes_dictation_and_both_reports_including_quality_checks() {
+    use wakenote::cloud_transcription::EndpointKind;
+    use wakenote::commands::AppBackend;
+    use wakenote::llm::ReqwestChatClient;
+    use wakenote::settings::{ChatProvider, DictationStyle};
+    use wakenote::text_transform::{dictation_transform_request, transform_text_with_client};
+
+    let root = tempfile::tempdir().unwrap();
+    let mut backend = AppBackend::load_from_dir(root.path()).unwrap();
+    let (base, server) = chat_server(
+        [
+            "edited",
+            "summary",
+            r#"{"success":true,"feedback":"complete"}"#,
+            "draft",
+            r#"{"success":false,"feedback":"add evidence"}"#,
+            "report",
+            r#"{"success":true,"feedback":"complete"}"#,
+        ]
+        .map(|text| (200, openrouter_response(text)))
+        .to_vec(),
+    )
+    .await;
+    backend
+        .save_custom_endpoint(
+            EndpointKind::Chat,
+            &format!("{base}/chat/completions/"),
+            "chat-model",
+            "chat-test",
+        )
+        .unwrap();
+    backend
+        .try_update_settings(SettingsPatch {
+            save_root: Some(root.path().to_string_lossy().into_owned()),
+            text_transform_provider: Some(ChatProvider::Custom),
+            summary_provider: Some(ChatProvider::Custom),
+            detailed_report_provider: Some(ChatProvider::Custom),
+            dictation_style: Some(DictationStyle::Clean),
+            ..Default::default()
+        })
+        .unwrap();
+    let backend = AppBackend::load_from_dir(root.path()).unwrap();
+    let settings = backend.settings();
+    let client = ReqwestChatClient::default();
+    let edited = transform_text_with_client(
+        &client,
+        &settings,
+        &backend
+            .chat_target(settings.text_transform_provider)
+            .unwrap(),
+        &dictation_transform_request(&settings, "um please edit").unwrap(),
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(edited.text, "edited");
+    assert_eq!(edited.model, "chat-model");
+    for (kind, expected) in [
+        (LlmReportKind::Summary, "summary"),
+        (LlmReportKind::DetailedReport, "report"),
+    ] {
+        let result = generate_transcript_report_with_client_and_progress(
+            &settings,
+            &backend.chat_target(kind.provider(&settings)).unwrap(),
+            generation_request(kind),
+            &client,
+            |_| {},
+        )
+        .await
+        .unwrap();
+        assert_eq!(result.content, expected);
+        assert_eq!(result.model, "chat-model");
+        assert_eq!(result.usage.cost, None);
+    }
+    let history = list_llm_report_history(&settings.save_root).unwrap();
+    assert_eq!(history.len(), 2);
+    assert!(
+        history
+            .iter()
+            .all(|report| report.model.as_deref() == Some("chat-model"))
+    );
+    let requests = tokio::time::timeout(std::time::Duration::from_secs(5), server)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(requests.len(), 7);
+    for (head, body) in requests {
+        assert!(head.starts_with("post /gateway/v1/chat/completions http/1.1"));
+        assert!(head.contains("authorization: bearer chat-test\r\n"));
+        assert!(!head.contains("http-referer:"));
+        assert_eq!(body["model"], "chat-model");
+        assert_eq!(body["messages"][0]["role"], "system");
+        assert!(body.get("reasoning").is_none());
+    }
+}
+
+#[tokio::test]
+async fn keyless_chat_never_borrows_another_key_or_follows_redirects() {
+    use wakenote::cloud_transcription::EndpointKind;
+    use wakenote::commands::AppBackend;
+    use wakenote::llm::ReqwestChatClient;
+    use wakenote::settings::ChatProvider;
+
+    let root = tempfile::tempdir().unwrap();
+    let backend = AppBackend::load_from_dir(root.path()).unwrap();
+    backend.save_openrouter_api_key("router-test").unwrap();
+    backend
+        .save_custom_endpoint(
+            EndpointKind::Transcription,
+            "https://audio.example/v1",
+            "audio",
+            "audio-test",
+        )
+        .unwrap();
+    assert!(backend.chat_target(ChatProvider::Custom).is_err());
+    let (base, server) = chat_server(vec![(307, "private text".into())]).await;
+    backend
+        .save_custom_endpoint(EndpointKind::Chat, &base, "local", "")
+        .unwrap();
+    let target = backend.chat_target(ChatProvider::Custom).unwrap();
+    let error = ReqwestChatClient::default()
+        .chat(&target, serde_json::json!({}))
+        .await
+        .unwrap_err();
+    assert_eq!(error, "Chat endpoint request failed with HTTP 307");
+    assert!(!server.await.unwrap()[0].0.contains("authorization:"));
+    backend.delete_custom_endpoint(EndpointKind::Chat).unwrap();
+    assert!(backend.chat_target(ChatProvider::Custom).is_err());
+    assert!(backend.chat_target(ChatProvider::OpenRouter).is_ok());
+    assert!(
+        backend
+            .custom_endpoint_status(EndpointKind::Transcription)
+            .unwrap()
+            .unwrap()
+            .api_key_configured
+    );
 }

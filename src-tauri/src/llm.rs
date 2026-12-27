@@ -6,8 +6,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use thiserror::Error;
 use tokio_util::sync::CancellationToken;
 
+use crate::cloud_transcription::CustomEndpoint;
 use crate::commands::RecentTranscript;
-use crate::settings::{AppSettings, expand_user_path};
+use crate::settings::{AppSettings, ChatProvider, expand_user_path};
 
 const OPENROUTER_CHAT_COMPLETIONS_URL: &str = "https://openrouter.ai/api/v1/chat/completions";
 const REPORT_GENERATION_SYSTEM_PROMPT: &str = "Write a transcript report from the JSON object in \
@@ -34,6 +35,29 @@ static LLM_REPORT_RUN_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 pub enum LlmReportKind {
     Summary,
     DetailedReport,
+}
+
+impl LlmReportKind {
+    pub fn provider(self, settings: &AppSettings) -> ChatProvider {
+        match self {
+            Self::Summary => settings.summary_provider,
+            Self::DetailedReport => settings.detailed_report_provider,
+        }
+    }
+}
+
+pub enum ChatTarget {
+    OpenRouter(String),
+    Custom(CustomEndpoint),
+}
+
+impl ChatTarget {
+    pub fn model<'a>(&'a self, openrouter_model: &'a str) -> &'a str {
+        match self {
+            Self::OpenRouter(_) => openrouter_model,
+            Self::Custom(endpoint) => &endpoint.model,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,7 +115,7 @@ pub struct LlmGenerateResponse {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OpenRouterUsage {
+pub struct ChatUsage {
     pub prompt_tokens: u64,
     pub completion_tokens: u64,
     pub total_tokens: u64,
@@ -100,9 +124,9 @@ pub struct OpenRouterUsage {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct OpenRouterChatResponse {
+pub struct ChatResponse {
     pub content: String,
-    pub usage: Option<OpenRouterUsage>,
+    pub usage: Option<ChatUsage>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -177,7 +201,7 @@ impl UsageAccumulator {
         }
     }
 
-    fn record(&mut self, usage: Option<OpenRouterUsage>) {
+    fn record(&mut self, usage: Option<ChatUsage>) {
         self.request_count = self.request_count.saturating_add(1);
         let Some(usage) = usage else {
             self.usage_complete = false;
@@ -228,64 +252,80 @@ pub enum LlmGenerateError {
 }
 
 #[async_trait]
-pub trait OpenRouterClient: Send + Sync {
-    async fn chat(&self, api_key: &str, body: serde_json::Value) -> Result<String, String>;
+pub trait ChatClient: Send + Sync {
+    async fn chat(&self, target: &ChatTarget, body: serde_json::Value) -> Result<String, String>;
 }
 
-pub struct ReqwestOpenRouterClient {
+pub struct ReqwestChatClient {
     client: reqwest::Client,
 }
 
-impl Default for ReqwestOpenRouterClient {
+impl Default for ReqwestChatClient {
     fn default() -> Self {
         Self {
-            client: reqwest::Client::new(),
+            client: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .expect("Failed to initialize the chat client"),
         }
     }
 }
 
 #[async_trait]
-impl OpenRouterClient for ReqwestOpenRouterClient {
-    async fn chat(&self, api_key: &str, body: serde_json::Value) -> Result<String, String> {
-        let response = self
-            .client
-            .post(OPENROUTER_CHAT_COMPLETIONS_URL)
-            .bearer_auth(api_key)
-            .header("HTTP-Referer", "https://github.com/channprj/wakenote")
-            .header("X-Title", "WakeNote")
-            .json(&body)
-            .send()
-            .await
-            .map_err(|error| error.to_string())?;
-        openrouter_response_body(response).await
+impl ChatClient for ReqwestChatClient {
+    async fn chat(&self, target: &ChatTarget, body: serde_json::Value) -> Result<String, String> {
+        let (request, provider) = match target {
+            ChatTarget::OpenRouter(key) => (
+                self.client
+                    .post(OPENROUTER_CHAT_COMPLETIONS_URL)
+                    .bearer_auth(key)
+                    .header("HTTP-Referer", "https://github.com/channprj/wakenote")
+                    .header("X-Title", "WakeNote"),
+                "OpenRouter",
+            ),
+            ChatTarget::Custom(endpoint) => {
+                let mut request = self
+                    .client
+                    .post(format!("{}/chat/completions", endpoint.base_url))
+                    .timeout(std::time::Duration::from_secs(600));
+                if let Some(key) = &endpoint.api_key {
+                    request = request.bearer_auth(key);
+                }
+                (request, "Chat endpoint")
+            }
+        };
+        let response =
+            request.json(&body).send().await.map_err(|_| {
+                format!("{provider} request failed. Check the server and connection.")
+            })?;
+        chat_response_body(response, provider).await
     }
 }
 
-async fn openrouter_response_body(response: reqwest::Response) -> Result<String, String> {
+async fn chat_response_body(response: reqwest::Response, provider: &str) -> Result<String, String> {
     let status = response.status();
     if !status.is_success() {
-        // Moderation errors can echo submitted transcript text in their metadata.
-        // Only a status code is safe to persist in diagnostics and report history.
+        // Error bodies can echo submitted transcripts into report history.
         return Err(format!(
-            "OpenRouter request failed with HTTP {}",
+            "{provider} request failed with HTTP {}",
             status.as_u16()
         ));
     }
     response
         .text()
         .await
-        .map_err(|_| "OpenRouter response could not be read".to_string())
+        .map_err(|_| format!("{provider} response could not be read"))
 }
 
-async fn chat_or_cancel<C: OpenRouterClient>(
+async fn chat_or_cancel<C: ChatClient>(
     client: &C,
     cancellation: &CancellationToken,
-    api_key: &str,
+    target: &ChatTarget,
     body: serde_json::Value,
 ) -> Result<String, LlmGenerateError> {
     tokio::select! {
         _ = cancellation.cancelled() => Err(LlmGenerateError::Cancelled),
-        result = client.chat(api_key, body) => result
+        result = client.chat(target, body) => result
             .map_err(LlmGenerateError::Failed),
     }
 }
@@ -347,19 +387,7 @@ pub fn format_transcripts_for_llm(entries: &[RecentTranscript]) -> LlmTranscript
     }
 }
 
-pub fn build_openrouter_request_body(model: &str, prompt: &str) -> serde_json::Value {
-    json!({
-        "model": model,
-        "messages": [
-            {
-                "role": "user",
-                "content": prompt,
-            }
-        ],
-    })
-}
-
-pub fn build_openrouter_request_body_with_system(
+pub fn build_chat_request_body(
     model: &str,
     system_prompt: &str,
     prompt: &str,
@@ -379,11 +407,11 @@ pub fn build_openrouter_request_body_with_system(
     })
 }
 
-pub fn parse_openrouter_chat_content(body: &str) -> Result<String, String> {
-    parse_openrouter_chat_response(body).map(|response| response.content)
+pub fn parse_chat_content(body: &str) -> Result<String, String> {
+    parse_chat_response(body).map(|response| response.content)
 }
 
-pub fn parse_openrouter_chat_response(body: &str) -> Result<OpenRouterChatResponse, String> {
+pub fn parse_chat_response(body: &str) -> Result<ChatResponse, String> {
     let value: serde_json::Value = serde_json::from_str(body).map_err(|error| error.to_string())?;
     let content = value
         .get("choices")
@@ -394,12 +422,12 @@ pub fn parse_openrouter_chat_response(body: &str) -> Result<OpenRouterChatRespon
         .and_then(|content| content.as_str())
         .map(|content| content.trim().to_string())
         .filter(|content| !content.is_empty())
-        .ok_or_else(|| "OpenRouter response did not include assistant content".to_string())?;
+        .ok_or_else(|| "Chat response did not include assistant content".to_string())?;
     let usage = value
         .get("usage")
         .filter(|usage| !usage.is_null())
-        .and_then(|usage| serde_json::from_value::<OpenRouterUsage>(usage.clone()).ok());
-    Ok(OpenRouterChatResponse { content, usage })
+        .and_then(|usage| serde_json::from_value::<ChatUsage>(usage.clone()).ok());
+    Ok(ChatResponse { content, usage })
 }
 
 pub fn parse_quality_evaluation(content: &str) -> Result<QualityEvaluation, String> {
@@ -421,19 +449,19 @@ pub fn parse_quality_evaluation(content: &str) -> Result<QualityEvaluation, Stri
 
 pub async fn generate_transcript_report_with_client_and_progress<C, F>(
     settings: &AppSettings,
-    api_key: &str,
+    target: &ChatTarget,
     request: LlmGenerateRequest,
     client: &C,
     on_progress: F,
 ) -> Result<LlmGenerateResponse, String>
 where
-    C: OpenRouterClient,
+    C: ChatClient,
     F: Fn(LlmProgressEvent),
 {
     let cancellation = CancellationToken::new();
     generate_transcript_report_with_client_progress_and_cancel(
         settings,
-        api_key,
+        target,
         request,
         client,
         &cancellation,
@@ -448,16 +476,17 @@ where
 
 pub async fn generate_transcript_report_with_client_progress_and_cancel<C, F>(
     settings: &AppSettings,
-    api_key: &str,
+    target: &ChatTarget,
     request: LlmGenerateRequest,
     client: &C,
     cancellation: &CancellationToken,
     on_progress: F,
 ) -> Result<LlmGenerateResponse, LlmGenerateError>
 where
-    C: OpenRouterClient,
+    C: ChatClient,
     F: Fn(LlmProgressEvent) -> Result<(), String>,
 {
+    let model = target.model(&settings.openrouter_model);
     let max_iterations = crate::settings::clamp_llm_max_iterations(settings.llm_max_iterations);
     let run_id = report_run_id(request.run_id.as_deref());
     let mut current_iteration = 0;
@@ -535,16 +564,11 @@ where
             let response_body = chat_or_cancel(
                 client,
                 cancellation,
-                api_key,
-                build_openrouter_request_body_with_system(
-                    &settings.openrouter_model,
-                    system_prompt,
-                    &prompt,
-                ),
+                target,
+                build_chat_request_body(model, system_prompt, &prompt),
             )
             .await?;
-            let response =
-                parse_openrouter_chat_response(&response_body).map_err(LlmGenerateError::Failed)?;
+            let response = parse_chat_response(&response_body).map_err(LlmGenerateError::Failed)?;
             usage.record(response.usage);
             content = response.content;
             iterations_used = iteration;
@@ -561,9 +585,9 @@ where
             let evaluation_body = chat_or_cancel(
                 client,
                 cancellation,
-                api_key,
-                build_openrouter_request_body_with_system(
-                    &settings.openrouter_model,
+                target,
+                build_chat_request_body(
+                    model,
                     QUALITY_EVALUATION_SYSTEM_PROMPT,
                     &quality_evaluation_prompt(
                         &report_instructions,
@@ -573,8 +597,8 @@ where
                 ),
             )
             .await?;
-            let evaluation_response = parse_openrouter_chat_response(&evaluation_body)
-                .map_err(LlmGenerateError::Failed)?;
+            let evaluation_response =
+                parse_chat_response(&evaluation_body).map_err(LlmGenerateError::Failed)?;
             usage.record(evaluation_response.usage);
             evaluation = parse_quality_evaluation(&evaluation_response.content)
                 .map_err(LlmGenerateError::Failed)?;
@@ -617,7 +641,7 @@ where
             request.kind,
             &content,
             ReportMetadata {
-                model: settings.openrouter_model.clone(),
+                model: model.into(),
                 iterations_used,
                 max_iterations,
                 success_criteria_met: evaluation.success,
@@ -660,7 +684,7 @@ where
             success_criteria_met: evaluation.success,
             completion_reason,
             quality_feedback: evaluation.feedback,
-            model: settings.openrouter_model.clone(),
+            model: model.into(),
             report_id: history_item.report_id,
             usage,
             report_path: Some(report_path),
@@ -1010,7 +1034,7 @@ mod response_privacy_tests {
     #[tokio::test]
     async fn provider_failure_discards_private_moderation_and_raw_fields() {
         let body = r#"{"error":{"metadata":{"flagged_input":"PRIVATE_TRANSCRIPT_SENTINEL","raw":"PRIVATE_PROVIDER_SENTINEL"}}}"#;
-        let error = openrouter_response_body(response(403, body).await)
+        let error = chat_response_body(response(403, body).await, "OpenRouter")
             .await
             .unwrap_err();
         assert!(error.contains("403"));
@@ -1022,7 +1046,7 @@ mod response_privacy_tests {
     async fn successful_response_keeps_the_requested_report_body() {
         let body = r#"{"choices":[{"message":{"content":"Requested report"}}]}"#;
         assert_eq!(
-            openrouter_response_body(response(200, body).await)
+            chat_response_body(response(200, body).await, "OpenRouter")
                 .await
                 .unwrap(),
             body

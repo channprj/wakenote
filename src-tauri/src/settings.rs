@@ -31,6 +31,14 @@ pub enum SubtitleAnimation {
     Dissolve,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChatProvider {
+    #[default]
+    OpenRouter,
+    Custom,
+}
+
 /// How an LLM rewrites Dictation before it is typed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -601,6 +609,12 @@ pub struct AppSettings {
     #[serde(default)]
     pub auto_transcript_input_final_only: bool,
     #[serde(default)]
+    pub text_transform_provider: ChatProvider,
+    #[serde(default)]
+    pub summary_provider: ChatProvider,
+    #[serde(default)]
+    pub detailed_report_provider: ChatProvider,
+    #[serde(default)]
     pub text_transform_model: String,
     #[serde(default)]
     pub subtitle_translation_enabled: bool,
@@ -777,6 +791,9 @@ pub struct SettingsPatch {
     pub auto_transcript_input_trailing_space: Option<bool>,
     pub auto_transcript_input_model: Option<String>,
     pub auto_transcript_input_final_only: Option<bool>,
+    pub text_transform_provider: Option<ChatProvider>,
+    pub summary_provider: Option<ChatProvider>,
+    pub detailed_report_provider: Option<ChatProvider>,
     pub text_transform_model: Option<String>,
     pub subtitle_translation_enabled: Option<bool>,
     pub subtitle_translation_language: Option<TranscriptionLanguage>,
@@ -1373,6 +1390,15 @@ impl AppSettings {
     }
 
     pub fn apply_patch(&mut self, patch: SettingsPatch) {
+        if let Some(value) = patch.text_transform_provider {
+            self.text_transform_provider = value;
+        }
+        if let Some(value) = patch.summary_provider {
+            self.summary_provider = value;
+        }
+        if let Some(value) = patch.detailed_report_provider {
+            self.detailed_report_provider = value;
+        }
         if let Some(value) = patch.text_transform_model.as_ref() {
             self.text_transform_model = value.trim().to_string();
         }
@@ -1836,6 +1862,9 @@ impl Default for AppSettings {
             auto_transcript_input_trailing_space: false,
             auto_transcript_input_model: String::new(),
             auto_transcript_input_final_only: false,
+            text_transform_provider: ChatProvider::default(),
+            summary_provider: ChatProvider::default(),
+            detailed_report_provider: ChatProvider::default(),
             text_transform_model: String::new(),
             subtitle_translation_enabled: false,
             subtitle_translation_language: default_translation_language(),

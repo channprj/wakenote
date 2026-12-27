@@ -297,7 +297,7 @@ impl LlmRunRuntime {
     pub fn retry(
         &mut self,
         store: &LlmRunStore,
-        source_run_id: &str,
+        source: LlmReportRunRecord,
         model: &str,
         max_iterations: u8,
         now: &str,
@@ -305,14 +305,14 @@ impl LlmRunRuntime {
         if let Some(active) = &self.active {
             return Err(format!("Report run {} is already active", active.run_id));
         }
-        let source = store.load(source_run_id)?;
+        let source_run_id = source.snapshot.run_id;
         if !source.snapshot.status.is_terminal() {
             return Err(format!("Report run {source_run_id} is not retryable"));
         }
         self.start(
             store,
             source.request,
-            Some(source_run_id.into()),
+            Some(source_run_id),
             model,
             max_iterations,
             now,

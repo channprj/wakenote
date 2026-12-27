@@ -321,7 +321,7 @@ fn retry_clones_exact_input_under_a_new_linked_run() {
     let retry = runtime
         .retry(
             &store,
-            &first.run_id,
+            store.load(&first.run_id).unwrap(),
             "z-ai/glm-5.2",
             3,
             "2026-07-18T00:00:02Z",

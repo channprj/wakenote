@@ -1,3 +1,4 @@
+use wakenote::cloud_transcription::EndpointKind;
 use wakenote::commands::AppBackend;
 use wakenote::persistence::{
     AppPersistence, ListVisibilityKind, ListVisibilityTarget, PersistenceError,
@@ -697,7 +698,20 @@ fn persistence_files_are_private_after_creation_and_overwrite() {
         store.save_openrouter_api_key("test-only").unwrap();
         store.save_soniox_api_key("test-only").unwrap();
         store
-            .save_custom_endpoint("https://stt.example.com/v1", "whisper-1", "test-only")
+            .save_custom_endpoint(
+                EndpointKind::Transcription,
+                "https://stt.example.com/v1",
+                "whisper-1",
+                "test-only",
+            )
+            .unwrap();
+        store
+            .save_custom_endpoint(
+                EndpointKind::Chat,
+                "https://chat.example.com/v1",
+                "model",
+                "test-only",
+            )
             .unwrap();
         assert_eq!(
             std::fs::metadata(&root).unwrap().permissions().mode() & 0o777,
@@ -709,6 +723,7 @@ fn persistence_files_are_private_after_creation_and_overwrite() {
             "openrouter-secrets.json",
             "soniox-secrets.json",
             "custom-endpoint-secrets.json",
+            "chat-endpoint-secrets.json",
         ] {
             let path = root.join(name);
             assert_eq!(
@@ -799,13 +814,15 @@ fn custom_endpoint_accepts_common_base_url_forms_and_rejects_unusable_ones() {
         ("http://192.168.0.10:8000", "http://192.168.0.10:8000"),
     ] {
         let endpoint = store
-            .save_custom_endpoint(entered, " whisper-1 ", "")
+            .save_custom_endpoint(EndpointKind::Transcription, entered, " whisper-1 ", "")
             .expect(entered);
         assert_eq!(endpoint.base_url, saved);
         assert_eq!(endpoint.model, "whisper-1");
     }
 
-    let before = store.load_custom_endpoint().expect("load");
+    let before = store
+        .load_custom_endpoint(EndpointKind::Transcription)
+        .expect("load");
     for (base_url, model) in [
         ("", "whisper-1"),
         ("stt.example.com/v1", "whisper-1"),
@@ -815,11 +832,16 @@ fn custom_endpoint_accepts_common_base_url_forms_and_rejects_unusable_ones() {
         ("https://stt.example.com/v1", "  "),
     ] {
         let error = store
-            .save_custom_endpoint(base_url, model, "")
+            .save_custom_endpoint(EndpointKind::Transcription, base_url, model, "")
             .expect_err(base_url);
         assert!(!error.to_string().contains("secret"), "{error}");
     }
-    assert_eq!(store.load_custom_endpoint().expect("load"), before);
+    assert_eq!(
+        store
+            .load_custom_endpoint(EndpointKind::Transcription)
+            .expect("load"),
+        before
+    );
 }
 
 #[test]
@@ -828,7 +850,7 @@ fn custom_endpoint_key_stays_with_the_server_it_was_entered_for() {
     let store = AppPersistence::new(tmp.path());
     let key = |base_url: &str, api_key: &str| {
         store
-            .save_custom_endpoint(base_url, "whisper-1", api_key)
+            .save_custom_endpoint(EndpointKind::Transcription, base_url, "whisper-1", api_key)
             .expect(base_url)
             .api_key
     };
@@ -853,7 +875,73 @@ fn custom_endpoint_key_stays_with_the_server_it_was_entered_for() {
     );
     assert_eq!(key("http://a.example.com/v2", ""), None);
 
-    store.delete_custom_endpoint().expect("delete");
-    store.delete_custom_endpoint().expect("delete twice");
-    assert_eq!(store.load_custom_endpoint().expect("load"), None);
+    store
+        .delete_custom_endpoint(EndpointKind::Transcription)
+        .expect("delete");
+    store
+        .delete_custom_endpoint(EndpointKind::Transcription)
+        .expect("delete twice");
+    assert_eq!(
+        store
+            .load_custom_endpoint(EndpointKind::Transcription)
+            .expect("load"),
+        None
+    );
+}
+
+#[test]
+fn chat_preferences_migrate_independently_and_keys_stay_private_to_their_origin() {
+    use wakenote::llm::LlmReportKind;
+    use wakenote::settings::ChatProvider::{Custom, OpenRouter};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let settings_file = tmp.path().join("settings.json");
+    std::fs::write(
+        &settings_file,
+        r#"{"openrouter_model":"router","text_transform_model":"fast"}"#,
+    )
+    .unwrap();
+    let mut backend = AppBackend::load_from_dir(tmp.path()).unwrap();
+    let original = backend.settings();
+    assert_eq!(original.text_transform_provider, OpenRouter);
+    assert_eq!(original.summary_provider, OpenRouter);
+    assert_eq!(original.detailed_report_provider, OpenRouter);
+    assert_eq!(original.effective_text_transform_model(), "fast");
+    let settings = backend
+        .try_update_settings(SettingsPatch {
+            summary_provider: Some(Custom),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(LlmReportKind::Summary.provider(&settings), Custom);
+    assert_eq!(
+        LlmReportKind::DetailedReport.provider(&settings),
+        OpenRouter
+    );
+    assert_eq!(settings.text_transform_provider, OpenRouter);
+
+    let save = |url, key| backend.save_custom_endpoint(EndpointKind::Chat, url, "model", key);
+    let status = save("https://chat.example/v1", "private-value").unwrap();
+    assert!(status.api_key_configured);
+    assert!(
+        !serde_json::to_string(&status)
+            .unwrap()
+            .contains("private-value")
+    );
+    assert!(
+        !std::fs::read_to_string(settings_file)
+            .unwrap()
+            .contains("private-value")
+    );
+    assert!(
+        save("https://chat.example/v2", "")
+            .unwrap()
+            .api_key_configured
+    );
+    assert!(save("https://chat.example/v1?token=private", "").is_err());
+    assert!(
+        !save("https://chat.example:8443/v1", "")
+            .unwrap()
+            .api_key_configured
+    );
 }

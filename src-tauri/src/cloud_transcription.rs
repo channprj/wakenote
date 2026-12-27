@@ -23,6 +23,12 @@ const CUSTOM_ENDPOINT_TIMEOUT: Duration = Duration::from_secs(600);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub const CUSTOM_ENDPOINT_PROVIDER: &str = "Custom endpoint";
 
+#[derive(Clone, Copy)]
+pub enum EndpointKind {
+    Transcription,
+    Chat,
+}
+
 /// An OpenAI-compatible server chosen by the user. The key is stored with the
 /// URL it belongs to so that it is never sent to a different server.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,7 +46,12 @@ pub struct CustomEndpointStatus {
 }
 
 impl CustomEndpoint {
-    pub fn new(base_url: &str, model: &str, api_key: &str) -> Result<Self, String> {
+    pub fn new(
+        kind: EndpointKind,
+        base_url: &str,
+        model: &str,
+        api_key: &str,
+    ) -> Result<Self, String> {
         let mut url = reqwest::Url::parse(base_url.trim())
             .ok()
             .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
@@ -54,7 +65,10 @@ impl CustomEndpoint {
         }
         let path = url.path().trim_end_matches('/');
         let path = path
-            .strip_suffix("/audio/transcriptions")
+            .strip_suffix(match kind {
+                EndpointKind::Transcription => "/audio/transcriptions",
+                EndpointKind::Chat => "/chat/completions",
+            })
             .unwrap_or(path)
             .to_string();
         url.set_path(&path);
