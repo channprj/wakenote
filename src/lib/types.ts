@@ -270,6 +270,9 @@ export interface AppSettings {
   system_audio_enabled: boolean;
   autoplay_next_transcript: boolean;
   openrouter_model: string;
+  text_transform_provider: TextProvider;
+  summary_provider: TextProvider;
+  detailed_report_provider: TextProvider;
   llm_summary_prompt_template: string;
   llm_report_prompt_template: string;
   llm_max_iterations: number;
@@ -278,6 +281,9 @@ export interface AppSettings {
 }
 
 export type SettingsPatch = Partial<AppSettings>;
+
+/** Server that handles a text request. "custom" is the saved chat endpoint. */
+export type TextProvider = "openrouter" | "custom";
 
 /** Audio source a recorded chunk came from. Mirrors the Rust `ChunkSource`. */
 export type ChunkSource = "microphone" | "system";
@@ -862,5 +868,6 @@ export interface AppSnapshot {
   openai_key_configured: boolean;
   soniox_key_configured: boolean;
   custom_endpoint: CustomEndpointStatus | null;
+  chat_endpoint: CustomEndpointStatus | null;
   dictionary_file_status: DictionaryFileStatus;
 }

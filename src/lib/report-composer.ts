@@ -77,7 +77,8 @@ export function describeReportScope(
 }
 
 export interface ReportComposerGate {
-  openrouterKeyConfigured: boolean;
+  /** Set while the selected report kind's provider cannot run. */
+  providerBlockedReason: string | null;
   hasActiveRun: boolean;
   selectedCaptureCount: number;
   submitting: boolean;
@@ -90,8 +91,8 @@ export interface ReportComposerGate {
 export function reportComposerBlockedReason(
   gate: ReportComposerGate,
 ): string | null {
-  if (!gate.openrouterKeyConfigured) {
-    return "Add an OpenRouter API key in Settings › Integrations to generate reports.";
+  if (gate.providerBlockedReason) {
+    return `${gate.providerBlockedReason} to generate reports.`;
   }
   if (gate.hasActiveRun) {
     return "A report is already being generated. Wait for it to finish or stop it first.";

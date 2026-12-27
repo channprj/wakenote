@@ -102,7 +102,7 @@ function view(props: {
     entries: readonly RecentTranscript[],
     kind: "summary" | "detailed_report",
   ) => void;
-  openrouterKeyConfigured?: boolean;
+  reportBlockers?: { summary: string | null; detailed_report: string | null };
   reportRun?: LlmReportRunSnapshot | null;
   onOpenReports?: () => void;
   onOpenFolder?: (entry: RecentTranscript) => void;
@@ -133,7 +133,7 @@ function view(props: {
       selectedModelId={props.selectedModelId}
       onRegenerate={props.onRegenerate}
       onGenerateReport={props.onGenerateReport}
-      openrouterKeyConfigured={props.openrouterKeyConfigured}
+      reportBlockers={props.reportBlockers}
       reportRun={props.reportRun}
       onOpenReports={props.onOpenReports}
       onOpenFolder={props.onOpenFolder}
@@ -934,7 +934,7 @@ describe("TranscriptsView", () => {
           today: new Date("2026-05-10T12:00:00+09:00"),
           days: [{ day: "2026-05-10", count: 1 }],
           entriesByDay: reportableEntries,
-          openrouterKeyConfigured: true,
+          reportBlockers: { summary: null, detailed_report: null },
           onGenerateReport: () => undefined,
         },
         notContains: ["Summary all", "Report all"],
@@ -945,10 +945,10 @@ describe("TranscriptsView", () => {
           today: new Date("2026-05-10T12:00:00+09:00"),
           days: [{ day: "2026-05-10", count: 1 }],
           entriesByDay: reportableEntries,
-          openrouterKeyConfigured: false,
+          reportBlockers: { summary: "Add a key", detailed_report: "Add a key" },
           onGenerateReport: () => undefined,
         },
-        notContains: ["Save an OpenRouter API key"],
+        notContains: ["Add a key"],
       },
       {
         label: "active report run",
@@ -956,7 +956,7 @@ describe("TranscriptsView", () => {
           today: new Date("2026-05-10T12:00:00+09:00"),
           days: [{ day: "2026-05-10", count: 1 }],
           entriesByDay: reportableEntries,
-          openrouterKeyConfigured: true,
+          reportBlockers: { summary: null, detailed_report: null },
           reportRun: reportRun({ status: "running" }),
           onGenerateReport: () => undefined,
         },

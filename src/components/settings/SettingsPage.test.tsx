@@ -36,6 +36,8 @@ const actions: SettingsActions = {
   onDeleteSonioxApiKey: vi.fn(),
   onSaveCustomEndpoint: vi.fn(),
   onDeleteCustomEndpoint: vi.fn(),
+  onSaveChatEndpoint: vi.fn(),
+  onDeleteChatEndpoint: vi.fn(),
 };
 
 function renderSection(
@@ -156,7 +158,7 @@ describe("SettingsPage ownership", () => {
       "Async V6 and Real-time V6 speech recognition.",
     );
     expect(integrations).not.toContain("V5");
-    expect(integrations).toContain("OpenRouter reports");
+    expect(integrations).toContain("Detailed report provider");
     expect(integrations).not.toContain("Show subtitles");
     expect(integrations).not.toContain("Text output");
     expect(subtitles).toContain("Show subtitles");

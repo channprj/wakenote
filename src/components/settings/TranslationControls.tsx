@@ -1,4 +1,10 @@
-import type { AppSettings, TranscriptionLanguage } from "@/lib/types";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { textRoute } from "@/lib/text-route";
+import type {
+  AppSettings,
+  AppSnapshot,
+  TranscriptionLanguage,
+} from "@/lib/types";
 import {
   SettingSelect,
   SettingSwitch,
@@ -17,13 +23,15 @@ export const TRANSLATION_LANGUAGES = [
 
 export function TranslationControls({
   scope,
-  settings,
+  snapshot,
   onPatch,
 }: {
   scope: "subtitle" | "transcription" | "dictation";
-  settings: AppSettings;
+  snapshot: AppSnapshot;
   onPatch: (patch: Partial<AppSettings>) => void;
 }) {
+  const { settings } = snapshot;
+  const route = textRoute(snapshot, "text_transform");
   const label = {
     subtitle: "subtitles",
     transcription: "transcripts",
@@ -41,11 +49,18 @@ export function TranslationControls({
         disabled={!hasTarget}
         description={
           hasTarget
-            ? "Sends text to your OpenRouter model. Provider charges may apply. Original transcripts are preserved."
+            ? `Sends text to your ${route.provider === "custom" ? "chat server" : "OpenRouter model"}. Provider charges may apply. Original transcripts are preserved.`
             : "Choose a translation language to enable translation. Original transcripts are preserved."
         }
         onCheckedChange={(value) => onPatch({ [enabled]: value })}
       />
+      {settings[enabled] && hasTarget && route.blockedReason ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            Translation is on but cannot run. {route.blockedReason}.
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <SettingSelect
         label={`${label[0].toUpperCase()}${label.slice(1)} translation language`}
         value={hasTarget ? target : "none"}

@@ -14,7 +14,7 @@ export function TranslatedText({
   text: string;
   preferences: TranslationPreferences;
 }) {
-  const { enabled, language, model, configured } = preferences;
+  const { enabled, language, model, configured, blockedReason } = preferences;
   const [attempt, setAttempt] = useState(0);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [state, setState] = useState<{
@@ -88,8 +88,8 @@ export function TranslatedText({
               disabled={!configured || !text.trim()}
               title={
                 configured
-                  ? "Translate this text with OpenRouter"
-                  : "Add an OpenRouter API key in Integrations"
+                  ? "Translate this text"
+                  : (blockedReason ?? undefined)
               }
               onClick={() => setAttempt((value) => value + 1)}
             >

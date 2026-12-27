@@ -1,5 +1,6 @@
 import { KeyRoundIcon, Trash2Icon } from "lucide-react";
 import { type ComponentProps, useId, useRef, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -11,8 +12,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { defaultSettings } from "@/lib/app-state";
+import { textRoute, type TextUse } from "@/lib/text-route";
 import type { AppSnapshot, CustomEndpointStatus } from "@/lib/types";
-import { SettingSlider, SettingsCard, SettingsGrid } from "./settings-controls";
+import {
+  SettingSelect,
+  SettingSlider,
+  SettingsCard,
+  SettingsGrid,
+} from "./settings-controls";
 import type { SettingsActions } from "./types";
 import { SettingsTextEditor } from "./SettingsTextEditor";
 
@@ -29,6 +36,29 @@ export function IntegrationsSettings({
   const [openRouterApiKey, setOpenRouterApiKey] = useState("");
   const [openAiApiKey, setOpenAiApiKey] = useState("");
   const [sonioxApiKey, setSonioxApiKey] = useState("");
+  const providerSelect = (use: TextUse, label: string) => {
+    const route = textRoute(snapshot, use);
+    return (
+      <>
+        <SettingSelect
+          label={label}
+          description={route.model ? `Model · ${route.model}` : undefined}
+          value={route.provider}
+          options={TEXT_PROVIDERS}
+          onValueChange={(provider) =>
+            void actions.onPatch({ [`${use}_provider`]: provider })
+          }
+        />
+        {route.provider === "custom" && route.blockedReason ? (
+          <Alert variant="destructive">
+            <AlertDescription>
+              {label}: {route.blockedReason}.
+            </AlertDescription>
+          </Alert>
+        ) : null}
+      </>
+    );
+  };
 
   return (
     <SettingsGrid maxColumns={2}>
@@ -38,7 +68,7 @@ export function IntegrationsSettings({
       >
         <ApiCredentialRow
           provider="OpenRouter"
-          description="Qwen3 ASR transcription and AI report generation."
+          description="Qwen3 ASR transcription, plus text processing and reports set to OpenRouter."
           value={openRouterApiKey}
           configured={snapshot.openrouter_key_configured}
           onChange={setOpenRouterApiKey}
@@ -73,37 +103,60 @@ export function IntegrationsSettings({
           onDelete={actions.onDeleteSonioxApiKey}
         />
         <CustomEndpointRow
+          label="OpenAI-compatible endpoint"
+          description="Audio is sent to this server for transcription. Text processing and reports have their own provider settings. Changing to a different server clears the saved key."
+          baseUrlPlaceholder="https://api.example.com/v1"
+          modelPlaceholder="whisper-1"
           saved={snapshot.custom_endpoint}
           onSave={actions.onSaveCustomEndpoint}
           onDelete={actions.onDeleteCustomEndpoint}
         />
+        <CustomEndpointRow
+          label="OpenAI-compatible chat server"
+          description="Use this model for text processing or reports by choosing Chat server. Enter a base URL or the full /chat/completions URL. Changing servers clears the saved key."
+          baseUrlPlaceholder="https://api.example.com/v1"
+          modelPlaceholder="Model ID"
+          saved={snapshot.chat_endpoint}
+          onSave={actions.onSaveChatEndpoint}
+          onDelete={actions.onDeleteChatEndpoint}
+        />
       </SettingsCard>
 
       <SettingsCard
-        title="Translation & prompt processing"
-        description="Dictation writing styles, translation, and Enhanced Prompt use OpenRouter. Only text is sent; these features are off until enabled in their settings."
+        title="Transcript post-processing"
+        description="Choose a model for dictation writing styles, translation, subtitles, and Enhanced Prompt. These features send text when enabled."
       >
-        <SettingsTextEditor
-          label="Translation & prompt model"
-          multiline={false}
-          allowEmpty
-          description={`Leave blank to use the report model (${settings.openrouter_model}). Enter any compatible OpenRouter model ID. A fast model types Dictation sooner.`}
-          value={settings.text_transform_model}
-          defaultValue=""
-          onSave={(text_transform_model) => savePatch({ text_transform_model })}
-        />
+        {providerSelect("text_transform", "Text processing provider")}
+        {settings.text_transform_provider === "openrouter" && (
+          <SettingsTextEditor
+            label="Translation & prompt model"
+            multiline={false}
+            allowEmpty
+            description={`Leave blank to use the OpenRouter report model (${settings.openrouter_model}). A fast model reduces the wait before typing.`}
+            value={settings.text_transform_model}
+            defaultValue=""
+            onSave={(text_transform_model) => savePatch({ text_transform_model })}
+          />
+        )}
       </SettingsCard>
       <SettingsCard
-        title="OpenRouter reports"
-        description="Configure the model and prompts used for transcript summaries and detailed reports."
+        title="Reports"
+        description="Choose a provider for each report type. It handles drafting, evaluation, and revisions."
       >
-        <SettingsTextEditor
-          label="OpenRouter Model"
-          multiline={false}
-          value={settings.openrouter_model}
-          defaultValue={defaults.openrouter_model}
-          onSave={(openrouter_model) => savePatch({ openrouter_model })}
-        />
+        {providerSelect("summary", "Summary provider")}
+        {providerSelect("detailed_report", "Detailed report provider")}
+        {(settings.summary_provider === "openrouter" ||
+          settings.detailed_report_provider === "openrouter" ||
+          (settings.text_transform_provider === "openrouter" &&
+            !settings.text_transform_model)) && (
+          <SettingsTextEditor
+            label="OpenRouter Model"
+            multiline={false}
+            value={settings.openrouter_model}
+            defaultValue={defaults.openrouter_model}
+            onSave={(openrouter_model) => savePatch({ openrouter_model })}
+          />
+        )}
         <SettingSlider
           label="Maximum agent iterations"
           value={settings.llm_max_iterations}
@@ -230,13 +283,24 @@ function ApiCredentialRow({
   );
 }
 
-const ENDPOINT_LABEL = "OpenAI-compatible endpoint";
+const TEXT_PROVIDERS = [
+  { value: "openrouter", label: "OpenRouter" },
+  { value: "custom", label: "Chat server" },
+] as const;
 
 function CustomEndpointRow({
+  label,
+  description,
+  baseUrlPlaceholder,
+  modelPlaceholder,
   saved,
   onSave,
   onDelete,
 }: {
+  label: string;
+  description: string;
+  baseUrlPlaceholder: string;
+  modelPlaceholder: string;
   saved: CustomEndpointStatus | null;
   onSave: SettingsActions["onSaveCustomEndpoint"];
   onDelete: () => void | Promise<void>;
@@ -256,28 +320,27 @@ function CustomEndpointRow({
   };
   return (
     <Field className="settings-row">
-      <FieldTitle>{ENDPOINT_LABEL}</FieldTitle>
-      <FieldDescription>
-        Audio is sent to this server for transcription. Reports and translation
-        still use OpenRouter. Changing to a different server clears the saved
-        key.
-      </FieldDescription>
+      <FieldTitle>{label}</FieldTitle>
+      <FieldDescription>{description}</FieldDescription>
       <EndpointInput
+        endpoint={label}
         label="Base URL"
         type="url"
         value={baseUrl}
         disabled={pending}
-        placeholder="https://api.example.com/v1"
+        placeholder={baseUrlPlaceholder}
         onChange={(event) => setBaseUrlDraft(event.currentTarget.value)}
       />
       <EndpointInput
+        endpoint={label}
         label="Model"
         value={model}
         disabled={pending}
-        placeholder="whisper-1"
+        placeholder={modelPlaceholder}
         onChange={(event) => setModelDraft(event.currentTarget.value)}
       />
       <EndpointInput
+        endpoint={label}
         label="API key"
         type="password"
         value={apiKey}
@@ -336,9 +399,10 @@ function CustomEndpointRow({
 }
 
 function EndpointInput({
+  endpoint,
   label,
   ...props
-}: { label: string } & ComponentProps<typeof Input>) {
+}: { endpoint: string; label: string } & ComponentProps<typeof Input>) {
   const id = useId();
   return (
     <Field className="gap-1">
@@ -347,7 +411,7 @@ function EndpointInput({
         id={id}
         autoComplete="off"
         spellCheck={false}
-        aria-label={`${ENDPOINT_LABEL} ${label}`}
+        aria-label={`${endpoint} ${label}`}
         {...props}
       />
     </Field>

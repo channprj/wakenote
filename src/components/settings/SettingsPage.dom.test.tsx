@@ -142,6 +142,8 @@ function makeActions(): SettingsActions {
     onDeleteSonioxApiKey: vi.fn(),
     onSaveCustomEndpoint: vi.fn(),
     onDeleteCustomEndpoint: vi.fn(),
+    onSaveChatEndpoint: vi.fn(),
+    onDeleteChatEndpoint: vi.fn(),
   };
 }
 
@@ -1451,7 +1453,80 @@ describe("SettingsPage interactions", () => {
     await user.click(within(sonioxRow).getByRole("button", { name: /Delete/ }));
     expect(actions.onDeleteSonioxApiKey).toHaveBeenCalledOnce();
 
-    expect(screen.getByText("OpenRouter reports")).toBeTruthy();
+    expect(screen.getByText("Reports")).toBeTruthy();
+  });
+
+  it("saves the chat server separately and selects providers independently", async () => {
+    const user = userEvent.setup();
+    const actions = makeActions();
+    const snapshot = mockSnapshot();
+    snapshot.openrouter_key_configured = true;
+    snapshot.settings.detailed_report_provider = "custom";
+    render(
+      <SettingsPage
+        section="integrations"
+        onSectionChange={() => {}}
+        snapshot={snapshot}
+        actions={actions}
+      />,
+    );
+
+    // A selected server that is not saved warns instead of falling back.
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Detailed report provider: Add an OpenAI-compatible chat server",
+    );
+    const baseUrl = screen.getByLabelText(
+      "OpenAI-compatible chat server Base URL",
+    );
+    await user.type(baseUrl, "https://chat.example.com/v1");
+    await user.type(
+      screen.getByLabelText("OpenAI-compatible chat server Model"),
+      "chat-model",
+    );
+    await user.click(
+      within(baseUrl.closest(".settings-row") as HTMLElement).getByRole(
+        "button",
+        { name: /Save/ },
+      ),
+    );
+    expect(actions.onSaveChatEndpoint).toHaveBeenCalledWith({
+      baseUrl: "https://chat.example.com/v1",
+      model: "chat-model",
+      apiKey: "",
+    });
+    expect(actions.onSaveCustomEndpoint).not.toHaveBeenCalled();
+
+    for (const [label, key] of [
+      ["Text processing provider", "text_transform_provider"],
+      ["Summary provider", "summary_provider"],
+    ]) {
+      await user.click(screen.getByRole("combobox", { name: label }));
+      await user.click(screen.getByRole("option", { name: "Chat server" }));
+      expect(actions.onPatch).toHaveBeenLastCalledWith({ [key]: "custom" });
+    }
+  });
+
+  it("warns about a missing chat server, not a missing OpenRouter key", () => {
+    const snapshot = mockSnapshot();
+    snapshot.openrouter_key_configured = true;
+    snapshot.settings.text_transform_provider = "custom";
+    snapshot.settings.dictation_enabled = true;
+    snapshot.settings.dictation_style = "clean";
+    snapshot.settings.enhance_prompt_enabled = true;
+    render(
+      <SettingsPage
+        section="dictation"
+        onSectionChange={() => {}}
+        snapshot={snapshot}
+        actions={makeActions()}
+      />,
+    );
+
+    expect(screen.getByText(/Writing styles need a chat server/)).toBeTruthy();
+    expect(
+      screen.getByText(/Enhanced Prompt is on but cannot run/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/OpenRouter API key/)).toBeNull();
   });
 
   function renderEndpoint(

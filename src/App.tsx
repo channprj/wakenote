@@ -70,8 +70,11 @@ import {
   deleteSonioxApiKey,
   saveCustomEndpoint,
   deleteCustomEndpoint,
+  saveChatEndpoint,
+  deleteChatEndpoint,
   verifyModel,
 } from "./lib/tauri-client";
+import { textRoute } from "./lib/text-route";
 import {
   coalescedRunner,
   mockSnapshot,
@@ -705,6 +708,12 @@ export default function App() {
     setActiveRoute("settings");
   }
 
+  const textProcessing = textRoute(snapshot, "text_transform");
+  const reportRoutes = {
+    summary: textRoute(snapshot, "summary"),
+    detailed_report: textRoute(snapshot, "detailed_report"),
+  };
+
   const pages: Record<PrimaryRoute, ReactNode> = {
     capture: (
       <CapturePage
@@ -753,16 +762,24 @@ export default function App() {
           translation={{
             enabled: snapshot.settings.transcription_translation_enabled,
             language: snapshot.settings.transcription_translation_language,
-            model:
-              snapshot.settings.text_transform_model ||
-              snapshot.settings.openrouter_model,
-            configured: snapshot.openrouter_key_configured,
+            model: JSON.stringify([
+              textProcessing.provider,
+              textProcessing.provider === "custom"
+                ? snapshot.chat_endpoint?.base_url
+                : null,
+              textProcessing.model,
+            ]),
+            configured: !textProcessing.blockedReason,
+            blockedReason: textProcessing.blockedReason,
           }}
           customSources={snapshot.settings.custom_sources}
           models={snapshot.models}
           selectedModelId={snapshot.settings.selected_model}
           autoPlayNext={snapshot.settings.autoplay_next_transcript}
-          openrouterKeyConfigured={snapshot.openrouter_key_configured}
+          reportBlockers={{
+            summary: reportRoutes.summary.blockedReason,
+            detailed_report: reportRoutes.detailed_report.blockedReason,
+          }}
           onOpenReports={() => setActiveRoute("reports")}
         />
       </WorkspacePage>
@@ -775,9 +792,8 @@ export default function App() {
         description="Review and download LLM-generated transcript reports."
       >
         <ReportHistoryPanel
-          model={snapshot.settings.openrouter_model}
+          routes={reportRoutes}
           maxIterations={snapshot.settings.llm_max_iterations}
-          openrouterKeyConfigured={snapshot.openrouter_key_configured}
           onOpenIntegrationSettings={() => openSettings("integrations")}
         />
       </WorkspacePage>
@@ -899,6 +915,12 @@ export default function App() {
           },
           onDeleteSonioxApiKey: async () => {
             await runAction(deleteSonioxApiKey, true);
+          },
+          onSaveChatEndpoint: async (endpoint) => {
+            await runAction(() => saveChatEndpoint(endpoint), true);
+          },
+          onDeleteChatEndpoint: async () => {
+            await runAction(deleteChatEndpoint, true);
           },
           onSaveCustomEndpoint: async (endpoint) => {
             await runAction(() => saveCustomEndpoint(endpoint), true);

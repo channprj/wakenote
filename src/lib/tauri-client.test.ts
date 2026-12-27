@@ -36,6 +36,8 @@ import {
   saveSonioxApiKey,
   saveCustomEndpoint,
   deleteCustomEndpoint,
+  saveChatEndpoint,
+  deleteChatEndpoint,
   saveSettingsPatch,
   setMicrophoneInputVolume,
   skipJob,
@@ -327,6 +329,68 @@ describe("tauri live capture client", () => {
     expect(otherServer.custom_endpoint?.api_key_configured).toBe(false);
 
     expect((await deleteCustomEndpoint()).custom_endpoint).toBeNull();
+  });
+
+  it("routes each browser report kind to its own provider, including retry", async () => {
+    vi.useFakeTimers();
+    await deleteOpenRouterApiKey();
+    await saveSettingsPatch({ summary_provider: "custom" });
+    const request = (kind: "summary" | "detailed_report") => ({
+      kind,
+      transcripts: [
+        {
+          transcript_path: "/tmp/source.txt",
+          audio_path: null,
+          recorded_at: "2026-07-18T09:00:00+09:00",
+          text: "source",
+          source: "microphone" as const,
+          source_label: null,
+        },
+      ],
+    });
+
+    await expect(startLlmReport(request("summary"))).rejects.toThrow(
+      "chat server is not configured",
+    );
+    for (const baseUrl of [
+      "https://user:pass@chat.example.com/v1",
+      "https://chat.example.com/v1?key=private",
+      "https://chat.example.com/v1#fragment",
+    ]) {
+      await expect(
+        saveChatEndpoint({ baseUrl, model: "chat-model", apiKey: "" }),
+      ).rejects.toThrow("Base URL");
+    }
+    const saved = await saveChatEndpoint({
+      baseUrl: "https://chat.example.com/v1/chat/completions",
+      model: "chat-model",
+      apiKey: "chat-secret",
+    });
+    expect(saved.chat_endpoint).toEqual({
+      base_url: "https://chat.example.com/v1",
+      model: "chat-model",
+      api_key_configured: true,
+    });
+    expect(saved.custom_endpoint).toBeNull();
+    expect(JSON.stringify(saved)).not.toContain("chat-secret");
+
+    const started = await startLlmReport(request("summary"));
+    expect(started.model).toBe("chat-model");
+    await vi.runAllTimersAsync();
+    await expect(
+      startLlmReport(request("detailed_report")),
+    ).rejects.toThrow("OpenRouter API key is not configured");
+
+    await deleteChatEndpoint();
+    await expect(retryLlmReport(started.run_id)).rejects.toThrow(
+      "chat server is not configured",
+    );
+    await saveSettingsPatch({ summary_provider: "openrouter" });
+    await saveOpenRouterApiKey("sk-or-browser");
+    const retried = await retryLlmReport(started.run_id);
+    expect(retried.model).toBe("z-ai/glm-5.2");
+    await vi.runAllTimersAsync();
+    vi.useRealTimers();
   });
 
   it("tracks browser fallback OpenRouter key state and completed durable runs", async () => {

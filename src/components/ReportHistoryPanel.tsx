@@ -25,6 +25,7 @@ import {
   retryLlmReport,
   startLlmReport,
 } from "../lib/tauri-client";
+import type { TextRoute } from "../lib/text-route";
 import type {
   LlmReportHistoryDetail,
   LlmReportHistoryItem,
@@ -65,14 +66,12 @@ export function reportSelectionAfterRefresh(
 }
 
 export function ReportHistoryPanel({
-  model,
+  routes,
   maxIterations,
-  openrouterKeyConfigured,
   onOpenIntegrationSettings,
 }: {
-  model: string;
+  routes: Record<LlmReportKind, TextRoute>;
   maxIterations: number;
-  openrouterKeyConfigured: boolean;
   onOpenIntegrationSettings?: () => void;
 }) {
   const {
@@ -309,14 +308,13 @@ export function ReportHistoryPanel({
         error={composerError}
         hasActiveRun={Boolean(activeRun)}
         maxIterations={maxIterations}
-        model={model}
+        routes={routes}
         onGenerate={(kind, selectedDays) =>
           void generate(kind, selectedDays)
         }
         onOpenChange={setComposerOpen}
         onOpenIntegrationSettings={onOpenIntegrationSettings}
         open={composerOpen}
-        openrouterKeyConfigured={openrouterKeyConfigured}
         submitting={submitting}
       />
       <ReportHistoryView

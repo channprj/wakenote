@@ -87,6 +87,8 @@ function renderModelsSettingsSectionBadgeTone(status: ModelStatus): string {
         onDeleteSonioxApiKey: () => {},
         onSaveCustomEndpoint: () => {},
         onDeleteCustomEndpoint: () => {},
+        onSaveChatEndpoint: () => {},
+        onDeleteChatEndpoint: () => {},
       }}
     />,
   );

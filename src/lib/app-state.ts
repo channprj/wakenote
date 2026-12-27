@@ -272,6 +272,9 @@ export function defaultSettings(): AppSettings {
     system_audio_enabled: false,
     autoplay_next_transcript: false,
     openrouter_model: "z-ai/glm-5.2",
+    text_transform_provider: "openrouter",
+    summary_provider: "openrouter",
+    detailed_report_provider: "openrouter",
     llm_summary_prompt_template: [
       "You are WakeNote's transcript summary assistant.",
       "Do not invent facts that are not present in the transcript. Mark uncertainty clearly.",
@@ -787,6 +790,7 @@ export function mockSnapshot(): AppSnapshot {
     openai_key_configured: false,
     soniox_key_configured: false,
     custom_endpoint: null,
+    chat_endpoint: null,
     dictionary_file_status: {
       path: "~/Library/Application Support/WakeNote/dictionary.txt",
       revision: "browser",
