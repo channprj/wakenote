@@ -226,6 +226,7 @@ export function defaultSettings(): AppSettings {
     dictation_translation_enabled: false,
     dictation_translation_language: "ko",
     dictation_style: "off",
+    dictation_natural_wording: false,
     dictation_custom_instructions: "",
     enhance_prompt_enabled: false,
     enhance_prompt_shortcut: "ctrl+alt+space",

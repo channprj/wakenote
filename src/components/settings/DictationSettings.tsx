@@ -35,6 +35,7 @@ import { DictionarySettingsCard } from "./DictionarySettingsCard";
 import { RecentDictations } from "./RecentDictations";
 import { SettingsTextEditor } from "./SettingsTextEditor";
 import { TranslationControls } from "./TranslationControls";
+import { WritingStylePreview } from "./WritingStylePreview";
 import { textRoute } from "@/lib/text-route";
 import { defaultSettings } from "@/lib/app-state";
 import type { SettingsActions } from "./types";
@@ -91,6 +92,11 @@ const DICTATION_STYLES = [
     value: "clean",
     label: "Clean up",
     description: "Remove filler words and repetition, and keep your wording.",
+  },
+  {
+    value: "writing",
+    label: "Writing",
+    description: "Rewrite as polished prose in paragraphs.",
   },
   {
     value: "prompt",
@@ -597,14 +603,17 @@ export function DictationSettings({
       />
       <SettingsCard
         title="Writing style"
-        description="Let your text processing model edit Dictation before it is typed. Provider charges may apply. If editing fails, your words are typed as spoken unless translation is on. Transcripts keep the original."
+        description="Let your text processing model edit Dictation before it is typed, using a writing style, natural wording, or both. Provider charges may apply. If editing fails, your words are typed as spoken unless translation is on. Transcripts keep the original."
       >
         <SettingSelect
           label="Dictation writing style"
           description={
-            DICTATION_STYLES.find(
-              (style) => style.value === settings.dictation_style,
-            )?.description
+            settings.dictation_style === "off" &&
+            settings.dictation_natural_wording
+              ? "No writing style. Natural wording still edits your text lightly."
+              : DICTATION_STYLES.find(
+                  (style) => style.value === settings.dictation_style,
+                )?.description
           }
           value={settings.dictation_style}
           options={DICTATION_STYLES}
@@ -627,16 +636,28 @@ export function DictationSettings({
             }
           />
         )}
-        {settings.dictation_style !== "off" && textProcessing.blockedReason && (
-          <Alert variant="destructive">
-            <AlertDescription>
-              {textProcessing.provider === "custom"
-                ? "Writing styles need a chat server."
-                : "Writing styles need an OpenRouter API key."}{" "}
-              Add one in Settings › Integrations.
-            </AlertDescription>
-          </Alert>
-        )}
+        <SettingSwitch
+          label="Natural wording"
+          description="Lightly smooth your text so it reads naturally, with any writing style and Translate dictation. Even with the style Off, text is sent to your text processing model."
+          checked={settings.dictation_natural_wording}
+          disabled={!settings.dictation_enabled}
+          onCheckedChange={(dictation_natural_wording) =>
+            void actions.onPatch({ dictation_natural_wording })
+          }
+        />
+        {(settings.dictation_style !== "off" ||
+          settings.dictation_natural_wording) &&
+          textProcessing.blockedReason && (
+            <Alert variant="destructive">
+              <AlertDescription>
+                {textProcessing.provider === "custom"
+                  ? "Writing styles and natural wording need a chat server."
+                  : "Writing styles and natural wording need an OpenRouter API key."}{" "}
+                Add one in Settings › Integrations.
+              </AlertDescription>
+            </Alert>
+          )}
+        <WritingStylePreview snapshot={snapshot} />
       </SettingsCard>
       <SettingsCard
         title="Translation & Enhanced Prompt"
