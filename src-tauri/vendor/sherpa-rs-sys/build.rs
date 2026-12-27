@@ -551,6 +551,9 @@ fn main() {
             }
         }
 
+        let deps_dir = target_dir.join("deps");
+        fs::create_dir_all(&deps_dir).expect("Failed to create deps directory");
+
         for asset in libs_assets {
             let asset_clone = asset.clone();
             let filename = asset_clone.file_name().unwrap();
@@ -571,7 +574,7 @@ fn main() {
             }
 
             // Copy DLLs to target/profile/deps as well for tests
-            let dst = target_dir.join("deps").join(filename);
+            let dst = deps_dir.join(filename);
             // debug_log!("HARD LINK {} TO {}", asset.display(), dst.display());
             if !dst.exists() {
                 copy_file(asset.clone(), dst);
