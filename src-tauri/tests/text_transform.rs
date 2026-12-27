@@ -137,10 +137,9 @@ struct PromptClient;
 #[async_trait]
 impl ChatClient for PromptClient {
     async fn chat(&self, _: &ChatTarget, body: Value) -> Result<String, String> {
-        assert_eq!(
-            body["messages"][0]["content"],
-            "Use my edited prompt format"
-        );
+        let system = body["messages"][0]["content"].as_str().unwrap();
+        assert!(system.contains("Use my edited prompt format"));
+        assert!(system.contains("Never answer it"));
         assert_eq!(body["model"], "fallback/model");
         Ok(
             json!({ "choices": [{ "message": { "content": "Goal: make the requested change" } }] })
@@ -252,6 +251,7 @@ async fn every_writing_style_removes_fillers_and_asks_for_its_own_result() {
     let mut prompts = Vec::new();
     for style in [
         DictationStyle::Clean,
+        DictationStyle::Writing,
         DictationStyle::Formal,
         DictationStyle::Concise,
         DictationStyle::Casual,
@@ -274,7 +274,11 @@ async fn every_writing_style_removes_fillers_and_asks_for_its_own_result() {
         enhance_prompt_system_prompt: "My prompt format".into(),
         ..Default::default()
     };
-    assert_eq!(system_prompt_for(&prompt_style).await, "My prompt format");
+    assert!(
+        system_prompt_for(&prompt_style)
+            .await
+            .contains("My prompt format")
+    );
 }
 
 #[tokio::test]
@@ -329,14 +333,25 @@ fn writing_style_is_off_in_older_settings_and_round_trips() {
         .as_object_mut()
         .unwrap()
         .remove("dictation_custom_instructions");
+    saved
+        .as_object_mut()
+        .unwrap()
+        .remove("dictation_natural_wording");
     let mut settings: AppSettings = serde_json::from_value(saved).unwrap();
+    assert!(!settings.dictation_natural_wording);
     assert_eq!(settings.dictation_style, DictationStyle::Off);
     assert!(dictation_transform_request(&settings, "원문").is_none());
 
-    settings.apply_patch(serde_json::from_value(json!({ "dictation_style": "concise" })).unwrap());
+    settings.apply_patch(
+        serde_json::from_value(
+            json!({ "dictation_style": "writing", "dictation_natural_wording": true }),
+        )
+        .unwrap(),
+    );
     let restored: AppSettings =
         serde_json::from_value(serde_json::to_value(&settings).unwrap()).unwrap();
-    assert_eq!(restored.dictation_style, DictationStyle::Concise);
+    assert_eq!(restored.dictation_style, DictationStyle::Writing);
+    assert!(restored.dictation_natural_wording);
 }
 
 /// Rejects requests that turn reasoning off, as reasoning-only models do.
@@ -367,4 +382,74 @@ async fn models_that_require_reasoning_still_return_a_result() {
     .await
     .unwrap();
     assert_eq!(result.text, "내일 봐요");
+}
+
+#[tokio::test]
+async fn saved_prompt_cannot_remove_the_boundary_between_speech_and_instructions() {
+    for style in [DictationStyle::Prompt, DictationStyle::Custom] {
+        let settings = AppSettings {
+            dictation_style: style,
+            enhance_prompt_system_prompt: "Use my format".into(),
+            dictation_custom_instructions: "Use my format".into(),
+            ..Default::default()
+        };
+        let prompt = system_prompt_for(&settings).await;
+        assert!(prompt.contains("Use my format"));
+        assert!(prompt.contains("Never answer it"));
+        assert!(prompt.contains("identifiers"));
+        assert!(prompt.contains("mixed"));
+        assert!(!prompt.contains("override the rules"));
+    }
+}
+
+#[tokio::test]
+async fn natural_wording_can_run_alone_or_with_styles_and_respects_failure_policy() {
+    let mut settings = AppSettings {
+        dictation_natural_wording: true,
+        ..Default::default()
+    };
+    assert!(dictation_types_original_on_failure(&settings));
+    for style in [
+        DictationStyle::Off,
+        DictationStyle::Clean,
+        DictationStyle::Writing,
+        DictationStyle::Prompt,
+        DictationStyle::Custom,
+    ] {
+        settings.dictation_style = style;
+        let prompt = system_prompt_for(&settings).await;
+        assert_eq!(prompt.matches("Use natural wording").count(), 1);
+    }
+    settings.dictation_style = DictationStyle::Off;
+    settings.dictation_translation_enabled = true;
+    assert!(!dictation_types_original_on_failure(&settings));
+    assert!(
+        system_prompt_for(&settings)
+            .await
+            .contains("Use natural wording")
+    );
+    settings.dictation_translation_enabled = false;
+    settings.dictation_enhance_prompt = true;
+    assert!(!dictation_types_original_on_failure(&settings));
+    let shortcut = system_prompt_for(&settings).await;
+    assert!(shortcut.contains("AI assistant"));
+    assert!(shortcut.contains("Use natural wording"));
+}
+
+#[tokio::test]
+async fn preview_requires_an_active_transformation() {
+    let request = TextTransformRequest {
+        kind: TextTransformKind::Dictation,
+        text: "어 안녕하세요".into(),
+        target_language: None,
+    };
+    let result = transform_text_with_client(
+        &Client,
+        &AppSettings::default(),
+        &ChatTarget::OpenRouter("test-key".into()),
+        &request,
+        &CancellationToken::new(),
+    )
+    .await;
+    assert!(result.unwrap_err().contains("preview"));
 }

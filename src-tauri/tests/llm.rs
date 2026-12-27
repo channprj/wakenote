@@ -884,3 +884,86 @@ async fn keyless_chat_never_borrows_another_key_or_follows_redirects() {
             .api_key_configured
     );
 }
+
+#[tokio::test]
+async fn preview_and_dictation_send_the_same_corrected_text_and_only_relevant_spellings() {
+    use wakenote::cloud_transcription::CustomEndpoint;
+    use wakenote::llm::ReqwestChatClient;
+    use wakenote::settings::{DictationStyle, DictionaryEntry, TranscriptionLanguage};
+    use wakenote::text_transform::{
+        TextTransformKind, TextTransformRequest, dictation_transform_request,
+        transform_text_with_client,
+    };
+
+    let raw = "어 웨이크노트 v2는 3시 아니 4시에 배포할까요?";
+    let corrected = "어 WakeNote v2는 3시 아니 4시에 배포할까요?";
+    let expected = "Should we release WakeNote v2 at 4?";
+    let (base_url, server) = chat_server(vec![(200, openrouter_response(expected)); 2]).await;
+    let chat = ChatTarget::Custom(CustomEndpoint {
+        base_url,
+        model: "writer".into(),
+        api_key: None,
+    });
+    let settings = AppSettings {
+        dictation_style: DictationStyle::Writing,
+        dictation_natural_wording: true,
+        dictation_translation_enabled: true,
+        dictation_translation_language: TranscriptionLanguage::En,
+        dictionary: vec![
+            DictionaryEntry {
+                id: "product".into(),
+                term: "WakeNote".into(),
+                aliases: vec!["웨이크노트".into()],
+                enabled: true,
+            },
+            DictionaryEntry {
+                id: "unrelated".into(),
+                term: "Private name".into(),
+                aliases: vec![],
+                enabled: true,
+            },
+            DictionaryEntry {
+                id: "disabled".into(),
+                term: "v2".into(),
+                aliases: vec![],
+                enabled: false,
+            },
+        ],
+        ..Default::default()
+    };
+    let preview: TextTransformRequest = serde_json::from_value(serde_json::json!({
+        "kind": "dictation", "text": raw, "target_language": null,
+    }))
+    .unwrap();
+    let live = dictation_transform_request(&settings, corrected).unwrap();
+    let client = ReqwestChatClient::default();
+    for request in [&preview, &live] {
+        let result = transform_text_with_client(
+            &client,
+            &settings,
+            &chat,
+            request,
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result.kind, request.kind);
+        assert_eq!(result.text, expected);
+        assert_eq!(result.target_language, Some(TranscriptionLanguage::En));
+    }
+    assert_eq!(preview.kind, TextTransformKind::Dictation);
+    assert_eq!(preview.text, raw);
+    let requests = server.await.unwrap();
+    let body = &requests[0].1;
+    assert_eq!(body, &requests[1].1);
+    assert_eq!(body["model"], "writer");
+    let system = body["messages"][0]["content"].as_str().unwrap();
+    assert!(system.contains("paragraphs"));
+    assert!(system.contains("Use natural wording"));
+    let input: serde_json::Value =
+        serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(input["source_text"], corrected);
+    assert_eq!(input["target_language"], "English");
+    assert_eq!(input["fixed_spellings"], serde_json::json!(["WakeNote"]));
+    assert!(!body.to_string().contains("Private name"));
+}

@@ -85,6 +85,7 @@ async fn writing_styles_edit_spoken_korean_without_answering_it() {
     let mut failures = Vec::new();
     for style in [
         DictationStyle::Clean,
+        DictationStyle::Writing,
         DictationStyle::Prompt,
         DictationStyle::Formal,
         DictationStyle::Concise,

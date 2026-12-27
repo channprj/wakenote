@@ -46,6 +46,7 @@ pub enum DictationStyle {
     #[default]
     Off,
     Clean,
+    Writing,
     Prompt,
     Formal,
     Concise,
@@ -630,6 +631,8 @@ pub struct AppSettings {
     pub dictation_translation_language: TranscriptionLanguage,
     #[serde(default)]
     pub dictation_style: DictationStyle,
+    #[serde(default)]
+    pub dictation_natural_wording: bool,
     /// Used only by [`DictationStyle::Custom`]. Blank removes filler words only.
     #[serde(default)]
     pub dictation_custom_instructions: String,
@@ -807,6 +810,7 @@ pub struct SettingsPatch {
     pub dictation_translation_enabled: Option<bool>,
     pub dictation_translation_language: Option<TranscriptionLanguage>,
     pub dictation_style: Option<DictationStyle>,
+    pub dictation_natural_wording: Option<bool>,
     pub dictation_custom_instructions: Option<String>,
     pub enhance_prompt_enabled: Option<bool>,
     pub enhance_prompt_shortcut: Option<String>,
@@ -1435,6 +1439,9 @@ impl AppSettings {
         if let Some(value) = patch.dictation_style {
             self.dictation_style = value;
         }
+        if let Some(value) = patch.dictation_natural_wording {
+            self.dictation_natural_wording = value;
+        }
         if let Some(value) = patch.dictation_custom_instructions.as_ref() {
             self.dictation_custom_instructions = value.trim().to_string();
         }
@@ -1873,6 +1880,7 @@ impl Default for AppSettings {
             dictation_translation_enabled: false,
             dictation_translation_language: default_translation_language(),
             dictation_style: DictationStyle::default(),
+            dictation_natural_wording: false,
             dictation_custom_instructions: String::new(),
             enhance_prompt_enabled: false,
             enhance_prompt_shortcut: default_enhance_prompt_shortcut(),
