@@ -23,7 +23,7 @@ VOR (voice-operated recording) records only while the input is louder than a thr
 - **Skips silence** — A dBFS threshold with attack and release timing starts a recording only when the input gets loud enough, and pre-roll, lead-in, and post-roll keep the first and last words intact. **Calibration** finds a threshold that sits above your room noise.
 - **Transcribes automatically** — Each finished recording joins the transcription queue right away. Run Whisper, sherpa-onnx, or Qwen3-ASR on your Mac, or choose a cloud provider after saving its API key or endpoint.
 - **Keeps a daily record** — Results collect by date in **Transcripts**, where you can play the audio or export a whole day.
-- **Turns the day into notes** — Select transcripts in **Transcripts** and choose **Summary** or **Report**, or start from **Reports › New report**, to get Markdown notes with key points, decisions, action items, and open questions. Reports run only when you start them, after an OpenRouter API key is saved.
+- **Turns the day into notes** — Select transcripts in **Transcripts** and choose **Summary** or **Report**, or start from **Reports › New report**, to get Markdown notes with key points, decisions, action items, and open questions. Reports run only when you start them. You can choose a different provider for each report type.
 - **Shows the level in the menu bar** — Turn on **Settings › General › Show input level in menu bar** to see the current input level in dB beside the menu bar icon. It is off by default.
 
 ![Transcripts: a day of captured speech, organized by time and source](assets/readme/screen-transcripts.en.png)
@@ -38,8 +38,8 @@ Hold a hotkey in any app, speak, and the transcript is typed wherever your curso
 - **Toggle and cancel** — You can also set a separate **Toggle dictation hotkey**: press it once to start recording and again to stop. To cancel, press **Escape** in the WakeNote window, press a dictation hotkey again while it is transcribing, or choose **Cancel Current Operation** from the menu bar.
 - **Picks the cleaner microphone** — Dictation uses the Primary and optional Secondary microphones and keeps whichever signal is cleaner. VOR recording continues during Dictation, but overlapping speech is transcribed only once.
 - **Recent results** — **Recent Dictations** shows the ten latest results to reread or copy, and **Transcripts** can filter to dictations only.
-- **Writing style (optional)** — Before typing, an LLM removes filler words and repetition and edits your words in the style you choose: **Clean up**, **AI prompt**, **Business**, **Concise**, **Casual**, or **Custom** with your own instructions. If editing fails, your words are typed as spoken. It uses OpenRouter and is off by default.
-- **Translation and Enhanced Prompt (optional)** — Have WakeNote type a translation instead of the original transcript, or use the separate Enhanced Prompt shortcut (default **Control+Option+Space**) to turn a spoken draft into a structured prompt. Both use OpenRouter and are off by default.
+- **Writing style (optional)** — Before typing, an LLM removes filler words and repetition and edits your words in the style you choose: **Clean up**, **AI prompt**, **Business**, **Concise**, **Casual**, or **Custom** with your own instructions. If editing fails, your words are typed as spoken. Writing styles are off by default.
+- **Translation and Enhanced Prompt (optional)** — Have WakeNote type a translation instead of the original transcript, or use the separate Enhanced Prompt shortcut (default **Control+Option+Space**) to turn a spoken draft into a structured prompt. Both are off by default.
 
 Turn on Dictation in **Settings › Dictation**. Typing at the cursor requires the Accessibility permission. Because Control+Shift uses modifier keys only, it also starts recording when you begin another shortcut such as Control+Shift+T; choose a combination with a regular key if that gets in the way.
 
@@ -62,9 +62,10 @@ Record and transcribe long meetings in **Meetings**, separately from VOR note ta
 
 - **Automatic capture** — a calibrated dBFS gate, attack/release timing, pre-roll, lead-in, and post-roll preserve speech without continuously writing silence.
 - **Flexible dual microphones** — Keep Primary and Secondary separate, adaptively synchronize and merge them, or use Priority Audio to record whichever input is currently cleanest without summing both microphones.
+- **Text models** — Save a base URL, model ID, and optional API key for an [OpenAI-compatible chat server](USAGE.md#openai-compatible-chat-server) in **Settings › Integrations**. Choose **Chat server** or **OpenRouter** independently for transcript post-processing, summaries, and detailed reports. The audio transcription server has its own credentials.
 - **Local and opt-in cloud ASR** — Whisper, sherpa-onnx, and Qwen3-ASR run locally; OpenRouter, OpenAI, and Soniox are available only after their API keys are saved. Enter a Base URL and model name to use an [OpenAI-compatible transcription server](USAGE.md#openai-compatible-endpoint), such as one you run yourself.
 - **Live and archival workflows** — Customizable Subtitles, independent hold and toggle dictation hotkeys, Recent Dictations with copy and history actions, a dedicated Dictations filter, paged daily transcript and Activity history, M4A meeting recordings, and Markdown reports share the same model and Dictionary contracts.
-- **Focused-cursor tools** — Realtime auto-type has its own model selection. Opt-in OpenRouter translation supports Subtitles, Transcripts, and Dictation; a separate Enhanced Prompt shortcut, also opt-in and processed through OpenRouter, turns spoken drafts into structured prompts with an editable system prompt.
+- **Focused-cursor tools** — Realtime auto-type has its own model selection. Opt-in translation supports Subtitles, Transcripts, and Dictation. A separate Enhanced Prompt shortcut turns spoken drafts into structured prompts with an editable system prompt.
 - **Durable recovery** — queued jobs survive restarts, running work can be cancelled safely, and selected recording bundles move to macOS Trash together instead of leaving text, JSON, or audio behind.
 - **Inspectable storage** — audio, metadata, transcripts, recoverable errors, meetings, and reports stay under a user-selected save root.
 

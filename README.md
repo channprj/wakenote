@@ -23,7 +23,7 @@ VOR(Voice-Operated Recording)은 소리가 임계값을 넘을 때만 녹음하�
 - **무음은 건너뛰고 녹음** — dBFS 임계값과 attack·release 시간으로 소리가 임계값을 넘는 구간만 녹음하고, pre-roll·lead-in·post-roll로 첫 단어와 마지막 단어가 잘리지 않게 합니다. **Calibration**으로 주변 소음보다 높은 임계값을 찾을 수 있습니다.
 - **자동 전사** — 녹음이 끝난 구간은 바로 전사 대기열에 들어갑니다. Whisper, sherpa-onnx, Qwen3-ASR로 Mac 안에서 처리하거나, API key나 엔드포인트를 저장한 클라우드 provider를 고를 수 있습니다.
 - **날짜별 기록** — 결과는 **Transcripts**에 날짜별로 쌓이며, 여기서 오디오를 재생하거나 하루치 기록을 한꺼번에 내보낼 수 있습니다.
-- **AI 노트** — **Transcripts**에서 기록을 골라 **Summary**나 **Report**를 누르거나 **Reports › New report**에서 만들면, 핵심 내용, 결정 사항, 할 일, 남은 질문을 정리한 Markdown 노트가 생깁니다. 보고서는 OpenRouter API key를 저장한 뒤 직접 실행할 때만 만들어집니다.
+- **AI 노트** — **Transcripts**에서 기록을 골라 **Summary**나 **Report**를 누르거나 **Reports › New report**에서 만들면, 핵심 내용, 결정 사항, 할 일, 남은 질문을 정리한 Markdown 노트가 생깁니다. 요약과 상세 리포트는 직접 실행할 때만 생성되며, 각각 다른 제공자를 선택할 수 있습니다.
 - **메뉴 막대 레벨** — **Settings › General**에서 **Show input level in menu bar**를 켜면 메뉴 막대 아이콘 옆에 현재 입력 레벨이 dB로 표시됩니다. 기본적으로 꺼져 있습니다.
 
 <p align="center">
@@ -41,8 +41,8 @@ VOR(Voice-Operated Recording)은 소리가 임계값을 넘을 때만 녹음하�
 - **토글 단축키와 취소** — 한 번 눌러 시작하고 다시 눌러 끝내는 **Toggle dictation hotkey**도 따로 정할 수 있습니다. 취소하려면 WakeNote 창에서 **Escape**를 누르거나, 전사 중에 받아쓰기 단축키를 다시 누르거나, 메뉴 막대의 **Cancel Current Operation**을 고르세요.
 - **더 깨끗한 마이크 선택** — Primary와 Secondary 마이크 중 신호가 더 깨끗한 쪽을 자동으로 씁니다. 받아쓰기 중에도 VOR 녹음은 이어지지만, 겹친 구간은 한 번만 전사합니다.
 - **최근 기록** — **Recent Dictations**에서 최근 10개 결과를 다시 읽고 복사할 수 있고, **Transcripts**에서는 받아쓰기만 골라 볼 수 있습니다.
-- **문체 다듬기(선택)** — 입력하기 전에 LLM이 "어", "음" 같은 추임새와 반복을 지우고, 고른 문체로 다듬습니다. **Clean up**, **AI prompt**, **Business**, **Concise**, **Casual** 중에서 고르거나 **Custom**에 원하는 지시문을 직접 적습니다. 실패하면 말한 그대로 입력합니다. OpenRouter를 쓰며 기본적으로 꺼져 있습니다.
-- **번역과 Enhanced Prompt(선택)** — 받아쓴 내용을 번역해 입력하거나, 별도 단축키(기본값 **Control+Option+Space**)로 말한 초안을 정리된 프롬프트로 바꿔 입력합니다. 둘 다 OpenRouter를 쓰며 기본적으로 꺼져 있습니다.
+- **문체 다듬기(선택)** — 입력하기 전에 LLM이 "어", "음" 같은 추임새와 반복을 지우고, 고른 문체로 다듬습니다. **Clean up**, **AI prompt**, **Business**, **Concise**, **Casual** 중에서 고르거나 **Custom**에 원하는 지시문을 직접 적습니다. 실패하면 말한 그대로 입력합니다. 기본값은 **Off**입니다.
+- **번역과 Enhanced Prompt(선택)** — 받아쓴 내용을 번역해 입력하거나, 별도 단축키(기본값 **Control+Option+Space**)로 말한 초안을 정리된 프롬프트로 바꿔 입력합니다. 두 기능은 기본적으로 꺼져 있습니다.
 
 받아쓰기는 **Settings › Dictation**에서 켜야 동작하고, 커서 위치에 글을 입력하려면 손쉬운 사용(Accessibility) 권한이 필요합니다. Control+Shift는 수정 키만으로 된 단축키라 Control+Shift+T 같은 다른 단축키를 누를 때도 녹음이 시작됩니다. 불편하면 일반 키가 들어간 조합으로 바꾸세요.
 
@@ -65,7 +65,8 @@ VOR(Voice-Operated Recording)은 소리가 임계값을 넘을 때만 녹음하�
 
 - **자동 캡처** — 보정 가능한 dBFS gate와 attack/release timing, pre-roll, lead-in, post-roll로 긴 무음 구간을 계속 저장하지 않으면서 발화를 보존합니다.
 - **유연한 듀얼 마이크** — Primary와 Secondary를 따로 저장하거나 적응형 동기화 후 합칠 수 있으며, Priority Audio로 두 입력을 섞지 않고 현재 가장 깨끗한 입력만 녹음할 수도 있습니다.
-- **실시간 입력과 프롬프트 변환** — 오토타입 모델을 별도로 선택하고, 자막·전사·딕테이션의 번역 언어를 지정할 수 있습니다. Enhanced Prompt의 별도 단축키로 말한 초안을 프롬프트로 정리하며, 시스템 프롬프트도 수정할 수 있습니다. 번역과 프롬프트 변환은 선택적으로 켜는 OpenRouter 기능입니다.
+- **실시간 입력과 프롬프트 변환** — 오토타입 모델을 별도로 선택하고, 자막·전사·딕테이션의 번역 언어를 지정할 수 있습니다. Enhanced Prompt의 별도 단축키로 말한 초안을 프롬프트로 정리하며, 시스템 프롬프트도 수정할 수 있습니다.
+- **텍스트 처리 모델** — **Settings › Integrations**에서 [OpenAI 호환 채팅 서버](USAGE.md#openai-compatible-chat-server)의 Base URL, 모델 이름, 필요한 경우 API 키를 저장하세요. 전사 후처리(문체·번역·Enhanced Prompt), 요약, 상세 리포트에서 각각 **Chat server** 또는 **OpenRouter**를 고릅니다. 음성 전사 서버와 키는 따로 관리합니다.
 - **로컬 및 opt-in 클라우드 ASR** — Whisper, sherpa-onnx, Qwen3-ASR는 로컬에서 실행되며 OpenRouter, OpenAI, Soniox는 해당 API key를 저장한 뒤에만 사용할 수 있습니다. Base URL과 모델 이름을 입력하면 직접 운영하는 서버 같은 [OpenAI 호환 전사 서버](USAGE.md#openai-compatible-endpoint)도 쓸 수 있습니다.
 - **받아쓰기와 기록 확인** — Hold-to-dictate hotkey와 Toggle dictation hotkey를 따로 지정할 수 있습니다. Recent Dictations에서 최근 결과를 읽고 복사하거나 해당 날짜로 이동하며, Transcripts의 Dictations 필터로 받아쓰기만 모아 볼 수 있습니다.
 - **실시간 및 보관 workflow** — 커스터마이징 가능한 Subtitle, 페이지 처리된 날짜별 Transcripts·Activity 기록, M4A 회의 녹음, Markdown 보고서가 동일한 model 및 Dictionary 계약을 공유합니다.

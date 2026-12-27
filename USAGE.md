@@ -296,11 +296,12 @@ Use the Settings UI for normal configuration. The backend persists non-secret se
 | `openrouter-secrets.json` | OpenRouter API key |
 | `openai-secrets.json` | OpenAI API key |
 | `soniox-secrets.json` | Soniox API key |
-| `custom-endpoint-secrets.json` | OpenAI-compatible endpoint URL, model, and optional API key |
+| `custom-endpoint-secrets.json` | Transcription endpoint URL, model, and optional API key |
+| `chat-endpoint-secrets.json` | Chat endpoint URL, model, and optional API key |
 | `list-visibility.json` | Hidden-item state without deleting source files |
 | `transcription-costs.json` | Bounded provider usage and local estimates |
 
-Do not put API keys in `settings.json`. The frontend receives only a configured/missing boolean for each provider, plus the URL and model of the OpenAI-compatible endpoint.
+Do not put API keys in `settings.json`. The frontend receives only a configured/missing boolean for each provider, plus the URL and model of each saved endpoint.
 
 ### Capture defaults
 
@@ -357,6 +358,7 @@ Settings patches are clamped or normalized by the Rust backend.
 | Minimum subtitle duration | `5 sec` | `1 … 10 sec` |
 | Subtitle animation | fade | instant / fade / dissolve |
 | Theme | dark | light / dark |
+| Text processing, summary, and detailed report providers | OpenRouter | OpenRouter or Chat server, selected independently |
 | OpenRouter report model | `z-ai/glm-5.2` | provider model ID |
 | Maximum report iterations | `3` | `1 … 30` |
 
@@ -387,12 +389,13 @@ Save or delete keys in **Settings › Integrations › External AI API keys**:
 
 | Provider | Used for |
 | --- | --- |
-| OpenRouter | Qwen3 ASR Flash, transcript summaries, and detailed reports |
+| OpenRouter | Qwen3 ASR Flash, text processing, summaries, and detailed reports |
+| OpenAI-compatible chat server | Text processing, summaries, and detailed reports |
 | OpenAI | GPT file, realtime, and diarization transcription |
 | Soniox | Async V6 and Real-time V6 transcription |
 | OpenAI-compatible endpoint | File, Dictation, and Meeting transcription on a server you choose |
 
-Selecting a cloud model sends audio and supported context to that provider. Connectivity, retention, rate limits, privacy, and billing follow the provider account. Missing keys and classified provider failures remain visible on the selected job; WakeNote does not silently switch cloud providers.
+Selecting a cloud transcription model sends audio and supported context to that provider. Connectivity, retention, rate limits, privacy, and billing follow the provider account. Missing keys and classified provider failures remain visible on the selected job; WakeNote does not silently switch cloud providers.
 
 **Cost-limit fallback** is opt-in. For a cloud model, choose a **Fallback model** and enable the switch. The list offers installed on-device models and file-capable API models from a different provider, such as Soniox or the OpenAI-compatible endpoint when the primary model is OpenAI. A balance or spend limit covers the whole provider account, so models from the primary model's provider are not listed. When the primary model separates speakers, only fallbacks that also separate speakers are listed. An API fallback needs its own key or endpoint in **Settings › Integrations**, and the picker shows a warning while it is missing. Each job checks the fallback against the model that runs it, so dictation or reprocessing with a model from the fallback model's provider runs without fallback even though the switch stays on. WakeNote retries once only when the primary API response is classified as an exhausted balance or spend limit. Other authentication, provider, transport, decoding, and content failures do not trigger fallback. Requested, effective, and fallback model IDs are stored in provenance metadata.
 
@@ -420,7 +423,28 @@ WakeNote sends each audio file, or each section of a long meeting, as a `multipa
 
 The server must answer with JSON that contains a `text` field. WakeNote waits up to 10 minutes for each request.
 
-The endpoint handles transcription only. Realtime preview, streaming, and speaker separation are not available with it, and reports, writing styles, translation, and Enhanced Prompt still use OpenRouter. Dictionary terms are not sent to the server, but WakeNote still applies Dictionary correction to the returned text. Its requests appear as **Not priced** in API usage and cost. As the primary model it never triggers **Cost-limit fallback**, because WakeNote cannot recognize the server's billing errors, but it can be the fallback model for another provider. If the endpoint forwards to the primary model's provider, such as OpenAI, it shares that account's limit and the fallback fails too.
+The endpoint handles transcription only. It does not support realtime preview, streaming, or speaker separation. Text processing and reports use the providers selected under **Integrations**. Dictionary terms are not sent to the server, but WakeNote still applies Dictionary correction to the returned text. Its requests appear as **Not priced** in API usage and cost. As the primary model it never triggers **Cost-limit fallback**, because WakeNote cannot recognize the server's billing errors, but it can be the fallback model for another provider. If the endpoint forwards to the primary model's provider, such as OpenAI, it shares that account's limit and the fallback fails too.
+
+### OpenAI-compatible chat server
+
+You can register one chat model separately from the audio transcription endpoint. For example, use a local model for dictation and summaries while keeping detailed reports on OpenRouter.
+
+1. Open **Settings › Integrations › External AI API keys › OpenAI-compatible chat server**.
+2. Enter **Base URL** (for example, `https://api.example.com/v1`) and the exact **Model** ID. Include the version or gateway path. You can also paste the full URL ending in `/chat/completions`. Keep credentials, query strings, and fragments out of the URL.
+3. Enter the **API key** if required and choose **Save**. This stores the configuration without sending a test request.
+4. In the same settings page, choose **Chat server** for each task that should use this model. The default for all three is **OpenRouter**.
+
+| Control | Applies to |
+| --- | --- |
+| **Transcript post-processing › Text processing provider** | Dictation writing styles, Enhanced Prompt, and translation in Dictation, Transcripts, and Subtitles |
+| **Reports › Summary provider** | Summaries from Reports or Transcripts |
+| **Reports › Detailed report provider** | Detailed reports from Reports or Transcripts |
+
+The selected chat server receives text and instructions through `POST {Base URL}/chat/completions`. It must return text in `choices[0].message.content`. Reports also send drafts for evaluation and may send feedback for revision. The model must be able to return a JSON evaluation with a boolean `success` and a string `feedback`. The report history records the model used.
+
+Use HTTPS for remote servers. Plain HTTP exposes the text and key in transit. WakeNote sends a Bearer header only when a key is saved and refuses redirects. A blank key keeps the saved key on the same scheme, host, and port. Changing any of those drops the old key. To remove a key, delete the chat server and save it again without one.
+
+Deleting the chat server leaves its selections in place. Those tasks stay unavailable until you save another server or select **OpenRouter** and configure its key. A retry uses the current provider for that report type.
 
 ### Transcription API usage and cost
 
@@ -545,7 +569,7 @@ Turn on **Type final transcripts only** to type exactly the final text that **Ca
 
 ### Writing style
 
-**Settings › Dictation › Dictation writing style** has an OpenRouter model edit each dictation after transcription and before typing. It is **Off** by default. Every other style removes filler words, repetition, and false starts, and keeps only the corrected version when you correct yourself. A dictated question or request is edited, not answered.
+**Settings › Dictation › Dictation writing style** uses your text processing model to edit each dictation after transcription and before typing. It is **Off** by default. Every other style removes filler words, repetition, and false starts, and keeps only the corrected version when you correct yourself. A dictated question or request is edited, not answered.
 
 | Style | Result |
 | --- | --- |
@@ -557,13 +581,13 @@ Turn on **Type final transcripts only** to type exactly the final text that **Ca
 | **Casual** | A relaxed message to a colleague. |
 | **Custom** | Follows your **Custom instructions**, such as "Use bullet points" or "Write in English". Left blank, it works like **Clean up**. |
 
-Writing styles need an OpenRouter key and use the **Translation & prompt model**. They send the transcript text, not audio, and provider charges may apply. WakeNote asks the model to skip reasoning so that text appears sooner; a model that cannot skip it still works but takes longer. If editing fails or takes more than 45 seconds, WakeNote types your words as spoken and shows why. Press a dictation hotkey while it is editing to cancel.
+Writing styles send transcript text to your **Text processing provider**. Provider charges may apply. For OpenRouter, WakeNote requests faster editing with reasoning disabled and retries with standard settings if the model rejects the request. If editing fails or takes more than 45 seconds, WakeNote types your words as spoken and shows why. Press a dictation hotkey while it is editing to cancel.
 
 With **Translate dictation** on, the edited text is written in the translation language, and nothing is typed if editing fails. The Enhanced Prompt shortcut always writes a prompt, whatever the style. Transcripts and Recent Dictations keep the original text, so the edited version exists only where it was typed and, with **Copy result to clipboard** on, in the clipboard. Writing styles do not apply to Realtime auto-type or Subtitles.
 
 ### Translation and Enhanced Prompt
 
-Save an OpenRouter key under **Settings › Integrations**. **Translation & prompt model** accepts a separate compatible OpenRouter model ID; blank uses the report model. These features send text to OpenRouter, can incur provider charges, and are disabled by default. Local ASR does not make this optional text processing local.
+Choose the **Text processing provider** under **Settings › Integrations › Transcript post-processing**. For OpenRouter, save its API key and optionally enter a **Translation & prompt model** ID. Leaving it blank uses the OpenRouter report model. For **Chat server**, [save a chat model](#openai-compatible-chat-server). These features are off by default. Enabling them can send text off your device even when transcription runs locally.
 
 - **Subtitles:** enable **Translate subtitles** and choose the target language in Settings › Subtitles. Original captions appear while translation is pending or unavailable. Requests are coalesced and stale results discarded; a completed translated caption receives its normal reading time.
 - **Transcripts:** choose a target language in Settings › Audio, then enable **Translate transcripts** for automatic translation of displayed rows. The target defaults to **Not set**; choosing **Not set** again turns translation off and cancels pending requests. Existing saved targets are preserved. Translation is shown separately with its own copy/retry controls. Audio and original transcript files are never replaced; translations are cached only for the current app session.
@@ -578,14 +602,14 @@ Prompt/model editors keep a local draft. **Save** persists the complete value; *
 
 ### Reports
 
-Reports use OpenRouter and the configured report model. Start from **Reports › New report** or select captures in **Transcripts** and choose Summary or Report.
+Choose **Summary provider** and **Detailed report provider** independently under **Settings › Integrations › Reports**. The selected model handles drafting, evaluation, and revisions. Start from **Reports › New report** or select captures in **Transcripts** and choose Summary or Report.
 
 - Summary produces a concise Markdown structure with key points, decisions, actions, and open questions.
 - Detailed report adds context, chronology, risks, and evidence notes, with grading/refinement up to the configured iteration limit.
 - Only one report run is active at a time. Active work can be cancelled; failed or cancelled runs can be retried.
 - Report Markdown and metadata remain under `<save_root>/reports/`. Hiding a report changes list visibility and does not delete files.
 
-Prompt templates in **Settings › Integrations › OpenRouter reports** support `{{transcripts}}`, `{{date_range}}`, and `{{selected_count}}`.
+Prompt templates in **Settings › Integrations › Reports** support `{{transcripts}}`, `{{date_range}}`, and `{{selected_count}}`.
 
 ### Environment variables
 

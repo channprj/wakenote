@@ -99,7 +99,7 @@ Provider-native context is used only when supported. Deterministic correction re
 
 `dictation.rs` owns shortcut validation, independent hold/toggle event handling, dedicated microphone capture, the ten-minute guard, and temporary inference audio. The existing `dictation_shortcut` setting remains the hold hotkey; `dictation_toggle_shortcut` defaults to empty. Repeated key events are ignored, and only the hotkey that started a recording can finish it. Active hotkeys, including Enhanced Prompt, are validated together for overlaps. Shortcut capture suspends native handlers until editing completes. `text_input.rs` inserts a non-empty final transcript into the focused macOS application and follows the configured clipboard retention policy.
 
-`text_transform.rs` edits the finished transcript through OpenRouter before `text_input.rs` types it. One request covers the selected writing style and the translation language. The transcript sidecar is written first, so an edit never replaces the stored text. A failed writing style types the original, while a failed translation or Enhanced Prompt types nothing. Rewriting requests turn model reasoning off and retry with it on when the model rejects that.
+`text_transform.rs` edits the finished transcript through the selected text processing provider before `text_input.rs` types it. One request covers the selected writing style and the translation language. The transcript sidecar is written first, so an edit never replaces the stored text. A failed writing style types the original, while a failed translation or Enhanced Prompt types nothing. Only OpenRouter rewriting requests disable reasoning and retry with standard settings when the model rejects that option.
 
 Dictation selects the cleanest signal from the configured Primary and optional Secondary microphones without interrupting archival voice-activated recording. VOR chunks that overlap Dictation remain as audio-only records and skip live/final transcription so the same speech is not stored twice. Dictation audio, metadata, transcript, or recoverable error sidecar is stored like any other capture; only temporary inference files are discarded.
 
@@ -113,7 +113,7 @@ OpenAI GPT-4o Transcribe Diarize can persist speaker turns when speaker separati
 
 ### Reports
 
-`llm.rs` builds transcript evidence, calls the configured OpenRouter model, evaluates/refines the result, and atomically writes Markdown plus metadata. `llm_runs.rs` persists active and terminal run state under `reports/.runs/`, enabling cancellation, retry, and startup reconciliation.
+`text_transform_provider`, `summary_provider`, and `detailed_report_provider` independently select OpenRouter or a shared custom chat endpoint. `commands.rs` loads only the selected chat credentials. `llm.rs` uses the same target for drafting, evaluation, and revision, then atomically writes Markdown and metadata with the model ID. A retry resolves the saved request kind against the current settings. `llm_runs.rs` persists active and terminal run state under `reports/.runs/`, enabling cancellation, retry, and startup reconciliation.
 
 The frontend renders report Markdown without enabling raw HTML. Hiding a report changes list visibility only; it does not remove the report files.
 
@@ -178,7 +178,7 @@ imported audio (original supported codec) or manual PCM capture
 ```text
 selected transcript evidence
   -> persisted report run
-  -> OpenRouter draft
+  -> draft from the selected chat model
   -> grading and bounded refinement
   -> reports/*.md + reports/*.json
   -> rendered document and run history
@@ -199,12 +199,13 @@ Tauri resolves the platform app-data directory for `com.chann.wakenote`. On macO
 | `openrouter-secrets.json` | OpenRouter API key only |
 | `openai-secrets.json` | OpenAI API key only |
 | `soniox-secrets.json` | Soniox API key only |
-| `custom-endpoint-secrets.json` | OpenAI-compatible endpoint URL, model, and optional API key |
+| `custom-endpoint-secrets.json` | Transcription endpoint URL, model, and optional API key |
+| `chat-endpoint-secrets.json` | Chat endpoint URL, model, and optional API key |
 | `dictionary.txt` | Human-editable canonical terms and aliases |
 | `list-visibility.json` | Non-destructive hidden-item state per normalized save root |
 | `transcription-costs.json` | Bounded provider usage and local cost estimates |
 
-Secret values are loaded only for backend dispatch. Frontend snapshots expose configured booleans and the OpenAI-compatible endpoint's URL and model, never the stored keys.
+Secret values are loaded only for backend dispatch. Frontend snapshots expose configured booleans and each endpoint's URL and model, never the stored keys.
 
 ### User-selected save root
 
@@ -273,7 +274,7 @@ Local models are the default. Cloud runtimes require a saved provider key, or a 
 
 OpenAI and Soniox protocols have separate adapters and error parsing. They converge only at credential redaction, typed failures, realtime partial/final contracts, usage accounting, Dictionary correction, and artifact persistence.
 
-The OpenAI-compatible endpoint reuses the OpenAI multipart request but sends only `file`, `model`, and `language`, because compatible servers may reject fields they do not know. Its API key is stored with the URL it belongs to and is dropped when the URL's origin changes, so a key is never sent to a server it was not entered for. Cloud file transcription requests do not follow redirects for the same reason.
+The OpenAI-compatible transcription endpoint reuses the OpenAI multipart request but sends only `file`, `model`, and `language`, because compatible servers may reject fields they do not know. Its API key is stored with the URL it belongs to and is dropped when the URL's origin changes, so a key is never sent to a server it was not entered for. The chat endpoint follows the same key policy in its own file. Cloud file transcription and chat requests refuse redirects.
 
 ### Recoverable history controls
 
