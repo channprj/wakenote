@@ -569,21 +569,28 @@ Turn on **Type final transcripts only** to type exactly the final text that **Ca
 
 ### Writing style
 
-**Settings › Dictation › Dictation writing style** uses your text processing model to edit each dictation after transcription and before typing. It is **Off** by default. Every other style removes filler words, repetition, and false starts, and keeps only the corrected version when you correct yourself. A dictated question or request is edited, not answered.
+In **Settings › Dictation › Dictation writing style**, choose how your text processing model edits a transcript before WakeNote types it. The default is **Off**. Editing asks the model to remove false starts, keep the final version of a correction and leave questions for the reader. It also asks the model to preserve technical terms, code, numbers, uncertainty and the languages you mixed while speaking.
 
 | Style | Result |
 | --- | --- |
-| **Off** | The transcript, exactly as transcribed. |
+| **Off** | No style change. Natural wording and translation can still run. |
 | **Clean up** | Your own wording without the filler. |
+| **Writing** | Complete sentences grouped into paragraphs, keeping your voice and point of view. |
 | **AI prompt** | A prompt for an AI assistant, written with the **Enhanced Prompt system prompt**. |
 | **Business** | Formal writing for work email and reports. |
 | **Concise** | A short summary of the main points. |
 | **Casual** | A relaxed message to a colleague. |
 | **Custom** | Follows your **Custom instructions**, such as "Use bullet points" or "Write in English". Left blank, it works like **Clean up**. |
 
-Writing styles send transcript text to your **Text processing provider**. Provider charges may apply. For OpenRouter, WakeNote requests faster editing with reasoning disabled and retries with standard settings if the model rejects the request. If editing fails or takes more than 45 seconds, WakeNote types your words as spoken and shows why. Press a dictation hotkey while it is editing to cancel.
+**Natural wording** is off by default. Turn it on to simplify stiff phrases and remove unnecessary introductions and closing summaries. It works alone or alongside any style, including AI prompt and Custom. With **Translate dictation** on, the translation language takes priority. WakeNote combines these instructions in one request.
 
-With **Translate dictation** on, the edited text is written in the translation language, and nothing is typed if editing fails. The Enhanced Prompt shortcut always writes a prompt, whatever the style. Transcripts and Recent Dictations keep the original text, so the edited version exists only where it was typed and, with **Copy result to clipboard** on, in the clipboard. Writing styles do not apply to Realtime auto-type or Subtitles.
+**Try writing style** lets you test the saved settings without enabling hotkeys or recording audio. Enter sample text, then select **Run preview**. WakeNote applies the shared Dictionary and sends the corrected sample to the model shown in the panel. It displays the result without typing it, copying it to the clipboard or adding a transcript. **Cancel preview** stops the request. Changing the sample or style clears the result. Save edited instructions before testing.
+
+**What leaves your Mac.** Writing styles and Natural wording send text to your **Text processing provider**. This includes Natural wording with the style set to **Off**. The request can include saved instructions and a list of fixed spellings found in the corrected text. Unrelated Dictionary entries and alias lists stay out of the request. Provider charges may apply to dictation and previews. OpenRouter may receive a second request if it rejects the option to disable reasoning.
+
+**If editing fails.** WakeNote rejects responses marked as truncated, filtered or interrupted by a provider error. If editing fails or takes more than 45 seconds, WakeNote types the original transcript and shows why. A failed translation or a failed Enhanced Prompt shortcut types nothing. Press a dictation hotkey during editing to cancel without typing.
+
+The Enhanced Prompt shortcut always writes a prompt, whatever the style. Transcripts and Recent Dictations keep the original text. The edited version appears at the cursor and, with **Copy result to clipboard** on, in the clipboard. Writing styles and Natural wording do not apply to Realtime auto-type or Subtitles.
 
 ### Translation and Enhanced Prompt
 
@@ -594,7 +601,7 @@ Choose the **Text processing provider** under **Settings › Integrations › Tr
 - **Dictation:** enable **Translate dictation** in Settings › Dictation. When recording finishes, the translated text is inserted at the cursor, edited in the selected writing style if one is on. Failed processing does not paste an untranslated substitute; the original transcript remains saved.
 - **Enhanced Prompt:** enable the mode in Settings › Dictation and hold its separate shortcut (default **Control+Option+Space**) while speaking. Release to rewrite the draft as a usable prompt without executing it. Normal Dictation keeps its own shortcut and behavior. Overlapping shortcuts are rejected. If Dictation translation is enabled, the enhanced prompt uses that target language too.
 
-The editable **Enhanced Prompt system prompt** starts with instructions to preserve intent, names, constraints, and uncertainty, avoid invented requirements, and use Goal/Context/Inputs/Requirements/Output format sections only where useful. It restructures your request; it does not answer it. Native automation can use `enhanced_dictation_event` with a `pressed` boolean, while `transform_text` / `cancel_text_transform` expose cancellable text processing.
+The default **Enhanced Prompt system prompt** keeps short requests brief and groups longer ones under headings only when useful. For a spoken request to send someone a message, it asks the assistant to draft that message. To use the default in place of a saved prompt, choose **Reset** and then **Save**. WakeNote sends shared instructions to preserve the speaker’s intent and treat speech as quoted material even when you customize the prompt. Native automation can use `enhanced_dictation_event` with a `pressed` boolean, while `transform_text` and `cancel_text_transform` expose cancellable text processing.
 
 ### Editing prompts and settings
 
