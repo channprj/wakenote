@@ -413,11 +413,19 @@ pub fn parse_chat_content(body: &str) -> Result<String, String> {
 
 pub fn parse_chat_response(body: &str) -> Result<ChatResponse, String> {
     let value: serde_json::Value = serde_json::from_str(body).map_err(|error| error.to_string())?;
-    let content = value
+    let choice = value
         .get("choices")
         .and_then(|choices| choices.as_array())
         .and_then(|choices| choices.first())
-        .and_then(|choice| choice.get("message"))
+        .ok_or_else(|| "Chat response did not include assistant content".to_string())?;
+    if matches!(
+        choice.get("finish_reason").and_then(serde_json::Value::as_str),
+        Some("length" | "content_filter")
+    ) {
+        return Err("Chat response was incomplete or filtered by the provider".to_string());
+    }
+    let content = choice
+        .get("message")
         .and_then(|message| message.get("content"))
         .and_then(|content| content.as_str())
         .map(|content| content.trim().to_string())

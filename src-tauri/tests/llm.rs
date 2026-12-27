@@ -133,6 +133,32 @@ fn malformed_usage_does_not_discard_an_otherwise_valid_completion() {
     assert!(response.usage.is_none());
 }
 
+#[test]
+fn incomplete_or_filtered_chat_completions_are_rejected_without_exposing_content() {
+    for finish_reason in ["length", "content_filter"] {
+        let body = format!(
+            r#"{{"choices":[{{"finish_reason":"{finish_reason}","message":{{"content":"private partial output"}}}}]}}"#
+        );
+
+        let error = parse_chat_response(&body).unwrap_err();
+
+        assert!(error.contains("incomplete"), "{error}");
+        assert!(!error.contains("private partial output"), "{error}");
+    }
+}
+
+#[test]
+fn complete_chat_finish_reasons_and_missing_finish_reason_are_accepted() {
+    for choice in [
+        r#"{"finish_reason":"stop","message":{"content":"complete report"}}"#,
+        r#"{"finish_reason":null,"message":{"content":"complete report"}}"#,
+        r#"{"message":{"content":"complete report"}}"#,
+    ] {
+        let body = format!(r#"{{"choices":[{choice}]}}"#);
+        assert_eq!(parse_chat_response(&body).unwrap().content, "complete report");
+    }
+}
+
 #[derive(Clone)]
 struct ScriptedClient {
     prompts: Arc<Mutex<Vec<String>>>,
