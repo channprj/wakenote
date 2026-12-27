@@ -1152,7 +1152,7 @@ describe("SettingsPage interactions", () => {
       />
     );
     const { rerender } = render(page());
-    const missingKey = /Writing styles need an OpenRouter API key/;
+    const missingKey = /natural wording need an OpenRouter API key/;
     expect(screen.queryByText(missingKey)).toBeNull();
     expect(
       screen.queryByRole("textbox", { name: "Custom instructions" }),
@@ -1166,6 +1166,7 @@ describe("SettingsPage interactions", () => {
     ).toEqual([
       "Off",
       "Clean up",
+      "Writing",
       "AI prompt",
       "Business",
       "Concise",
@@ -1192,6 +1193,40 @@ describe("SettingsPage interactions", () => {
     snapshot.openrouter_key_configured = true;
     rerender(page());
     expect(screen.queryByText(missingKey)).toBeNull();
+  });
+
+  it("saves natural wording with hotkeys off and warns without a key", async () => {
+    const snapshot = mockSnapshot();
+    snapshot.settings.dictation_enabled = false;
+    snapshot.openrouter_key_configured = false;
+    const actions = makeActions();
+    const page = () => (
+      <SettingsPage
+        section="dictation"
+        onSectionChange={() => {}}
+        snapshot={{ ...snapshot }}
+        actions={actions}
+      />
+    );
+    const { rerender } = render(page());
+    const missingKey = /natural wording need an OpenRouter API key/;
+    expect(
+      screen.getByRole("combobox", { name: "Dictation writing style" })
+        .hasAttribute("disabled"),
+    ).toBe(false);
+    const toggle = screen.getByRole("switch", { name: "Natural wording" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(screen.queryByText(missingKey)).toBeNull();
+
+    await userEvent.click(toggle);
+    expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith({
+      dictation_natural_wording: true,
+    });
+
+    snapshot.settings.dictation_natural_wording = true;
+    rerender(page());
+    expect(screen.getByText(missingKey)).toBeTruthy();
+    expect(screen.getByText(/No writing style\. Natural wording/)).toBeTruthy();
   });
 
   it("uses shared multiple language hints for Soniox transcription and dictation", async () => {
@@ -1522,7 +1557,7 @@ describe("SettingsPage interactions", () => {
       />,
     );
 
-    expect(screen.getByText(/Writing styles need a chat server/)).toBeTruthy();
+    expect(screen.getByText(/natural wording need a chat server/)).toBeTruthy();
     expect(
       screen.getByText(/Enhanced Prompt is on but cannot run/),
     ).toBeTruthy();

@@ -152,7 +152,7 @@ export function isTauriRuntime() {
 }
 
 export interface TextTransformResult {
-  kind: "translate" | "enhance_prompt";
+  kind: "translate" | "enhance_prompt" | "dictation";
   text: string;
   model: string;
   target_language: AppSettings["transcription_language"] | null;
@@ -163,7 +163,13 @@ export async function transformText(requestId: string, request: {
   text: string;
   target_language: AppSettings["transcription_language"] | null;
 }): Promise<TextTransformResult> {
-  if (!isTauriRuntime()) throw new Error("Translation and Enhanced Prompt require the WakeNote desktop app.");
+  if (!isTauriRuntime()) {
+    throw new Error(
+      request.kind === "dictation"
+        ? "The writing style preview requires the WakeNote desktop app."
+        : "Translation and Enhanced Prompt require the WakeNote desktop app.",
+    );
+  }
   return invoke("transform_text", { requestId, request });
 }
 
