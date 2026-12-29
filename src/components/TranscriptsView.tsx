@@ -106,6 +106,7 @@ import { Skeleton } from "./ui/skeleton";
 type Entries = readonly RecentTranscript[];
 type EntriesByDay = ReadonlyMap<string, RecentTranscript[]>;
 
+const HIDDEN_TOAST = "transcripts-hidden";
 const NO_ENTRIES: RecentTranscript[] = [];
 const NO_LABELS: Readonly<Record<string, string>> = {};
 const TYPING_TARGETS =
@@ -235,6 +236,9 @@ export function TranscriptsView({
   useEffect(() => {
     onOpenDay?.(day);
   }, [onOpenDay, day]);
+
+  // Undo acts on this page's list, so the offer ends with the page.
+  useEffect(() => () => void toast.dismiss(HIDDEN_TOAST), []);
 
   const availableDays = useMemo(
     () =>
@@ -383,6 +387,7 @@ export function TranscriptsView({
         ? "Transcript hidden"
         : `${targets.length} transcripts hidden`,
       {
+        id: HIDDEN_TOAST,
         description: "The files stay on your Mac.",
         action: {
           label: "Undo",
@@ -832,10 +837,12 @@ export function TranscriptsView({
                 aria-label="Transcripts"
                 data-selecting={selectedCount > 0}
                 className="group/list [overflow-anchor:none]"
-                onPointerDownCapture={() => {
+                onPointerDownCapture={(event) => {
                   // Opening a menu makes macOS select the word under the pointer,
                   // so only text that was selected before counts.
-                  textWasSelected.current = hasSelectedText();
+                  const row = (event.target as Element).closest("[data-path]");
+                  textWasSelected.current =
+                    row !== null && hasSelectedText(row);
                 }}
                 onContextMenuCapture={(event) => {
                   const row = (event.target as Element).closest<HTMLElement>(
@@ -926,8 +933,11 @@ export function TranscriptsView({
   );
 }
 
-function hasSelectedText(): boolean {
-  return window.getSelection()?.isCollapsed === false;
+/** Text is selected, at least partly inside `node` when one is given. */
+function hasSelectedText(node?: Element): boolean {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed) return false;
+  return !node || selection.getRangeAt(0).intersectsNode(node);
 }
 
 function playerTitle(

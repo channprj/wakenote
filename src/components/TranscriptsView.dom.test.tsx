@@ -20,7 +20,11 @@ import {
 } from "./transcripts/test-helpers";
 
 const { toast } = vi.hoisted(() => ({
-  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
+  toast: Object.assign(vi.fn(), {
+    success: vi.fn(),
+    error: vi.fn(),
+    dismiss: vi.fn(),
+  }),
 }));
 vi.mock("sonner", () => ({ toast }));
 
@@ -384,6 +388,19 @@ describe("hiding", () => {
     );
   });
 
+  it("takes the Undo offer away with the page", async () => {
+    const user = userEvent.setup();
+    const view = render(
+      <TranscriptsView {...viewProps({ [DAY]: threeEntries })} />,
+    );
+    await user.click(checkbox("18:00"));
+    await user.click(screen.getByRole("button", { name: "Hide selected" }));
+    const { id } = toast.mock.calls[0][1];
+    expect(toast.dismiss).not.toHaveBeenCalled();
+    view.unmount();
+    expect(toast.dismiss).toHaveBeenCalledWith(id);
+  });
+
   it("keeps the selection when hiding fails", async () => {
     const user = userEvent.setup();
     const props = viewProps({ [DAY]: threeEntries });
@@ -464,6 +481,22 @@ describe("menus", () => {
     ).toBeTruthy();
     await user.click(screen.getByRole("menuitem", { name: "Hide from list" }));
     expect(props.onSetHidden).toHaveBeenLastCalledWith([evening, noon], true);
+  });
+
+  it("leaves the menu to the system only over the selected text", () => {
+    render(<TranscriptsView {...viewProps({ [DAY]: threeEntries })} />);
+    const selected = screen.getByText("noon notes");
+    window.getSelection()?.selectAllChildren(selected);
+    const rightClick = (target: HTMLElement) => {
+      fireEvent.pointerDown(target, { button: 2 });
+      fireEvent.contextMenu(target);
+    };
+
+    rightClick(selected);
+    expect(screen.queryByRole("menu")).toBeNull();
+    rightClick(screen.getByText("evening notes"));
+    expect(screen.getByRole("menuitem", { name: "Copy text" })).toBeTruthy();
+    expect(window.getSelection()?.isCollapsed).toBe(true);
   });
 
   it("offers the day's exports, reload, and reports with reasons", async () => {

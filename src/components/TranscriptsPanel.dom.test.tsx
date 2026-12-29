@@ -216,8 +216,11 @@ describe("progress and results", () => {
   });
 
   it("removes what was moved to the Trash and names what was not", async () => {
-    const { user } = await openPanel();
+    const onTrashed = vi.fn();
+    const { user } = await openPanel({ onTrashed });
     const remaining = entries.slice(0, 1);
+    // The new counts take a while, and the page must not wait for them.
+    api.loadTranscriptDays.mockReturnValue(new Promise(() => {}));
     api.trashTranscripts.mockImplementationOnce(async () => {
       api.loadTranscriptsForDay.mockResolvedValue(remaining);
       return {
@@ -246,9 +249,11 @@ describe("progress and results", () => {
     expect(screen.queryByText("entry 03")).toBeNull();
     expect(screen.getByText("entry 01")).toBeTruthy();
     expect(screen.getByText("1 selected")).toBeTruthy();
+    expect(screen.queryByText(/from iCloud/)).toBeNull();
+    expect(onTrashed).toHaveBeenCalledWith([entries[2], entries[1]]);
   });
 
-  it("regenerates the rest after one fails and counts down as text returns", async () => {
+  it("transcribes the rest again after one fails and counts down as text returns", async () => {
     const { user } = await openPanel({
       models: [{ id: "small", display_name: "Whisper Small", status: "ready" }],
     });
