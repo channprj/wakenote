@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { isComposingKey } from "@/lib/composition";
 
 /**
  * Runs `onEscape` for an Escape nothing else has used: an open menu or dialog
@@ -13,7 +14,7 @@ export function useEscape(active: boolean, onEscape: () => void) {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (event.isComposing) return;
+      if (isComposingKey(event)) return;
       if ((event.target as Element).closest?.("input, textarea")) return;
       handler.current();
     };

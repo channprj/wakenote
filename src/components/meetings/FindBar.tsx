@@ -7,6 +7,7 @@ import {
 import type { RefObject } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { isComposingKey } from "@/lib/composition";
 
 /** Find in transcript. Enter and Shift+Enter move between the matches. */
 export function FindBar({
@@ -43,7 +44,7 @@ export function FindBar({
           className="pr-16 pl-8"
           onChange={(event) => onQueryChange(event.target.value)}
           onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return;
+            if (isComposingKey(event.nativeEvent)) return;
             if (event.key === "Enter") onMove(event.shiftKey ? -1 : 1);
             else if (event.key === "Escape") onClose();
             else return;

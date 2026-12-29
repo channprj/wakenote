@@ -3,9 +3,10 @@ import { useEffect } from "react";
 const FOCUSABLE =
   'a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
+const DIALOG = '[role="dialog"], [role="alertdialog"]';
+
 /** Layers in front of the page. They hold focus only until they close. */
-const LAYER =
-  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+const LAYER = `${DIALOG}, [role="menu"], [role="listbox"]`;
 
 /** Where to start on a whole page or sidebar that took another one's place. */
 const START = '[data-slot="page-body"], [data-active="true"]';
@@ -45,6 +46,12 @@ function controlIn(container: Element | undefined, position: number) {
   return controls[Math.min(position, controls.length - 1)] ?? null;
 }
 
+function openDialog(): Element | undefined {
+  return [...document.querySelectorAll(DIALOG)]
+    .filter((dialog) => dialog.getAttribute("data-state") !== "closed")
+    .at(-1);
+}
+
 /** The control that took the place of one that is gone, or the one before it. */
 function successor({ path, position }: Place): HTMLElement | null {
   for (const { parent, index } of path) {
@@ -66,13 +73,16 @@ function successor({ path, position }: Place): HTMLElement | null {
 export function useFocusKeeper() {
   useEffect(() => {
     let place: Place | null = null;
+    /** The control last used in a dialog. The page's place waits behind it. */
+    let inside: { element: HTMLElement; dialog: Element } | null = null;
     const isLost = () =>
       !document.activeElement || document.activeElement === document.body;
 
     const remember = ({ target }: FocusEvent) => {
-      if (target instanceof HTMLElement && !target.closest(LAYER)) {
-        place = placeOf(target);
-      }
+      if (!(target instanceof HTMLElement)) return;
+      const dialog = target.closest(DIALOG);
+      if (dialog) inside = { element: target, dialog };
+      else if (!target.closest(LAYER)) place = placeOf(target);
     };
     const forget = ({ target, relatedTarget }: FocusEvent) => {
       if (relatedTarget || !(target instanceof HTMLElement)) return;
@@ -80,12 +90,21 @@ export function useFocusKeeper() {
       // is still usable was left on purpose, for example by a click on text.
       queueMicrotask(() => {
         if (isLost() && target.isConnected && !target.matches(":disabled")) {
-          place = null;
+          if (target.closest(DIALOG)) inside = null;
+          else place = null;
         }
       });
     };
     const restore = () => {
-      if (!place || !isLost()) return;
+      if (!isLost()) return;
+      const dialog = openDialog();
+      if (dialog) {
+        // The dialog itself takes over from a control that it removed.
+        const last = inside?.dialog === dialog ? inside.element : null;
+        if (last?.isConnected && !last.matches(":disabled")) last.focus();
+        return;
+      }
+      if (!place) return;
       const { element } = place;
       // A control that is disabled while it works gets focus back afterwards.
       if (element.isConnected && element.matches(":disabled")) return;

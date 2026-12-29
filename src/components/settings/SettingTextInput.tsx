@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/hooks/use-app-snapshot";
+import { isComposingKey } from "@/lib/composition";
 import { SettingRow } from "./settings-controls";
 
 /**
@@ -104,7 +105,7 @@ export function SettingTextInput({
           if (draft !== null) void commit(draft);
         }}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
+          if (isComposingKey(event.nativeEvent)) return;
           if (event.key === "Enter") {
             void commit(draft ?? value);
           } else if (event.key === "Escape" && draft !== null) {

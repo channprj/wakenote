@@ -4,6 +4,7 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { XIcon } from "lucide-react"
 
+import { isComposingKey } from "@/lib/composition"
 import { cn } from "@/lib/utils"
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -46,7 +47,7 @@ function DialogOverlay({
 
 /** With an input method, the first Escape only ends the word being typed. */
 export function keepWhileComposing(event: KeyboardEvent) {
-  if (event.isComposing) event.preventDefault()
+  if (isComposingKey(event)) event.preventDefault()
 }
 
 function DialogContent({

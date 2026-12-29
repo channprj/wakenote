@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isComposingKey } from "@/lib/composition";
 
 const NONE: ReadonlySet<never> = new Set<never>();
 
@@ -53,7 +54,7 @@ export function useRowSelection<Id extends string | number>(
     if (!active) return;
     const clearOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (event.isComposing || event.repeat) return;
+      if (isComposingKey(event) || event.repeat) return;
       clear();
     };
     window.addEventListener("keydown", clearOnEscape);

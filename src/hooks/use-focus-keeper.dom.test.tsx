@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   Dialog,
   DialogContent,
@@ -13,12 +13,19 @@ import { useFocusKeeper } from "./use-focus-keeper";
 
 afterEach(cleanup);
 
+/** Ends the work that a button started. */
+let finish = () => {};
+
 function Harness() {
   useFocusKeeper();
   const [rows, setRows] = useState(["one", "two", "three"]);
   const [page, setPage] = useState("list");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  const work = () => {
+    setBusy(true);
+    finish = () => setBusy(false);
+  };
   return (
     <main>
       {page === "list" ? (
@@ -37,14 +44,7 @@ function Harness() {
               </li>
             ))}
           </ul>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              setTimeout(() => setBusy(false), 10);
-            }}
-          >
+          <button type="button" disabled={busy} onClick={work}>
             Refresh
           </button>
           <button type="button" onClick={() => setOpen(true)}>
@@ -57,6 +57,9 @@ function Harness() {
             <DialogContent>
               <DialogTitle>Edit</DialogTitle>
               <DialogDescription>Edit it</DialogDescription>
+              <button type="button" disabled={busy} onClick={work}>
+                Save
+              </button>
             </DialogContent>
           </Dialog>
         </section>
@@ -73,6 +76,17 @@ function Harness() {
 
 const focused = () => document.activeElement?.textContent;
 const focus = (name: string) => screen.getByRole("button", { name }).focus();
+
+/** Browsers drop focus from a control that becomes disabled. jsdom keeps it,
+ * and does not let a disabled control blur either. */
+function dropFocus() {
+  const button = document.activeElement as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  button.disabled = false;
+  button.blur();
+  button.disabled = true;
+  expect(document.activeElement).toBe(document.body);
+}
 
 describe("useFocusKeeper", () => {
   it("moves to the same action of the next row, or of the last one", async () => {
@@ -99,8 +113,25 @@ describe("useFocusKeeper", () => {
     render(<Harness />);
     focus("Refresh");
     await userEvent.keyboard("{Enter}");
-    screen.getByRole("button", { name: "Refresh" }).blur();
+    dropFocus();
+    act(() => finish());
     await waitFor(() => expect(focused()).toBe("Refresh"));
+  });
+
+  it("stays in the dialog while its button is disabled", async () => {
+    render(<Harness />);
+    focus("Edit");
+    await userEvent.keyboard("{Enter}");
+    focus("Save");
+    await userEvent.keyboard("{Enter}");
+    dropFocus();
+    const behind = vi.fn();
+    screen.getByText("Edit", { selector: "main button" }).onfocus = behind;
+    document.body.append(document.createElement("i"));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    act(() => finish());
+    await waitFor(() => expect(focused()).toBe("Save"));
+    expect(behind).not.toHaveBeenCalled();
   });
 
   it("starts on the new page's text when a page is replaced", async () => {

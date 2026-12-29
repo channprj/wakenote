@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { errorMessage } from "@/hooks/use-app-snapshot";
+import { isComposingKey } from "@/lib/composition";
 import {
   CHAT_SERVER,
   joinWords,
@@ -301,7 +302,8 @@ function ConnectionRow({
             if (complete) void perform(() => onSave(values));
           }}
           onKeyDown={(event) => {
-            if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+            if (event.key !== "Escape" || isComposingKey(event.nativeEvent))
+              return;
             event.stopPropagation();
             if (!pending) close();
           }}

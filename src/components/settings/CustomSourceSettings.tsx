@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { isComposingKey } from "@/lib/composition";
 import type { AppSettings, CustomSourceEntry } from "@/lib/types";
 
 const UNDO_TOAST = "custom-source-removed";
@@ -193,7 +194,7 @@ function PatternInput({
         onDone?.();
       }}
       onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return;
+        if (isComposingKey(event.nativeEvent)) return;
         if (event.key !== "Enter" && event.key !== "Escape") return;
         event.preventDefault();
         canceled.current = event.key === "Escape";

@@ -2,6 +2,7 @@ import { TriangleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isComposingKey } from "@/lib/composition";
 import type { AppSettings } from "@/lib/types";
 import {
   SettingRow,
@@ -155,7 +156,7 @@ function SaveFolderRow({
           onChange={(event) => setDraft(event.currentTarget.value)}
           onBlur={finishEdit}
           onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return;
+            if (isComposingKey(event.nativeEvent)) return;
             if (event.key !== "Enter" && event.key !== "Escape") return;
             event.preventDefault();
             canceled.current = event.key === "Escape";

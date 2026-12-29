@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
 import { Page } from "@/components/shell/Page";
 import { eligibleAudioMergeEntries } from "@/lib/audio-merge";
+import { isComposingKey } from "@/lib/composition";
 import { dayLabel } from "@/lib/day-label";
 import { formatModelLabel } from "@/lib/models";
 import type { TranslationPreferences } from "@/lib/text-translation";
@@ -410,7 +411,7 @@ export function TranscriptsView({
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing) return;
+    if (event.defaultPrevented || isComposingKey(event)) return;
     const command =
       (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
     // Physical keys: with a Korean layout `event.key` is a Hangul letter.

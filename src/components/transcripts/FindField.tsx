@@ -7,6 +7,7 @@ import {
 import type { RefObject } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { Kbd } from "@/components/ui/kbd";
+import { isComposingKey } from "@/lib/composition";
 
 /** Finds text in the shown day and steps through the matches. */
 export function FindField({
@@ -42,7 +43,7 @@ export function FindField({
         spellCheck={false}
         onChange={(event) => onQueryChange(event.target.value)}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
+          if (isComposingKey(event.nativeEvent)) return;
           if (event.key === "Enter") {
             event.preventDefault();
             onStep(event.shiftKey ? -1 : 1);

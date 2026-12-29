@@ -21,6 +21,7 @@ import {
   useNavHighlight,
 } from "@/components/shell/Sidebar";
 import { commandFilter, NAME_END } from "@/lib/command-filter";
+import { isComposingKey } from "@/lib/composition";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/navigation";
 import {
   SETTINGS_SEARCH,
@@ -94,7 +95,7 @@ export function SettingsSidebar({
             placeholder="Search settings"
             className="h-8 w-full rounded-md bg-foreground/5 pr-8 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-focus"
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return;
+              if (isComposingKey(event.nativeEvent)) return;
               if (event.key === "Escape" && searching) {
                 event.stopPropagation();
                 clear();

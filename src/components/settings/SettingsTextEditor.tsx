@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { isComposingKey } from "@/lib/composition";
 import { cn } from "@/lib/utils";
 
 /** Text that is saved on purpose. Save appears once the draft differs. */
@@ -96,7 +97,7 @@ export function SettingsTextEditor({
         <Input
           {...inputProps}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+            if (event.key === "Enter" && !isComposingKey(event.nativeEvent)) {
               void save();
             }
           }}

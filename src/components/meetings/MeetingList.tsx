@@ -39,6 +39,7 @@ import { Input } from "@/components/ui/input";
 import { SelectionBar } from "@/components/ui/selection-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { isComposingKey } from "@/lib/composition";
 import { groupMeetingsByDay, searchMeetings } from "@/lib/meeting-days";
 import {
   canStartMeetingTranscription,
@@ -171,7 +172,7 @@ export function MeetingList({
     const clear = (event: KeyboardEvent) => {
       // Menus and dialogs prevent the default when they close on Escape.
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (!event.isComposing) onSelectionChange(new Set());
+      if (!isComposingKey(event)) onSelectionChange(new Set());
     };
     window.addEventListener("keydown", clear);
     return () => window.removeEventListener("keydown", clear);
@@ -250,7 +251,7 @@ export function MeetingList({
               className="pl-8"
               onChange={(event) => onQueryChange(event.target.value)}
               onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing) return;
+                if (isComposingKey(event.nativeEvent)) return;
                 if (event.key !== "Escape" || !query) return;
                 event.preventDefault();
                 onQueryChange("");

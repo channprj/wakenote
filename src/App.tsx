@@ -56,6 +56,7 @@ import {
   isInputRunning,
   startLiveCaptureDisabledReason,
 } from "./lib/capture-controls";
+import { isComposingKey } from "./lib/composition";
 import { inRecordingOrder, latestTranscriptText } from "./lib/live-transcripts";
 import { withConnections } from "./lib/model-choice";
 import { isUsableModel } from "./lib/models";
@@ -282,7 +283,8 @@ export default function App() {
   useEffect(() => {
     if (!dictating) return;
     const cancelOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.repeat || event.isComposing) return;
+      if (event.key !== "Escape" || event.repeat || isComposingKey(event))
+        return;
       // A menu or dialog in front takes the first Escape.
       if (event.defaultPrevented) return;
       event.preventDefault();
