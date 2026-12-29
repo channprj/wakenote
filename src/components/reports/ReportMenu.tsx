@@ -23,11 +23,16 @@ import type { ReportActions, RunBlockers } from "./actions";
 
 /** Everything else one can do with a report, in its row and in its reader. */
 export function ReportMenu({
+  label = "More actions",
+  size,
   entry,
   hidden,
   blockers,
   actions,
 }: {
+  /** Names the report when several menus are on screen. */
+  label?: string;
+  size?: "icon";
   entry: ReportListEntry;
   hidden: boolean;
   blockers: RunBlockers;
@@ -41,7 +46,7 @@ export function ReportMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <IconButton label="More actions">
+        <IconButton label={label} size={size}>
           <EllipsisIcon />
         </IconButton>
       </DropdownMenuTrigger>

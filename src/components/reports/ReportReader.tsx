@@ -66,9 +66,14 @@ export function ReportReader({
       actions={
         <>
           {content === null ? null : (
-            <CopyButton text={content} aria-label="Copy report Markdown" />
+            <CopyButton
+              size="default"
+              text={content}
+              aria-label="Copy report Markdown"
+            />
           )}
           <ReportMenu
+            size="icon"
             entry={entry}
             hidden={hidden}
             blockers={blockers}

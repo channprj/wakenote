@@ -139,6 +139,7 @@ export const ReportRow = memo(
               {run.status === "stopping" ? "Canceling" : "Cancel"}
             </Button>
             <ReportMenu
+              label={`More actions for ${title}`}
               entry={entry}
               hidden={hidden}
               blockers={blockers}
@@ -159,12 +160,17 @@ export const ReportRow = memo(
             </time>
             <div className={cn("z-10 -mr-1.5 flex items-center", REVEAL)}>
               <IconButton
-                label={hidden ? "Restore to list" : "Hide from list"}
+                label={
+                  hidden
+                    ? `Restore ${title} to the list`
+                    : `Hide ${title} from the list`
+                }
                 onClick={() => void actions.setHidden([entry], !hidden)}
               >
                 {hidden ? <EyeIcon /> : <EyeOffIcon />}
               </IconButton>
               <ReportMenu
+                label={`More actions for ${title}`}
                 entry={entry}
                 hidden={hidden}
                 blockers={blockers}

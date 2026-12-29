@@ -61,7 +61,6 @@ export function ReportRunView({
           {active ? (
             <Button
               type="button"
-              size="sm"
               variant="outline"
               disabled={pending || run.status === "stopping"}
               onClick={() => actions.cancel(run.run_id)}
@@ -70,6 +69,7 @@ export function ReportRunView({
             </Button>
           ) : null}
           <ReportMenu
+            size="icon"
             entry={entry}
             hidden={hidden}
             blockers={blockers}
