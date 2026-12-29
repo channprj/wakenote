@@ -16,6 +16,8 @@ import type {
   LlmReportRunSnapshot,
   MeetingDetail,
   ModelDescriptor,
+  QueueJob,
+  QueueSnapshot,
   RecentTranscript,
   SettingsPatch,
   TranscriptionCostEntry,
@@ -33,6 +35,7 @@ export interface DevFixtures {
   openrouterApiKey: string;
   openaiApiKey: string;
   costEntries?: TranscriptionCostEntry[];
+  queue?: QueueSnapshot;
 }
 
 const saveRoot = "~/Documents/WakeNote";
@@ -910,6 +913,129 @@ const fixturePlanningNotes = [
   "The decision is to keep one release a week. If a week has nothing worth shipping we skip it, and nobody has to explain why.",
 ];
 
+/**
+ * A queue with every state: failures that need the person, one running job, two
+ * waiting, and the finished captures that own the sample transcripts.
+ */
+function fixtureQueue(now: Date): QueueSnapshot {
+  const issue = (
+    severity: "warning" | "error",
+    code: NonNullable<QueueJob["issue"]>["code"],
+    message: string,
+    minutesAgo: number,
+  ): Partial<QueueJob> => ({
+    status: severity === "error" ? "failed" : "completed",
+    error: severity === "error" ? message : null,
+    issue: {
+      severity,
+      code,
+      message,
+      occurred_at: new Date(now.getTime() - minutesAgo * 60_000).toISOString(),
+    },
+  });
+  const capture = (
+    daysAgo: number,
+    time: CaptureSeed["time"],
+    patch: Partial<QueueJob>,
+  ): Partial<QueueJob> => {
+    const date = captureDate(now, { daysAgo, time, text: "" });
+    return {
+      audio_path: `${saveRoot}/${dayFolder(date)}/${recordingBasename(date)}.m4a`,
+      ...patch,
+    };
+  };
+  const imported = (
+    daysAgo: number,
+    fileName: string,
+    patch: Partial<QueueJob>,
+  ): Partial<QueueJob> => ({
+    audio_path: `${saveRoot}/uploaded/${dayFolder(shiftDays(now, daysAgo))}/${fileName}`,
+    activity_kind: "imported_audio",
+    ...patch,
+  });
+  const finished = captureSeeds.map((seed) =>
+    capture(seed.daysAgo, seed.time, {
+      status: "completed",
+      activity_kind:
+        seed.sourceLabel === "dictation" ? "dictation" : "live_transcription",
+      model_id:
+        seed.sourceLabel === "dictation" ? "whisper-turbo" : "whisper-medium",
+    }),
+  );
+  const jobs = [
+    ...finished,
+    capture(1, [18, 2, 40], {
+      ...issue(
+        "warning",
+        "low_confidence",
+        "Low-confidence transcript",
+        60 * 15,
+      ),
+      activity_kind: "live_transcription",
+    }),
+    capture(0, [8, 41, 9], {
+      status: "skipped",
+      activity_kind: "live_transcription",
+      is_read: true,
+    }),
+    capture(0, [8, 52, 30], {
+      status: "cancelled",
+      error: "cancelled by user",
+      activity_kind: "live_transcription",
+      is_read: true,
+    }),
+    capture(2, [17, 20, 5], {
+      ...issue(
+        "error",
+        "transport",
+        "error sending request for url: connection closed before message completed",
+        60 * 40,
+      ),
+      activity_kind: "live_transcription",
+      model_id: "openai-gpt-transcribe",
+      is_read: true,
+    }),
+    imported(0, "customer-interview-onboarding.m4a", {
+      ...issue(
+        "error",
+        "rate_limit",
+        "OpenAI returned 429 Too Many Requests. Retry after 32s.",
+        24,
+      ),
+      model_id: "openai-gpt-transcribe",
+    }),
+    capture(0, [9, 20, 17], {
+      ...issue(
+        "error",
+        "authentication",
+        "OpenAI returned 401 Unauthorized: incorrect API key provided",
+        52,
+      ),
+      activity_kind: "dictation",
+      model_id: "openai-gpt-transcribe",
+    }),
+    imported(0, "quarterly-review.wav", { status: "running" }),
+    imported(0, "design-critique-2.m4a", { status: "pending" }),
+    capture(0, [10, 9, 51], {
+      status: "pending",
+      activity_kind: "live_transcription",
+    }),
+  ].map((job, index): QueueJob => ({
+    id: index + 1,
+    audio_path: "",
+    model_id: "whisper-medium",
+    status: "completed",
+    error: null,
+    ...job,
+  }));
+  return {
+    jobs,
+    pending_count: 2,
+    running_count: 1,
+    failed_count: jobs.filter((job) => job.status === "failed").length,
+  };
+}
+
 /** Sample content for the browser preview, anchored to `now` so it stays current. */
 export function devFixtures(now: Date = new Date()): DevFixtures {
   const reports = fixtureReports(now);
@@ -925,6 +1051,12 @@ export function devFixtures(now: Date = new Date()): DevFixtures {
       dictation_bubble_background_opacity: 88,
       openrouter_model: fixtureModel,
       threshold_dbfs: -44,
+      live_transcription_webhook: {
+        enabled: true,
+        endpoint_url: "https://example.com/hook",
+        payload_format: "json",
+        auto_delete_history: true,
+      },
     },
     models: fixtureModels(),
     transcripts: captureSeeds.map((seed) => transcriptFromSeed(now, seed)),
@@ -932,6 +1064,7 @@ export function devFixtures(now: Date = new Date()): DevFixtures {
     runs: fixtureRuns(now, reports),
     meetings: fixtureMeetings(now),
     costEntries: fixtureCosts(now),
+    queue: fixtureQueue(now),
     openrouterApiKey: "sk-or-browser-preview",
     openaiApiKey: "sk-openai-browser-preview",
   };

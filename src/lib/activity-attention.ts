@@ -7,13 +7,6 @@ import type {
 
 export const ACTIVITY_WARNING_WINDOW_MS = 10 * 60 * 1_000;
 
-export type ActivityTone =
-  | "neutral"
-  | "success"
-  | "warning"
-  | "danger"
-  | "primary";
-
 export interface ActivityAttention {
   tone: "warning" | "danger";
   count: number;
@@ -21,25 +14,7 @@ export interface ActivityAttention {
   nextExpiryAt: number | null;
 }
 
-export interface ActivityJobPresentation {
-  primaryLabel: string;
-  primaryTone: ActivityTone;
-  issueLabel: string | null;
-  issueTone: "warning" | "danger" | null;
-  message: string | null;
-}
-
-const statusPresentation: Record<
-  QueueJobStatus,
-  Pick<ActivityJobPresentation, "primaryLabel" | "primaryTone">
-> = {
-  pending: { primaryLabel: "Pending", primaryTone: "neutral" },
-  running: { primaryLabel: "Running", primaryTone: "primary" },
-  completed: { primaryLabel: "Completed", primaryTone: "success" },
-  failed: { primaryLabel: "Failed", primaryTone: "danger" },
-  cancelled: { primaryLabel: "Cancelled", primaryTone: "warning" },
-  skipped: { primaryLabel: "Skipped", primaryTone: "warning" },
-};
+const LEGACY_FAILURE = "Transcription failed";
 
 function legacyIssue(
   code: QueueIssueCode,
@@ -55,7 +30,7 @@ export function activityIssue(job: QueueJob): QueueJobIssue | null {
   }
 
   if (job.status === "failed") {
-    const message = job.error?.trim() || "Transcription failed";
+    const message = job.error?.trim() || LEGACY_FAILURE;
     if (message === "No speech detected") {
       return legacyIssue("no_speech", message, "warning");
     }
@@ -66,7 +41,11 @@ export function activityIssue(job: QueueJob): QueueJobIssue | null {
   }
 
   if (job.status === "cancelled") {
-    return legacyIssue("cancelled", job.error?.trim() || "Cancelled", "warning");
+    return legacyIssue(
+      "cancelled",
+      job.error?.trim() || "Cancelled",
+      "warning",
+    );
   }
   if (job.status === "skipped") {
     return legacyIssue("skipped", job.error?.trim() || "Skipped", "warning");
@@ -79,7 +58,99 @@ export function isActivityAttentionOutcome(job: QueueJob): boolean {
   if (["failed", "cancelled", "skipped"].includes(job.status)) {
     return true;
   }
-  return job.status === "completed" && activityIssue(job)?.severity === "warning";
+  return (
+    job.status === "completed" && activityIssue(job)?.severity === "warning"
+  );
+}
+
+/**
+ * An unresolved outcome the person did not choose. Cancelling and skipping are
+ * their own decisions, so those only stay in the history.
+ */
+export function needsAttention(job: QueueJob): boolean {
+  if (job.is_read === true) return false;
+  return (
+    job.status === "failed" ||
+    (job.status === "completed" && activityIssue(job)?.severity === "warning")
+  );
+}
+
+export interface ActivityReason {
+  /** What happened, in plain words. */
+  title: string;
+  /** What to do about it. */
+  fix: string | null;
+}
+
+const reasons: Record<QueueIssueCode, ActivityReason> = {
+  empty_transcript: {
+    title: "The model returned no text",
+    fix: "Play the recording, then retry with another model.",
+  },
+  no_speech: {
+    title: "No speech was found",
+    fix: "Play the recording to check it.",
+  },
+  low_confidence: {
+    title: "The transcript may be inaccurate",
+    fix: "Check the text, or reprocess with another model.",
+  },
+  transcript_artifact: {
+    title: "The transcript may contain invented text",
+    fix: "Check the text, or reprocess with another model.",
+  },
+  authentication: {
+    title: "The provider rejected the API key",
+    fix: "Update the key in Settings, then retry.",
+  },
+  billing_limit: {
+    title: "The provider account reached its spending limit",
+    fix: "Raise the limit, or reprocess with another model.",
+  },
+  rate_limit: {
+    title: "The provider received too many requests",
+    fix: "Wait a minute, then retry.",
+  },
+  provider: {
+    title: "The provider could not finish the request",
+    fix: "Retry, or reprocess with another model.",
+  },
+  transport: {
+    title: "The connection to the provider failed",
+    fix: "Check the network, then retry.",
+  },
+  invalid_response: {
+    title: "The provider sent an unreadable answer",
+    fix: "Retry, or reprocess with another model.",
+  },
+  model: {
+    title: "The model is not ready",
+    fix: "Download it in Settings, or reprocess with another model.",
+  },
+  audio_decode: {
+    title: "The recording could not be read",
+    fix: "Show it in Finder and check that it plays.",
+  },
+  local_io: {
+    title: "A file could not be read or saved",
+    fix: "Check the save folder and free disk space, then retry.",
+  },
+  cancelled: { title: "Cancelled", fix: null },
+  skipped: { title: "Skipped", fix: null },
+  unknown: {
+    title: "The transcription failed",
+    fix: "Retry, or reprocess with another model.",
+  },
+};
+
+export function activityReason(job: QueueJob): ActivityReason | null {
+  const issue = activityIssue(job);
+  if (!issue) return null;
+  const reason = reasons[issue.code] ?? reasons.unknown;
+  // Without a known cause, the backend's own words say the most.
+  return reason === reasons.unknown && issue.message !== LEGACY_FAILURE
+    ? { title: reason.title, fix: issue.message }
+    : reason;
 }
 
 export function isReprocessableActivityStatus(status: QueueJobStatus): boolean {
@@ -109,7 +180,7 @@ export function activityAttentionAt(
   nowMs: number,
 ): ActivityAttention | null {
   const unreadIssues = jobs
-    .filter((job) => job.is_read !== true && isActivityAttentionOutcome(job))
+    .filter(needsAttention)
     .map((job) => ({ job, issue: activityIssue(job) }))
     .filter(
       (entry): entry is { job: QueueJob; issue: QueueJobIssue } =>
@@ -135,7 +206,10 @@ export function activityAttentionAt(
   }
 
   const expiries = warnings
-    .map(({ issue }) => Date.parse(issue.occurred_at ?? "") + ACTIVITY_WARNING_WINDOW_MS)
+    .map(
+      ({ issue }) =>
+        Date.parse(issue.occurred_at ?? "") + ACTIVITY_WARNING_WINDOW_MS,
+    )
     .filter(Number.isFinite);
   return {
     tone: "warning",
@@ -168,38 +242,4 @@ export function activityIssueCounts(jobs: QueueJob[]): {
     },
     { warning: 0, error: 0 },
   );
-}
-
-export function activityJobPresentation(job: QueueJob): ActivityJobPresentation {
-  const issue = activityIssue(job);
-  const base = statusPresentation[job.status];
-  if (!issue) {
-    return { ...base, issueLabel: null, issueTone: null, message: job.error ?? null };
-  }
-
-  if (job.status === "completed" && issue.severity === "warning") {
-    return {
-      ...base,
-      issueLabel: "Warning",
-      issueTone: "warning",
-      message: issue.message,
-    };
-  }
-
-  if (job.status === "cancelled" || job.status === "skipped") {
-    return {
-      ...base,
-      issueLabel: null,
-      issueTone: null,
-      message: issue.message,
-    };
-  }
-
-  return {
-    primaryLabel: issue.severity === "warning" ? "Warning" : "Failed",
-    primaryTone: issue.severity === "warning" ? "warning" : "danger",
-    issueLabel: null,
-    issueTone: null,
-    message: issue.message,
-  };
 }

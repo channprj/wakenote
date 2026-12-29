@@ -12,11 +12,7 @@ export type WebhookStatus =
   | "cancelled"
   | "dropped";
 export type WebhookFilter =
-  | "all"
-  | "needs_retry"
-  | "succeeded"
-  | "in_progress"
-  | "cancelled";
+  "all" | "needs_retry" | "succeeded" | "in_progress" | "cancelled";
 export interface WebhookHistoryEntry {
   event_id: string;
   created_at_ms: number;
@@ -81,6 +77,87 @@ export function webhookReason(reason: string): string {
       } as Record<string, string>
     )[reason] ?? "Request could not be delivered."
   );
+}
+
+const HTTP_WORDS: Record<number, string> = {
+  400: "Bad request",
+  401: "Not authorized",
+  403: "Access denied",
+  404: "Address not found",
+  405: "POST not allowed",
+  408: "Timed out",
+  410: "Address is gone",
+  413: "Request too large",
+  415: "Format not accepted",
+  422: "Content not accepted",
+  429: "Too many requests",
+  500: "Server error",
+  502: "Bad gateway",
+  503: "Service unavailable",
+  504: "Gateway timed out",
+};
+
+function httpWords(status: number): string {
+  if (HTTP_WORDS[status]) return HTTP_WORDS[status];
+  if (status < 300) return "Accepted";
+  if (status < 400) return "Redirected";
+  return status < 500 ? "Request rejected" : "Server error";
+}
+
+const STATUS_WORDS: Record<WebhookStatus, string> = {
+  queued: "Queued",
+  sending: "Sending",
+  retrying: "Retrying",
+  succeeded: "Delivered",
+  failed: "Failed",
+  dropped: "Queue full",
+  cancelled: "Cancelled",
+};
+
+/** What came of a request, in words. The HTTP code follows when it matters. */
+export function webhookResult(
+  entry: Pick<WebhookHistoryEntry, "status" | "http_status" | "error_kind">,
+): string {
+  if (entry.status !== "failed") return STATUS_WORDS[entry.status];
+  // Without its own error, the answer of the server says why.
+  if (entry.http_status !== null && (entry.error_kind ?? "http") === "http") {
+    return `${httpWords(entry.http_status)} (${entry.http_status})`;
+  }
+  return entry.error_kind
+    ? webhookReason(entry.error_kind)
+    : STATUS_WORDS.failed;
+}
+
+export function canRetryWebhook(entry: WebhookHistoryEntry): boolean {
+  return (
+    (entry.status === "failed" || entry.status === "dropped") &&
+    !entry.retry_blocked_reason
+  );
+}
+
+/** Shows JSON payloads indented and anything else exactly as it was sent. */
+export function formatWebhookPayload(payload: string): string {
+  try {
+    return JSON.stringify(JSON.parse(payload), null, 2);
+  } catch {
+    return payload;
+  }
+}
+
+/** When the visible history next changes by itself: a row expires or starts. */
+export function nextWebhookChange(
+  entries: readonly { created_at_ms: number }[],
+  now: number,
+): number | null {
+  let next = Infinity;
+  for (const { created_at_ms } of entries) {
+    const at =
+      created_at_ms > now
+        ? created_at_ms
+        : created_at_ms + WEBHOOK_HISTORY_WINDOW_MS;
+    if (at > now) next = Math.min(next, at);
+  }
+  return Number.isFinite(next) ? next : null;
 }
 
 // Browser development fixtures never make webhook requests. The desktop app

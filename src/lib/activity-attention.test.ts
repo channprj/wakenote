@@ -4,9 +4,10 @@ import {
   activityAttentionAt,
   activityIssue,
   activityIssueCounts,
-  activityJobPresentation,
+  activityReason,
   countUnreadActivityOutcomes,
   isReprocessableActivityJob,
+  needsAttention,
 } from "./activity-attention";
 import type { QueueJob, QueueJobIssue } from "./types";
 
@@ -32,7 +33,8 @@ function warning(occurredAt: number | null = now): QueueJobIssue {
     severity: "warning",
     code: "empty_transcript",
     message: "OpenAI returned an empty transcript",
-    occurred_at: occurredAt === null ? null : new Date(occurredAt).toISOString(),
+    occurred_at:
+      occurredAt === null ? null : new Date(occurredAt).toISOString(),
   };
 }
 
@@ -49,12 +51,16 @@ describe("activity attention", () => {
   it("keeps a warning active through 599999 ms and expires it at 600000 ms", () => {
     const warningJob = job("completed", warning(now));
 
-    expect(activityAttentionAt([warningJob], now + ACTIVITY_WARNING_WINDOW_MS - 1)).toMatchObject({
+    expect(
+      activityAttentionAt([warningJob], now + ACTIVITY_WARNING_WINDOW_MS - 1),
+    ).toMatchObject({
       tone: "warning",
       count: 1,
       nextExpiryAt: now + ACTIVITY_WARNING_WINDOW_MS,
     });
-    expect(activityAttentionAt([warningJob], now + ACTIVITY_WARNING_WINDOW_MS)).toBeNull();
+    expect(
+      activityAttentionAt([warningJob], now + ACTIVITY_WARNING_WINDOW_MS),
+    ).toBeNull();
   });
 
   it("keeps unread errors active and gives them priority over recent warnings", () => {
@@ -78,7 +84,9 @@ describe("activity attention", () => {
   });
 
   it("does not restart warning timers with missing, legacy, or invalid timestamps", () => {
-    expect(activityAttentionAt([job("completed", warning(null))], now)).toBeNull();
+    expect(
+      activityAttentionAt([job("completed", warning(null))], now),
+    ).toBeNull();
     expect(
       activityAttentionAt(
         [job("completed", { ...warning(), occurred_at: "not-a-date" })],
@@ -100,7 +108,9 @@ describe("activity attention", () => {
   it("classifies legacy empty and no-speech failures as warnings", () => {
     expect(
       activityIssue(
-        job("failed", undefined, { error: "OpenAI returned an empty transcript" }),
+        job("failed", undefined, {
+          error: "OpenAI returned an empty transcript",
+        }),
       ),
     ).toMatchObject({ severity: "warning", code: "empty_transcript" });
     expect(
@@ -112,23 +122,60 @@ describe("activity attention", () => {
     const completedWarning = job("completed", warning());
     const cleanCompleted = job("completed", undefined, { id: 2 });
 
-    expect(countUnreadActivityOutcomes([completedWarning, cleanCompleted])).toBe(1);
+    expect(
+      countUnreadActivityOutcomes([completedWarning, cleanCompleted]),
+    ).toBe(1);
     expect(isReprocessableActivityJob(completedWarning)).toBe(true);
     expect(isReprocessableActivityJob(cleanCompleted)).toBe(true);
-    expect(isReprocessableActivityJob({ ...cleanCompleted, audio_discarded: true })).toBe(false);
-    expect(activityIssueCounts([completedWarning, job("failed", error(), { id: 3 })])).toEqual({
+    expect(
+      isReprocessableActivityJob({ ...cleanCompleted, audio_discarded: true }),
+    ).toBe(false);
+    expect(
+      activityIssueCounts([
+        completedWarning,
+        job("failed", error(), { id: 3 }),
+      ]),
+    ).toEqual({
       warning: 1,
       error: 1,
     });
   });
 
-  it("shows completed artifacts as Completed plus Warning", () => {
-    expect(activityJobPresentation(job("completed", warning()))).toEqual({
-      primaryLabel: "Completed",
-      primaryTone: "success",
-      issueLabel: "Warning",
-      issueTone: "warning",
-      message: "OpenAI returned an empty transcript",
+  it("leaves what the person cancelled or skipped out of attention", () => {
+    const skipped = job("skipped", {
+      ...warning(),
+      code: "skipped",
+      message: "Skipped by user",
     });
+    const cancelled = job("cancelled", {
+      ...warning(),
+      code: "cancelled",
+      message: "cancelled by user",
+    });
+    expect(needsAttention(skipped)).toBe(false);
+    expect(needsAttention(cancelled)).toBe(false);
+    expect(activityAttentionAt([skipped, cancelled], now)).toBeNull();
+    expect(needsAttention(job("failed", error()))).toBe(true);
+    expect(needsAttention(job("completed", warning()))).toBe(true);
+    expect(needsAttention(job("completed"))).toBe(false);
+    expect(needsAttention(job("failed", error(), { is_read: true }))).toBe(
+      false,
+    );
+  });
+
+  it("explains a known cause and keeps the backend's words for an unknown one", () => {
+    expect(
+      activityReason(
+        job("failed", { ...error(), code: "authentication", message: "401" }),
+      ),
+    ).toEqual({
+      title: "The provider rejected the API key",
+      fix: "Update the key in Settings, then retry.",
+    });
+    expect(
+      activityReason(job("failed", undefined, { error: "whisper exited 3" })),
+    ).toEqual({ title: "The transcription failed", fix: "whisper exited 3" });
+    expect(activityReason(job("failed"))?.fix).toContain("another model");
+    expect(activityReason(job("completed"))).toBeNull();
   });
 });
