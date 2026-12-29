@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { amplitudeToDisplay } from "@/lib/audio-player";
 import { formatClock } from "@/lib/meeting-progress";
-import { displayWaveformPeaks } from "@/lib/waveform";
+import { displayWaveformPeaks, raiseQuietPeaks } from "@/lib/waveform";
 import { cn } from "@/lib/utils";
 import { sizeCanvas } from "./canvas";
 
@@ -54,7 +54,9 @@ export function WaveformSeek({
         1,
         Math.floor((size.width + PITCH - BAR_WIDTH) / PITCH),
       );
-      const visible = peaks ? displayWaveformPeaks([...peaks], count) : [];
+      const visible = peaks
+        ? raiseQuietPeaks(displayWaveformPeaks([...peaks], count))
+        : [];
       bars = Array.from({ length: count }, (_, index) =>
         amplitudeToDisplay(
           visible[Math.floor((index * visible.length) / count)] ?? 0,
