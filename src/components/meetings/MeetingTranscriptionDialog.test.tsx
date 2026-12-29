@@ -44,7 +44,6 @@ describe("MeetingTranscriptionDialog", () => {
       initialModelId: "whisper-medium",
       initialLanguage: "auto" as const,
       targetCount: 1,
-      busy: false,
       onSubmit,
     };
     const models = readyModels();
@@ -52,20 +51,17 @@ describe("MeetingTranscriptionDialog", () => {
       <MeetingTranscriptionDialog {...props} models={models} />,
     );
 
-    await userEvent.click(
-      screen.getByRole("combobox", { name: "Meeting transcription model" }),
-    );
+    await userEvent.click(screen.getByRole("combobox", { name: "Model" }));
     await userEvent.click(
       screen.getByRole("option", {
         name: "OpenAI · GPT-4o Transcribe Diarize",
       }),
     );
-    await userEvent.click(
-      screen.getByRole("combobox", { name: "Meeting transcription language" }),
-    );
+    await userEvent.click(screen.getByRole("combobox", { name: "Language" }));
     await userEvent.click(screen.getByRole("option", { name: "Korean" }));
+    await userEvent.click(screen.getByRole("button", { name: "More options" }));
     await userEvent.click(
-      screen.getByRole("switch", { name: "Speaker separation" }),
+      screen.getByRole("switch", { name: "Speaker labels" }),
     );
     await userEvent.click(screen.getByRole("switch", { name: "Streaming" }));
 
@@ -90,16 +86,13 @@ describe("MeetingTranscriptionDialog", () => {
       models,
       initialModelId: "whisper-medium",
       targetCount: 1,
-      busy: false,
       onSubmit,
     };
     const { rerender } = render(
       <MeetingTranscriptionDialog {...baseProps} open initialLanguage="auto" />,
     );
 
-    await userEvent.click(
-      screen.getByRole("combobox", { name: "Meeting transcription language" }),
-    );
+    await userEvent.click(screen.getByRole("combobox", { name: "Language" }));
     await userEvent.click(screen.getByRole("option", { name: "Korean" }));
     rerender(
       <MeetingTranscriptionDialog
@@ -132,23 +125,21 @@ describe("MeetingTranscriptionDialog", () => {
       initialModelId: "whisper-medium",
       initialLanguage: "ko" as const,
       targetCount: 1,
-      busy: false,
       onSubmit,
     };
     const { rerender } = render(
       <MeetingTranscriptionDialog {...props} models={models} />,
     );
 
-    await userEvent.click(
-      screen.getByRole("combobox", { name: "Meeting transcription model" }),
-    );
+    await userEvent.click(screen.getByRole("combobox", { name: "Model" }));
     await userEvent.click(
       screen.getByRole("option", {
         name: "OpenAI · GPT-4o Transcribe Diarize",
       }),
     );
+    await userEvent.click(screen.getByRole("button", { name: "More options" }));
     await userEvent.click(
-      screen.getByRole("switch", { name: "Speaker separation" }),
+      screen.getByRole("switch", { name: "Speaker labels" }),
     );
     await userEvent.click(screen.getByRole("switch", { name: "Streaming" }));
 
@@ -183,22 +174,20 @@ describe("MeetingTranscriptionDialog", () => {
         initialModelId="whisper-medium"
         initialLanguage="ko"
         targetCount={3}
-        busy={false}
         onSubmit={onSubmit}
       />,
     );
 
     expect(screen.getByText("Transcribe 3 meetings")).toBeTruthy();
-    await userEvent.click(
-      screen.getByRole("combobox", { name: "Meeting transcription model" }),
-    );
+    await userEvent.click(screen.getByRole("combobox", { name: "Model" }));
     await userEvent.click(
       screen.getByRole("option", {
         name: "OpenAI · GPT-4o Transcribe Diarize",
       }),
     );
+    await userEvent.click(screen.getByRole("button", { name: "More options" }));
     await userEvent.click(
-      screen.getByRole("switch", { name: "Speaker separation" }),
+      screen.getByRole("switch", { name: "Speaker labels" }),
     );
     await userEvent.click(
       screen.getByRole("button", { name: "Start 3 transcriptions" }),
@@ -213,7 +202,7 @@ describe("MeetingTranscriptionDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("locks required streaming on and submits it as enabled", async () => {
+  it("says that a required option is on instead of offering a switch", async () => {
     const onSubmit = vi.fn().mockResolvedValue(true);
     render(
       <MeetingTranscriptionDialog
@@ -223,14 +212,14 @@ describe("MeetingTranscriptionDialog", () => {
         initialModelId="soniox-realtime-v5"
         initialLanguage="auto"
         targetCount={1}
-        busy={false}
         onSubmit={onSubmit}
       />,
     );
 
-    const streaming = screen.getByRole("switch", { name: "Streaming" });
-    expect(streaming.getAttribute("aria-checked")).toBe("true");
-    expect((streaming as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "More options" }));
+    expect(screen.getByText("Always on with this model")).toBeTruthy();
+    expect(screen.getByText(/^Needs OpenAI/)).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
     await userEvent.click(
       screen.getByRole("button", { name: "Start transcription" }),
     );
@@ -242,6 +231,70 @@ describe("MeetingTranscriptionDialog", () => {
       streaming_enabled: true,
       speaker_separation_enabled: false,
     });
+  });
+
+  it("stays open while it is starting", async () => {
+    let finish: (started: boolean) => void = () => {};
+    const onOpenChange = vi.fn();
+    render(
+      <MeetingTranscriptionDialog
+        open
+        onOpenChange={onOpenChange}
+        models={readyModels()}
+        initialModelId="whisper-medium"
+        initialLanguage="auto"
+        targetCount={1}
+        onSubmit={() => new Promise<boolean>((resolve) => (finish = resolve))}
+      />,
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Start transcription" }),
+    );
+    await userEvent.keyboard("{Escape}");
+    expect(onOpenChange).not.toHaveBeenCalled();
+    finish(true);
+    await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it("warns that starting over replaces the saved parts", () => {
+    render(
+      <MeetingTranscriptionDialog
+        open
+        onOpenChange={vi.fn()}
+        models={readyModels()}
+        initialModelId="whisper-medium"
+        initialLanguage="auto"
+        targetCount={1}
+        savedParts={4}
+        onSubmit={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "This replaces the 4 parts that are already transcribed.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("explains what is missing when no model can transcribe meetings", () => {
+    render(
+      <MeetingTranscriptionDialog
+        open
+        onOpenChange={vi.fn()}
+        models={[]}
+        initialModelId=""
+        initialLanguage="auto"
+        targetCount={1}
+        onSubmit={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByText(/No model can transcribe meetings yet/),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Start transcription" }),
+    ).toBeNull();
   });
 
   it("uses configured Soniox hints and can request automatic detection", async () => {
@@ -256,17 +309,16 @@ describe("MeetingTranscriptionDialog", () => {
         initialLanguage="auto"
         initialLanguageHints={["ja", "en"]}
         targetCount={1}
-        busy={false}
         onSubmit={onSubmit}
       />,
     );
     const hints = screen.getByRole("button", {
-      name: "Meeting transcription language hints",
+      name: "Expected languages",
     });
     expect(hints.textContent).toBe("English, Japanese");
     await user.click(hints);
     await user.click(
-      screen.getByRole("menuitem", { name: "Auto-detect (no hints)" }),
+      screen.getByRole("menuitem", { name: "Detect automatically" }),
     );
     await user.click(
       screen.getByRole("button", { name: "Start transcription" }),
@@ -290,8 +342,7 @@ describe("MeetingTranscriptionDialog", () => {
         initialModelId="whisper-medium"
         initialLanguage="auto"
         targetCount={2}
-        busy={false}
-        error="Could not start 1 of 2 selected meetings."
+        error="Could not start 1 of 2 meetings."
         onSubmit={vi.fn().mockResolvedValue(false)}
       />,
     );
@@ -303,7 +354,7 @@ describe("MeetingTranscriptionDialog", () => {
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain(
-      "Could not start 1 of 2 selected meetings.",
+      "Could not start 1 of 2 meetings.",
     );
   });
 });

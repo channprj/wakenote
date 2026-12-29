@@ -3,13 +3,15 @@ import {
   canStartMeetingTranscription,
   canResumeMeeting,
   formatClock,
+  formatDuration,
   formatEta,
   isMeetingActive,
   meetingStatusLabel,
-  meetingStatusTone,
   meetingPhaseLabel,
+  meetingRunState,
   progressPercent,
 } from "./meeting-progress";
+import type { MeetingSummary } from "./types";
 
 describe("progressPercent", () => {
   it("returns a clamped integer percent by audio time", () => {
@@ -46,19 +48,101 @@ describe("formatClock", () => {
   });
 });
 
-describe("formatEta", () => {
-  it("formats a coarse ETA or an em dash when unknown", () => {
+describe("formatDuration", () => {
+  it("names hours, minutes, or seconds", () => {
     const cases: Array<[number, string]> = [
-      [0, "—"],
-      [-1, "—"],
-      [45_000, "about 45s"],
-      [680_000, "about 11m 20s"],
-      [3_660_000, "about 1h 1m"],
+      [0, "0 sec"],
+      [Number.NaN, "0 sec"],
+      [42_000, "42 sec"],
+      [3_480_000, "58 min"],
+      [3_600_000, "1 hr"],
+      [4_080_000, "1 hr 8 min"],
     ];
+    for (const [ms, expected] of cases) {
+      expect(formatDuration(ms), String(ms)).toBe(expected);
+    }
+  });
+});
 
+describe("formatEta", () => {
+  it("rounds the remaining time and is null when unknown", () => {
+    const cases: Array<[number, string | null]> = [
+      [0, null],
+      [-1, null],
+      [45_000, "less than a minute left"],
+      [680_000, "about 11 min left"],
+      [3_660_000, "about 1 hr 1 min left"],
+    ];
     for (const [ms, expected] of cases) {
       expect(formatEta(ms), String(ms)).toBe(expected);
     }
+  });
+});
+
+describe("meetingRunState", () => {
+  const meeting: MeetingSummary = {
+    id: "m",
+    title: "Planning",
+    source_filename: "planning.m4a",
+    status: "processing",
+    duration_ms: 1_000_000,
+    created_at: "2026-08-12T01:00:00Z",
+    updated_at: "2026-08-12T01:10:00Z",
+    progress: {
+      phase: "transcribing",
+      segments_total: 10,
+      segments_done: 2,
+      processed_ms: 200_000,
+      elapsed_ms: 60_000,
+    },
+    model_id: "whisper-medium",
+    language: "auto",
+    error: null,
+    capture_warning: null,
+  };
+  const now = Date.parse(meeting.updated_at) + 5_000;
+
+  it("counts elapsed time on from the last saved progress", () => {
+    expect(meetingRunState(meeting, undefined, now)).toEqual({
+      queued: false,
+      stage: "Transcribing",
+      percent: 20,
+      part: "part 3 of 10",
+      time: "1:05 elapsed",
+    });
+  });
+
+  it("prefers live progress and its remaining time", () => {
+    const live = {
+      receivedAtMs: now - 30_000,
+      payload: {
+        id: "m",
+        status: "processing" as const,
+        phase: "finalizing" as const,
+        segments_total: 10,
+        segments_done: 10,
+        processed_ms: 1_000_000,
+        duration_ms: 1_000_000,
+        elapsed_ms: 90_000,
+        eta_ms: 150_000,
+      },
+    };
+    expect(meetingRunState(meeting, live, now)).toEqual({
+      queued: false,
+      stage: "Finalizing transcript",
+      percent: 100,
+      part: "part 10 of 10",
+      time: "about 2 min left",
+    });
+  });
+
+  it("shows a waiting meeting as queued until its first progress", () => {
+    const queued = { ...meeting, status: "pending" as const };
+    expect(meetingRunState(queued, undefined, now)).toMatchObject({
+      queued: true,
+      stage: "Queued",
+      percent: 0,
+    });
   });
 });
 
@@ -70,14 +154,10 @@ describe("status presentation", () => {
     expect(meetingPhaseLabel("finalizing")).toBe("Finalizing transcript");
   });
 
-  it("maps labels and tones", () => {
-    expect(meetingStatusLabel("recorded")).toBe("Recorded");
-    expect(meetingStatusTone("recorded")).toBe("neutral");
+  it("labels every status", () => {
+    expect(meetingStatusLabel("recorded")).toBe("Not transcribed");
     expect(meetingStatusLabel("pending")).toBe("Queued");
-    expect(meetingStatusTone("pending")).toBe("warning");
     expect(meetingStatusLabel("processing")).toBe("Transcribing");
-    expect(meetingStatusTone("completed")).toBe("success");
-    expect(meetingStatusTone("failed")).toBe("danger");
   });
 
   it("classifies active and resumable states", () => {
@@ -85,7 +165,8 @@ describe("status presentation", () => {
     expect(isMeetingActive("pending")).toBe(true);
     expect(isMeetingActive("processing")).toBe(true);
     expect(isMeetingActive("completed")).toBe(false);
-    expect(canResumeMeeting("pending")).toBe(true);
+    // It is already waiting for its turn.
+    expect(canResumeMeeting("pending")).toBe(false);
     expect(canResumeMeeting("recorded")).toBe(false);
     expect(canResumeMeeting("failed")).toBe(true);
     expect(canResumeMeeting("canceled")).toBe(true);

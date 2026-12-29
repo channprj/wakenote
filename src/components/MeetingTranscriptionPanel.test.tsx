@@ -1,21 +1,87 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from "vitest";
 import { mockModels } from "@/lib/app-state";
-import type { MeetingDetail, MeetingSummary } from "@/lib/types";
+import type {
+  ListVisibilityState,
+  ManualMeetingRecordingStatus,
+  MeetingDetail,
+  SetListVisibilityRequest,
+} from "@/lib/types";
+import { meetingDetailOf, meetingSummary } from "./meetings/test-meetings";
 
-const mocks = vi.hoisted(() => ({
-  idleRecording: {
-    generation: 0,
-    state: "off" as const,
+const mocks = vi.hoisted(() => {
+  const backend = {
+    cancelMeeting: vi.fn(),
+    importMeetingRecording: vi.fn(),
+    isTauriRuntime: vi.fn(),
+    listMeetings: vi.fn(),
+    loadListVisibility: vi.fn(),
+    loadManualMeetingRecordingStatus: vi.fn(),
+    logFrontendError: vi.fn(),
+    meetingDetail: vi.fn(),
+    openTranscriptFolder: vi.fn(),
+    resumeMeeting: vi.fn(),
+    setListVisibility: vi.fn(),
+    startManualMeetingRecording: vi.fn(),
+    startMeetingTranscription: vi.fn(),
+    stopManualMeetingRecording: vi.fn(),
+  };
+  return {
+    backend,
+    listen: vi.fn(),
+    toast: Object.assign(vi.fn(), {
+      error: vi.fn(),
+      getToasts: () => [] as unknown[],
+    }),
+  };
+});
+const { backend } = mocks;
+
+vi.mock("@/lib/tauri-client", () => mocks.backend);
+vi.mock("@tauri-apps/api/event", () => ({ listen: mocks.listen }));
+vi.mock("sonner", () => ({ toast: mocks.toast }));
+vi.mock("@/components/audio/AudioPlayer", () => ({ AudioPlayer: () => null }));
+
+import { MeetingTranscriptionPanel } from "./MeetingTranscriptionPanel";
+
+Object.defineProperties(HTMLElement.prototype, {
+  hasPointerCapture: { configurable: true, value: () => false },
+  scrollIntoView: { configurable: true, value: () => {} },
+});
+
+const nothingHidden: ListVisibilityState = {
+  meetings: [],
+  transcripts: [],
+  report_runs: [],
+  legacy_reports: [],
+};
+
+let generation = 0;
+function recording(
+  overrides: Partial<ManualMeetingRecordingStatus> = {},
+): ManualMeetingRecordingStatus {
+  return {
+    generation,
+    state: "off",
     meeting_id: null,
     started_at: null,
     elapsed_ms: 0,
@@ -23,573 +89,746 @@ const mocks = vi.hoisted(() => ({
     inputs: ["Microphone", "System Audio"],
     stop_reason: null,
     error: null,
-  },
-  startManualMeetingRecording: vi.fn(),
-  importMeetingRecording: vi.fn(),
-  isTauriRuntime: vi.fn(),
-  listMeetings: vi.fn(),
-  listen: vi.fn(),
-  eventHandlers: new Map<
-    string,
-    (event: { payload: Record<string, unknown> }) => void
-  >(),
-  meetingDetail: vi.fn(),
-  startMeetingTranscription: vi.fn(),
-}));
-
-vi.mock("@/lib/tauri-client", () => ({
-  cancelMeeting: vi.fn(),
-  importMeetingRecording: mocks.importMeetingRecording,
-  isTauriRuntime: mocks.isTauriRuntime,
-  listMeetings: mocks.listMeetings,
-  loadListVisibility: vi.fn().mockResolvedValue({
-    meetings: [],
-    transcripts: [],
-    report_runs: [],
-    legacy_reports: [],
-  }),
-  loadManualMeetingRecordingStatus: vi
-    .fn()
-    .mockResolvedValue(mocks.idleRecording),
-  meetingDetail: mocks.meetingDetail,
-  openTranscriptFolder: vi.fn(),
-  resumeMeeting: vi.fn(),
-  setListVisibility: vi.fn(),
-  startMeetingTranscription: mocks.startMeetingTranscription,
-  startManualMeetingRecording: mocks.startManualMeetingRecording,
-  stopManualMeetingRecording: vi.fn(),
-}));
-
-vi.mock("@tauri-apps/api/event", () => ({
-  listen: mocks.listen,
-}));
-
-import { MeetingTranscriptionPanel } from "./MeetingTranscriptionPanel";
-
-beforeEach(() => {
-  mocks.isTauriRuntime.mockReset();
-  mocks.isTauriRuntime.mockReturnValue(false);
-  mocks.eventHandlers.clear();
-  mocks.listen.mockReset();
-  mocks.listen.mockImplementation(
-    async (
-      eventName: string,
-      handler: (event: { payload: Record<string, unknown> }) => void,
-    ) => {
-      mocks.eventHandlers.set(eventName, handler);
-      return vi.fn();
-    },
-  );
-  mocks.startManualMeetingRecording.mockReset();
-  mocks.importMeetingRecording.mockReset();
-  mocks.importMeetingRecording.mockResolvedValue(null);
-  mocks.meetingDetail.mockReset();
-  mocks.listMeetings.mockReset();
-  mocks.listMeetings.mockResolvedValue([]);
-  mocks.startMeetingTranscription.mockReset();
-  mocks.startMeetingTranscription.mockResolvedValue({});
-  mocks.startManualMeetingRecording.mockResolvedValue({
-    ...mocks.idleRecording,
-    state: "recording",
-  });
-});
-
-afterEach(cleanup);
-
-function meetingSummary(
-  overrides: Pick<MeetingSummary, "id" | "title"> & Partial<MeetingSummary>,
-): MeetingSummary {
-  return {
-    source_filename: `${overrides.id}.m4a`,
-    status: "recorded",
-    duration_ms: 1_800_000,
-    created_at: "2026-08-12T01:00:00Z",
-    updated_at: "2026-08-12T01:00:00Z",
-    progress: {
-      segments_total: 0,
-      segments_done: 0,
-      processed_ms: 0,
-      elapsed_ms: 0,
-    },
-    model_id: "whisper-medium",
-    language: "auto",
-    error: null,
-    capture_warning: null,
     ...overrides,
   };
 }
 
-describe("MeetingTranscriptionPanel permission preflight", () => {
-  it("gates manual meeting start on the permission preflight", async () => {
+let handlers: Map<string, (event: { payload: unknown }) => void>;
+let unlisten: Mock;
+const emit = (name: string, payload: unknown) =>
+  act(() => handlers.get(name)?.({ payload }));
+
+beforeEach(() => {
+  for (const mock of Object.values(backend)) mock.mockReset();
+  mocks.toast.mockReset();
+  mocks.toast.error.mockReset();
+  // Dismissed notices are remembered per recording while the app runs.
+  generation += 1;
+  handlers = new Map();
+  unlisten = vi.fn();
+  mocks.listen.mockReset();
+  mocks.listen.mockImplementation(async (name, handler) => {
+    handlers.set(name, handler);
+    return unlisten;
+  });
+  backend.isTauriRuntime.mockReturnValue(false);
+  backend.importMeetingRecording.mockResolvedValue(null);
+  backend.listMeetings.mockResolvedValue([]);
+  backend.loadListVisibility.mockResolvedValue(nothingHidden);
+  backend.loadManualMeetingRecordingStatus.mockImplementation(async () =>
+    recording(),
+  );
+  backend.setListVisibility.mockImplementation(
+    async ({ targets, hidden }: SetListVisibilityRequest) => ({
+      ...nothingHidden,
+      meetings: hidden ? targets.map(({ id }) => id) : [],
+    }),
+  );
+  backend.startMeetingTranscription.mockResolvedValue({});
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const readyModels = mockModels().map((model) =>
+  model.id === "whisper-medium"
+    ? { ...model, status: "ready" as const }
+    : model,
+);
+
+function renderPanel(
+  overrides: Partial<Parameters<typeof MeetingTranscriptionPanel>[0]> = {},
+) {
+  return render(
+    <MeetingTranscriptionPanel
+      onPermissionRequired={vi.fn().mockResolvedValue(true)}
+      models={readyModels}
+      meetingModelId="whisper-medium"
+      selectedModelId="whisper-medium"
+      onMeetingModelChange={vi.fn()}
+      {...overrides}
+    />,
+  );
+}
+
+const select = async (title: string) =>
+  userEvent.click(
+    await screen.findByRole("checkbox", { name: `Select ${title}` }),
+  );
+const checked = () =>
+  screen
+    .queryAllByRole("checkbox", { checked: true })
+    .map((box) => box.getAttribute("aria-label")?.replace("Select ", ""));
+
+describe("recording a meeting", () => {
+  it("asks for permission before it records", async () => {
     for (const granted of [false, true]) {
       cleanup();
-      mocks.startManualMeetingRecording.mockClear();
-      const user = userEvent.setup();
-      const onPermissionRequired = vi.fn().mockResolvedValue(granted);
-      render(
-        <MeetingTranscriptionPanel
-          onPermissionRequired={onPermissionRequired}
-          models={[]}
-          meetingModelId=""
-          selectedModelId="whisper-medium"
-          onMeetingModelChange={vi.fn()}
-        />,
+      backend.startManualMeetingRecording.mockReset();
+      backend.startManualMeetingRecording.mockResolvedValue(
+        recording({ state: "recording" }),
       );
-
-      await user.click(
-        await screen.findByRole("button", { name: "Start meeting recording" }),
+      const onPermissionRequired = vi.fn().mockResolvedValue(granted);
+      renderPanel({ onPermissionRequired });
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Record meeting" }),
       );
 
       const label = `permission granted=${granted}`;
       expect(onPermissionRequired, label).toHaveBeenCalledWith(
         "manual_meeting",
       );
-      if (granted) {
-        await waitFor(() =>
-          expect(
-            mocks.startManualMeetingRecording,
-            label,
-          ).toHaveBeenCalledOnce(),
-        );
-      } else {
+      await waitFor(() =>
         expect(
-          mocks.startManualMeetingRecording,
+          backend.startManualMeetingRecording,
           label,
-        ).not.toHaveBeenCalled();
-      }
+        ).toHaveBeenCalledTimes(granted ? 1 : 0),
+      );
     }
   });
 
-  it("opens configuration without starting transcription after import", async () => {
-    const summary = meetingSummary({
-      id: "meeting-imported",
-      title: "Imported meeting",
-      source_filename: "meeting.m4a",
-      duration_ms: 0,
-      created_at: "2026-08-10T01:00:00Z",
-      updated_at: "2026-08-10T01:00:00Z",
-    });
-    mocks.importMeetingRecording.mockResolvedValue(summary);
-    mocks.meetingDetail.mockResolvedValue({
-      record: {
-        ...summary,
-        audio_file: "audio.m4a",
-        audio_format: "m4a",
-        app_version: "0.260810.0",
-        segments: [],
-        transcription_request: null,
-        speaker_turns: [],
-        api_audio_duration_ms: 0,
-        api_cost_microusd: 0,
-        api_request_count: 0,
-        api_unpriced_request_count: 0,
-      },
-      transcript: "",
-      audio_path: "/tmp/audio.m4a",
-    });
-    const models = mockModels().map((model) =>
-      model.id === "whisper-medium"
-        ? { ...model, status: "ready" as const }
-        : model,
+  it("shows elapsed and remaining time, then opens the saved meeting", async () => {
+    const saved = meetingSummary({ id: "live", title: "Meeting 09:00" });
+    backend.loadManualMeetingRecordingStatus.mockImplementation(async () =>
+      recording({
+        state: "recording",
+        meeting_id: "live",
+        elapsed_ms: 3_723_000,
+        remaining_ms: 14_277_000,
+      }),
     );
-
-    render(
-      <MeetingTranscriptionPanel
-        onPermissionRequired={vi.fn().mockResolvedValue(true)}
-        models={models}
-        meetingModelId="whisper-medium"
-        selectedModelId="soniox-realtime-v5"
-        onMeetingModelChange={vi.fn()}
-      />,
+    backend.stopManualMeetingRecording.mockResolvedValue(
+      recording({ meeting_id: "live", stop_reason: "manual" }),
     );
+    backend.meetingDetail.mockResolvedValue(meetingDetailOf(saved));
+    renderPanel();
 
+    expect(await screen.findByText("1:02:03")).toBeTruthy();
+    expect(screen.getByText("Stops by itself in 3:57:57")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Record meeting" })).toBeNull();
     await userEvent.click(
-      await screen.findByRole("button", { name: "Import meeting audio" }),
+      screen.getByRole("button", { name: "Stop and save" }),
     );
-
-    await waitFor(() =>
-      expect(mocks.meetingDetail).toHaveBeenCalledWith(summary.id),
-    );
-    expect(await screen.findByRole("dialog")).toBeTruthy();
-    expect(screen.getByText("Transcribe saved meeting")).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: "Meeting 09:00" }),
+    ).toBeTruthy();
+    expect(backend.meetingDetail).toHaveBeenCalledWith("live");
   });
 
-  it("starts every eligible selected meeting with one shared request", async () => {
-    const summaries = [
-      meetingSummary({
-        id: "recorded",
-        title: "Recorded sync",
-        duration_ms: 3_600_000,
+  it("follows the recording once a second and stops when it leaves", async () => {
+    vi.useFakeTimers();
+    backend.loadManualMeetingRecordingStatus.mockImplementation(async () =>
+      recording({ state: "recording" }),
+    );
+    const view = renderPanel();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const loads = () =>
+      backend.loadManualMeetingRecordingStatus.mock.calls.length;
+    const before = loads();
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(loads()).toBe(before + 3);
+    view.unmount();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(loads()).toBe(before + 3);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("says why a recording did not start", async () => {
+    backend.startManualMeetingRecording.mockRejectedValue(
+      new Error("Microphone permission is required for Meeting Mode"),
+    );
+    renderPanel();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Record meeting" }),
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Recording did not start");
+    expect(alert.textContent).toContain(
+      "Microphone permission is required for Meeting Mode",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("explains a recording that ended by itself, once", async () => {
+    const cases: Array<[Partial<ManualMeetingRecordingStatus>, string]> = [
+      [
+        { stop_reason: "maximum_duration", meeting_id: "long" },
+        "Recording stopped at the 5-hour limit",
+      ],
+      [{ stop_reason: "error", meeting_id: "long" }, "Recording stopped early"],
+      [{ state: "error", error: "Disk is full" }, "Disk is full"],
+    ];
+    for (const [status, text] of cases) {
+      generation += 1;
+      backend.loadManualMeetingRecordingStatus.mockImplementation(async () =>
+        recording(status),
+      );
+      const view = renderPanel();
+      expect((await screen.findByRole("alert")).textContent).toContain(text);
+      await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+      view.unmount();
+
+      // The backend keeps reporting it, but it was read already.
+      renderPanel();
+      await screen.findByText("No meetings yet");
+      expect(screen.queryByRole("alert"), text).toBeNull();
+      cleanup();
+    }
+  });
+});
+
+describe("the meeting list", () => {
+  it("does not claim to be empty while meetings load", async () => {
+    let resolve: (meetings: unknown[]) => void = () => {};
+    backend.listMeetings.mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
       }),
+    );
+    renderPanel();
+    expect(
+      await screen.findByRole("status", { name: "Loading meetings" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("No meetings yet")).toBeNull();
+    await act(async () => resolve([]));
+    expect(await screen.findByText("No meetings yet")).toBeTruthy();
+  });
+
+  it("offers another try when loading fails", async () => {
+    backend.listMeetings
+      .mockRejectedValueOnce(new Error("folder is gone"))
+      .mockResolvedValue([meetingSummary({ id: "a", title: "Found again" })]);
+    renderPanel();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Try again" }),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Found again" }),
+    ).toBeTruthy();
+  });
+
+  it("shows display names, and a status only when there is one to act on", async () => {
+    backend.listMeetings.mockResolvedValue([
+      meetingSummary({ id: "a", title: "Done", status: "completed" }),
+      meetingSummary({ id: "b", title: "Waiting" }),
+      meetingSummary({ id: "c", title: "Broken", status: "failed" }),
+    ]);
+    renderPanel();
+    const row = async (title: string) =>
+      (await screen.findByRole("button", { name: title })).closest("li")!;
+    expect((await row("Done")).textContent).toContain(
+      "30 min · Whisper Medium",
+    );
+    expect((await row("Done")).textContent).not.toMatch(/completed/i);
+    expect((await row("Waiting")).textContent).toContain("Not transcribed");
+    expect((await row("Waiting")).textContent).not.toContain("Whisper");
+    expect((await row("Broken")).textContent).toContain("Failed");
+    expect(screen.queryByText(/whisper-medium/)).toBeNull();
+  });
+
+  it("keeps the full title available when a long one is cut", async () => {
+    const title =
+      "아주 긴 회의 제목이 목록 너비를 넘어가더라도 전체를 볼 수 있어야 합니다";
+    backend.listMeetings.mockResolvedValue([
+      meetingSummary({ id: "a", title }),
+    ]);
+    renderPanel();
+    expect(await screen.findByTitle(title)).toBeTruthy();
+  });
+
+  it("changes the default model from the header menu", async () => {
+    const onMeetingModelChange = vi.fn();
+    renderPanel({ onMeetingModelChange });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Default model for meetings" }),
+    );
+    expect(
+      screen
+        .getByRole("menuitemradio", { name: "Whisper Medium" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(
+      screen.getByRole("menuitemradio", { name: /Soniox.*Real-time/ }),
+    ).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("menuitemradio", { name: "Soniox · Async V6" }),
+    );
+    expect(onMeetingModelChange).toHaveBeenCalledWith("soniox-async-v5");
+  });
+
+  it("extends a selection with Shift and clears it with Escape", async () => {
+    backend.listMeetings.mockResolvedValue(
+      ["One", "Two", "Three", "Four"].map((title, index) =>
+        meetingSummary({
+          id: title,
+          title,
+          created_at: `2026-08-12T0${9 - index}:00:00Z`,
+        }),
+      ),
+    );
+    renderPanel();
+    await select("One");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Three" }), {
+      shiftKey: true,
+    });
+    expect(checked()).toEqual(["One", "Two", "Three"]);
+    await userEvent.click(screen.getByRole("button", { name: "Select all" }));
+    expect(checked()).toHaveLength(4);
+    await userEvent.keyboard("{Escape}");
+    expect(checked()).toEqual([]);
+    expect(screen.queryByRole("toolbar")).toBeNull();
+  });
+
+  it("filters a long list by title", async () => {
+    backend.listMeetings.mockResolvedValue(
+      Array.from({ length: 12 }, (_, index) =>
+        meetingSummary({ id: `${index}`, title: `Sync ${index}` }),
+      ),
+    );
+    renderPanel();
+    const field = await screen.findByRole("searchbox", {
+      name: "Search meetings",
+    });
+    await userEvent.type(field, "sync 11");
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    await userEvent.clear(field);
+    await userEvent.type(field, "nothing");
+    await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(12);
+  });
+
+  it("hides several meetings at once, with an undo", async () => {
+    backend.listMeetings.mockResolvedValue([
+      meetingSummary({ id: "a", title: "First" }),
+      meetingSummary({ id: "b", title: "Second", status: "processing" }),
+      meetingSummary({ id: "c", title: "Third" }),
+    ]);
+    renderPanel();
+    await select("First");
+    await select("Second");
+    await userEvent.click(screen.getByRole("button", { name: "Hide" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "First" })).toBeNull(),
+    );
+    expect(backend.setListVisibility).toHaveBeenCalledWith({
+      targets: [
+        { kind: "meeting", id: "a" },
+        { kind: "meeting", id: "b" },
+      ],
+      hidden: true,
+    });
+    // Hiding a running meeting leaves its work alone.
+    expect(backend.cancelMeeting).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: /^Hidden/ }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    await select("First");
+    expect(screen.getByRole("button", { name: "Restore" })).toBeTruthy();
+
+    const [message, { action }] = mocks.toast.mock.calls[0];
+    expect(message).toBe("2 meetings hidden");
+    await act(async () => action.onClick());
+    expect(backend.setListVisibility).toHaveBeenLastCalledWith(
+      expect.objectContaining({ hidden: false }),
+    );
+  });
+
+  it("hides one meeting from its own menu and reports a failure", async () => {
+    backend.listMeetings.mockResolvedValue([
+      meetingSummary({ id: "a", title: "Only one" }),
+    ]);
+    backend.setListVisibility.mockRejectedValue(new Error("disk is full"));
+    renderPanel();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "More actions for Only one" }),
+    );
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Hide from list" }),
+    );
+    await waitFor(() =>
+      expect(mocks.toast.error).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ description: "disk is full" }),
+      ),
+    );
+    expect(screen.getByRole("button", { name: "Only one" })).toBeTruthy();
+  });
+});
+
+describe("starting transcriptions", () => {
+  it("asks for the settings after an import and starts nothing by itself", async () => {
+    const summary = meetingSummary({ id: "new", title: "Imported meeting" });
+    backend.importMeetingRecording.mockResolvedValue(summary);
+    backend.meetingDetail.mockResolvedValue(meetingDetailOf(summary));
+    renderPanel({ selectedModelId: "soniox-realtime-v5" });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Import audio" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Transcribe meeting")).toBeTruthy();
+    expect(within(dialog).getByText("Imported meeting")).toBeTruthy();
+    expect(backend.meetingDetail).toHaveBeenCalledWith("new");
+    expect(backend.startMeetingTranscription).not.toHaveBeenCalled();
+  });
+
+  it("configures one meeting with its own model and language", async () => {
+    const failed = meetingSummary({
+      id: "f",
+      title: "Failed review",
+      status: "failed",
+      language: "en",
+    });
+    backend.listMeetings.mockResolvedValue([failed]);
+    backend.meetingDetail.mockResolvedValue(
+      meetingDetailOf(failed, [], {
+        transcription_request: {
+          model_id: "openai-gpt-4o-transcribe-diarize",
+          language: "en",
+          streaming_enabled: false,
+          speaker_separation_enabled: false,
+        },
+      }),
+    );
+    renderPanel();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Failed review" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Start over" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "More options" }));
+    await userEvent.click(
+      screen.getByRole("switch", { name: "Speaker labels" }),
+    );
+    await userEvent.click(screen.getByRole("switch", { name: "Streaming" }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Language" }));
+    await userEvent.click(screen.getByRole("option", { name: "Korean" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Start transcription" }),
+    );
+    expect(backend.startMeetingTranscription).toHaveBeenCalledWith("f", {
+      model_id: "openai-gpt-4o-transcribe-diarize",
+      language: "ko",
+      streaming_enabled: true,
+      speaker_separation_enabled: true,
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("starts every selected meeting that can start, with one request", async () => {
+    backend.listMeetings.mockResolvedValue([
+      meetingSummary({ id: "recorded", title: "Recorded sync" }),
       meetingSummary({
         id: "failed",
         title: "Failed review",
         status: "failed",
-        duration_ms: 3_600_000,
-        created_at: "2026-08-12T02:00:00Z",
-        updated_at: "2026-08-12T02:00:00Z",
-        progress: {
-          segments_total: 8,
-          segments_done: 3,
-          processed_ms: 1_200_000,
-          elapsed_ms: 400_000,
-        },
-        error: "Provider stopped",
       }),
-      meetingSummary({
-        id: "completed",
-        title: "Completed retro",
-        status: "completed",
-        duration_ms: 3_600_000,
-        created_at: "2026-08-12T03:00:00Z",
-        updated_at: "2026-08-12T03:00:00Z",
-        progress: {
-          segments_total: 8,
-          segments_done: 8,
-          processed_ms: 3_600_000,
-          elapsed_ms: 600_000,
-        },
-        language: "ko",
-      }),
-    ];
-    mocks.listMeetings.mockResolvedValue(summaries);
-    const models = mockModels().map((model) =>
-      model.id === "whisper-medium"
-        ? { ...model, status: "ready" as const }
-        : model,
-    );
-    render(
-      <MeetingTranscriptionPanel
-        onPermissionRequired={vi.fn().mockResolvedValue(true)}
-        models={models}
-        meetingModelId="whisper-medium"
-        selectedModelId="whisper-medium"
-        onMeetingModelChange={vi.fn()}
-      />,
-    );
-
+      meetingSummary({ id: "done", title: "Finished", status: "completed" }),
+    ]);
+    renderPanel();
+    await select("Finished");
+    expect(screen.getByText("Already transcribed or running")).toBeTruthy();
+    await select("Recorded sync");
+    await select("Failed review");
     await userEvent.click(
-      await screen.findByRole("checkbox", { name: "Select Recorded sync" }),
+      screen.getByRole("button", { name: "Transcribe 2 meetings" }),
     );
-    await userEvent.click(
-      screen.getByRole("checkbox", { name: "Select Failed review" }),
-    );
-    await userEvent.click(
-      screen.getByRole("checkbox", { name: "Select Completed retro" }),
-    );
-    expect(screen.getByText("2 ready · 1 skipped")).toBeTruthy();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Transcribe selected" }),
-    );
-    expect(screen.getByText("Transcribe 2 meetings")).toBeTruthy();
     await userEvent.click(
       screen.getByRole("button", { name: "Start 2 transcriptions" }),
     );
 
+    await waitFor(() =>
+      expect(backend.startMeetingTranscription).toHaveBeenCalledTimes(2),
+    );
     const request = {
       model_id: "whisper-medium",
       language: "auto",
       streaming_enabled: false,
       speaker_separation_enabled: false,
     };
-    await waitFor(() => {
-      expect(mocks.startMeetingTranscription).toHaveBeenCalledTimes(2);
-    });
-    expect(mocks.startMeetingTranscription).toHaveBeenCalledWith(
-      "recorded",
-      request,
-    );
-    expect(mocks.startMeetingTranscription).toHaveBeenCalledWith(
-      "failed",
-      request,
-    );
-    expect(mocks.startMeetingTranscription).not.toHaveBeenCalledWith(
-      "completed",
-      request,
-    );
+    expect(
+      Object.fromEntries(backend.startMeetingTranscription.mock.calls),
+    ).toEqual({ recorded: request, failed: request });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(checked()).toEqual([]);
   });
 
-  it("keeps only failed meetings selected after a partial bulk start", async () => {
-    const summaries = [
-      meetingSummary({
-        id: "starts",
-        title: "Starts successfully",
-      }),
-      meetingSummary({
-        id: "fails",
-        title: "Fails to start",
-        status: "failed",
-        created_at: "2026-08-12T02:00:00Z",
-        updated_at: "2026-08-12T02:00:00Z",
-        progress: {
-          segments_total: 6,
-          segments_done: 2,
-          processed_ms: 600_000,
-          elapsed_ms: 120_000,
-        },
-        error: "Provider stopped",
-      }),
-    ];
-    mocks.listMeetings.mockResolvedValue(summaries);
-    mocks.startMeetingTranscription
-      .mockResolvedValueOnce({})
-      .mockRejectedValueOnce(new Error("provider unavailable"));
-    render(
-      <MeetingTranscriptionPanel
-        onPermissionRequired={vi.fn().mockResolvedValue(true)}
-        models={mockModels()}
-        meetingModelId="whisper-medium"
-        selectedModelId="whisper-medium"
-        onMeetingModelChange={vi.fn()}
-      />,
-    );
-
-    const starts = await screen.findByRole("checkbox", {
-      name: "Select Starts successfully",
+  it("keeps only the meetings that did not start selected", async () => {
+    backend.listMeetings.mockResolvedValue([
+      meetingSummary({ id: "a", title: "Starts" }),
+      meetingSummary({ id: "b", title: "Fails", status: "failed" }),
+    ]);
+    backend.startMeetingTranscription.mockImplementation(async (id: string) => {
+      if (id === "b") throw new Error("provider unavailable");
     });
-    const fails = screen.getByRole("checkbox", {
-      name: "Select Fails to start",
-    });
-    await userEvent.click(starts);
-    await userEvent.click(fails);
+    renderPanel();
+    await select("Starts");
+    await select("Fails");
     await userEvent.click(
-      screen.getByRole("button", { name: "Transcribe selected" }),
+      screen.getByRole("button", { name: "Transcribe 2 meetings" }),
     );
     await userEvent.click(
       screen.getByRole("button", { name: "Start 2 transcriptions" }),
     );
 
+    const dialog = screen.getByRole("dialog");
     expect(
-      within(screen.getByRole("dialog")).getByText(
-        "Could not start 1 of 2 selected meetings.",
+      await within(dialog).findByText(
+        "Could not start 1 of 2 meetings. provider unavailable",
       ),
     ).toBeTruthy();
-    await waitFor(() => {
-      expect(starts.getAttribute("aria-checked")).toBe("false");
-      expect(fails.getAttribute("aria-checked")).toBe("true");
-    });
-    expect(screen.getByRole("dialog")).toBeTruthy();
+    // Trying again covers only the one that is left.
+    expect(within(dialog).getByText("Start transcription")).toBeTruthy();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(checked()).toEqual(["Fails"]));
   });
 
-  it("submits selected meetings in order for the shared worker queue", async () => {
-    const summaries = [
+  it("submits selected meetings one after another", async () => {
+    let resolveFirst: () => void = () => {};
+    backend.listMeetings.mockResolvedValue([
       meetingSummary({
         id: "first",
-        title: "First queued meeting",
-      }),
-      meetingSummary({
-        id: "second",
-        title: "Second queued meeting",
+        title: "First",
         created_at: "2026-08-12T02:00:00Z",
-        updated_at: "2026-08-12T02:00:00Z",
       }),
-    ];
-    let resolveFirst: ((value: object) => void) | undefined;
-    const firstStart = new Promise<object>((resolve) => {
-      resolveFirst = resolve;
-    });
-    mocks.listMeetings.mockResolvedValue(summaries);
-    mocks.startMeetingTranscription
-      .mockReturnValueOnce(firstStart)
-      .mockResolvedValueOnce({});
-    render(
-      <MeetingTranscriptionPanel
-        onPermissionRequired={vi.fn().mockResolvedValue(true)}
-        models={mockModels()}
-        meetingModelId="whisper-medium"
-        selectedModelId="whisper-medium"
-        onMeetingModelChange={vi.fn()}
-      />,
-    );
-
-    await userEvent.click(
-      await screen.findByRole("checkbox", {
-        name: "Select First queued meeting",
+      meetingSummary({ id: "second", title: "Second" }),
+    ]);
+    backend.startMeetingTranscription.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        resolveFirst = resolve;
       }),
     );
+    renderPanel();
+    await select("First");
+    await select("Second");
     await userEvent.click(
-      screen.getByRole("checkbox", { name: "Select Second queued meeting" }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Transcribe selected" }),
+      screen.getByRole("button", { name: "Transcribe 2 meetings" }),
     );
     await userEvent.click(
       screen.getByRole("button", { name: "Start 2 transcriptions" }),
     );
+    const started = () =>
+      backend.startMeetingTranscription.mock.calls.map(([id]) => id);
+    expect(started()).toEqual(["first"]);
+    resolveFirst();
+    await waitFor(() => expect(started()).toEqual(["first", "second"]));
+  });
+});
 
-    await waitFor(() =>
-      expect(mocks.startMeetingTranscription).toHaveBeenCalledTimes(1),
-    );
-    expect(mocks.startMeetingTranscription).toHaveBeenNthCalledWith(
-      1,
-      "first",
-      expect.any(Object),
-    );
-    resolveFirst?.({});
-    await waitFor(() =>
-      expect(mocks.startMeetingTranscription).toHaveBeenCalledTimes(2),
-    );
-    expect(mocks.startMeetingTranscription).toHaveBeenNthCalledWith(
-      2,
-      "second",
-      expect.any(Object),
-    );
+describe("running transcriptions", () => {
+  const running = meetingSummary({
+    id: "run",
+    title: "In-flight planning",
+    status: "processing",
+    progress: {
+      phase: "transcribing",
+      segments_total: 10,
+      segments_done: 1,
+      processed_ms: 180_000,
+      elapsed_ms: 60_000,
+    },
+  });
+  const progress = (overrides = {}) => ({
+    id: "run",
+    status: "processing",
+    phase: "transcribing",
+    segments_total: 10,
+    segments_done: 2,
+    processed_ms: 360_000,
+    duration_ms: 1_800_000,
+    elapsed_ms: 120_000,
+    eta_ms: 480_000,
+    ...overrides,
   });
 
-  it("removes transient committed text before loading the finished detail", async () => {
-    mocks.isTauriRuntime.mockReturnValue(true);
-    const summary = meetingSummary({
-      id: "meeting-active",
-      title: "In-flight planning",
-      source_filename: "planning.m4a",
-      status: "processing",
-      duration_ms: 3_600_000,
-      created_at: "2026-08-12T04:00:00Z",
-      updated_at: "2026-08-12T04:10:00Z",
-      progress: {
-        phase: "transcribing",
-        segments_total: 10,
-        segments_done: 2,
-        processed_ms: 720_000,
-        elapsed_ms: 300_000,
-      },
-      language: "ko",
-    });
-    const processingDetail: MeetingDetail = {
-      record: {
-        ...summary,
-        audio_file: "planning.m4a",
-        audio_format: "m4a",
-        app_version: "0.260812.0",
-        segments: [],
-        transcription_request: null,
-        speaker_turns: [],
-        api_audio_duration_ms: 0,
-        api_cost_microusd: 0,
-        api_request_count: 0,
-        api_unpriced_request_count: 0,
-      },
-      transcript: "Persisted opening.",
-      audio_path: "/tmp/planning.m4a",
-    };
-    let resolveReload: ((detail: MeetingDetail) => void) | undefined;
-    const reload = new Promise<MeetingDetail>((resolve) => {
-      resolveReload = resolve;
-    });
-    mocks.listMeetings.mockResolvedValue([summary]);
-    mocks.meetingDetail
-      .mockResolvedValueOnce(processingDetail)
-      .mockReturnValueOnce(reload);
-    render(
-      <MeetingTranscriptionPanel
-        onPermissionRequired={vi.fn().mockResolvedValue(true)}
-        models={mockModels()}
-        meetingModelId="whisper-medium"
-        selectedModelId="whisper-medium"
-        onMeetingModelChange={vi.fn()}
-      />,
-    );
+  beforeEach(() => {
+    backend.isTauriRuntime.mockReturnValue(true);
+    backend.listMeetings.mockResolvedValue([running]);
+  });
+  const ready = () =>
+    waitFor(() => expect(handlers.has("meeting-finished")).toBe(true));
 
-    await waitFor(() =>
-      expect(mocks.eventHandlers.has("meeting-finished")).toBe(true),
-    );
+  it("shows live progress and the newest text in the list", async () => {
+    renderPanel();
+    await screen.findByRole("button", { name: "In-flight planning" });
+    expect(screen.getByText(/part 2 of 10/)).toBeTruthy();
+    emit("meeting-progress", progress());
+    emit("meeting-segment-committed", {
+      id: "run",
+      index: 1,
+      start_ms: 0,
+      end_ms: 1,
+      text: " We agreed on Thursday. ",
+    });
+    expect(
+      screen.getByText("Transcribing · part 3 of 10 · about 8 min left"),
+    ).toBeTruthy();
+    expect(screen.getByText("20%")).toBeTruthy();
+    expect(screen.getByText("We agreed on Thursday.")).toBeTruthy();
+  });
+
+  it("adds each finished part to the open meeting, then the final text", async () => {
+    let saved = meetingDetailOf(running, ["Opening."]);
+    backend.meetingDetail.mockImplementation(async () => saved);
+    renderPanel();
+    await ready();
     await userEvent.click(
       await screen.findByRole("button", { name: "In-flight planning" }),
     );
-    mocks.eventHandlers.get("meeting-segment-committed")?.({
-      payload: {
-        id: summary.id,
-        index: 2,
-        start_ms: 720_000,
-        end_ms: 1_080_000,
-        text: "Transient committed segment.",
-      },
-    });
-    expect(
-      await screen.findByText("Transient committed segment."),
-    ).toBeTruthy();
+    expect(await screen.findByText("Opening.")).toBeTruthy();
 
-    mocks.eventHandlers.get("meeting-finished")?.({
-      payload: { id: summary.id, status: "completed", error: null },
+    saved = meetingDetailOf(running, ["Opening.", "Second part."]);
+    emit("meeting-segment-committed", {
+      id: "run",
+      index: 1,
+      start_ms: 60_000,
+      end_ms: 120_000,
+      text: "Second part.",
     });
-    await waitFor(() =>
-      expect(screen.queryByText("Transient committed segment.")).toBeNull(),
-    );
-    resolveReload?.({
-      ...processingDetail,
-      record: { ...processingDetail.record, status: "completed" },
-      transcript: "Canonical final transcript.",
-    });
-    expect(await screen.findByText("Canonical final transcript.")).toBeTruthy();
+    expect(await screen.findAllByText("Second part.")).toHaveLength(1);
+
+    saved = meetingDetailOf({ ...running, status: "completed" }, [
+      "Opening.",
+      "Second part.",
+      "Closing.",
+    ]);
+    emit("meeting-finished", { id: "run", status: "completed", error: null });
+    expect(await screen.findByText("Closing.")).toBeTruthy();
+    expect(screen.queryByRole("log")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
   });
 
-  it("rebases transient text onto the canonical transcript when detail opens", async () => {
-    mocks.isTauriRuntime.mockReturnValue(true);
-    const summary = meetingSummary({
-      id: "meeting-rebased",
-      title: "Rebased transcript",
-      source_filename: "rebased.m4a",
-      status: "processing",
-      duration_ms: 1_800_000,
-      created_at: "2026-08-12T05:00:00Z",
-      updated_at: "2026-08-12T05:05:00Z",
-      progress: {
-        phase: "transcribing",
-        segments_total: 6,
-        segments_done: 1,
-        processed_ms: 300_000,
-        elapsed_ms: 60_000,
-      },
-      language: "en",
+  it("keeps the meeting opened last when an older one loads later", async () => {
+    const slow = meetingSummary({
+      id: "slow",
+      title: "Slow",
+      status: "completed",
     });
-    mocks.listMeetings.mockResolvedValue([summary]);
-    mocks.meetingDetail.mockResolvedValue({
-      record: {
-        ...summary,
-        audio_file: "rebased.m4a",
-        audio_format: "m4a",
-        app_version: "0.260812.0",
-        segments: [],
-        transcription_request: null,
-        speaker_turns: [],
-        api_audio_duration_ms: 0,
-        api_cost_microusd: 0,
-        api_request_count: 0,
-        api_unpriced_request_count: 0,
-      },
-      transcript: "Committed once.",
-      audio_path: "/tmp/rebased.m4a",
-    } satisfies MeetingDetail);
-    render(
-      <MeetingTranscriptionPanel
-        onPermissionRequired={vi.fn().mockResolvedValue(true)}
-        models={mockModels()}
-        meetingModelId="whisper-medium"
-        selectedModelId="whisper-medium"
-        onMeetingModelChange={vi.fn()}
-      />,
+    const fast = meetingSummary({
+      id: "fast",
+      title: "Fast",
+      status: "completed",
+    });
+    let resolveSlow: (detail: MeetingDetail) => void = () => {};
+    backend.listMeetings.mockResolvedValue([slow, fast]);
+    backend.meetingDetail.mockImplementation((id: string) =>
+      id === "slow"
+        ? new Promise((resolve) => {
+            resolveSlow = resolve;
+          })
+        : Promise.resolve(meetingDetailOf(fast, ["Fast text."])),
     );
+    renderPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "Slow" }));
+    await userEvent.click(screen.getByRole("button", { name: "Fast" }));
+    expect(await screen.findByText("Fast text.")).toBeTruthy();
+    await act(async () => resolveSlow(meetingDetailOf(slow, ["Slow text."])));
+    expect(screen.getByText("Fast text.")).toBeTruthy();
+    expect(screen.queryByText("Slow text.")).toBeNull();
+  });
 
-    await waitFor(() =>
-      expect(mocks.eventHandlers.has("meeting-segment-committed")).toBe(true),
-    );
-    mocks.eventHandlers.get("meeting-segment-committed")?.({
-      payload: {
-        id: summary.id,
-        index: 0,
-        start_ms: 0,
-        end_ms: 300_000,
-        text: "Committed once.",
-      },
-    });
+  it("does not come back to a meeting that was closed while it reloaded", async () => {
+    let resolveReload: (detail: MeetingDetail) => void = () => {};
+    backend.meetingDetail
+      .mockResolvedValueOnce(meetingDetailOf(running, ["Opening."]))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveReload = resolve;
+        }),
+      );
+    renderPanel();
+    await ready();
     await userEvent.click(
-      await screen.findByRole("button", { name: "Rebased transcript" }),
+      await screen.findByRole("button", { name: "In-flight planning" }),
     );
+    await screen.findByText("Opening.");
+    emit("meeting-finished", { id: "run", status: "completed", error: null });
+    await userEvent.click(screen.getByRole("button", { name: "Meetings" }));
+    await act(async () => resolveReload(meetingDetailOf(running, ["Late."])));
+    expect(screen.getByRole("heading", { name: "Meetings" })).toBeTruthy();
+    expect(screen.queryByText("Late.")).toBeNull();
+  });
 
-    await screen.findByRole("log", { name: "Live transcript" });
-    expect(screen.getAllByText("Committed once.")).toHaveLength(1);
-    expect(
-      screen.getByText("Waiting for the first processed segment."),
-    ).toBeTruthy();
+  it("says that it is canceling until the current part is done", async () => {
+    renderPanel();
+    await ready();
+    const cancel = await screen.findByRole("button", {
+      name: "Cancel In-flight planning",
+    });
+    await userEvent.click(cancel);
+    expect(backend.cancelMeeting).toHaveBeenCalledWith("run");
+    expect(screen.getByText(/^Canceling/)).toBeTruthy();
+
+    backend.listMeetings.mockResolvedValue([
+      { ...running, status: "canceled" },
+    ]);
+    emit("meeting-finished", { id: "run", status: "canceled", error: null });
+    expect(await screen.findByText("Canceled")).toBeTruthy();
+    expect(screen.queryByText("In progress")).toBeNull();
+  });
+
+  it("queues a resumed meeting at once and follows its progress", async () => {
+    const failed = { ...running, status: "failed" as const, error: "Timeout" };
+    backend.listMeetings.mockResolvedValue([failed]);
+    backend.meetingDetail.mockResolvedValue(
+      meetingDetailOf(failed, ["Saved."]),
+    );
+    // The worker has not written the new status yet.
+    backend.resumeMeeting.mockResolvedValue(failed);
+    renderPanel();
+    await ready();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "In-flight planning" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Resume" }),
+    );
+    expect(await screen.findByText("Queued")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+    emit("meeting-progress", progress());
+    expect(screen.getByText("Transcribing")).toBeTruthy();
+  });
+
+  it("explains that only one meeting runs at a time", async () => {
+    backend.listMeetings.mockResolvedValue([
+      running,
+      meetingSummary({ id: "f", title: "Failed", status: "failed" }),
+    ]);
+    renderPanel();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Resume Failed" }),
+    );
+    expect(backend.resumeMeeting).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith(
+      "Another meeting is being transcribed",
+      { description: "Resume this one when “In-flight planning” is done." },
+    );
+  });
+
+  it("releases every listener, even one that arrives after it left", async () => {
+    const view = renderPanel();
+    await ready();
+    await waitFor(() =>
+      expect(handlers.has("manual-meeting-recording-state")).toBe(true),
+    );
+    view.unmount();
+    expect(unlisten).toHaveBeenCalledTimes(4);
+
+    const late: Array<() => void> = [];
+    mocks.listen.mockImplementation(
+      () => new Promise((resolve) => late.push(() => resolve(unlisten))),
+    );
+    unlisten.mockClear();
+    const second = renderPanel();
+    await waitFor(() => expect(late).toHaveLength(2));
+    second.unmount();
+    for (let index = 0; index < late.length; index += 1) {
+      late[index]();
+      await act(async () => {});
+    }
+    expect(unlisten).toHaveBeenCalledTimes(4);
   });
 });

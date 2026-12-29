@@ -1,47 +1,48 @@
-import { Page } from "@/components/shell/Page";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { errorMessage, reportError } from "@/hooks/use-app-snapshot";
+import { useListVisibility } from "@/hooks/use-list-visibility";
+import { projectListItems } from "@/lib/list-visibility";
+import { isMeetingActive } from "@/lib/meeting-progress";
+import {
+  meetingTranscriptionModels,
+  resolveMeetingModelId,
+} from "@/lib/models";
+import type { PermissionFeature } from "@/lib/permission-guidance";
 import {
   cancelMeeting,
   importMeetingRecording,
-  isTauriRuntime,
-  listMeetings,
-  loadManualMeetingRecordingStatus,
   meetingDetail,
   openTranscriptFolder,
   resumeMeeting,
   startMeetingTranscription,
-  startManualMeetingRecording,
-  stopManualMeetingRecording,
-} from "../lib/tauri-client";
-import { useListVisibility } from "../hooks/use-list-visibility";
-import { subscribeMeetingEvents } from "../lib/meeting-event-subscriptions";
-import { projectListItems } from "../lib/list-visibility";
-import {
-  canStartMeetingTranscription,
-  isMeetingActive,
-} from "../lib/meeting-progress";
-import type { PermissionFeature } from "../lib/permission-guidance";
+} from "@/lib/tauri-client";
 import type {
-  ListVisibilityTarget,
-  ManualMeetingRecordingStatus,
-  MeetingDetail,
-  MeetingTranscriptionRequest,
-  MeetingProgressPayload,
+  MeetingRecord,
   MeetingSummary,
+  MeetingTranscriptionRequest,
   ModelDescriptor,
   TranscriptionLanguage,
-} from "../lib/types";
+} from "@/lib/types";
 import type { ListVisibilityMode } from "./ListVisibilityToolbar";
-import { MeetingTranscriptionView } from "./meetings/MeetingTranscriptionView";
+import { MeetingList } from "./meetings/MeetingList";
+import { MeetingReader } from "./meetings/MeetingReader";
+import {
+  MeetingTranscriptionDialog,
+  type MeetingTranscriptionDialogProps,
+} from "./meetings/MeetingTranscriptionDialog";
+import { useManualRecording } from "./meetings/use-manual-recording";
+import { useMeetings } from "./meetings/use-meetings";
 
-function meetingVisibilityTarget(
-  meeting: MeetingSummary,
-): ListVisibilityTarget {
-  return {
-    kind: "meeting",
-    id: meeting.id,
-  };
-}
+/** What the transcription dialog is about to work on. */
+type TranscriptionTarget = Pick<
+  MeetingTranscriptionDialogProps,
+  | "initialModelId"
+  | "initialLanguage"
+  | "initialLanguageHints"
+  | "targetTitle"
+  | "savedParts"
+> & { ids: string[] };
 
 export function MeetingTranscriptionPanel({
   onPermissionRequired,
@@ -58,468 +59,307 @@ export function MeetingTranscriptionPanel({
   transcriptionLanguageHints?: TranscriptionLanguage[];
   onMeetingModelChange: (modelId: string) => void;
 }) {
-  const [meetings, setMeetings] = useState<MeetingSummary[]>([]);
-  const [progressById, setProgressById] = useState<
-    Record<string, MeetingProgressPayload>
-  >({});
-  const [liveTextById, setLiveTextById] = useState<Record<string, string>>({});
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<MeetingDetail | null>(null);
-  const [configureOnOpenId, setConfigureOnOpenId] = useState<string | null>(
-    null,
-  );
-  const [busy, setBusy] = useState(false);
-  const [manualRecordingBusy, setManualRecordingBusy] = useState(false);
-  const [transcriptionBusy, setTranscriptionBusy] = useState(false);
-  const [manualRecording, setManualRecording] =
-    useState<ManualMeetingRecordingStatus>({
-      generation: 0,
-      state: "off",
-      meeting_id: null,
-      started_at: null,
-      elapsed_ms: 0,
-      remaining_ms: 18_000_000,
-      inputs: ["Microphone", "System Audio"],
-      stop_reason: null,
-      error: null,
-    });
-  const [error, setError] = useState<string | null>(null);
-  const [visibilityMode, setVisibilityMode] =
-    useState<ListVisibilityMode>("visible");
-  const [selectedMeetingIds, setSelectedMeetingIds] = useState<Set<string>>(
-    new Set(),
-  );
+  const library = useMeetings();
+  const { meetings, detail, open, close, refresh, reload, setStatus } = library;
+  const { forgetLive } = library;
   const visibility = useListVisibility();
+  const [mode, setMode] = useState<ListVisibilityMode>("visible");
+  const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
+  const [query, setQuery] = useState("");
+  const [canceling, setCanceling] = useState<ReadonlySet<string>>(new Set());
+  const [importing, setImporting] = useState(false);
+  const [target, setTarget] = useState<TranscriptionTarget | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const listScrollTop = useRef(0);
 
-  const selectedIdRef = useRef<string | null>(null);
-  selectedIdRef.current = selectedId;
-
-  const refreshMeetings = useCallback(async () => {
-    try {
-      setMeetings(await listMeetings());
-    } catch (cause) {
-      setError(String(cause));
-    }
-  }, []);
-
-  const refreshManualRecording = useCallback(async () => {
-    try {
-      setManualRecording(await loadManualMeetingRecordingStatus());
-    } catch (cause) {
-      setError(String(cause));
-    }
-  }, []);
-
-  const openDetail = useCallback(async (id: string) => {
-    try {
-      const next = await meetingDetail(id);
-      setLiveTextById((prev) => {
-        if (!(id in prev)) {
-          return prev;
-        }
-        const rebased = { ...prev };
-        delete rebased[id];
-        return rebased;
-      });
-      setDetail(next);
-      setSelectedId(id);
-    } catch (cause) {
-      setError(String(cause));
-    }
-  }, []);
+  const recorder = useManualRecording({
+    requestPermission: useCallback(
+      () => onPermissionRequired("manual_meeting"),
+      [onPermissionRequired],
+    ),
+    onEnded: (stopped) => {
+      void refresh();
+      if (stopped) void open(stopped);
+    },
+  });
 
   useEffect(() => {
-    if (!isTauriRuntime()) {
-      void refreshMeetings();
-      return;
-    }
-    let disposed = false;
-    const unlisteners: Array<() => void> = [];
-    void (async () => {
-      try {
-        const { listen } = await import("@tauri-apps/api/event");
-        const nextUnlisteners = await subscribeMeetingEvents(listen, {
-          onProgress: (payload) => {
-            setProgressById((prev) => ({ ...prev, [payload.id]: payload }));
-          },
-          onSegment: (payload) => {
-            setLiveTextById((prev) => {
-              const existing = prev[payload.id];
-              const text = existing
-                ? `${existing}\n${payload.text}`
-                : payload.text;
-              return { ...prev, [payload.id]: text.trim() };
-            });
-          },
-          onFinished: (payload) => {
-            setProgressById((prev) => {
-              const next = { ...prev };
-              delete next[payload.id];
-              return next;
-            });
-            setLiveTextById((prev) => {
-              const next = { ...prev };
-              delete next[payload.id];
-              return next;
-            });
-            void refreshMeetings();
-            if (selectedIdRef.current === payload.id) {
-              void openDetail(payload.id);
-            }
-          },
-        });
-        if (disposed) {
-          for (const unlisten of nextUnlisteners) {
-            unlisten();
-          }
-          return;
-        }
-        unlisteners.push(...nextUnlisteners);
-        await refreshMeetings();
-      } catch (cause) {
-        if (!disposed) {
-          setError(String(cause));
-        }
-      }
-    })();
-    return () => {
-      disposed = true;
-      for (const unlisten of unlisteners) {
-        unlisten();
-      }
-    };
-  }, [refreshMeetings, openDetail]);
+    if (visibility.error) reportError(visibility.error);
+  }, [visibility.error]);
 
-  useEffect(() => {
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void refreshManualRecording();
-    if (isTauriRuntime()) {
-      void import("@tauri-apps/api/event")
-        .then(({ listen }) =>
-          listen<ManualMeetingRecordingStatus>(
-            "manual-meeting-recording-state",
-            (event) => {
-              if (!disposed) {
-                setManualRecording(event.payload);
-                if (event.payload.state !== "recording") {
-                  void refreshMeetings();
-                }
-              }
-            },
-          ),
-        )
-        .then((stop) => {
-          if (disposed) {
-            stop();
-          } else {
-            unlisten = stop;
-          }
-        })
-        .catch((cause) => {
-          if (!disposed) {
-            setError(String(cause));
-          }
-        });
-    }
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  }, [refreshManualRecording, refreshMeetings]);
-
-  useEffect(() => {
-    if (manualRecording.state !== "recording") {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      void refreshManualRecording();
-    }, 1_000);
-    return () => window.clearInterval(timer);
-  }, [manualRecording.state, refreshManualRecording]);
-
-  const onStartManualRecording = useCallback(async () => {
-    if (!(await onPermissionRequired("manual_meeting"))) {
-      return;
-    }
-    setManualRecordingBusy(true);
-    setError(null);
-    try {
-      setManualRecording(await startManualMeetingRecording());
-    } catch (cause) {
-      setError(String(cause));
-    } finally {
-      setManualRecordingBusy(false);
-    }
-  }, [onPermissionRequired]);
-
-  const onStopManualRecording = useCallback(async () => {
-    setManualRecordingBusy(true);
-    setError(null);
-    try {
-      const status = await stopManualMeetingRecording();
-      setManualRecording(status);
-      await refreshMeetings();
-      if (status.meeting_id) {
-        await openDetail(status.meeting_id);
-      }
-    } catch (cause) {
-      setError(String(cause));
-    } finally {
-      setManualRecordingBusy(false);
-    }
-  }, [openDetail, refreshMeetings]);
-
-  const onStartTranscription = useCallback(
-    async (
-      id: string,
-      request: MeetingTranscriptionRequest,
-    ): Promise<boolean> => {
-      setTranscriptionBusy(true);
-      setError(null);
-      setLiveTextById((prev) => ({ ...prev, [id]: "" }));
-      try {
-        await startMeetingTranscription(id, request);
-        await refreshMeetings();
-        await openDetail(id);
-        return true;
-      } catch (cause) {
-        setError(String(cause));
-        return false;
-      } finally {
-        setTranscriptionBusy(false);
-      }
-    },
-    [openDetail, refreshMeetings],
-  );
-
-  const onImport = useCallback(async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const summary = await importMeetingRecording();
-      if (summary) {
-        setLiveTextById((prev) => ({ ...prev, [summary.id]: "" }));
-        await refreshMeetings();
-        setConfigureOnOpenId(summary.id);
-        await openDetail(summary.id);
-      }
-    } catch (cause) {
-      setError(String(cause));
-    } finally {
-      setBusy(false);
-    }
-  }, [openDetail, refreshMeetings]);
-
-  const onCancel = useCallback(
-    async (id: string) => {
-      try {
-        await cancelMeeting(id);
-        await refreshMeetings();
-      } catch (cause) {
-        setError(String(cause));
-      }
-    },
-    [refreshMeetings],
-  );
-
-  const onResume = useCallback(
-    async (id: string) => {
-      setError(null);
-      try {
-        await resumeMeeting(id);
-        await refreshMeetings();
-      } catch (cause) {
-        setError(String(cause));
-      }
-    },
-    [refreshMeetings],
-  );
-
-  const onCopy = useCallback(async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // Clipboard can be unavailable; ignore silently.
-    }
-  }, []);
-
-  const projectedMeetings = useMemo(
-    () => projectListItems(meetings, visibility.state, meetingVisibilityTarget),
+  const projected = useMemo(
+    () =>
+      projectListItems(meetings ?? [], visibility.state, ({ id }) => ({
+        kind: "meeting",
+        id,
+      })),
     [meetings, visibility.state],
   );
-  const displayedMeetings =
-    visibilityMode === "visible"
-      ? projectedMeetings.visible
-      : projectedMeetings.hidden;
-  const active = displayedMeetings.filter((meeting) =>
-    isMeetingActive(meeting.status),
-  );
-  const past = displayedMeetings.filter(
-    (meeting) => !isMeetingActive(meeting.status),
-  );
-  const eligibleSelectedMeetingIds = displayedMeetings
-    .filter(
-      (meeting) =>
-        selectedMeetingIds.has(meeting.id) &&
-        canStartMeetingTranscription(meeting.status),
-    )
-    .map((meeting) => meeting.id);
+  const displayed = projected[mode];
+  // A meeting that left the list must not be part of the next bulk action.
+  const selected = useMemo(() => {
+    const ids = displayed
+      .filter(({ id }) => selection.has(id))
+      .map(({ id }) => id);
+    return ids.length === selection.size ? selection : new Set(ids);
+  }, [displayed, selection]);
 
-  const onStartBulkTranscription = useCallback(
-    async (request: MeetingTranscriptionRequest): Promise<boolean> => {
-      if (eligibleSelectedMeetingIds.length === 0) {
-        setError("No selected meeting can start a new transcription.");
-        return false;
-      }
-      const targetIds = [...eligibleSelectedMeetingIds];
-      setTranscriptionBusy(true);
-      setError(null);
-      setLiveTextById((prev) => {
-        const next = { ...prev };
-        for (const id of targetIds) {
-          next[id] = "";
-        }
-        return next;
-      });
-      try {
-        const failedIds: string[] = [];
-        for (const id of targetIds) {
-          try {
-            await startMeetingTranscription(id, request);
-          } catch {
-            failedIds.push(id);
-          }
-        }
-        await refreshMeetings();
-        setSelectedMeetingIds(new Set(failedIds));
-        if (failedIds.length > 0) {
-          setError(
-            `Could not start ${failedIds.length} of ${targetIds.length} selected meetings.`,
-          );
-          return false;
-        }
-        return true;
-      } finally {
-        setTranscriptionBusy(false);
-      }
-    },
-    [eligibleSelectedMeetingIds, refreshMeetings],
+  const defaultModelId = resolveMeetingModelId(
+    meetingModelId,
+    selectedModelId,
+    models,
   );
-
-  useEffect(() => {
-    const displayedIds = new Set(
-      displayedMeetings.map((meeting) => meeting.id),
-    );
-    setSelectedMeetingIds((current) => {
-      const next = new Set([...current].filter((id) => displayedIds.has(id)));
-      return next.size === current.size ? current : next;
+  const askFor = (next: TranscriptionTarget) => {
+    setTarget(next);
+    setDialogError(null);
+    setDialogOpen(true);
+  };
+  const transcribe = useStable((meeting: MeetingSummary | MeetingRecord) => {
+    const request =
+      "transcription_request" in meeting ? meeting.transcription_request : null;
+    const preferred =
+      request?.model_id ??
+      (meeting.status === "recorded" ? defaultModelId : meeting.model_id);
+    askFor({
+      ids: [meeting.id],
+      targetTitle: meeting.title,
+      savedParts:
+        meeting.status === "recorded" ? 0 : meeting.progress.segments_done,
+      initialModelId: meetingTranscriptionModels(models).some(
+        ({ id }) => id === preferred,
+      )
+        ? preferred
+        : defaultModelId,
+      initialLanguage: meeting.language,
+      initialLanguageHints:
+        request?.language_hints ?? transcriptionLanguageHints,
     });
-  }, [displayedMeetings]);
+  });
+  const transcribeSelected = (ready: MeetingSummary[]) => {
+    if (ready.length === 1) {
+      transcribe(ready[0]);
+      return;
+    }
+    askFor({
+      ids: ready.map(({ id }) => id),
+      savedParts: ready.reduce(
+        (parts, { progress }) => parts + progress.segments_done,
+        0,
+      ),
+      initialModelId: defaultModelId,
+      initialLanguage: "auto",
+      initialLanguageHints: transcriptionLanguageHints,
+    });
+  };
 
-  const changeVisibilityMode = useCallback((mode: ListVisibilityMode) => {
-    setVisibilityMode(mode);
-    setSelectedMeetingIds(new Set());
-    setSelectedId(null);
-    setDetail(null);
-  }, []);
+  const start = async (request: MeetingTranscriptionRequest) => {
+    if (!target) return false;
+    setDialogError(null);
+    const failed: string[] = [];
+    let reason = "";
+    // One after another: the worker runs them in the order they arrive.
+    for (const id of target.ids) {
+      try {
+        await startMeetingTranscription(id, request);
+        forgetLive(id);
+      } catch (cause) {
+        failed.push(id);
+        reason = errorMessage(cause);
+      }
+    }
+    await refresh();
+    for (const id of target.ids) await reload(id);
+    setSelection((current) =>
+      current.size > 0
+        ? new Set(failed.filter((id) => current.has(id)))
+        : current,
+    );
+    if (failed.length === 0) return true;
+    setTarget({ ...target, ids: failed });
+    setDialogError(
+      target.ids.length === 1
+        ? reason
+        : `Could not start ${failed.length} of ${target.ids.length} meetings. ${reason}`,
+    );
+    return false;
+  };
 
-  const changeMeetingSelection = useCallback(
-    (id: string, selected: boolean) => {
-      setSelectedMeetingIds((current) => {
+  const importAudio = async () => {
+    setImporting(true);
+    try {
+      const imported = await importMeetingRecording();
+      if (!imported) return;
+      await refresh();
+      await open(imported.id);
+      transcribe(imported);
+    } catch (cause) {
+      reportError(cause);
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const cancel = useStable(async (id: string) => {
+    const mark = (on: boolean) =>
+      setCanceling((current) => {
         const next = new Set(current);
-        if (selected) {
-          next.add(id);
-        } else {
-          next.delete(id);
-        }
+        if (on) next.add(id);
+        else next.delete(id);
         return next;
       });
-    },
-    [],
-  );
+    mark(true);
+    try {
+      await cancelMeeting(id);
+      await refresh();
+      await reload(id);
+    } catch (cause) {
+      mark(false);
+      reportError(cause);
+    }
+  });
 
-  const applyMeetingVisibility = useCallback(
-    async (ids: string[], hidden: boolean) => {
-      const succeeded = await visibility.setTargetsHidden(
-        ids.map((id) => ({
-          kind: "meeting" as const,
-          id,
-        })),
-        hidden,
-      );
-      if (!succeeded) {
-        return;
-      }
-      setSelectedMeetingIds(new Set());
-      if (selectedIdRef.current && ids.includes(selectedIdRef.current)) {
-        setSelectedId(null);
-        setDetail(null);
-      }
-    },
-    [visibility.setTargetsHidden],
+  const resume = useStable(async (id: string) => {
+    const running = meetings?.find(
+      (meeting) => meeting.id !== id && isMeetingActive(meeting.status),
+    );
+    if (running) {
+      toast("Another meeting is being transcribed", {
+        description: `Resume this one when “${running.title}” is done.`,
+      });
+      return;
+    }
+    try {
+      const { status } = await resumeMeeting(id);
+      forgetLive(id);
+      // The worker writes the new status a moment later. Until its first
+      // progress arrives, the meeting must not offer Resume again.
+      setStatus(id, isMeetingActive(status) ? status : "pending");
+    } catch (cause) {
+      reportError(cause);
+    }
+  });
+
+  const openFolder = useStable(async (id: string) => {
+    try {
+      const { audio_path } =
+        detail?.record.id === id ? detail : await meetingDetail(id);
+      await openTranscriptFolder(audio_path);
+    } catch (cause) {
+      reportError(cause);
+    }
+  });
+
+  const setHidden = useStable(async (ids: string[], hidden: boolean) => {
+    const targets = ids.map((id) => ({ kind: "meeting" as const, id }));
+    if (!(await visibility.setTargetsHidden(targets, hidden))) return;
+    setSelection(new Set());
+    if (detail && ids.includes(detail.record.id)) close();
+    const what = ids.length === 1 ? "Meeting" : `${ids.length} meetings`;
+    toast(hidden ? `${what} hidden` : `${what} restored to the list`, {
+      description: hidden ? "The files stay on disk." : undefined,
+      action: {
+        label: "Undo",
+        onClick: () => void visibility.setTargetsHidden(targets, !hidden),
+      },
+    });
+  });
+
+  const openMeeting = useStable((id: string) => void open(id));
+  // A meeting that finished, or started again, is no longer being canceled.
+  const cancelingNow = useMemo(
+    () =>
+      new Set(
+        (meetings ?? [])
+          .filter(
+            ({ id, status }) => canceling.has(id) && isMeetingActive(status),
+          )
+          .map(({ id }) => id),
+      ),
+    [canceling, meetings],
   );
+  useEffect(() => {
+    if (meetings && cancelingNow.size !== canceling.size) {
+      setCanceling(cancelingNow);
+    }
+  }, [canceling, cancelingNow, meetings]);
 
   return (
-    <Page slot="meetings" title="Meetings">
-      <MeetingTranscriptionView
-        active={active}
-        past={past}
-        selected={selectedId ? detail : null}
-        progressById={progressById}
-        liveTextById={liveTextById}
-        busy={busy}
-        manualRecording={manualRecording}
-        manualRecordingBusy={manualRecordingBusy}
-        models={models}
-        meetingModelId={meetingModelId}
-        selectedModelId={selectedModelId}
-        transcriptionLanguageHints={transcriptionLanguageHints}
-        configurationInitiallyOpen={
-          selectedId !== null && selectedId === configureOnOpenId
-        }
-        transcriptionBusy={transcriptionBusy}
-        error={error ?? visibility.error}
-        visibilityMode={visibilityMode}
-        visibleCount={projectedMeetings.visible.length}
-        hiddenCount={projectedMeetings.hidden.length}
-        selectedMeetingIds={[...selectedMeetingIds]}
-        visibilityMutating={visibility.loading || visibility.mutating}
-        visibilityStatus={visibility.announcement}
-        onImport={() => void onImport()}
-        onMeetingModelChange={onMeetingModelChange}
-        onStartManualRecording={() => void onStartManualRecording()}
-        onStopManualRecording={() => void onStopManualRecording()}
-        onStartTranscription={onStartTranscription}
-        onStartBulkTranscription={onStartBulkTranscription}
-        onOpen={(id) => void openDetail(id)}
-        onBack={() => {
-          setConfigureOnOpenId(null);
-          setSelectedId(null);
-          setDetail(null);
-        }}
-        onCancel={(id) => void onCancel(id)}
-        onResume={(id) => void onResume(id)}
-        onCopy={(text) => void onCopy(text)}
-        onOpenFolder={(audioPath) => void openTranscriptFolder(audioPath)}
-        onVisibilityModeChange={changeVisibilityMode}
-        onMeetingSelectionChange={changeMeetingSelection}
-        onSelectAllMeetings={() =>
-          setSelectedMeetingIds(
-            new Set(displayedMeetings.map((meeting) => meeting.id)),
-          )
-        }
-        onClearMeetingSelection={() => setSelectedMeetingIds(new Set())}
-        onApplyMeetingSelection={() =>
-          void applyMeetingVisibility(
-            [...selectedMeetingIds],
-            visibilityMode === "visible",
-          )
-        }
-        onSetMeetingHidden={(id, hidden) =>
-          void applyMeetingVisibility([id], hidden)
-        }
-      />
-    </Page>
+    <>
+      {detail ? (
+        <MeetingReader
+          key={detail.record.id}
+          detail={detail}
+          live={library.liveById[detail.record.id]}
+          canceling={cancelingNow.has(detail.record.id)}
+          hidden={visibility.state.meetings.includes(detail.record.id)}
+          models={models}
+          onBack={close}
+          onTranscribe={() => transcribe(detail.record)}
+          onResume={() => void resume(detail.record.id)}
+          onCancel={() => void cancel(detail.record.id)}
+          onOpenFolder={() => void openFolder(detail.record.id)}
+          onSetHidden={(hidden) => void setHidden([detail.record.id], hidden)}
+        />
+      ) : (
+        <MeetingList
+          meetings={meetings && !visibility.loading ? displayed : null}
+          loadFailed={library.loadFailed}
+          liveById={library.liveById}
+          canceling={cancelingNow}
+          mode={mode}
+          hiddenCount={projected.hidden.length}
+          selection={selected}
+          models={models}
+          meetingModelId={meetingModelId}
+          selectedModelId={selectedModelId}
+          recorder={recorder}
+          importing={importing}
+          query={query}
+          scrollTop={listScrollTop}
+          onReload={() => void refresh()}
+          onImport={() => void importAudio()}
+          onQueryChange={setQuery}
+          onModeChange={(next) => {
+            setMode(next);
+            setSelection(new Set());
+          }}
+          onSelectionChange={setSelection}
+          onTranscribeSelected={transcribeSelected}
+          onMeetingModelChange={onMeetingModelChange}
+          onOpen={openMeeting}
+          onTranscribe={transcribe}
+          onResume={resume}
+          onCancel={cancel}
+          onOpenFolder={openFolder}
+          onSetHidden={setHidden}
+        />
+      )}
+      {target ? (
+        <MeetingTranscriptionDialog
+          {...target}
+          targetCount={target.ids.length}
+          open={dialogOpen}
+          onOpenChange={setDialogOpen}
+          models={models}
+          error={dialogError}
+          onSubmit={start}
+        />
+      ) : null}
+    </>
   );
+}
+
+/** A callback that keeps its identity and always runs the newest version. */
+function useStable<Args extends unknown[], Result>(
+  callback: (...args: Args) => Result,
+): (...args: Args) => Result {
+  const latest = useRef(callback);
+  latest.current = callback;
+  const [stable] = useState(
+    () =>
+      (...args: Args) =>
+        latest.current(...args),
+  );
+  return stable;
 }

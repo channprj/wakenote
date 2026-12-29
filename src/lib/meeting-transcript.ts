@@ -1,0 +1,139 @@
+/** Turns a saved meeting into text a person reads, searches, and plays. */
+
+import { isMeetingActive } from "./meeting-progress";
+import type { MeetingDetail } from "./types";
+
+/** The smallest piece that can be played: one speaker turn or one part. */
+export interface TranscriptLine {
+  /** Position in the whole transcript. */
+  index: number;
+  /** Null when only plain text was saved. */
+  startMs: number | null;
+  text: string;
+}
+
+export interface TranscriptBlock {
+  key: string;
+  speaker: string | null;
+  /** Speaker letters start over here. */
+  startsPart: boolean;
+  lines: TranscriptLine[];
+}
+
+/**
+ * Speakers are told apart inside one part only, so turns of one speaker join
+ * into a paragraph within a part and never across parts.
+ */
+export function meetingTranscriptBlocks({
+  record,
+  transcript,
+}: Pick<MeetingDetail, "record" | "transcript">): TranscriptBlock[] {
+  const blocks: TranscriptBlock[] = [];
+  let index = 0;
+  const line = (text: string, startMs: number | null) => ({
+    index: index++,
+    startMs,
+    text,
+  });
+
+  const spoken: string[] = [];
+  for (const part of record.segments) {
+    if (part.status !== "completed") continue;
+    const turns = record.speaker_turns
+      .filter((turn) => turn.part_index === part.index && turn.text.trim())
+      .sort((left, right) => left.start_ms - right.start_ms);
+    if (turns.length === 0) {
+      const text = part.text.trim();
+      if (!text) continue;
+      if (record.speaker_turns.length === 0) spoken.push(text);
+      blocks.push({
+        key: `${part.index}`,
+        speaker: null,
+        startsPart: true,
+        lines: [line(text, part.start_ms)],
+      });
+      continue;
+    }
+    let block: TranscriptBlock | null = null;
+    turns.forEach((turn, position) => {
+      const text = turn.text.trim();
+      spoken.push(text);
+      if (block?.speaker !== turn.speaker_id) {
+        block = {
+          key: `${part.index}-${position}`,
+          speaker: turn.speaker_id,
+          startsPart: position === 0,
+          lines: [],
+        };
+        blocks.push(block);
+      }
+      block.lines.push(line(text, turn.start_ms));
+    });
+  }
+
+  const saved = transcript.replace(SPEAKER_PREFIX, "").trim();
+  // The transcript is also a file people can edit, and their version wins. It
+  // grows while the meeting runs, so it is compared only afterwards.
+  const edited =
+    saved !== "" &&
+    !isMeetingActive(record.status) &&
+    saved !== spoken.join("\n");
+  if (blocks.length > 0 && !edited) return blocks;
+
+  index = 0;
+  return saved
+    ? transcript
+        .trim()
+        .split(/\n+/)
+        .map((text, position) => ({
+          key: `plain-${position}`,
+          speaker: null,
+          startsPart: true,
+          lines: [line(text, null)],
+        }))
+    : [];
+}
+
+const SPEAKER_PREFIX = /^\[\d{2,}:\d{2}:\d{2}\] Part \d+ · [^:\n]+: /gm;
+
+/** `A` and `speaker_1` both read as a name. */
+export function speakerName(id: string): string {
+  return `Speaker ${id.replace(/^speaker[\s_-]*/i, "") || id}`;
+}
+
+/** Line being spoken at `ms`, or -1 before the first one. */
+export function lineIndexAt(
+  lines: readonly TranscriptLine[],
+  ms: number,
+): number {
+  let current = -1;
+  for (const line of lines) {
+    if (line.startMs === null) continue;
+    if (line.startMs > ms) break;
+    current = line.index;
+  }
+  return current;
+}
+
+export interface TranscriptMatch {
+  line: number;
+  start: number;
+  end: number;
+}
+
+/** Every place `query` occurs, in reading order. Case does not matter. */
+export function findInTranscript(
+  lines: readonly TranscriptLine[],
+  query: string,
+): TranscriptMatch[] {
+  const needle = query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (!needle) return [];
+  const pattern = new RegExp(needle, "gi");
+  return lines.flatMap(({ index, text }) =>
+    [...text.matchAll(pattern)].map((match) => ({
+      line: index,
+      start: match.index,
+      end: match.index + match[0].length,
+    })),
+  );
+}

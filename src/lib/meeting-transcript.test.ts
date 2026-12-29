@@ -1,0 +1,189 @@
+import { describe, expect, it } from "vitest";
+import {
+  findInTranscript,
+  lineIndexAt,
+  meetingTranscriptBlocks,
+  speakerName,
+} from "./meeting-transcript";
+import type { MeetingRecord, MeetingSegment, SpeakerTurn } from "./types";
+
+function part(
+  index: number,
+  text: string,
+  status: MeetingSegment["status"] = "completed",
+): MeetingSegment {
+  return {
+    index,
+    start_ms: index * 60_000,
+    end_ms: (index + 1) * 60_000,
+    status,
+    text,
+    no_speech: false,
+  };
+}
+
+function turn(
+  part_index: number,
+  offset: number,
+  speaker: string,
+  text: string,
+) {
+  const start_ms = part_index * 60_000 + offset;
+  return {
+    part_index,
+    start_ms,
+    end_ms: start_ms + 1,
+    speaker_id: speaker,
+    text,
+  };
+}
+
+function blocks(
+  segments: MeetingSegment[],
+  speaker_turns: SpeakerTurn[] = [],
+  transcript = "",
+  status: MeetingRecord["status"] = "completed",
+) {
+  return meetingTranscriptBlocks({
+    record: { segments, speaker_turns, status } as MeetingRecord,
+    transcript,
+  });
+}
+
+describe("meetingTranscriptBlocks", () => {
+  it("makes one timed paragraph of each finished part", () => {
+    const result = blocks(
+      [
+        part(0, " One. "),
+        part(1, "lost", "failed"),
+        part(2, ""),
+        part(3, "Two."),
+      ],
+      [],
+      "One.\nTwo.",
+    );
+    expect(
+      result.map(({ speaker, lines }) => [
+        speaker,
+        lines[0].startMs,
+        lines[0].text,
+      ]),
+    ).toEqual([
+      [null, 0, "One."],
+      [null, 180_000, "Two."],
+    ]);
+  });
+
+  it("joins the turns of one speaker, but never across parts", () => {
+    const result = blocks(
+      [part(0, "a b c"), part(1, "d")],
+      [
+        // Saved out of order.
+        turn(0, 20, "A", "b"),
+        turn(0, 10, "A", "a"),
+        turn(0, 30, "B", "c"),
+        turn(1, 0, "B", "d"),
+      ],
+    );
+    expect(
+      result.map((block) => [
+        block.speaker,
+        block.startsPart,
+        block.lines.map((line) => line.text),
+      ]),
+    ).toEqual([
+      ["A", true, ["a", "b"]],
+      ["B", false, ["c"]],
+      ["B", true, ["d"]],
+    ]);
+    expect(result.flatMap((block) => block.lines.map((l) => l.index))).toEqual([
+      0, 1, 2, 3,
+    ]);
+  });
+
+  it("keeps a part whose speakers were not recognized", () => {
+    const result = blocks(
+      [part(0, "a"), part(1, "nobody")],
+      [turn(0, 0, "A", "a")],
+    );
+    expect(result.map((block) => block.lines[0].text)).toEqual(["a", "nobody"]);
+  });
+
+  it("recognizes the speaker lines the backend writes", () => {
+    const saved = "[00:00:00] Part 1 · A: a\n[00:01:00] Part 2 · B: d";
+    const turns = [turn(0, 0, "A", "a"), turn(1, 0, "B", "d")];
+    expect(blocks([part(0, "a"), part(1, "d")], turns, saved)).toMatchObject([
+      { speaker: "A" },
+      { speaker: "B" },
+    ]);
+  });
+
+  it("shows the file as plain text once somebody edited it", () => {
+    const result = blocks(
+      [part(0, "Recieved.")],
+      [],
+      "Received.\n\nAnd a note.",
+    );
+    expect(
+      result.map(({ lines }) => [lines[0].startMs, lines[0].text]),
+    ).toEqual([
+      [null, "Received."],
+      [null, "And a note."],
+    ]);
+  });
+
+  it("does not mistake a growing transcript for an edited one", () => {
+    const result = blocks([part(0, "One.")], [], "One.\nTwo.", "processing");
+    expect(result).toHaveLength(1);
+    expect(result[0].lines[0].startMs).toBe(0);
+  });
+
+  it("is empty when nothing was said", () => {
+    expect(blocks([part(0, "")])).toEqual([]);
+  });
+});
+
+describe("lineIndexAt", () => {
+  const lines = [0, 10, 20].map((startMs, index) => ({
+    index,
+    startMs,
+    text: "",
+  }));
+
+  it("finds the last line that has started", () => {
+    expect([-1, 0, 9, 10, 99].map((ms) => lineIndexAt(lines, ms))).toEqual([
+      -1, 0, 0, 1, 2,
+    ]);
+  });
+
+  it("finds nothing in text without times", () => {
+    expect(lineIndexAt([{ index: 0, startMs: null, text: "" }], 5)).toBe(-1);
+  });
+});
+
+describe("findInTranscript", () => {
+  const lines = [
+    { index: 0, startMs: 0, text: "Price (net) and price" },
+    { index: 1, startMs: 1, text: "가격 price" },
+  ];
+
+  it("ignores case and reports positions in reading order", () => {
+    expect(findInTranscript(lines, " PRICE ")).toEqual([
+      { line: 0, start: 0, end: 5 },
+      { line: 0, start: 16, end: 21 },
+      { line: 1, start: 3, end: 8 },
+    ]);
+  });
+
+  it("takes punctuation literally and finds nothing for a blank query", () => {
+    expect(findInTranscript(lines, "(net)")).toHaveLength(1);
+    expect(findInTranscript(lines, ".")).toEqual([]);
+    expect(findInTranscript(lines, "  ")).toEqual([]);
+  });
+});
+
+it("names speakers from either id style", () => {
+  expect(speakerName("A")).toBe("Speaker A");
+  expect(speakerName("speaker_1")).toBe("Speaker 1");
+  expect(speakerName("speaker")).toBe("Speaker speaker");
+});

@@ -1,0 +1,371 @@
+// @vitest-environment jsdom
+
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AudioPlayerProps } from "@/components/audio/AudioPlayer";
+import { mockModels } from "@/lib/app-state";
+import type { MeetingSummary } from "@/lib/types";
+
+const player = vi.hoisted(() => ({
+  current: null as AudioPlayerProps | null,
+}));
+vi.mock("@/components/audio/AudioPlayer", () => ({
+  AudioPlayer: (props: AudioPlayerProps) => {
+    player.current = props;
+    return <section aria-label={props.label} />;
+  },
+}));
+
+import { MeetingReader, type MeetingReaderProps } from "./MeetingReader";
+import { meetingDetailOf, meetingSummary } from "./test-meetings";
+
+Object.defineProperties(HTMLElement.prototype, {
+  hasPointerCapture: { configurable: true, value: () => false },
+  scrollIntoView: { configurable: true, value: () => {} },
+});
+
+const scrollTo = vi.fn();
+beforeEach(() => {
+  scrollTo.mockReset();
+  Object.defineProperty(HTMLElement.prototype, "scrollTo", {
+    configurable: true,
+    value: scrollTo,
+  });
+});
+afterEach(cleanup);
+
+function props(
+  summary: Partial<MeetingSummary> = {},
+  texts = ["The first part.", "The second part.", "Then a third part."],
+  record: Parameters<typeof meetingDetailOf>[2] = {},
+): MeetingReaderProps {
+  return {
+    detail: meetingDetailOf(
+      meetingSummary({
+        id: "m",
+        title: "Weekly product review",
+        status: "completed",
+        ...summary,
+      }),
+      texts,
+      record,
+    ),
+    live: undefined,
+    canceling: false,
+    hidden: false,
+    models: mockModels(),
+    onBack: vi.fn(),
+    onTranscribe: vi.fn(),
+    onResume: vi.fn(),
+    onCancel: vi.fn(),
+    onOpenFolder: vi.fn(),
+    onSetHidden: vi.fn(),
+  };
+}
+
+const playAt = (seconds: number) =>
+  act(() => player.current?.onTimeChange?.(seconds));
+const playing = () =>
+  document.querySelector("[aria-current=true]")?.textContent ?? null;
+
+describe("MeetingReader playback", () => {
+  it("plays from a timestamp and from the text itself", async () => {
+    render(<MeetingReader {...props()} />);
+    expect(player.current?.paused).toBe(true);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Play from 1:00" }),
+    );
+    expect(player.current?.paused).toBe(false);
+    expect(player.current?.seek?.seconds).toBe(60);
+    const first = player.current?.seek?.key;
+
+    // Clicking the same place again jumps back to it.
+    await userEvent.click(screen.getByText("The second part."));
+    expect(player.current?.seek?.seconds).toBe(60);
+    expect(player.current?.seek?.key).not.toBe(first);
+  });
+
+  it("does not start playing when the click ends a text selection", async () => {
+    render(<MeetingReader {...props()} />);
+    const text = screen.getByText("The first part.");
+    window.getSelection()?.selectAllChildren(text);
+    fireEvent.click(text);
+    expect(player.current?.seek).toBeNull();
+    window.getSelection()?.removeAllRanges();
+  });
+
+  it("marks the part being played", () => {
+    render(<MeetingReader {...props()} />);
+    expect(playing()).toBeNull();
+    playAt(5);
+    expect(playing()).toBe("The first part.");
+    // A seek can land a few milliseconds before its target.
+    playAt(119.98);
+    expect(playing()).toBe("Then a third part.");
+  });
+
+  it("stops following when the user scrolls and returns on request", async () => {
+    const view = render(<MeetingReader {...props()} />);
+    const body = view.container.querySelector<HTMLElement>(
+      "[data-slot=page-body]",
+    )!;
+    Object.defineProperty(body, "clientHeight", { value: 500 });
+    const line = view.container.querySelector<HTMLElement>("[data-line='1']")!;
+    line.getBoundingClientRect = () => ({ top: 2_000 }) as DOMRect;
+    act(() => player.current?.onPausedChange(false));
+    playAt(65);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Back to now" })).toBeNull();
+
+    fireEvent.wheel(body);
+    playAt(5);
+    playAt(66);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "Back to now" }));
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: "Back to now" })).toBeNull();
+  });
+});
+
+describe("MeetingReader find", () => {
+  const press = (code: string, shiftKey = false) =>
+    fireEvent.keyDown(window, { code, metaKey: true, shiftKey });
+  const current = () =>
+    document
+      .querySelector("[data-current-match]")
+      ?.closest("[data-line]")
+      ?.getAttribute("data-line");
+
+  it("highlights every match and moves between them from the keyboard", async () => {
+    render(<MeetingReader {...props()} />);
+    press("KeyF");
+    const field = screen.getByRole("textbox", { name: "Find in transcript" });
+    expect(document.activeElement).toBe(field);
+
+    await userEvent.type(field, "part");
+    await waitFor(() => expect(screen.getByText("1 of 3")).toBeTruthy());
+    expect(document.querySelectorAll("mark")).toHaveLength(3);
+    expect(current()).toBe("0");
+
+    await userEvent.keyboard("{Enter}");
+    expect(current()).toBe("1");
+    press("KeyG");
+    expect(current()).toBe("2");
+    press("KeyG");
+    expect(current()).toBe("0");
+    press("KeyG", true);
+    expect(screen.getByText("3 of 3")).toBeTruthy();
+
+    await userEvent.type(field, "y");
+    await waitFor(() => expect(screen.getByText("No results")).toBeTruthy());
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("search")).toBeNull();
+    expect(document.querySelectorAll("mark")).toHaveLength(0);
+  });
+
+  it("leaves Enter to the input method while a word is being composed", async () => {
+    render(<MeetingReader {...props()} />);
+    press("KeyF");
+    const field = screen.getByRole("textbox", { name: "Find in transcript" });
+    await userEvent.type(field, "part");
+    await waitFor(() => expect(screen.getByText("1 of 3")).toBeTruthy());
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    expect(screen.getByText("1 of 3")).toBeTruthy();
+  });
+
+  it("releases its shortcuts and listeners when it closes", () => {
+    const added = vi.spyOn(window, "addEventListener");
+    const removed = vi.spyOn(window, "removeEventListener");
+    const view = render(<MeetingReader {...props()} />);
+    const mine = added.mock.calls.filter(([type]) => type === "keydown");
+    expect(mine.length).toBeGreaterThan(0);
+    view.unmount();
+    for (const [type, handler] of mine) {
+      expect(removed).toHaveBeenCalledWith(type, handler);
+    }
+    added.mockRestore();
+    removed.mockRestore();
+  });
+});
+
+describe("MeetingReader states", () => {
+  it("shows readable facts about a finished meeting", () => {
+    render(
+      <MeetingReader {...props({ language: "ko", duration_ms: 4_080_000 })} />,
+    );
+    expect(
+      screen.getByText(/August 12.* · 1 hr 8 min · Korean · Whisper Medium$/),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+  });
+
+  it("copies the saved transcript", async () => {
+    const user = userEvent.setup();
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue();
+    render(<MeetingReader {...props({}, ["One.", "Two."])} />);
+    await user.click(screen.getByRole("button", { name: "Copy transcript" }));
+    expect(writeText).toHaveBeenCalledWith("One.\nTwo.");
+    expect(await screen.findByText("Copied")).toBeTruthy();
+  });
+
+  it("offers to transcribe a recording that has no text yet", async () => {
+    const reader = props(
+      {
+        status: "recorded",
+        capture_warning: "Microphone audio was unavailable",
+      },
+      [],
+    );
+    render(<MeetingReader {...reader} />);
+    expect(screen.getByText("Partial audio")).toBeTruthy();
+    expect(screen.getByText("Microphone audio was unavailable")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Copy transcript" }),
+    ).toBeNull();
+    // The default model is not a fact about this recording yet.
+    expect(screen.queryByText(/Whisper/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Transcribe" }));
+    expect(reader.onTranscribe).toHaveBeenCalledOnce();
+  });
+
+  it("explains a failure and offers to resume or start over", async () => {
+    const reader = props(
+      {
+        status: "failed",
+        error: "Segment 4 transcription failed: timeout",
+        progress: {
+          segments_total: 5,
+          segments_done: 3,
+          processed_ms: 1,
+          elapsed_ms: 1,
+        },
+      },
+      undefined,
+      { failed_segments: 2, failed_phase: "transcribing" },
+    );
+    render(<MeetingReader {...reader} />);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("2 parts could not be transcribed");
+    expect(alert.textContent).toContain(
+      "Segment 4 transcription failed: timeout",
+    );
+    expect(alert.textContent).toContain("3 of 5 parts are saved.");
+    // What was transcribed stays readable.
+    expect(screen.getByText("The first part.")).toBeTruthy();
+    await userEvent.click(
+      within(alert).getByRole("button", { name: "Resume" }),
+    );
+    await userEvent.click(
+      within(alert).getByRole("button", { name: "Start over" }),
+    );
+    expect(reader.onResume).toHaveBeenCalledOnce();
+    expect(reader.onTranscribe).toHaveBeenCalledOnce();
+  });
+
+  it("names the stage a transcription stopped in", () => {
+    render(
+      <MeetingReader
+        {...props({ status: "failed", error: "model file not found" }, [], {
+          failed_phase: "preparing_audio",
+        })}
+      />,
+    );
+    expect(screen.getByText("Stopped while preparing audio")).toBeTruthy();
+  });
+
+  it("treats a canceled transcription as a choice, not as an error", () => {
+    render(<MeetingReader {...props({ status: "canceled" })} />);
+    expect(screen.getByText("You canceled this transcription")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
+  });
+
+  it("shows progress, the text so far, and Cancel while it runs", async () => {
+    const reader = props({ status: "processing" });
+    render(
+      <MeetingReader
+        {...reader}
+        live={{
+          progress: {
+            receivedAtMs: Date.now(),
+            payload: {
+              id: "m",
+              status: "processing",
+              phase: "transcribing",
+              segments_total: 12,
+              segments_done: 3,
+              processed_ms: 450_000,
+              duration_ms: 1_800_000,
+              elapsed_ms: 300_000,
+              eta_ms: 900_000,
+            },
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText("Transcribing")).toBeTruthy();
+    expect(screen.getByText("part 4 of 12 · about 15 min left")).toBeTruthy();
+    expect(screen.getByText("25%")).toBeTruthy();
+    expect(
+      screen.getByRole("log", { name: "Live transcript" }).textContent,
+    ).toContain("The first part.");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(reader.onCancel).toHaveBeenCalledOnce();
+  });
+
+  it("does not offer Resume for a meeting that is only waiting", () => {
+    render(<MeetingReader {...props({ status: "pending" }, [])} />);
+    expect(screen.getByText("Queued")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+  });
+
+  it("names each speaker once per paragraph", () => {
+    const reader = props({}, ["a b c"], {
+      speaker_turns: ["A", "A", "B"].map((speaker_id, index) => ({
+        speaker_id,
+        part_index: 0,
+        start_ms: index * 1_000,
+        end_ms: index * 1_000 + 900,
+        text: `Turn ${index}.`,
+      })),
+    });
+    reader.detail.transcript = "";
+    render(<MeetingReader {...reader} />);
+    expect(screen.getAllByText("Speaker A")).toHaveLength(1);
+    expect(screen.getAllByText("Speaker B")).toHaveLength(1);
+    playAt(1.2);
+    expect(playing()).toBe("Turn 1.");
+  });
+
+  it("keeps folder and visibility actions in the menu", async () => {
+    const reader = props();
+    render(<MeetingReader {...reader} />);
+    for (const [item, spy] of [
+      ["Show in Finder", reader.onOpenFolder],
+      ["Hide from list", reader.onSetHidden],
+    ] as const) {
+      await userEvent.click(
+        screen.getByRole("button", { name: "More actions" }),
+      );
+      await userEvent.click(screen.getByRole("menuitem", { name: item }));
+      expect(spy, item).toHaveBeenCalledOnce();
+    }
+    expect(screen.queryByText(/Delete/)).toBeNull();
+  });
+});

@@ -1,0 +1,85 @@
+import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+  SearchIcon,
+  XIcon,
+} from "lucide-react";
+import type { RefObject } from "react";
+import { IconButton } from "@/components/ui/icon-button";
+import { Input } from "@/components/ui/input";
+
+/** Find in transcript. Enter and Shift+Enter move between the matches. */
+export function FindBar({
+  inputRef,
+  query,
+  total,
+  position,
+  onQueryChange,
+  onMove,
+  onClose,
+}: {
+  inputRef: RefObject<HTMLInputElement | null>;
+  query: string;
+  total: number;
+  /** Index of the current match. */
+  position: number;
+  onQueryChange: (query: string) => void;
+  onMove: (step: 1 | -1) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div role="search" className="flex items-center gap-1">
+      <div className="relative w-64 max-[900px]:w-56">
+        <SearchIcon
+          aria-hidden="true"
+          className="absolute top-2 left-2.5 size-4 text-muted-foreground"
+        />
+        <Input
+          ref={inputRef}
+          autoFocus
+          aria-label="Find in transcript"
+          placeholder="Find in transcript"
+          value={query}
+          className="pr-16 pl-8"
+          onChange={(event) => onQueryChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Enter") onMove(event.shiftKey ? -1 : 1);
+            else if (event.key === "Escape") onClose();
+            else return;
+            event.preventDefault();
+          }}
+        />
+        <span
+          role="status"
+          className="absolute top-0 right-2.5 text-xs leading-8 text-muted-foreground tabular-nums"
+        >
+          {query.trim() === ""
+            ? ""
+            : total === 0
+              ? "No results"
+              : `${position + 1} of ${total}`}
+        </span>
+      </div>
+      <IconButton
+        label="Previous match"
+        shortcut="⇧⌘G"
+        disabled={total === 0}
+        onClick={() => onMove(-1)}
+      >
+        <ChevronUpIcon />
+      </IconButton>
+      <IconButton
+        label="Next match"
+        shortcut="⌘G"
+        disabled={total === 0}
+        onClick={() => onMove(1)}
+      >
+        <ChevronDownIcon />
+      </IconButton>
+      <IconButton label="Close find" shortcut="Esc" onClick={onClose}>
+        <XIcon />
+      </IconButton>
+    </div>
+  );
+}
