@@ -19,6 +19,7 @@ import type {
   RecentTranscript,
   SettingsPatch,
   TranscriptionCostEntry,
+  TranscriptionLanguage,
 } from "./types";
 import { mockModels } from "./app-state";
 
@@ -307,13 +308,21 @@ function transcriptFromSeed(now: Date, seed: CaptureSeed): RecentTranscript {
 
 /** Marks the models a demo user would plausibly have on disk. */
 function fixtureModels(): ModelDescriptor[] {
-  const installed = new Set(["whisper-medium", "whisper-turbo", "sensevoice-small"]);
+  const installed = new Set([
+    "whisper-medium",
+    "whisper-turbo",
+    "sensevoice-small",
+  ]);
   return mockModels().map((model) =>
     installed.has(model.id) ? { ...model, status: "installed" } : model,
   );
 }
 
-function usage(promptTokens: number, completionTokens: number, requests: number) {
+function usage(
+  promptTokens: number,
+  completionTokens: number,
+  requests: number,
+) {
   return {
     request_count: requests,
     prompt_tokens: promptTokens,
@@ -433,11 +442,24 @@ function fixtureRuns(
     iteration: 2,
     max_iterations: 3,
     message: "근거 표와 본문의 시각 표기를 맞추는 중",
-    detail: "1회차 평가에서 Chronological Details의 시각이 본문과 어긋난다는 지적이 있었습니다.",
+    detail:
+      "1회차 평가에서 Chronological Details의 시각이 본문과 어긋난다는 지적이 있었습니다.",
     error: null,
     progress: [
-      progressEvent(inFlightRunId, "preparing", "선택한 트랜스크립트를 정리했습니다", 0, 3),
-      progressEvent(inFlightRunId, "generating", "1회차 초안을 작성했습니다", 1, 3),
+      progressEvent(
+        inFlightRunId,
+        "preparing",
+        "선택한 트랜스크립트를 정리했습니다",
+        0,
+        3,
+      ),
+      progressEvent(
+        inFlightRunId,
+        "generating",
+        "1회차 초안을 작성했습니다",
+        1,
+        3,
+      ),
       progressEvent(
         inFlightRunId,
         "evaluating",
@@ -446,7 +468,13 @@ function fixtureRuns(
         3,
         "근거 표의 시각이 본문과 어긋납니다. 두 곳을 맞춰야 합니다.",
       ),
-      progressEvent(inFlightRunId, "refining", "지적된 부분을 수정하고 있습니다", 2, 3),
+      progressEvent(
+        inFlightRunId,
+        "refining",
+        "지적된 부분을 수정하고 있습니다",
+        2,
+        3,
+      ),
     ],
     model: fixtureModel,
     selected_count: 5,
@@ -476,9 +504,27 @@ function fixtureRuns(
     detail: null,
     error: "OpenRouter returned 429 Too Many Requests. Retry after 32s.",
     progress: [
-      progressEvent(failedRunId, "preparing", "선택한 트랜스크립트를 정리했습니다", 0, 3),
-      progressEvent(failedRunId, "generating", "1회차 초안을 요청했습니다", 1, 3),
-      progressEvent(failedRunId, "failed", "OpenRouter 요청이 실패했습니다", 1, 3),
+      progressEvent(
+        failedRunId,
+        "preparing",
+        "선택한 트랜스크립트를 정리했습니다",
+        0,
+        3,
+      ),
+      progressEvent(
+        failedRunId,
+        "generating",
+        "1회차 초안을 요청했습니다",
+        1,
+        3,
+      ),
+      progressEvent(
+        failedRunId,
+        "failed",
+        "OpenRouter 요청이 실패했습니다",
+        1,
+        3,
+      ),
     ],
     model: fixtureModel,
     selected_count: 2,
@@ -512,64 +558,117 @@ function progressEvent(
   };
 }
 
-function fixtureMeeting(
-  now: Date,
-  seed: {
-    id: string;
-    title: string;
-    daysAgo: number;
-    hour: number;
-    status: MeetingDetail["record"]["status"];
-    durationMs: number;
-    transcript: string;
-    progress?: MeetingDetail["record"]["progress"];
-    error?: string | null;
-  },
-): MeetingDetail {
+interface MeetingSeed {
+  id: string;
+  title: string;
+  daysAgo: number;
+  hour: number;
+  status: MeetingDetail["record"]["status"];
+  durationMs: number;
+  /** Finished parts, each a paragraph or `speaker: text` turns. */
+  parts?: Array<string | Array<[speaker: string, text: string]>>;
+  partsTotal?: number;
+  failedParts?: number;
+  model?: string;
+  language?: TranscriptionLanguage;
+  source?: string;
+  phase?: MeetingDetail["record"]["progress"]["phase"];
+  error?: string;
+  captureWarning?: string;
+}
+
+function fixtureMeeting(now: Date, seed: MeetingSeed): MeetingDetail {
   const createdAt = shiftDays(now, seed.daysAgo);
   createdAt.setHours(seed.hour, 0, 0, 0);
-  const updatedAt = new Date(createdAt.getTime() + 42 * 60 * 1_000);
-  const sourceFilename = `${seed.id}.m4a`;
   const configured = seed.status !== "recorded";
+  const parts = seed.parts ?? [];
+  const total = seed.partsTotal ?? parts.length;
+  const partMs = total > 0 ? seed.durationMs / total : 0;
+  const segments = Array.from({ length: total }, (_, index) => {
+    const part = parts[index];
+    return {
+      index,
+      start_ms: Math.round(index * partMs),
+      end_ms: Math.round((index + 1) * partMs),
+      status:
+        part !== undefined
+          ? ("completed" as const)
+          : index < parts.length + (seed.failedParts ?? 0)
+            ? ("failed" as const)
+            : ("pending" as const),
+      text:
+        typeof part === "string"
+          ? part
+          : (part ?? []).map(([, text]) => text).join(" "),
+      no_speech: false,
+    };
+  });
+  const speakerTurns = parts.flatMap((part, index) =>
+    typeof part === "string"
+      ? []
+      : part.map(([speaker, text], position) => ({
+          speaker_id: speaker,
+          part_index: index,
+          start_ms: Math.round((index + position / part.length) * partMs),
+          end_ms: Math.round((index + (position + 1) / part.length) * partMs),
+          text,
+        })),
+  );
+  const clock = (ms: number) => new Date(ms).toISOString().slice(11, 19);
+  const model = seed.model ?? "whisper-medium";
   return {
     record: {
       id: seed.id,
       title: seed.title,
-      source_filename: sourceFilename,
+      source_filename: seed.source ?? "Microphone + System Audio",
       status: seed.status,
       duration_ms: seed.durationMs,
       created_at: createdAt.toISOString(),
-      updated_at: updatedAt.toISOString(),
-      progress: seed.progress ?? {
-        segments_total: configured ? 12 : 0,
-        segments_done: seed.status === "completed" ? 12 : 0,
-        processed_ms: seed.status === "completed" ? seed.durationMs : 0,
-        elapsed_ms: configured ? 680_000 : 0,
+      updated_at: now.toISOString(),
+      progress: {
+        phase: seed.phase ?? null,
+        segments_total: total,
+        segments_done: parts.length,
+        processed_ms: Math.round(parts.length * partMs),
+        elapsed_ms: configured ? 420_000 : 0,
       },
-      model_id: "whisper-medium",
-      language: "auto",
+      model_id: model,
+      language: seed.language ?? "auto",
       error: seed.error ?? null,
-      capture_warning: null,
-      audio_file: sourceFilename,
+      capture_warning: seed.captureWarning ?? null,
+      audio_file: "audio.m4a",
       audio_format: "m4a",
       app_version: "browser-preview",
-      segments: [],
+      segments,
+      failed_phase: seed.status === "failed" ? "transcribing" : null,
+      failed_segments: seed.failedParts ?? 0,
       transcription_request: configured
         ? {
-            model_id: "whisper-medium",
-            language: "auto",
+            model_id: model,
+            language: seed.language ?? "auto",
             streaming_enabled: false,
-            speaker_separation_enabled: false,
+            speaker_separation_enabled: speakerTurns.length > 0,
           }
         : null,
-      speaker_turns: [],
-      api_audio_duration_ms: seed.status === "completed" ? seed.durationMs : 0,
+      speaker_turns: speakerTurns,
+      api_audio_duration_ms: 0,
       api_cost_microusd: 0,
-      api_request_count: configured ? 1 : 0,
+      api_request_count: 0,
       api_unpriced_request_count: 0,
     },
-    transcript: seed.transcript,
-    audio_path: `${saveRoot}/meetings/${seed.id}/${sourceFilename}`,
+    transcript:
+      speakerTurns.length > 0
+        ? speakerTurns
+            .map(
+              (turn) =>
+                `[${clock(turn.start_ms)}] Part ${turn.part_index + 1} · ${turn.speaker_id}: ${turn.text}`,
+            )
+            .join("\n")
+        : segments
+            .map((segment) => segment.text)
+            .filter(Boolean)
+            .join("\n"),
+    audio_path: `${saveRoot}/meetings/${seed.id}/audio.m4a`,
   };
 }
 
@@ -581,16 +680,24 @@ function fixtureMeetings(now: Date): MeetingDetail[] {
       daysAgo: 0,
       hour: 14,
       status: "processing",
-      durationMs: 3_660_000,
-      progress: {
-        phase: "transcribing",
-        segments_total: 12,
-        segments_done: 4,
-        processed_ms: 1_320_000,
-        elapsed_ms: 420_000,
-      },
-      transcript:
-        "The launch window remains the second week of August.\n\nThe team agreed to keep onboarding focused on capture, review, and sharing before adding more automation.",
+      durationMs: 1_020_000,
+      phase: "transcribing",
+      partsTotal: 12,
+      parts: [
+        "The launch window remains the second week of August. Nothing in the last review changed that, so today is about what we leave out, not about the date.",
+        "The team agreed to keep onboarding focused on capture, review, and sharing before adding more automation. Two of the five people we interviewed stopped at the permissions step, and that is where the next week of work goes.",
+        "가격 정책은 다음 주에 다시 이야기하기로 했습니다. 지금은 무료로 쓸 수 있는 범위를 먼저 정하고, 회의 녹음 시간에 제한을 둘지는 사용 기록을 본 뒤에 결정합니다.",
+        "Support asked for one page that explains where files are saved. We will write it together with the storage settings, because the wording has to match.",
+      ],
+    }),
+    fixtureMeeting(now, {
+      id: "fixture-meeting-queued",
+      title: "디자인 시스템 주간 회의",
+      daysAgo: 0,
+      hour: 11,
+      status: "pending",
+      durationMs: 1_860_000,
+      source: "design-weekly.m4a",
     }),
     fixtureMeeting(now, {
       id: "fixture-meeting-recorded",
@@ -599,7 +706,20 @@ function fixtureMeetings(now: Date): MeetingDetail[] {
       hour: 11,
       status: "recorded",
       durationMs: 2_940_000,
-      transcript: "",
+      source: "interview-onboarding.m4a",
+      captureWarning:
+        "System audio was unavailable, so only the microphone was recorded.",
+    }),
+    fixtureMeeting(now, {
+      id: "fixture-meeting-speakers",
+      title: "Weekly design sync",
+      daysAgo: 1,
+      hour: 10,
+      status: "completed",
+      durationMs: 512_000,
+      model: "openai-gpt-4o-transcribe-diarize",
+      language: "ko",
+      parts: fixtureSpeakerParts,
     }),
     fixtureMeeting(now, {
       id: "fixture-meeting-failed",
@@ -607,22 +727,109 @@ function fixtureMeetings(now: Date): MeetingDetail[] {
       daysAgo: 2,
       hour: 16,
       status: "failed",
-      durationMs: 4_080_000,
-      transcript: "The first half of the retrospective was saved successfully.",
-      error: "The provider connection ended before the next segment started.",
+      durationMs: 820_000,
+      partsTotal: 10,
+      failedParts: 1,
+      parts: [
+        "Let us start with what went well. The signed build was ready two days early, and the checklist caught the missing migration before anyone installed it.",
+        "What did not go well was the handover. The person on call learned about the release from the changelog, so the first hour went to reading instead of watching.",
+        "We will add one line to the checklist: name the person on call and confirm that they have read the plan.",
+      ],
+      error: "The provider closed the connection before the next part started.",
     }),
     fixtureMeeting(now, {
-      id: "fixture-meeting-completed",
-      title: "Weekly design sync",
-      daysAgo: 3,
-      hour: 10,
+      id: "fixture-meeting-canceled",
+      title: "채용 인터뷰 정리",
+      daysAgo: 2,
+      hour: 13,
+      status: "canceled",
+      durationMs: 1_540_000,
+      partsTotal: 18,
+      parts: [
+        "지원자는 최근 2년 동안 결제 화면을 맡았고, 실패했을 때 사용자가 무엇을 해야 하는지 알려 주는 문구에 가장 많은 시간을 썼다고 설명했습니다.",
+      ],
+    }),
+    fixtureMeeting(now, {
+      id: "fixture-meeting-long",
+      title:
+        "Quarterly planning with product, design, engineering, support, and the two partner teams from Busan",
+      daysAgo: 5,
+      hour: 9,
       status: "completed",
-      durationMs: 3_480_000,
-      transcript:
-        "We reviewed the new meeting workspace and agreed that progress should stay visible beside the transcript.\n\nThe live edge uses amber only while processing so the completed record remains calm and readable.",
+      durationMs: 4_080_000,
+      language: "en",
+      source: "quarterly-planning.wav",
+      parts: Array.from(
+        { length: 48 },
+        (_, index) => fixturePlanningNotes[index % fixturePlanningNotes.length],
+      ),
     }),
   ];
 }
+
+const fixtureSpeakerParts: Array<Array<[string, string]>> = [
+  [
+    ["A", "다들 들리시죠? 오늘은 회의록 화면부터 보겠습니다."],
+    [
+      "A",
+      "지난주에 정리한 대로 본문을 가장 크게 두고, 나머지는 뒤로 물렸어요.",
+    ],
+    [
+      "B",
+      "네, 본문 폭이 정해지니까 훨씬 읽기 편합니다. 다만 시간 표시는 조금 더 조용해도 될 것 같아요.",
+    ],
+    ["A", "좋아요. 시간은 왼쪽 여백에 작게 두겠습니다."],
+  ],
+  [
+    [
+      "A",
+      "그러면 재생할 때는 어떻게 보이나요? 말하는 문장이 바로 보여야 할 것 같은데요.",
+    ],
+    [
+      "B",
+      "지금 읽는 문장에만 옅은 배경을 깔았어요. 스크롤을 직접 움직이면 따라가기를 멈추고, 돌아오는 버튼이 나옵니다.",
+    ],
+    [
+      "C",
+      "That works for me. One question: does the button cover the text on a small window?",
+    ],
+    ["B", "플레이어 바로 위에 뜨기 때문에 본문을 가리는 건 한 줄 정도입니다."],
+  ],
+  [
+    [
+      "A",
+      "작은 창에서도 확인했어요. 760픽셀까지 줄여도 잘리는 부분은 없습니다.",
+    ],
+    ["C", "Good. Then the last open item is search."],
+    [
+      "C",
+      "People told us they remember a word, not a time, so finding a word has to be instant.",
+    ],
+  ],
+  [
+    [
+      "B",
+      "검색은 Command F로 열리고, 찾은 위치마다 표시가 됩니다. 다음 결과로 넘어가면 그 부분이 화면 가운데로 와요.",
+    ],
+    [
+      "A",
+      "그럼 다음 주까지 실제 회의 녹음으로 써 보고, 불편한 점만 모아서 다시 이야기합시다.",
+    ],
+    [
+      "C",
+      "Sounds good. I will bring two long recordings with several speakers.",
+    ],
+  ],
+];
+
+const fixturePlanningNotes = [
+  "The first topic is the number of people who come back in the second week. It moved from thirty one to thirty six percent, and most of that change came from people who recorded at least one meeting in their first three days.",
+  "Support would like fewer places where the same setting appears. They get about ten questions a week that are really one question asked in different words.",
+  "On engineering capacity, two people move to the recording pipeline for six weeks. During that time the integrations stay as they are, and we only fix what blocks somebody.",
+  "부산 팀에서는 회의실 마이크가 한 대뿐이라 멀리 앉은 사람의 목소리가 작게 들어온다고 합니다. 자동 볼륨 보정이 어디까지 해결해 주는지 먼저 확인하기로 했습니다.",
+  "We talked about whether summaries should be written automatically. The answer for now is no: people want to choose the moment, because some meetings are not meant to be summarized.",
+  "The decision is to keep one release a week. If a week has nothing worth shipping we skip it, and nobody has to explain why.",
+];
 
 /** Sample content for the browser preview, anchored to `now` so it stays current. */
 export function devFixtures(now: Date = new Date()): DevFixtures {
