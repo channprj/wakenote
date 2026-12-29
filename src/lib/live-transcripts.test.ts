@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { TranscriptEntry } from "./transcript-log";
 import {
+  latestTranscriptText,
   newestLiveTranscriptEntries,
-  newestTranscriptTextEntries,
   livePreviewPresentation,
 } from "./live-transcripts";
 import { mockModels } from "./app-state";
@@ -20,18 +20,17 @@ function entry(overrides: Partial<TranscriptEntry>): TranscriptEntry {
   };
 }
 
-describe("newestTranscriptTextEntries", () => {
-  it("keeps only the newest three distinct non-failed transcript texts", () => {
-    const selected = newestTranscriptTextEntries([
-      entry({ chunk_id: 1, text: "first" }),
-      entry({ chunk_id: 2, text: "second", audio_path: "/second.m4a" }),
-      entry({ chunk_id: 3, text: "second", audio_path: "/duplicate.m4a" }),
-      entry({ chunk_id: 4, status: "failed", text: "failed" }),
-      entry({ chunk_id: 5, text: "third" }),
-      entry({ chunk_id: 6, text: "fourth" }),
-    ]);
-
-    expect(selected.map((item) => item.text)).toEqual(["second", "third", "fourth"]);
+describe("latestTranscriptText", () => {
+  it("skips failed and empty rows", () => {
+    expect(
+      latestTranscriptText([
+        entry({ chunk_id: 1, text: "first" }),
+        entry({ chunk_id: 2, text: "second" }),
+        entry({ chunk_id: 3, status: "failed", text: "failed" }),
+        entry({ chunk_id: 4, status: "listening" }),
+      ]),
+    ).toBe("second");
+    expect(latestTranscriptText([])).toBe("");
   });
 });
 

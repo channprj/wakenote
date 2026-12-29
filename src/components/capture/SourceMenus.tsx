@@ -1,0 +1,158 @@
+import { AudioLinesIcon, ChevronDownIcon, MicIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  normalizeCaptureMicrophones,
+  rebindCaptureMicrophones,
+} from "@/lib/capture-controls";
+import {
+  formatModelLabel,
+  groupModelsByLocation,
+  isUsableModel,
+} from "@/lib/models";
+import type {
+  AppSettings,
+  MicrophoneDevice,
+  ModelDescriptor,
+} from "@/lib/types";
+
+function SourceMenu({
+  name,
+  icon,
+  value,
+  onManage,
+  manageLabel,
+  children,
+}: {
+  name: string;
+  icon: ReactNode;
+  value: string;
+  onManage: () => void;
+  manageLabel: string;
+  children: ReactNode;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          aria-label={`${name}: ${value}`}
+          className="max-w-64 min-w-0 shrink"
+        >
+          {icon}
+          <span className="truncate">{value}</span>
+          <ChevronDownIcon className="size-3! opacity-60" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-72">
+        {children}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onManage}>{manageLabel}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Switches the primary microphone and keeps the secondary one. */
+export function MicrophoneMenu({
+  settings,
+  microphones,
+  onPatch,
+  onManage,
+}: {
+  settings: AppSettings;
+  microphones: readonly MicrophoneDevice[];
+  onPatch: (patch: Partial<AppSettings>) => void;
+  onManage: () => void;
+}) {
+  const [primary, ...secondary] = rebindCaptureMicrophones(
+    settings.capture_microphones,
+    microphones,
+  );
+  return (
+    <SourceMenu
+      name="Microphone"
+      icon={<MicIcon data-icon="inline-start" />}
+      value={[primary, ...secondary].map((entry) => entry.label).join(" + ")}
+      onManage={onManage}
+      manageLabel="Microphone settings…"
+    >
+      <DropdownMenuLabel>Microphone</DropdownMenuLabel>
+      <DropdownMenuRadioGroup
+        value={primary.id}
+        onValueChange={(id) => {
+          const device = microphones.find((entry) => entry.id === id);
+          if (!device) return;
+          const { label, core_audio_uid } = device;
+          onPatch({
+            capture_microphones: normalizeCaptureMicrophones([
+              { id, label, core_audio_uid },
+              ...secondary,
+            ]),
+          });
+        }}
+      >
+        {microphones.map((device) => (
+          <DropdownMenuRadioItem
+            key={device.id}
+            value={device.id}
+            disabled={!device.available}
+          >
+            <span className="truncate">{device.label}</span>
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </SourceMenu>
+  );
+}
+
+/** Switches the transcription model among the ones that can run now. */
+export function ModelMenu({
+  selectedModelId,
+  models,
+  onPatch,
+  onManage,
+}: {
+  selectedModelId: string;
+  models: ModelDescriptor[];
+  onPatch: (patch: Partial<AppSettings>) => void;
+  onManage: () => void;
+}) {
+  return (
+    <SourceMenu
+      name="Transcription model"
+      icon={<AudioLinesIcon data-icon="inline-start" />}
+      value={formatModelLabel(selectedModelId, models)}
+      onManage={onManage}
+      manageLabel="Get more models…"
+    >
+      <DropdownMenuRadioGroup
+        value={selectedModelId}
+        onValueChange={(selected_model) => onPatch({ selected_model })}
+      >
+        {groupModelsByLocation(models.filter(isUsableModel)).map((group) => (
+          <div key={group.kind} role="group" aria-label={group.label}>
+            <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
+            {group.models.map((model) => (
+              <DropdownMenuRadioItem key={model.id} value={model.id}>
+                <span className="truncate">{model.display_name}</span>
+              </DropdownMenuRadioItem>
+            ))}
+          </div>
+        ))}
+      </DropdownMenuRadioGroup>
+    </SourceMenu>
+  );
+}

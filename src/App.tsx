@@ -50,9 +50,11 @@ import { useBackendEvents } from "./hooks/use-backend-events";
 import { appearanceFromSettings, applyAppearance } from "./lib/appearance";
 import {
   inputAvailability,
+  isInputRunning,
   startLiveCaptureDisabledReason,
 } from "./lib/capture-controls";
-import { newestTranscriptTextEntries } from "./lib/live-transcripts";
+import { latestTranscriptText } from "./lib/live-transcripts";
+import { isUsableModel } from "./lib/models";
 import type { PrimaryRoute, SettingsSection } from "./lib/navigation";
 import {
   missingPermissions,
@@ -61,7 +63,10 @@ import {
 } from "./lib/permission-guidance";
 import * as backend from "./lib/tauri-client";
 import { textRoute } from "./lib/text-route";
-import { formatLocalTimestamp } from "./lib/transcript-history";
+import {
+  formatLocalTimestamp,
+  transcriptSourceLabel,
+} from "./lib/transcript-history";
 import type { TranscriptEntry } from "./lib/transcript-log";
 import type { AppSnapshot } from "./lib/types";
 import { shouldHandleFrontendHideShortcut } from "./lib/window-shortcuts";
@@ -71,7 +76,6 @@ const TranscriptionCostsPage = lazy(
 );
 
 const LAUNCH_AUTO_START_WINDOW_MS = 130_000;
-const USABLE_MODEL_STATUSES = ["ready", "installed", "unloaded"];
 
 function transcriptEntriesFromRecent(
   recentTranscripts: AppSnapshot["recent_transcripts"],
@@ -80,6 +84,7 @@ function transcriptEntriesFromRecent(
     chunk_id: -1 - index,
     status: "final",
     text: transcript.text,
+    source_label: transcriptSourceLabel(transcript),
     started_at: transcript.recorded_at,
     recorded_at: transcript.recorded_at,
     audio_path: transcript.audio_path,
@@ -291,14 +296,12 @@ export default function App() {
     [snapshot.recent_transcripts, transcriptLog],
   );
   const latestText = useMemo(
-    () => newestTranscriptTextEntries(transcriptEntries).at(-1)?.text ?? "",
+    () => latestTranscriptText(transcriptEntries),
     [transcriptEntries],
   );
   const canProcessTranscription = useMemo(() => {
     const usable = new Set(
-      models
-        .filter((model) => USABLE_MODEL_STATUSES.includes(model.status))
-        .map((model) => model.id),
+      models.filter(isUsableModel).map((model) => model.id),
     );
     return (
       !settings.pause_all &&
@@ -385,7 +388,7 @@ export default function App() {
     status,
     inputAvailability(settings, snapshot.microphones).canStart,
   );
-  const live = status.live_input_active;
+  const live = isInputRunning(status);
 
   const commandActions: CommandAction[] = [
     live
@@ -468,7 +471,6 @@ export default function App() {
         busy={busy}
         onStart={() => void startCapture()}
         onStop={stopCapture}
-        onRefresh={() => void refresh()}
         onPatch={(patch) => void patchSettings(patch)}
         onOpenSettings={openSettings}
         onNavigate={navigate}

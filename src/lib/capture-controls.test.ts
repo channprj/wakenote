@@ -6,7 +6,6 @@ import {
   normalizeCaptureMicrophones,
   rebindCaptureMicrophones,
   startLiveCaptureDisabledReason,
-  stopLiveCaptureDisabledReason,
 } from "./capture-controls";
 
 const startSettings: Pick<AppSettings, "pause_all" | "recording_enabled"> = {
@@ -121,9 +120,6 @@ describe("capture controls", () => {
     expect(
       startLiveCaptureDisabledReason(startSettings, stoppedStatus, false),
     ).toBe("No microphone available");
-    expect(stopLiveCaptureDisabledReason({ live_input_active: false })).toBe(
-      "Input is not running",
-    );
   });
 });
 

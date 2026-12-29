@@ -4,6 +4,7 @@ import {
   type LiveWaveformState,
 } from "@/components/audio/LiveWaveform";
 import { Button } from "@/components/ui/button";
+import { isInputRunning } from "@/lib/capture-controls";
 import type { StatusTone } from "@/lib/status-summary";
 import type { AppStatus, DictationStage } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -18,7 +19,10 @@ const DOT: Record<StatusTone, string> = {
 };
 
 export function liveCapsuleState(
-  status: Pick<AppStatus, "tray_state" | "live_input_active">,
+  status: Pick<
+    AppStatus,
+    "tray_state" | "live_input_active" | "runtime_warning"
+  >,
   dictation: DictationStage,
 ): { label: string; tone: StatusTone; waveform: LiveWaveformState } {
   if (dictation === "recording") {
@@ -27,7 +31,7 @@ export function liveCapsuleState(
   if (dictation === "transcribing") {
     return { label: "Writing dictation", tone: "primary", waveform: "idle" };
   }
-  if (status.live_input_active) {
+  if (isInputRunning(status)) {
     return status.tray_state === "recording"
       ? { label: "Recording", tone: "primary", waveform: "recording" }
       : { label: "Listening", tone: "success", waveform: "listening" };
@@ -38,7 +42,7 @@ export function liveCapsuleState(
   if (status.tray_state === "paused") {
     return { label: "Paused", tone: "warning", waveform: "idle" };
   }
-  if (status.tray_state === "error") {
+  if (status.tray_state === "error" || status.live_input_active) {
     return { label: "Needs attention", tone: "danger", waveform: "idle" };
   }
   return { label: "Mic off", tone: "neutral", waveform: "idle" };
@@ -56,7 +60,7 @@ export function LiveCapsule({
   onCancelDictation,
   onOpenCapture,
 }: {
-  status: Pick<AppStatus, "tray_state" | "live_input_active">;
+  status: Parameters<typeof liveCapsuleState>[0];
   dictation: DictationStage;
   latestText: string;
   busy: boolean;
@@ -68,7 +72,7 @@ export function LiveCapsule({
 }) {
   const state = liveCapsuleState(status, dictation);
   const dictating = dictation === "recording" || dictation === "transcribing";
-  const live = status.live_input_active;
+  const live = isInputRunning(status);
   const text = latestText.trim();
   return (
     <section

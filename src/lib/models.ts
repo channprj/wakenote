@@ -39,6 +39,13 @@ export function formatModelLabel(
   return modelId;
 }
 
+const USABLE_STATUSES: readonly string[] = ["ready", "installed", "unloaded"];
+
+/** Can transcribe now, although it may have to load first. */
+export function isUsableModel(model: Pick<ModelDescriptor, "status">) {
+  return USABLE_STATUSES.includes(model.status);
+}
+
 export function modelSupportsContext(
   model: ModelDescriptor,
   context: TranscriptionContext,
@@ -54,7 +61,7 @@ export function isMeetingTranscriptionModel(model: ModelDescriptor) {
   return (
     modelSupportsContext(model, "meeting") &&
     (model.capabilities.file_transcription || model.capabilities.realtime) &&
-    ["ready", "installed", "unloaded"].includes(model.status)
+    isUsableModel(model)
   );
 }
 

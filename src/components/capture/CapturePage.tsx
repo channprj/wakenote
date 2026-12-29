@@ -1,51 +1,24 @@
-import {
-  AudioLinesIcon,
-  PlayIcon,
-  RefreshCwIcon,
-  Settings2Icon,
-  SquareIcon,
-} from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ArrowRightIcon, MicIcon, SquareIcon } from "lucide-react";
+import { LiveWaveform } from "@/components/audio/LiveWaveform";
+import { liveCapsuleState } from "@/components/shell/LiveCapsule";
+import { Page } from "@/components/shell/Page";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
-import { StatusBadge } from "@/components/ui/status-badge";
-import { useWaveformHistory } from "@/hooks/use-waveform-history";
+import type { ActivityAttention } from "@/lib/activity-attention";
 import {
   inputAvailability,
-  isLiveInputStreamErrored,
+  isInputRunning,
   startLiveCaptureDisabledReason,
-  stopLiveCaptureDisabledReason,
 } from "@/lib/capture-controls";
-import { useLiveStatus } from "@/lib/live-levels";
-import { calibrationSettingsPatch } from "@/lib/calibration";
-import { resetRecordingSettingsPatch } from "@/lib/recording-settings";
-import {
-  captureStatusPresentation,
-  trayStateBadgeTone,
-} from "@/lib/status-summary";
-import { humanizeTrayState } from "@/lib/transcript-history";
+import { captureNotices } from "@/lib/capture-notices";
+import { livePreviewPresentation } from "@/lib/live-transcripts";
+import type { PrimaryRoute, SettingsSection } from "@/lib/navigation";
 import type { TranscriptEntry } from "@/lib/transcript-log";
 import type { AppSettings, AppSnapshot } from "@/lib/types";
-import { livePreviewPresentation } from "@/lib/live-transcripts";
-import type { ActivityAttention } from "@/lib/activity-attention";
-import { Page } from "@/components/shell/Page";
-import type { PrimaryRoute, SettingsSection } from "@/lib/navigation";
-import { Onboarding } from "@/components/Onboarding";
+import { CaptureNotices } from "./CaptureNotices";
 import { LiveTranscriptList } from "./LiveTranscriptList";
-import { QuickCalibration } from "./QuickCalibration";
-import {
-  RecorderWaveform,
-  type RecorderWaveformState,
-} from "./RecorderWaveform";
+import { SensitivityPopover } from "./SensitivityPopover";
+import { MicrophoneMenu, ModelMenu } from "./SourceMenus";
 
 export interface CapturePageProps {
   snapshot: AppSnapshot;
@@ -54,7 +27,6 @@ export interface CapturePageProps {
   busy: boolean;
   onStart: () => void;
   onStop: () => void;
-  onRefresh: () => void;
   onPatch: (patch: Partial<AppSettings>) => void;
   onOpenSettings: (section: SettingsSection, label?: string) => void;
   onNavigate: (route: PrimaryRoute) => void;
@@ -67,192 +39,178 @@ export function CapturePage({
   busy,
   onStart,
   onStop,
-  onRefresh,
   onPatch,
   onOpenSettings,
+  onNavigate,
 }: CapturePageProps) {
-  const { settings, microphones } = snapshot;
-  const status = useLiveStatus(snapshot.status);
-  const recording = status.tray_state === "recording";
-  const waveform = useWaveformHistory(recording);
-  const input = inputAvailability(settings, microphones);
-  const streamErrored = isLiveInputStreamErrored(status);
-  const showStop = status.live_input_active && !streamErrored;
+  const { settings, status, microphones, models } = snapshot;
+  const running = isInputRunning(status);
+  const state = liveCapsuleState(status, "idle");
   const startReason = startLiveCaptureDisabledReason(
     settings,
     status,
-    input.canStart,
+    inputAvailability(settings, microphones).canStart,
   );
-  const stopReason = stopLiveCaptureDisabledReason(status);
-  const presentation = captureStatusPresentation(snapshot, activityAttention);
-  const previewPresentation = livePreviewPresentation(
-    settings.selected_model,
-    snapshot.models,
-  );
-  const waveformState: RecorderWaveformState = recording
-    ? "recording"
-    : waveform.phase === "decaying"
-      ? "decaying"
-      : status.live_input_active
-        ? "listening"
-        : "idle";
-  const currentDbfs = status.live_input_active
-    ? status.level.current_dbfs
-    : -120;
-  const peakDbfs = status.live_input_active ? status.level.peak_dbfs : -120;
+  const guidance = captureGuidance(snapshot, startReason);
+  const preview = livePreviewPresentation(settings.selected_model, models);
+  const previewDiffers =
+    settings.transcription_enabled &&
+    preview.previewModelId !== settings.selected_model;
 
   return (
-    <Page
-      slot="capture"
-      title="Capture"
-      actions={
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={busy}
-          onClick={onRefresh}
-        >
-          {busy ? (
-            <Spinner data-icon="inline-start" />
-          ) : (
-            <RefreshCwIcon data-icon="inline-start" />
-          )}
-          Refresh
-        </Button>
-      }
-    >
-      <div className="grid gap-4">
-        <Onboarding
-          settings={settings}
-          models={snapshot.models}
-          microphones={microphones}
-        />
+    <Page slot="capture" title="Capture" width="narrow">
+      <CaptureNotices
+        notices={captureNotices(snapshot, activityAttention)}
+        onOpen={(target) =>
+          target === "activity" ? onNavigate(target) : onOpenSettings(target)
+        }
+      />
 
-        {presentation.warning ? (
-          <Alert
-            data-tone={presentation.warning.tone}
-            variant={
-              presentation.warning.tone === "danger" ? "destructive" : "default"
-            }
-          >
-            <AudioLinesIcon />
-            <AlertTitle>Capture attention required</AlertTitle>
-            <AlertDescription>{presentation.warning.message}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        <Card data-slot="recorder-card" className="recorder-card">
-          <CardHeader>
-            <CardTitle>{presentation.headline}</CardTitle>
-            <CardDescription className="overflow-wrap-anywhere">
-              {input.activeLabel} · {status.active_model} ·{" "}
-              {settings.threshold_dbfs} dBFS
-            </CardDescription>
-            <CardAction>
-              <StatusBadge tone={trayStateBadgeTone(status.tray_state)}>
-                {humanizeTrayState(status.tray_state)}
-              </StatusBadge>
-            </CardAction>
-          </CardHeader>
-          <CardContent>
-            <RecorderWaveform
-              levels={waveform.levels}
-              currentDbfs={currentDbfs}
-              peakDbfs={peakDbfs}
-              thresholdDbfs={settings.threshold_dbfs}
-              state={waveformState}
-            />
-            {input.warning ? (
-              <Alert
-                data-tone={input.warningTone}
-                variant={
-                  input.warningTone === "danger" ? "destructive" : "default"
-                }
-              >
-                <AudioLinesIcon />
-                <AlertTitle>
-                  {input.warningTone === "danger"
-                    ? "Input unavailable"
-                    : "Input fallback"}
-                </AlertTitle>
-                <AlertDescription>{input.warning}</AlertDescription>
-              </Alert>
-            ) : null}
-          </CardContent>
-          <CardFooter className="recorder-card__footer">
-            {showStop ? (
-              <Button
-                type="button"
-                size="lg"
-                variant="destructive"
-                disabled={busy || stopReason !== null}
-                title={
-                  busy
-                    ? "Capture action in progress"
-                    : (stopReason ?? undefined)
-                }
-                onClick={onStop}
-              >
-                <SquareIcon data-icon="inline-start" />
-                Stop Input
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                size="lg"
-                disabled={busy || startReason !== null}
-                title={
-                  busy
-                    ? "Capture action in progress"
-                    : (startReason ?? undefined)
-                }
-                onClick={onStart}
-              >
-                <PlayIcon data-icon="inline-start" />
-                Start Input
-              </Button>
-            )}
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => onOpenSettings("audio")}
+      <section aria-label="Recorder" className="pt-3">
+        <div className="flex items-start gap-4">
+          <div className="min-w-0 flex-1">
+            <h2
+              key={state.label}
+              data-tone={state.tone}
+              className="animate-page-in text-3xl font-semibold tracking-[-0.02em]"
             >
-              <Settings2Icon data-icon="inline-start" />
-              Audio settings
-            </Button>
-          </CardFooter>
-        </Card>
+              {state.label}
+            </h2>
+            <p
+              role="status"
+              className="mt-1 flex min-h-7 flex-wrap items-center gap-x-2 text-base text-muted-foreground"
+            >
+              {guidance.text}
+              {guidance.fix ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="link"
+                  className="px-0 text-base"
+                  onClick={() => guidance.fix && onPatch(guidance.fix.patch)}
+                >
+                  {guidance.fix.label}
+                </Button>
+              ) : null}
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="lg"
+            variant={running ? "secondary" : "default"}
+            disabled={busy || (!running && startReason !== null)}
+            onClick={running ? onStop : onStart}
+            className="mt-0.5 min-w-34"
+          >
+            {busy ? (
+              <Spinner data-icon="inline-start" />
+            ) : running ? (
+              <SquareIcon
+                data-icon="inline-start"
+                className="size-3.5! fill-current"
+              />
+            ) : (
+              <MicIcon data-icon="inline-start" />
+            )}
+            {running ? "Stop input" : "Start input"}
+          </Button>
+        </div>
 
-        <Card
-          size="sm"
-          data-slot="live-transcript-card"
-          className="live-transcript-card"
+        <LiveWaveform state={state.waveform} className="mt-4 h-24" />
+
+        <div
+          role="group"
+          aria-label="Input options"
+          className="-mx-2.5 mt-3 flex min-w-0 flex-wrap items-center gap-1"
         >
-          <CardHeader>
-            <CardTitle>Live transcript</CardTitle>
-            <CardDescription>{previewPresentation.description}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <LiveTranscriptList
-              entries={transcriptEntries}
-              liveActive={status.live_input_active}
-            />
-          </CardContent>
-        </Card>
+          <MicrophoneMenu
+            settings={settings}
+            microphones={microphones}
+            onPatch={onPatch}
+            onManage={() => onOpenSettings("audio")}
+          />
+          <ModelMenu
+            selectedModelId={settings.selected_model}
+            models={models}
+            onPatch={onPatch}
+            onManage={() => onOpenSettings("models")}
+          />
+          <SensitivityPopover
+            thresholdDbfs={settings.threshold_dbfs}
+            status={status}
+            onPatch={onPatch}
+            onManage={() => onOpenSettings("audio")}
+          />
+        </div>
+      </section>
 
-        <QuickCalibration
-          settings={settings}
-          status={status}
-          onApplyThreshold={(thresholdDbfs) =>
-            onPatch(calibrationSettingsPatch(thresholdDbfs))
-          }
-          onResetRecordingSettings={() =>
-            onPatch(resetRecordingSettingsPatch())
-          }
-        />
-      </div>
+      <section aria-labelledby="capture-latest" className="mt-8 border-t pt-5">
+        <div className="mb-1 flex items-center justify-between gap-3">
+          <h2 id="capture-latest" className="text-base font-semibold">
+            Latest
+          </h2>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="-mr-2.5"
+            onClick={() => onNavigate("transcripts")}
+          >
+            All transcripts
+            <ArrowRightIcon data-icon="inline-end" />
+          </Button>
+        </div>
+        {previewDiffers ? (
+          <p className="mb-2 text-xs text-muted-foreground">
+            {preview.description}
+          </p>
+        ) : null}
+        <LiveTranscriptList entries={transcriptEntries} liveActive={running} />
+      </section>
     </Page>
   );
+}
+
+/** One sentence on what happens next, and the switch that unblocks it. */
+function captureGuidance(
+  { settings, status, queue }: AppSnapshot,
+  startReason: string | null,
+): {
+  text: string;
+  fix?: { label: string; patch: Partial<AppSettings> };
+} {
+  if (settings.pause_all) {
+    return {
+      text: "All capture is paused.",
+      fix: { label: "Resume", patch: { pause_all: false } },
+    };
+  }
+  if (!settings.recording_enabled) {
+    return {
+      text: "Recording is turned off.",
+      fix: { label: "Turn on", patch: { recording_enabled: true } },
+    };
+  }
+  if (!settings.transcription_enabled) {
+    return {
+      text: "Transcription is off, so only audio is saved.",
+      fix: { label: "Turn on", patch: { transcription_enabled: true } },
+    };
+  }
+  if (isInputRunning(status)) {
+    return {
+      text:
+        status.tray_state === "recording"
+          ? "Recording until the next pause."
+          : "Recording starts when someone speaks.",
+    };
+  }
+  if (startReason) return { text: `${startReason}.` };
+  const waiting = queue.pending_count + queue.running_count;
+  if (status.tray_state === "transcribing" && waiting > 0) {
+    return {
+      text: `${waiting} ${waiting === 1 ? "recording" : "recordings"} left to transcribe.`,
+    };
+  }
+  return { text: "WakeNote records speech and skips the silence." };
 }

@@ -322,7 +322,9 @@ export function seedBrowserFixtures(fixtures: DevFixtures) {
     ...browserSnapshot,
     settings: { ...browserSnapshot.settings, ...fixtures.settings },
     models: fixtures.models,
-    recent_transcripts: fixtures.transcripts,
+    recent_transcripts: [...fixtures.transcripts].sort((left, right) =>
+      right.recorded_at.localeCompare(left.recorded_at),
+    ),
   };
   browserOpenRouterApiKey = fixtures.openrouterApiKey;
   browserOpenAiApiKey = fixtures.openaiApiKey;

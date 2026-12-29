@@ -1,0 +1,333 @@
+// @vitest-environment jsdom
+
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockSnapshot } from "@/lib/app-state";
+import { publishLiveLevels } from "@/lib/live-levels";
+import type { TranscriptEntry } from "@/lib/transcript-log";
+import type { AppSnapshot } from "@/lib/types";
+import { LONG_CONTENT } from "@/test-fixtures/long-content";
+import { installSettingsDom } from "@/test-fixtures/settings-harness";
+import { CapturePage } from "./CapturePage";
+
+beforeEach(installSettingsDom);
+afterEach(() => {
+  cleanup();
+  publishLiveLevels(null);
+  vi.useRealTimers();
+});
+
+function capture(overrides: Partial<ComponentProps<typeof CapturePage>> = {}) {
+  const props = {
+    snapshot: listening(false),
+    activityAttention: null,
+    transcriptEntries: [],
+    busy: false,
+    onStart: vi.fn(),
+    onStop: vi.fn(),
+    onPatch: vi.fn(),
+    onOpenSettings: vi.fn(),
+    onNavigate: vi.fn(),
+    ...overrides,
+  };
+  const view = render(<CapturePage {...props} />);
+  return {
+    ...props,
+    show: (snapshot: AppSnapshot) =>
+      view.rerender(<CapturePage {...props} snapshot={snapshot} />),
+  };
+}
+
+function listening(active: boolean): AppSnapshot {
+  const snapshot = mockSnapshot();
+  snapshot.settings.save_root_confirmed = true;
+  snapshot.status.live_input_active = active;
+  snapshot.status.tray_state = active ? "listening" : "idle";
+  snapshot.status.level = {
+    current_dbfs: -52,
+    peak_dbfs: -48,
+    noise_floor_dbfs: -55,
+    suggested_threshold_dbfs: active ? -43.4 : -90,
+  };
+  for (const model of snapshot.models) model.status = "ready";
+  return snapshot;
+}
+
+const transcript: TranscriptEntry = {
+  chunk_id: 7,
+  status: "partial",
+  text: "현재 문장",
+  started_at: "2026-07-15T00:00:00Z",
+  recorded_at: "2026-07-15T00:00:00Z",
+  audio_path: null,
+  error: null,
+};
+
+describe("recording", () => {
+  it("starts and stops input with one button", () => {
+    const { onStart, onStop, show } = capture();
+    screen.getByRole("heading", { name: "Mic off" });
+    fireEvent.click(screen.getByRole("button", { name: "Start input" }));
+    expect(onStart).toHaveBeenCalledOnce();
+
+    show(listening(true));
+    screen.getByRole("heading", { name: "Listening" });
+    expect(screen.queryByRole("button", { name: "Start input" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Stop input" }));
+    expect(onStop).toHaveBeenCalledOnce();
+  });
+
+  it("offers a restart when the input stream broke", () => {
+    const snapshot = listening(true);
+    snapshot.status.runtime_warning =
+      "Live input stream error: default input stream disconnected";
+    capture({ snapshot });
+
+    screen.getByRole("heading", { name: "Needs attention" });
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Start input" })
+        .disabled,
+    ).toBe(false);
+  });
+
+  it("says why input cannot start", () => {
+    const snapshot = listening(false);
+    snapshot.microphones = [];
+    const { onOpenSettings } = capture({ snapshot });
+
+    screen.getByText("No microphone available.");
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Start input" })
+        .disabled,
+    ).toBe(true);
+    fireEvent.click(
+      within(screen.getByRole("alert")).getByRole("button", {
+        name: "Audio settings",
+      }),
+    );
+    expect(onOpenSettings).toHaveBeenCalledWith("audio");
+  });
+
+  it.each([
+    [{ pause_all: true }, "Resume", { pause_all: false }],
+    [{ recording_enabled: false }, "Turn on", { recording_enabled: true }],
+    [
+      { transcription_enabled: false },
+      "Turn on",
+      { transcription_enabled: true },
+    ],
+  ])("turns %j back on from the page", (settings, name, patch) => {
+    const snapshot = listening(false);
+    Object.assign(snapshot.settings, settings);
+    const { onPatch } = capture({ snapshot });
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(onPatch).toHaveBeenCalledWith(patch);
+  });
+});
+
+describe("input options", () => {
+  it("switches the primary microphone and keeps the secondary", async () => {
+    const user = userEvent.setup();
+    const snapshot = listening(false);
+    snapshot.settings.capture_microphones = [
+      { id: "wired", label: "Wired" },
+      { id: "wireless", label: "Wireless" },
+    ];
+    snapshot.microphones = ["Wired", "Wireless", "Studio"].map((label) => ({
+      id: label.toLowerCase(),
+      label,
+      available: true,
+      fallback: false,
+    }));
+    const { onPatch } = capture({ snapshot });
+
+    await user.click(
+      screen.getByRole("button", { name: "Microphone: Wired + Wireless" }),
+    );
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: "Studio" }),
+    );
+    expect(onPatch).toHaveBeenCalledWith({
+      capture_microphones: [
+        { id: "studio", label: "Studio" },
+        { id: "wireless", label: "Wireless" },
+      ],
+    });
+  });
+
+  it("offers only models that can run", async () => {
+    const user = userEvent.setup();
+    const snapshot = listening(false);
+    const [missing, ready] = snapshot.models.filter(
+      (model) => model.id !== snapshot.settings.selected_model,
+    );
+    missing.status = "missing";
+    const { onPatch } = capture({ snapshot });
+
+    await user.click(
+      screen.getByRole("button", { name: /^Transcription model:/ }),
+    );
+    expect(
+      screen.queryByRole("menuitemradio", { name: missing.display_name }),
+    ).toBeNull();
+    await user.click(
+      screen.getByRole("menuitemradio", { name: ready.display_name }),
+    );
+    expect(onPatch).toHaveBeenCalledWith({ selected_model: ready.id });
+  });
+});
+
+describe("calibration", () => {
+  function openCalibration(snapshot = listening(true)) {
+    vi.useFakeTimers();
+    const view = capture({ snapshot });
+    fireEvent.click(screen.getByRole("button", { name: /^Sensitivity:/ }));
+    return view;
+  }
+
+  it("applies the newest suggested threshold after ten seconds", () => {
+    const { onPatch } = openCalibration();
+    fireEvent.click(screen.getByRole("button", { name: "Calibrate" }));
+    act(() => vi.advanceTimersByTime(9_000));
+    expect(onPatch).not.toHaveBeenCalled();
+
+    publishLiveLevels({
+      microphone_captures: [],
+      level: {
+        current_dbfs: -50,
+        peak_dbfs: -40,
+        noise_floor_dbfs: -58,
+        suggested_threshold_dbfs: -46.2,
+      },
+    });
+    act(() => vi.advanceTimersByTime(1_250));
+    expect(onPatch).toHaveBeenCalledOnce();
+    expect(onPatch).toHaveBeenCalledWith({
+      threshold_dbfs: -46,
+      calibration_completed: true,
+    });
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(onPatch).toHaveBeenCalledOnce();
+  });
+
+  it("keeps measuring while the popover is closed", () => {
+    const { onPatch } = openCalibration();
+    fireEvent.click(screen.getByRole("button", { name: "Calibrate" }));
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    act(() => vi.advanceTimersByTime(10_250));
+    expect(onPatch).toHaveBeenCalledWith({
+      threshold_dbfs: -43,
+      calibration_completed: true,
+    });
+  });
+
+  it("changes nothing when input stops before the end", () => {
+    const { onPatch, show } = openCalibration();
+    fireEvent.click(screen.getByRole("button", { name: "Calibrate" }));
+    act(() => vi.advanceTimersByTime(4_000));
+    show(listening(false));
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(onPatch).not.toHaveBeenCalled();
+    screen.getByText(/Nothing changed/);
+  });
+
+  it("needs live input", () => {
+    openCalibration(listening(false));
+    expect(screen.queryByRole("button", { name: "Calibrate" })).toBeNull();
+    screen.getByText(/Start input to calibrate/);
+  });
+});
+
+describe("latest transcripts", () => {
+  const rows = () =>
+    within(screen.getByRole("list", { name: "Latest transcripts" }))
+      .getAllByRole("listitem")
+      .map((row) => row.textContent);
+
+  it("puts the words being spoken first", () => {
+    capture({
+      transcriptEntries: [
+        {
+          ...transcript,
+          chunk_id: 1,
+          status: "final",
+          text: "먼저 끝난 문장",
+          recorded_at: new Date(2026, 6, 15, 2, 30).toISOString(),
+        },
+        { ...transcript, text: LONG_CONTENT.korean },
+      ],
+    });
+    const [live, finished] = rows();
+    expect(live).toContain("Live");
+    expect(live).toContain(LONG_CONTENT.korean);
+    expect(finished).toContain("July 15");
+    expect(finished).toContain("02:30");
+    expect(finished).toContain("먼저 끝난 문장");
+  });
+
+  it("names the source only when there is more than one", () => {
+    const wired = { ...transcript, source_key: "a", source_label: "Wired" };
+    capture({ transcriptEntries: [wired] });
+    expect(rows()[0]).not.toContain("Wired");
+    cleanup();
+
+    capture({
+      transcriptEntries: [
+        wired,
+        { ...transcript, source_key: "b", source_label: "Wireless" },
+      ],
+    });
+    expect(rows()[0]).toContain("Wireless");
+    expect(rows()[1]).toContain("Wired");
+  });
+
+  it("keeps the last preview when the final pass failed", () => {
+    capture({
+      transcriptEntries: [
+        { ...transcript, status: "failed", error: "final pass failed" },
+      ],
+    });
+    expect(rows()[0]).toContain("Needs review");
+    expect(rows()[0]).toContain("현재 문장");
+  });
+
+  it("shows a waiting row, and an empty state before any speech", () => {
+    capture({
+      transcriptEntries: [{ ...transcript, status: "listening", text: "" }],
+    });
+    expect(rows()[0]).toContain("Waiting for speech");
+    cleanup();
+
+    capture();
+    screen.getByText("No transcripts yet");
+  });
+
+  it("opens the full history", () => {
+    const { onNavigate } = capture();
+    fireEvent.click(screen.getByRole("button", { name: "All transcripts" }));
+    expect(onNavigate).toHaveBeenCalledWith("transcripts");
+  });
+
+  it("explains when another model writes the live preview", () => {
+    const snapshot = listening(false);
+    snapshot.settings.selected_model = "qwen3-asr-1.7b";
+    for (const model of snapshot.models) {
+      model.status = ["qwen3-asr-1.7b", "whisper-turbo"].includes(model.id)
+        ? "ready"
+        : "missing";
+    }
+    capture({ snapshot });
+    screen.getByText(
+      "Live preview uses Whisper Turbo; final transcription remains Qwen3-ASR 1.7B.",
+    );
+  });
+});

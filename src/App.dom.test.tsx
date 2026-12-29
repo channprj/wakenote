@@ -387,7 +387,7 @@ describe("explicit action permission guidance", () => {
     render(<App />);
 
     await user.click(
-      await screen.findByRole("button", { name: "Start Input" }),
+      await screen.findByRole("button", { name: "Start input" }),
     );
 
     expect(
@@ -409,7 +409,7 @@ describe("explicit action permission guidance", () => {
     render(<App />);
 
     await user.click(
-      await screen.findByRole("button", { name: "Start Input" }),
+      await screen.findByRole("button", { name: "Start input" }),
     );
 
     await waitFor(() => expect(mocks.startLiveCapture).toHaveBeenCalledOnce());

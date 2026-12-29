@@ -1,40 +1,17 @@
 import type { TranscriptEntry } from "./transcript-log";
-import { formatModelLabel } from "./models";
+import { formatModelLabel, isUsableModel } from "./models";
 import type { ModelDescriptor } from "./types";
 
-export const RECENT_TRANSCRIPT_LIMIT = 3;
+const RECENT_TRANSCRIPT_LIMIT = 5;
 
-export function newestTranscriptTextEntries(
+/** The newest words heard, or an empty string. */
+export function latestTranscriptText(
   entries: readonly TranscriptEntry[],
-): TranscriptEntry[] {
-  const seen = new Set<string>();
-  const visibleEntries: TranscriptEntry[] = [];
-
-  for (const entry of [...entries].reverse()) {
-    if (entry.status === "failed") {
-      continue;
-    }
-
-    const text = entry.text.trim();
-    if (!text) {
-      continue;
-    }
-
-    const sourceTextKey = `${entry.source_key ?? "microphone"}:${text}`;
-    const key = entry.audio_path ?? sourceTextKey;
-    if (seen.has(key) || seen.has(sourceTextKey)) {
-      continue;
-    }
-
-    seen.add(key);
-    seen.add(sourceTextKey);
-    visibleEntries.push(entry);
-    if (visibleEntries.length === RECENT_TRANSCRIPT_LIMIT) {
-      break;
-    }
-  }
-
-  return visibleEntries.reverse();
+): string {
+  const latest = [...entries]
+    .reverse()
+    .find((entry) => entry.status !== "failed" && entry.text.trim());
+  return latest?.text ?? "";
 }
 
 export function newestLiveTranscriptEntries(
@@ -83,7 +60,7 @@ export function livePreviewPresentation(
       (model) =>
         model.offline &&
         model.provider_runtime === "whisper-rs" &&
-        isReadyModel(model),
+        isUsableModel(model),
     )
     .sort(
       (left, right) =>
@@ -106,13 +83,9 @@ export function livePreviewPresentation(
   };
 }
 
-function isReadyModel(model: ModelDescriptor) {
-  return ["ready", "installed", "unloaded"].includes(model.status);
-}
-
 function isReadyLivePreviewModel(model: ModelDescriptor) {
   return (
-    isReadyModel(model) &&
+    isUsableModel(model) &&
     (model.id === "openai-gpt-live-transcribe" ||
       model.id === "soniox-realtime-v5" ||
       model.provider_runtime === "whisper-rs")

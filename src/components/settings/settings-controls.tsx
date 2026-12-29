@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { useSliderDraft } from "@/hooks/use-slider-draft";
 import { cn } from "@/lib/utils";
 import { SETTING_REVEAL_EVENT, settingId } from "./setting-id";
 
@@ -424,11 +425,7 @@ export function SettingSlider({
   valueLabel?: string;
   onValueChange: (value: number) => void;
 }) {
-  const [draft, setDraft] = useState(value);
-  const dragging = useRef(false);
-  useEffect(() => {
-    if (!dragging.current) setDraft(value);
-  }, [value]);
+  const { draft, sliderProps } = useSliderDraft(value, onValueChange);
 
   return (
     <SettingRow
@@ -441,27 +438,11 @@ export function SettingSlider({
         <Slider
           aria-label={label}
           aria-disabled={disabled}
-          value={[draft]}
           min={min}
           max={max}
           step={step}
           disabled={disabled}
-          onPointerDown={() => {
-            dragging.current = true;
-          }}
-          onValueChange={(values) => {
-            setDraft(values[0] ?? value);
-          }}
-          onValueCommit={(values) => {
-            dragging.current = false;
-            const next = values[0] ?? value;
-            setDraft(next);
-            if (next !== value) onValueChange(next);
-          }}
-          onPointerCancel={() => {
-            dragging.current = false;
-            setDraft(value);
-          }}
+          {...sliderProps}
         />
         <output className="min-w-14 shrink-0 text-right text-sm text-muted-foreground tabular-nums">
           {valueLabel ?? `${draft}${suffix}`}

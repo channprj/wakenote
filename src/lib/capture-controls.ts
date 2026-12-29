@@ -27,24 +27,24 @@ export function isLiveInputStreamErrored(
   );
 }
 
+/** A broken stream still counts as active in the backend but records nothing. */
+export function isInputRunning(
+  status: Pick<AppStatus, "live_input_active" | "runtime_warning">,
+): boolean {
+  return status.live_input_active && !isLiveInputStreamErrored(status);
+}
+
 export function startLiveCaptureDisabledReason(
   settings: Pick<AppSettings, "pause_all" | "recording_enabled">,
   status: Pick<AppStatus, "live_input_active" | "runtime_warning">,
   canStartWithMicrophone: boolean,
 ): string | null {
-  if (status.live_input_active && !isLiveInputStreamErrored(status)) {
+  if (isInputRunning(status)) {
     return "Input is already running";
   }
   if (settings.pause_all) return "All capture is paused";
   if (!settings.recording_enabled) return "Recording is disabled";
   if (!canStartWithMicrophone) return "No microphone available";
-  return null;
-}
-
-export function stopLiveCaptureDisabledReason(
-  status: Pick<AppStatus, "live_input_active">,
-): string | null {
-  if (!status.live_input_active) return "Input is not running";
   return null;
 }
 
