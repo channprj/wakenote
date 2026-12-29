@@ -686,6 +686,46 @@ describe("reading a report", () => {
   });
 });
 
+describe("opening with a link", () => {
+  it("shows the report a run wrote, and its row after going back", async () => {
+    reports = [report("a", "# Standup notes\n\nWe ship Friday.")];
+    runs = [run("made-a", { status: "completed", report_id: "a" })];
+    await renderPanel({ initialRunId: "made-a" });
+
+    expect(await screen.findByText("We ship Friday.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Reports" }));
+    expect(document.activeElement?.textContent).toBe("Standup notes");
+  });
+
+  it("follows a run that is still writing", async () => {
+    runs = [run("live")];
+    await renderPanel({ initialRunId: "live" });
+
+    expect(
+      await screen.findByRole("heading", { name: "Writing a detailed report" }),
+    ).toBeTruthy();
+  });
+
+  it("shows the list when the run is unknown", async () => {
+    reports = [report("a", "# Standup notes")];
+    await renderPanel({ initialRunId: "gone" });
+
+    expect(
+      await screen.findByRole("button", { name: "Standup notes" }),
+    ).toBeTruthy();
+  });
+
+  it("starts with the form for a new report", async () => {
+    await renderPanel({ initiallyComposing: true });
+
+    expect(
+      await screen.findByRole("button", { name: "Write summary" }),
+    ).toBeTruthy();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
 describe("writing a report", () => {
   it("follows a new run until it turns into the report", async () => {
     client.startLlmReport.mockImplementation(async () => {

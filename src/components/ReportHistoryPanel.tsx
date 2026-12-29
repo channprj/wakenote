@@ -86,7 +86,9 @@ export function ReportHistoryPanel({
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [listState, setListState] = useState(INITIAL_LIST_STATE);
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [openKey, setOpenKey] = useState<string | null>(
+    initialRunId ? `run:${initialRunId}` : null,
+  );
   const [pendingRunId, setPendingRunId] = useState<string | null>(null);
   const titles = useReportTitles(items);
 
@@ -183,6 +185,10 @@ export function ReportHistoryPanel({
     [open, refreshRuns],
   );
   const composer = useReportComposer(openStartedRun);
+  const { show: showComposer } = composer;
+  useEffect(() => {
+    if (initiallyComposing) showComposer();
+  }, [initiallyComposing, showComposer]);
 
   const { setTargetsHidden } = visibility;
   const openIntegrationsRef = useRef(onOpenIntegrationSettings);
