@@ -2410,11 +2410,9 @@ fn restore_overlay_after_dictation(app: &AppHandle) {
     });
     match caption {
         Some(caption) => publish_overlay_caption_snapshot(app, caption, "dictation finish"),
-        None => schedule_overlay_window_hide(
-            app.clone(),
-            DICTATION_BUBBLE_EXIT,
-            "dictation finish",
-        ),
+        None => {
+            schedule_overlay_window_hide(app.clone(), DICTATION_BUBBLE_EXIT, "dictation finish")
+        }
     }
 }
 
