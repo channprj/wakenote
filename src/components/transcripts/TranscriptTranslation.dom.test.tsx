@@ -8,7 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TranslatedText } from "./TranslatedText";
+import { TranscriptTranslation } from "./TranscriptTranslation";
 import { transformText, cancelTextTransform } from "@/lib/tauri-client";
 import type { TranslationPreferences } from "@/lib/text-translation";
 
@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe("transcript translation", () => {
-  it("preserves source text without requesting translation when translation is off or untargeted", () => {
+  it("requests and shows nothing when translation is off or untargeted", () => {
     const base: TranslationPreferences = {
       enabled: true,
       language: "ko",
@@ -38,12 +38,12 @@ describe("transcript translation", () => {
     for (const { label, preferences } of cases) {
       cleanup();
       vi.clearAllMocks();
-      render(<TranslatedText text="Original one" preferences={preferences} />);
+      const { container } = render(
+        <TranscriptTranslation text="Original one" preferences={preferences} />,
+      );
 
-      expect(screen.getByText("Original one"), label).toBeTruthy();
       expect(transformText, label).not.toHaveBeenCalled();
-      expect(screen.queryByRole("button"), label).toBeNull();
-      expect(screen.queryByRole("status"), label).toBeNull();
+      expect(container.innerHTML, label).toBe("");
     }
   });
 
@@ -63,7 +63,7 @@ describe("transcript translation", () => {
         model: "model",
       });
     const view = render(
-      <TranslatedText
+      <TranscriptTranslation
         text="Original two"
         preferences={{
           enabled: true,
@@ -75,7 +75,7 @@ describe("transcript translation", () => {
     );
     await waitFor(() => expect(transformText).toHaveBeenCalledTimes(1));
     view.rerender(
-      <TranslatedText
+      <TranscriptTranslation
         text="Original two"
         preferences={{
           enabled: true,
@@ -98,7 +98,7 @@ describe("transcript translation", () => {
     expect(cancelTextTransform).toHaveBeenCalled();
   });
 
-  it("keeps source text and offers retry after a failed request", async () => {
+  it("says why a request failed and offers to retry it", async () => {
     vi.mocked(transformText)
       .mockRejectedValueOnce(new Error("Provider unavailable"))
       .mockResolvedValueOnce({
@@ -108,7 +108,7 @@ describe("transcript translation", () => {
         model: "model",
       });
     render(
-      <TranslatedText
+      <TranscriptTranslation
         text="Original three"
         preferences={{
           enabled: true,
@@ -118,11 +118,9 @@ describe("transcript translation", () => {
         }}
       />,
     );
-    expect(await screen.findByRole("alert")).toHaveProperty(
-      "textContent",
-      "Provider unavailable",
-    );
-    expect(screen.getByText("Original three")).toBeTruthy();
+    expect(
+      await screen.findByText("Could not translate. Provider unavailable"),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry translation" }));
     expect(await screen.findByText("재시도 성공")).toBeTruthy();
   });
@@ -145,12 +143,15 @@ describe("unset transcript translation language", () => {
         }),
     );
     const { rerender } = render(
-      <TranslatedText text="Pending target source" preferences={preferences} />,
+      <TranscriptTranslation
+        text="Pending target source"
+        preferences={preferences}
+      />,
     );
     await waitFor(() => expect(transformText).toHaveBeenCalledOnce());
     expect(screen.getByText("Translating…")).toBeTruthy();
     rerender(
-      <TranslatedText
+      <TranscriptTranslation
         text="Pending target source"
         preferences={{ ...preferences, language: null }}
       />,
@@ -165,8 +166,7 @@ describe("unset transcript translation language", () => {
       }),
     );
     expect(screen.queryByText("Late translation")).toBeNull();
-    expect(screen.getByText("Pending target source")).toBeTruthy();
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText("Translating…")).toBeNull();
     expect(transformText).toHaveBeenCalledOnce();
   });
 
@@ -178,14 +178,14 @@ describe("unset transcript translation language", () => {
       model: "model",
     });
     const { rerender } = render(
-      <TranslatedText
+      <TranscriptTranslation
         text="Completed target source"
         preferences={preferences}
       />,
     );
     expect(await screen.findByText("Completed translation")).toBeTruthy();
     rerender(
-      <TranslatedText
+      <TranscriptTranslation
         text="Completed target source"
         preferences={{ ...preferences, language: null }}
       />,
@@ -194,6 +194,64 @@ describe("unset transcript translation language", () => {
     expect(
       screen.queryByRole("button", { name: "Copy translation" }),
     ).toBeNull();
-    expect(screen.getByText("Completed target source")).toBeTruthy();
+  });
+});
+
+describe("transcript translation request", () => {
+  const preferences = {
+    enabled: true,
+    language: "ko" as const,
+    configured: true,
+    model: "model",
+  };
+
+  it("waits until the row is near the screen", async () => {
+    let show!: () => void;
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(notify: (entries: { isIntersecting: boolean }[]) => void) {
+          show = () => notify([{ isIntersecting: true }]);
+        }
+        observe() {}
+        disconnect = disconnect;
+      },
+    );
+    vi.mocked(transformText).mockResolvedValue({
+      kind: "translate",
+      text: "화면 근처",
+      target_language: "ko",
+      model: "model",
+    });
+    render(
+      <TranscriptTranslation text="Far below" preferences={preferences} />,
+    );
+    expect(transformText).not.toHaveBeenCalled();
+    act(() => show());
+    expect(await screen.findByText("화면 근처")).toBeTruthy();
+    expect(transformText).toHaveBeenCalledOnce();
+    expect(disconnect).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("copies the translation, not the original", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    vi.mocked(transformText).mockResolvedValue({
+      kind: "translate",
+      text: "복사할 번역",
+      target_language: "ko",
+      model: "model",
+    });
+    render(
+      <TranscriptTranslation text="Copy source" preferences={preferences} />,
+    );
+    await screen.findByText("복사할 번역");
+    fireEvent.click(screen.getByRole("button", { name: "Copy translation" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("복사할 번역"));
   });
 });

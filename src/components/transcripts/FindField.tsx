@@ -1,0 +1,106 @@
+import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+  SearchIcon,
+  XIcon,
+} from "lucide-react";
+import type { RefObject } from "react";
+import { IconButton } from "@/components/ui/icon-button";
+import { Kbd } from "@/components/ui/kbd";
+
+/** Finds text in the shown day and steps through the matches. */
+export function FindField({
+  inputRef,
+  query,
+  position,
+  total,
+  onQueryChange,
+  onStep,
+}: {
+  inputRef: RefObject<HTMLInputElement | null>;
+  query: string;
+  /** 1-based number of the current match. */
+  position: number;
+  total: number;
+  onQueryChange: (query: string) => void;
+  onStep: (direction: 1 | -1) => void;
+}) {
+  const active = query.trim() !== "";
+  return (
+    <search className="flex h-7 min-w-28 flex-1 items-center rounded-md border border-input bg-card pr-0.5 pl-2 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 min-[900px]:max-w-72">
+      <SearchIcon
+        aria-hidden="true"
+        className="size-3.5 shrink-0 text-muted-foreground"
+      />
+      <input
+        ref={inputRef}
+        type="text"
+        value={query}
+        aria-label="Find in this day"
+        placeholder="Find"
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(event) => onQueryChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Enter") {
+            event.preventDefault();
+            onStep(event.shiftKey ? -1 : 1);
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            if (query) onQueryChange("");
+            else event.currentTarget.blur();
+          }
+        }}
+        className="h-full w-0 min-w-0 flex-1 bg-transparent px-1.5 text-sm outline-none placeholder:text-muted-foreground"
+      />
+      {query === "" ? (
+        <Kbd className="mr-1">⌘F</Kbd>
+      ) : (
+        <>
+          <span
+            role="status"
+            className="mr-1 shrink-0 text-xs text-muted-foreground tabular-nums"
+          >
+            {!active
+              ? ""
+              : total === 0
+                ? "No matches"
+                : `${position} of ${total}`}
+          </span>
+          {total > 0 ? (
+            <>
+              <IconButton
+                label="Previous match"
+                shortcut="⇧↵"
+                className="size-6"
+                onClick={() => onStep(-1)}
+              >
+                <ChevronUpIcon className="size-3.5" />
+              </IconButton>
+              <IconButton
+                label="Next match"
+                shortcut="↵"
+                className="size-6"
+                onClick={() => onStep(1)}
+              >
+                <ChevronDownIcon className="size-3.5" />
+              </IconButton>
+            </>
+          ) : null}
+          <IconButton
+            label="Clear find"
+            shortcut="Esc"
+            className="size-6"
+            onClick={() => {
+              onQueryChange("");
+              inputRef.current?.focus();
+            }}
+          >
+            <XIcon className="size-3.5" />
+          </IconButton>
+        </>
+      )}
+    </search>
+  );
+}

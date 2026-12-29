@@ -1,88 +1,57 @@
 import {
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  CloudDownload,
-  Copy,
-  Download,
-  Eye,
-  EyeOff,
-  FileText,
-  FileAudio,
-  FolderOpen,
-  Loader2,
-  Mic,
-  MonitorSpeaker,
-  MoreHorizontal,
-  Pause,
-  Play,
-  RotateCw,
-  Trash2,
-  Video,
-  Youtube,
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CircleAlertIcon,
+  CloudDownloadIcon,
+  CopyIcon,
+  EllipsisIcon,
+  EyeIcon,
+  EyeOffIcon,
+  FileAudioIcon,
+  ListVideoIcon,
+  MicIcon,
+  Trash2Icon,
 } from "lucide-react";
-import type {
-  MouseEvent as ReactMouseEvent,
-  PointerEvent as ReactPointerEvent,
+import {
+  type ReactNode,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
 } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { TranslatedText } from "./TranslatedText";
+import { toast } from "sonner";
+import { AudioPlayer } from "@/components/audio/AudioPlayer";
+import { Page } from "@/components/shell/Page";
+import { eligibleAudioMergeEntries } from "@/lib/audio-merge";
+import { dayLabel } from "@/lib/day-label";
+import { formatModelLabel } from "@/lib/models";
 import type { TranslationPreferences } from "@/lib/text-translation";
 import {
-  fileUrlFromPath,
   formatLocalTimestamp,
   formatTranscriptsForCopy,
-  isDictationTranscript,
-  transcriptSourceLabel,
-} from "../lib/transcript-history";
-import { formatModelLabel } from "../lib/models";
-import { isActiveLlmReportRun } from "../lib/llm-report-runs";
+} from "@/lib/transcript-history";
+import {
+  ALL_SOURCES,
+  filterTranscriptsBySource,
+  findInTranscripts,
+  formatLocalClock,
+  layoutTranscripts,
+  nextPlayableTranscript,
+  orderTranscripts,
+  TRANSCRIPT_PAGE_SIZE,
+  transcriptPage,
+  transcriptSource,
+  transcriptSourceOptions,
+} from "@/lib/transcript-reading";
 import type {
   LlmReportKind,
-  LlmReportRunSnapshot,
   ModelDescriptor,
   RecentTranscript,
   TranscriptDay,
-  TranscriptExportResult,
-} from "../lib/types";
-import {
-  ListVisibilityToolbar,
-  type ListVisibilityMode,
-} from "./ListVisibilityToolbar";
-import { Button } from "./ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "./ui/dropdown-menu";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "./ui/alert-dialog";
-import { Checkbox } from "./ui/checkbox";
-import { EmptyState } from "./ui/empty-state";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "./ui/select";
-import { TranscriptPlayerDock } from "./transcripts/TranscriptPlayerDock";
-import { Progress } from "./ui/progress";
-import {
-  eligibleAudioMergeEntries,
-  type AudioMergeUiState,
-} from "../lib/audio-merge";
+} from "@/lib/types";
 import {
   addDays,
   DatePagePicker,
@@ -91,1901 +60,974 @@ import {
   isYearMonthDayLabel,
   weekStartFor,
 } from "./DatePagePicker";
+import { HiddenToggle } from "./HiddenToggle";
+import type { ListVisibilityMode } from "./ListVisibilityToolbar";
+import { FindField } from "./transcripts/FindField";
+import { TranscriptDayMenu } from "./transcripts/TranscriptDayMenu";
+import {
+  CONTEXT_PARTS,
+  DROPDOWN_PARTS,
+  ProcessItems,
+  RowMenuItems,
+  type TranscriptCommands,
+  TranscriptCommandsContext,
+} from "./transcripts/TranscriptMenu";
+import {
+  type TranscriptNotice,
+  TranscriptNotices,
+} from "./transcripts/TranscriptNotices";
+import { TranscriptRow } from "./transcripts/TranscriptRow";
+import { TrashDialog } from "./transcripts/TrashDialog";
+import { useReadingAnchor } from "./transcripts/use-reading-anchor";
+import { useRowSelection } from "./transcripts/use-row-selection";
+import { Button } from "./ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+} from "./ui/context-menu";
+import { CopyButton, useCopy } from "./ui/copy-button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
+import { EmptyState } from "./ui/empty-state";
+import { IconButton } from "./ui/icon-button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "./ui/select";
+import { SelectionBar } from "./ui/selection-bar";
+import { Skeleton } from "./ui/skeleton";
 
-const NO_REPORT_PROVIDER: Readonly<Record<LlmReportKind, string | null>> = {
-  summary: "Set up a report provider in Settings › Integrations",
-  detailed_report: "Set up a report provider in Settings › Integrations",
-};
+type Entries = readonly RecentTranscript[];
+type EntriesByDay = ReadonlyMap<string, RecentTranscript[]>;
 
-export {
-  addDays,
-  formatLocalDay,
-  nextWeekDisabledReason,
-  previousWeekDisabledReason,
-  weekStartFor,
-} from "./DatePagePicker";
+const NO_ENTRIES: RecentTranscript[] = [];
+const NO_LABELS: Readonly<Record<string, string>> = {};
+const TYPING_TARGETS =
+  "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox']";
 
-type CopyToastKind = "all" | "selected";
-type DragMode = "select" | "deselect";
-type RegenerationModel = Pick<
-  ModelDescriptor,
-  "id" | "display_name" | "status"
->;
-
-const ALL_SOURCE_FILTER = "all";
-export const TRANSCRIPT_PAGE_SIZE = 50;
-const TRANSCRIPT_PAGE_SIZE_OPTIONS = [30, 50, 100, 200] as const;
-
-export interface TranscriptSourceFilterOption {
-  id: string;
-  label: string;
-  count: number;
+/** What the reader chose; the page opens with it again in the same session. */
+export interface ReadingChoice {
+  day: string | null;
+  source: string;
+  order: HistorySortOrder;
+  pageSize: number;
 }
 
-export function transcriptPage(
-  entries: readonly RecentTranscript[],
-  requestedPage: number,
-  pageSize = TRANSCRIPT_PAGE_SIZE,
-) {
-  const total = entries.length;
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const page = Math.min(Math.max(1, Math.floor(requestedPage)), pageCount);
-  const offset = (page - 1) * pageSize;
-  const pageEntries = entries.slice(offset, offset + pageSize);
-
-  return {
-    entries: pageEntries,
-    page,
-    pageCount,
-    rangeStart: total === 0 ? 0 : offset + 1,
-    rangeEnd: offset + pageEntries.length,
-    total,
-  };
-}
-
-interface DragState {
-  mode: DragMode;
-  visited: Set<string>;
-}
-
-interface TranscriptContextMenu {
-  targets: RecentTranscript[];
-  regenerationTargets: RecentTranscript[];
-  x: number;
-  y: number;
-}
-
-export interface TranscriptPlaybackState {
-  playingTranscriptPath: string | null;
-  playbackPaused: boolean;
-}
-
-export type TranscriptExportUiState =
-  | { status: "idle" }
-  | { status: "running"; scope: "all" | "day"; day?: string }
-  | { status: "success"; result: TranscriptExportResult }
-  | { status: "error"; message: string };
-
-export function transcriptPlaybackStateAfterToggle(
-  state: TranscriptPlaybackState,
-  entry: RecentTranscript,
-): TranscriptPlaybackState & { shouldChangeActiveTranscript: boolean } {
-  if (!entry.audio_path) {
-    return { ...state, shouldChangeActiveTranscript: false };
-  }
-  if (state.playingTranscriptPath === entry.transcript_path) {
-    return {
-      playingTranscriptPath: state.playingTranscriptPath,
-      playbackPaused: !state.playbackPaused,
-      shouldChangeActiveTranscript: false,
-    };
-  }
-  return {
-    playingTranscriptPath: entry.transcript_path,
-    playbackPaused: false,
-    shouldChangeActiveTranscript: true,
-  };
-}
-
-/**
- * Returns the transcript path of the first playable entry (one with audio) after
- * `currentPath` in `entries`, or null when the current item is last/absent. Used to
- * auto-advance playback through the visible list.
- */
-export function nextPlayableTranscriptPath(
-  entries: readonly RecentTranscript[],
-  currentPath: string | null,
-): string | null {
-  if (currentPath === null) {
-    return null;
-  }
-  const currentIndex = entries.findIndex(
-    (entry) => entry.transcript_path === currentPath,
-  );
-  if (currentIndex === -1) {
-    return null;
-  }
-  for (let index = currentIndex + 1; index < entries.length; index += 1) {
-    if (entries[index].audio_path) {
-      return entries[index].transcript_path;
-    }
-  }
-  return null;
-}
-
-export function TranscriptsView({
-  translation,
-  days,
-  entriesByDay,
-  loadingDay = null,
-  sourceLabels = {},
-  models = [],
-  selectedModelId = "",
-  onActiveDayChange,
-  onRegenerate,
-  onOpenFolder,
-  onMergeAudio,
-  onOpenMergedAudioFolder,
-  onGenerateReport,
-  onOpenReports,
-  onReload,
-  onExportAllDays,
-  onExportDay,
-  onOpenExportFolder,
-  exportState = { status: "idle" },
-  autoPlayNext = false,
-  reportBlockers = NO_REPORT_PROVIDER,
-  reportError = null,
-  reportRun = null,
-  audioMergeState = { status: "idle" },
-  visibilityMode = "visible",
-  visibleCountByDay = new Map(),
-  hiddenCountByDay = new Map(),
-  visibilityMutating = false,
-  visibilityStatus = "",
-  visibilityError = null,
-  trashMutating = false,
-  trashError = null,
-  onVisibilityModeChange,
-  onSetTranscriptsHidden,
-  onTrashTranscripts,
-  initialPlayingTranscriptPath = null,
-  initialSourceFilter = ALL_SOURCE_FILTER,
-  initialActiveDay = null,
-  today = new Date(),
-}: {
-  days: TranscriptDay[];
+export interface TranscriptsViewProps {
+  days: readonly TranscriptDay[];
+  /** A day without an entry here has not been read yet. */
+  visibleByDay: EntriesByDay;
+  hiddenByDay?: EntriesByDay;
+  errorByDay?: ReadonlyMap<string, string>;
+  reloadingDay?: string | null;
+  notices?: readonly TranscriptNotice[];
   translation?: TranslationPreferences;
-  entriesByDay: ReadonlyMap<string, RecentTranscript[]>;
-  loadingDay?: string | null;
   sourceLabels?: Readonly<Record<string, string>>;
-  models?: readonly RegenerationModel[];
+  models?: readonly Pick<ModelDescriptor, "id" | "display_name" | "status">[];
   selectedModelId?: string;
-  onActiveDayChange?: (day: string) => void;
-  onRegenerate?: (
-    entries: readonly RecentTranscript[],
-    modelId?: string,
-  ) => void | Promise<void>;
-  onOpenFolder?: (entry: RecentTranscript) => void | Promise<void>;
-  onMergeAudio?: (entries: readonly RecentTranscript[]) => void | Promise<void>;
-  onOpenMergedAudioFolder?: (destinationPath: string) => void | Promise<void>;
-  onGenerateReport?: (
-    entries: readonly RecentTranscript[],
-    kind: LlmReportKind,
-  ) => void | Promise<void>;
-  onOpenReports?: () => void;
-  onReload?: (day: string) => void;
-  onExportAllDays?: () => void | Promise<void>;
-  onExportDay?: (day: string) => void | Promise<void>;
-  onOpenExportFolder?: (destinationPath: string) => void | Promise<void>;
-  exportState?: TranscriptExportUiState;
   autoPlayNext?: boolean;
   /** Why each report kind cannot run, or null when its provider is ready. */
   reportBlockers?: Readonly<Record<LlmReportKind, string | null>>;
-  reportError?: string | null;
-  reportRun?: LlmReportRunSnapshot | null;
-  audioMergeState?: AudioMergeUiState;
-  visibilityMode?: ListVisibilityMode;
-  visibleCountByDay?: ReadonlyMap<string, number>;
-  hiddenCountByDay?: ReadonlyMap<string, number>;
-  visibilityMutating?: boolean;
-  visibilityStatus?: string;
-  visibilityError?: string | null;
-  trashMutating?: boolean;
-  trashError?: string | null;
-  onVisibilityModeChange?: (mode: ListVisibilityMode) => void;
-  onSetTranscriptsHidden?: (
-    entries: readonly RecentTranscript[],
-    hidden: boolean,
-  ) => boolean | Promise<boolean>;
-  onTrashTranscripts?: (
-    entries: readonly RecentTranscript[],
-  ) => readonly string[] | Promise<readonly string[]>;
-  initialPlayingTranscriptPath?: string | null;
-  initialSourceFilter?: string;
-  initialActiveDay?: string | null;
+  reportRunning?: boolean;
+  exportRunning?: boolean;
+  mergeRunning?: boolean;
+  trashRunning?: boolean;
+  visibilityBusy?: boolean;
+  visibilityAnnouncement?: string;
+  initialChoice?: Partial<ReadingChoice>;
   today?: Date;
-}) {
+  onChoose?: (choice: Partial<ReadingChoice>) => void;
+  onOpenDay?: (day: string) => void;
+  onReloadDay: (day: string) => void;
+  /** Exports one day, or every day for null. */
+  onExport: (day: string | null) => void;
+  onMergeAudio: (entries: Entries) => void;
+  onReport: (entries: Entries, kind: LlmReportKind) => void;
+  onRegenerate: (entries: Entries, modelId: string, label: string) => void;
+  onOpenFolder: (path: string) => void;
+  onSetHidden: (entries: Entries, hidden: boolean) => Promise<boolean>;
+  /** Resolves to the transcript paths that were moved. */
+  onTrash: (entries: Entries) => Promise<ReadonlySet<string>>;
+}
+
+/** One day of transcripts, set for reading. */
+export function TranscriptsView({
+  days,
+  visibleByDay,
+  hiddenByDay,
+  errorByDay,
+  reloadingDay = null,
+  notices = [],
+  translation,
+  sourceLabels = NO_LABELS,
+  models = [],
+  selectedModelId = "",
+  autoPlayNext = false,
+  reportBlockers,
+  reportRunning = false,
+  exportRunning = false,
+  mergeRunning = false,
+  trashRunning = false,
+  visibilityBusy = false,
+  visibilityAnnouncement = "",
+  initialChoice = {},
+  today = new Date(),
+  onChoose,
+  onOpenDay,
+  onReloadDay,
+  onExport,
+  onMergeAudio,
+  onReport,
+  onRegenerate,
+  onOpenFolder,
+  onSetHidden,
+  onTrash,
+}: TranscriptsViewProps) {
   const todayDay = formatLocalDay(today);
-
-  const availableDays = useMemo(() => {
-    const set = new Set<string>([todayDay]);
-    if (
-      initialActiveDay &&
-      isYearMonthDayLabel(initialActiveDay) &&
-      initialActiveDay <= todayDay
-    ) {
-      set.add(initialActiveDay);
-    }
-    for (const entry of days) {
-      if (isYearMonthDayLabel(entry.day) && entry.day <= todayDay) {
-        set.add(entry.day);
-      }
-    }
-    return set;
-  }, [days, todayDay, initialActiveDay]);
-
-  const earliestDay = useMemo(() => {
-    const sorted = [...availableDays].filter(isYearMonthDayLabel).sort();
-    return sorted[0] ?? todayDay;
-  }, [availableDays, todayDay]);
-
-  const [activeDay, setActiveDay] = useState<string | null>(initialActiveDay);
-  const [viewWeekStart, setViewWeekStart] = useState<string | null>(null);
-  const [playingTranscriptPath, setPlayingTranscriptPath] = useState<
-    string | null
-  >(initialPlayingTranscriptPath);
-  const [playbackPaused, setPlaybackPaused] = useState(false);
-  const [sourceFilter, setSourceFilter] = useState(initialSourceFilter);
-  const [sortOrder, setSortOrder] = useState<HistorySortOrder>("newest");
-  const [requestedPage, setRequestedPage] = useState(1);
-  const [pageSize, setPageSize] = useState<number>(TRANSCRIPT_PAGE_SIZE);
-  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(
-    () => new Set(),
+  const [chosenDay, setChosenDay] = useState(() => {
+    const day = initialChoice.day;
+    return day && isYearMonthDayLabel(day) && day <= todayDay ? day : null;
+  });
+  const [chosenSource, setChosenSource] = useState(
+    initialChoice.source ?? ALL_SOURCES,
   );
-  const [copyToast, setCopyToast] = useState<CopyToastKind | null>(null);
-  const [contextMenu, setContextMenu] = useState<TranscriptContextMenu | null>(
+  const [order, setOrder] = useState(initialChoice.order ?? "newest");
+  const [pageSize, setPageSize] = useState(
+    initialChoice.pageSize ?? TRANSCRIPT_PAGE_SIZE,
+  );
+  const [requestedPage, setRequestedPage] = useState(1);
+  const [mode, setMode] = useState<ListVisibilityMode>("visible");
+  const [viewWeekStart, setViewWeekStart] = useState<string | null>(null);
+  const [playback, setPlayback] = useState<{
+    entry: RecentTranscript;
+    paused: boolean;
+  } | null>(null);
+  const [query, setQuery] = useState("");
+  const [cursor, setCursor] = useState<{ path: string; start: number } | null>(
     null,
   );
-  const dragStateRef = useRef<DragState | null>(null);
-  const lastSelectionAnchorRef = useRef<string | null>(null);
-  const effectiveActiveDay = activeDay ?? todayDay;
+  const [contextPath, setContextPath] = useState<string | null>(null);
+  const [trashTargets, setTrashTargets] = useState<Entries | null>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const findRef = useRef<HTMLInputElement>(null);
+  // Counts requests to bring the current match into view.
+  const [reveal, setReveal] = useState(0);
+  const revealed = useRef(0);
+  const textWasSelected = useRef(false);
+  const selectionCopy = useCopy();
 
-  const activeEntries = useMemo(() => {
-    const entries = entriesByDay.get(effectiveActiveDay) ?? [];
-    const chronological = [...entries].sort(
-      (left, right) =>
-        timestampValue(left.recorded_at) - timestampValue(right.recorded_at) ||
-        left.transcript_path.localeCompare(right.transcript_path),
-    );
-    return sortOrder === "newest" ? chronological.reverse() : chronological;
-  }, [entriesByDay, effectiveActiveDay, sortOrder]);
+  const day = chosenDay ?? todayDay;
+  const hiddenList = mode === "hidden";
+  const byDay = hiddenList ? (hiddenByDay ?? new Map()) : visibleByDay;
+  const dayEntries: RecentTranscript[] = byDay.get(day) ?? NO_ENTRIES;
+  const hiddenCount = hiddenByDay?.get(day)?.length ?? 0;
+  const loaded = visibleByDay.has(day);
+  const loadError = errorByDay?.get(day) ?? null;
+  const reloading = reloadingDay === day;
 
-  const sourceFilterOptions = useMemo(
-    () => transcriptSourceFilterOptions(activeEntries, sourceLabels),
-    [activeEntries, sourceLabels],
-  );
+  useEffect(() => {
+    onOpenDay?.(day);
+  }, [onOpenDay, day]);
 
-  const effectiveSourceFilter = sourceFilterOptions.some(
-    (option) => option.id === sourceFilter,
-  )
-    ? sourceFilter
-    : ALL_SOURCE_FILTER;
-  const selectedSourceOption = sourceFilterOptions.find(
-    (option) => option.id === effectiveSourceFilter,
-  );
-
-  const filteredEntries = useMemo(
-    () => filterTranscriptsBySource(activeEntries, effectiveSourceFilter),
-    [activeEntries, effectiveSourceFilter],
-  );
-  const pagination = transcriptPage(filteredEntries, requestedPage, pageSize);
-  const pageEntries = pagination.entries;
-
-  const usableRegenerationModels = useMemo(
+  const availableDays = useMemo(
     () =>
-      orderRegenerationModelOptions(
-        regenerationModelOptions(models),
-        selectedModelId,
+      new Set([
+        todayDay,
+        day,
+        ...days
+          .map((entry) => entry.day)
+          .filter((item) => isYearMonthDayLabel(item) && item <= todayDay),
+      ]),
+    [days, day, todayDay],
+  );
+  const earliestDay = useMemo(
+    () => [...availableDays].sort()[0],
+    [availableDays],
+  );
+  const weekStart = viewWeekStart ?? weekStartFor(day);
+
+  const ordered = useMemo(
+    () => orderTranscripts(dayEntries, order),
+    [dayEntries, order],
+  );
+  const sources = useMemo(
+    () => transcriptSourceOptions(ordered, sourceLabels),
+    [ordered, sourceLabels],
+  );
+  const source = sources.some((option) => option.id === chosenSource)
+    ? chosenSource
+    : ALL_SOURCES;
+  const filtered = source !== ALL_SOURCES;
+  const entries = useMemo(
+    () => filterTranscriptsBySource(ordered, source),
+    [ordered, source],
+  );
+  const pagination = useMemo(
+    () => transcriptPage(entries, requestedPage, pageSize),
+    [entries, requestedPage, pageSize],
+  );
+  const pageEntries = pagination.entries;
+  const pagePaths = useMemo(
+    () => pageEntries.map((entry) => entry.transcript_path),
+    [pageEntries],
+  );
+  const lines = useMemo(
+    () => layoutTranscripts(pageEntries, sourceLabels),
+    [pageEntries, sourceLabels],
+  );
+
+  const scope = [day, mode, source, order, pageSize, pagination.page].join("|");
+  const selection = useRowSelection(pagePaths, scope);
+  const selectedEntries = useMemo(
+    () =>
+      pageEntries.filter((entry) =>
+        selection.selected.has(entry.transcript_path),
       ),
+    [pageEntries, selection.selected],
+  );
+  const selectedCount = selectedEntries.length;
+  useReadingAnchor(bodyRef, listRef, scope, lines.length > 0);
+
+  const searched = useDeferredValue(query);
+  const matches = useMemo(
+    () => findInTranscripts(entries, searched),
+    [entries, searched],
+  );
+  const matchedPaths = useMemo(
+    () => new Set(matches.map((match) => match.path)),
+    [matches],
+  );
+  const matchIndex = Math.max(
+    0,
+    cursor
+      ? matches.findIndex(
+          (match) => match.path === cursor.path && match.start === cursor.start,
+        )
+      : 0,
+  );
+  const match = matches[matchIndex] ?? null;
+
+  // A match can be on another page, so this may need a second render to show it.
+  useEffect(() => {
+    if (reveal === revealed.current || query !== searched) return;
+    const position = match
+      ? entries.findIndex((entry) => entry.transcript_path === match.path)
+      : -1;
+    const page = Math.floor(position / pageSize) + 1;
+    if (match && page !== pagination.page) {
+      setRequestedPage(page);
+      return;
+    }
+    revealed.current = reveal;
+    listRef.current
+      ?.querySelector("mark[data-current='true']")
+      ?.scrollIntoView({ block: "center" });
+  }, [reveal, match, query, searched, entries, pageSize, pagination.page]);
+
+  const changeQuery = (next: string) => {
+    setQuery(next);
+    setCursor(null);
+    setReveal((count) => count + 1);
+  };
+  const stepMatch = (direction: 1 | -1) => {
+    if (matches.length === 0) return;
+    const { path, start } =
+      matches[(matchIndex + direction + matches.length) % matches.length];
+    setCursor({ path, start });
+    setReveal((count) => count + 1);
+  };
+
+  const play = useCallback((entry: RecentTranscript) => {
+    if (!entry.audio_path) return;
+    setPlayback((current) =>
+      current?.entry.transcript_path === entry.transcript_path
+        ? { ...current, paused: !current.paused }
+        : { entry, paused: false },
+    );
+  }, []);
+  const setPaused = (paused: boolean) =>
+    setPlayback((current) =>
+      current && current.paused !== paused ? { ...current, paused } : current,
+    );
+  const playNext = () => {
+    const next =
+      autoPlayNext && playback
+        ? nextPlayableTranscript(entries, playback.entry.transcript_path)
+        : null;
+    if (next) setPlayback({ entry: next, paused: false });
+    else setPaused(true);
+  };
+
+  const { rows, selectAll, clear: clearSelection } = selection;
+  const rowActions = useMemo(() => ({ ...rows, play }), [rows, play]);
+
+  const copySelection = () =>
+    void selectionCopy.copy(
+      formatTranscriptsForCopy(selectedEntries, sourceLabels),
+    );
+
+  const setHidden = async (targets: Entries) => {
+    const changed = await onSetHidden(targets, !hiddenList);
+    if (!changed) return;
+    selection.remove(new Set(targets.map((entry) => entry.transcript_path)));
+    if (hiddenList) return;
+    toast(
+      targets.length === 1
+        ? "Transcript hidden"
+        : `${targets.length} transcripts hidden`,
+      {
+        description: "The files stay on your Mac.",
+        action: {
+          label: "Undo",
+          onClick: () => void onSetHidden(targets, false),
+        },
+      },
+    );
+  };
+
+  const moveToTrash = async (targets: Entries) => {
+    setTrashTargets(null);
+    const removed = await onTrash(targets);
+    if (removed.size === 0) return;
+    selection.remove(removed);
+    setPlayback((current) =>
+      current && removed.has(current.entry.transcript_path) ? null : current,
+    );
+  };
+
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    const command =
+      (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
+    // Physical keys: with a Korean layout `event.key` is a Hangul letter.
+    if (command && event.code === "KeyF") {
+      event.preventDefault();
+      findRef.current?.focus();
+      findRef.current?.select();
+      return;
+    }
+    if (event.target instanceof Element && event.target.closest(TYPING_TARGETS))
+      return;
+    if (command && event.code === "KeyA" && pageEntries.length > 0) {
+      event.preventDefault();
+      selectAll();
+    } else if (selectedCount === 0) {
+      return;
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      clearSelection();
+    } else if (command && event.code === "KeyC" && !hasSelectedText()) {
+      event.preventDefault();
+      copySelection();
+    }
+  };
+  const latestKeyDown = useRef(handleKeyDown);
+  latestKeyDown.current = handleKeyDown;
+  useEffect(() => {
+    const handle = (event: KeyboardEvent) => latestKeyDown.current(event);
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  }, []);
+
+  const usableModels = useMemo(
+    () =>
+      models
+        .filter(({ status }) =>
+          ["ready", "installed", "unloaded"].includes(status),
+        )
+        .sort(
+          (left, right) =>
+            Number(right.id === selectedModelId) -
+            Number(left.id === selectedModelId),
+        )
+        .map(({ id }, _, usable) => ({
+          id,
+          label: formatModelLabel(id, usable),
+        })),
     [models, selectedModelId],
   );
 
-  const playingTranscript = useMemo(() => {
-    for (const list of entriesByDay.values()) {
-      const match = list.find(
-        (entry) => entry.transcript_path === playingTranscriptPath,
+  const commands: TranscriptCommands = {
+    hiddenList,
+    models: usableModels,
+    reportBlocker: (kind) =>
+      (reportBlockers
+        ? reportBlockers[kind]
+        : "Set up a report provider in Settings › Integrations") ??
+      (reportRunning ? "A report is already running" : null),
+    mergeBlocker: mergeRunning ? "Another merge is running" : null,
+    trashBlocker: trashRunning ? "Moving other transcripts" : null,
+    visibilityBlocker: visibilityBusy ? "The list is being updated" : null,
+    targetsFor: (entry) =>
+      selection.selected.has(entry.transcript_path) ? selectedEntries : [entry],
+    playingPath:
+      playback && !playback.paused ? playback.entry.transcript_path : null,
+    onPlay: play,
+    onCopy: async (targets, format) => {
+      const copied = await selectionCopy.copy(
+        format === "text"
+          ? targets.map((entry) => entry.text.trim()).join("\n")
+          : formatTranscriptsForCopy(targets, sourceLabels),
       );
-      if (match) {
-        return match;
-      }
-    }
-    return undefined;
-  }, [entriesByDay, playingTranscriptPath]);
-
-  useEffect(() => {
-    onActiveDayChange?.(effectiveActiveDay);
-  }, [onActiveDayChange, effectiveActiveDay]);
-
-  useEffect(() => {
-    if (
-      activeDay !== null &&
-      !availableDays.has(activeDay) &&
-      activeDay !== todayDay
-    ) {
-      setActiveDay(null);
-    }
-  }, [availableDays, activeDay, todayDay]);
-
-  useEffect(() => {
-    setSelectedPaths(new Set());
-    lastSelectionAnchorRef.current = null;
-    setCopyToast(null);
-  }, [
-    effectiveActiveDay,
-    visibilityMode,
-    sortOrder,
-    pagination.page,
-    pageSize,
-  ]);
-
-  useEffect(() => {
-    if (!sourceFilterOptions.some((option) => option.id === sourceFilter)) {
-      setSourceFilter(ALL_SOURCE_FILTER);
-    }
-  }, [sourceFilter, sourceFilterOptions]);
-
-  useEffect(() => {
-    const visiblePaths = new Set(
-      pageEntries.map((entry) => entry.transcript_path),
-    );
-    if (
-      lastSelectionAnchorRef.current &&
-      !visiblePaths.has(lastSelectionAnchorRef.current)
-    ) {
-      lastSelectionAnchorRef.current = null;
-    }
-    setSelectedPaths((prev) => {
-      let changed = false;
-      const next = new Set<string>();
-      for (const path of prev) {
-        if (visiblePaths.has(path)) {
-          next.add(path);
-        } else {
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
-    });
-  }, [pageEntries]);
-
-  useEffect(() => {
-    const endDrag = () => {
-      dragStateRef.current = null;
-    };
-    window.addEventListener("pointerup", endDrag);
-    window.addEventListener("pointercancel", endDrag);
-    return () => {
-      window.removeEventListener("pointerup", endDrag);
-      window.removeEventListener("pointercancel", endDrag);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!contextMenu) {
-      return;
-    }
-    const close = () => setContextMenu(null);
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        close();
-      }
-    };
-    window.addEventListener("pointerdown", close);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("keydown", closeOnEscape);
-    return () => {
-      window.removeEventListener("pointerdown", close);
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [contextMenu]);
-
-  const beginDragSelection = useCallback(
-    (path: string, extendRange = false) => {
-      if (extendRange) {
-        dragStateRef.current = null;
-        const anchorPath = lastSelectionAnchorRef.current;
-        if (!anchorPath) {
-          lastSelectionAnchorRef.current = path;
-        }
-        setSelectedPaths((prev) =>
-          selectTranscriptPathsAfterShiftClick(
-            pageEntries,
-            prev,
-            anchorPath,
-            path,
-          ),
-        );
-        return;
-      }
-      lastSelectionAnchorRef.current = path;
-      setSelectedPaths((prev) => {
-        const next = new Set(prev);
-        const mode: DragMode = prev.has(path) ? "deselect" : "select";
-        if (mode === "select") {
-          next.add(path);
-        } else {
-          next.delete(path);
-        }
-        dragStateRef.current = { mode, visited: new Set([path]) };
-        return next;
-      });
+      if (copied) toast.success("Copied");
     },
-    [pageEntries],
+    onOpenFolder: (entry) =>
+      onOpenFolder(entry.audio_path ?? entry.transcript_path),
+    onRegenerate: (targets, modelId) =>
+      onRegenerate(targets, modelId, formatModelLabel(modelId, [...models])),
+    onMergeAudio,
+    onReport,
+    onSetHidden: (targets) => void setHidden(targets),
+    onTrash: setTrashTargets,
+  };
+
+  // The day's count also covers files that iCloud keeps off this Mac.
+  const knownCount = days.find((entry) => entry.day === day)?.count ?? 0;
+  const loadedCount = (visibleByDay.get(day)?.length ?? 0) + hiddenCount;
+  const cloudCount =
+    loaded && !reloading ? Math.max(0, knownCount - loadedCount) : 0;
+  const exportBlocker = exportRunning ? "Another export is running" : null;
+  const heading = dayLabel(day, todayDay);
+  const contextEntry = pageEntries.find(
+    (entry) => entry.transcript_path === contextPath,
   );
+  const mergeable = eligibleAudioMergeEntries(selectedEntries);
 
-  const continueDragSelection = useCallback((path: string) => {
-    const drag = dragStateRef.current;
-    if (!drag) return;
-    if (drag.visited.has(path)) return;
-    drag.visited.add(path);
-    setSelectedPaths((prev) => {
-      const next = new Set(prev);
-      if (drag.mode === "select") {
-        next.add(path);
-      } else {
-        next.delete(path);
-      }
-      return next;
-    });
-  }, []);
-
-  const handleSelectDay = (day: string) => {
-    setActiveDay(day);
+  const chooseDay = (next: string) => {
+    setChosenDay(next === todayDay ? null : next);
     setViewWeekStart(null);
     setRequestedPage(1);
+    onChoose?.({ day: next === todayDay ? null : next });
   };
-
-  const handleSourceFilterChange = (nextFilter: string) => {
-    setSourceFilter(nextFilter);
+  const chooseSource = (next: string) => {
+    setChosenSource(next);
     setRequestedPage(1);
-    setSelectedPaths(new Set());
-    lastSelectionAnchorRef.current = null;
+    onChoose?.({ source: next });
   };
 
-  const handleSortOrderChange = (nextOrder: HistorySortOrder) => {
-    setSortOrder(nextOrder);
-    setRequestedPage(1);
-    setSelectedPaths(new Set());
-    lastSelectionAnchorRef.current = null;
-  };
-
-  const handlePageSizeChange = (value: string) => {
-    const nextSize = TRANSCRIPT_PAGE_SIZE_OPTIONS.find(
-      (size) => String(size) === value,
-    );
-    if (nextSize === undefined) return;
-    setPageSize(nextSize);
-    setRequestedPage(1);
-  };
-
-  const writeToClipboard = useCallback(
-    async (text: string, kind: CopyToastKind) => {
-      if (!text) return;
-      try {
-        await navigator.clipboard.writeText(text);
-        setCopyToast(kind);
-        setSelectedPaths(new Set());
-        lastSelectionAnchorRef.current = null;
-        window.setTimeout(() => setCopyToast(null), 1500);
-      } catch {
-        // Clipboard API unavailable — silently ignore; UI feedback simply won't toggle.
-      }
-    },
-    [],
-  );
-
-  const handleCopyAll = useCallback(() => {
-    void writeToClipboard(
-      formatTranscriptsForCopy(filteredEntries, sourceLabels),
-      "all",
-    );
-  }, [writeToClipboard, filteredEntries, sourceLabels]);
-
-  const handleCopySelected = useCallback(() => {
-    const selected = pageEntries.filter((entry) =>
-      selectedPaths.has(entry.transcript_path),
-    );
-    void writeToClipboard(
-      formatTranscriptsForCopy(selected, sourceLabels),
-      "selected",
-    );
-  }, [writeToClipboard, pageEntries, selectedPaths, sourceLabels]);
-
-  const selectedEntries = useMemo(
-    () =>
-      pageEntries.filter((entry) => selectedPaths.has(entry.transcript_path)),
-    [pageEntries, selectedPaths],
-  );
-  const selectedAudioMergeEntries = useMemo(
-    () => eligibleAudioMergeEntries(selectedEntries),
-    [selectedEntries],
-  );
-
-  const handleGenerateReport = useCallback(
-    (entries: readonly RecentTranscript[], kind: LlmReportKind) => {
-      if (
-        reportBlockers[kind] ||
-        (reportRun && isActiveLlmReportRun(reportRun))
-      ) {
-        return;
-      }
-      void onGenerateReport?.(entries, kind);
-    },
-    [onGenerateReport, reportBlockers, reportRun],
-  );
-
-  const handleClearSelection = useCallback(() => {
-    setSelectedPaths(new Set());
-    lastSelectionAnchorRef.current = null;
-  }, []);
-
-  const handleTrashSelected = useCallback(async () => {
-    if (!onTrashTranscripts || selectedEntries.length === 0 || trashMutating) {
-      return;
-    }
-    const removedPaths = new Set(await onTrashTranscripts(selectedEntries));
-    if (removedPaths.size === 0) {
-      return;
-    }
-    setSelectedPaths((current) => {
-      const next = new Set(current);
-      for (const path of removedPaths) {
-        next.delete(path);
-      }
-      return next;
-    });
-    if (playingTranscriptPath && removedPaths.has(playingTranscriptPath)) {
-      setPlayingTranscriptPath(null);
-      setPlaybackPaused(false);
-    }
-    if (
-      lastSelectionAnchorRef.current &&
-      removedPaths.has(lastSelectionAnchorRef.current)
-    ) {
-      lastSelectionAnchorRef.current = null;
-    }
-  }, [
-    onTrashTranscripts,
-    playingTranscriptPath,
-    selectedEntries,
-    trashMutating,
-  ]);
-
-  const handleSelectAllVisible = useCallback(() => {
-    setSelectedPaths(selectTranscriptPathsForEntries(pageEntries));
-    lastSelectionAnchorRef.current = pageEntries[0]?.transcript_path ?? null;
-  }, [pageEntries]);
-
-  const handleTranscriptSelectionChange = useCallback(
-    (path: string, selected: boolean) => {
-      lastSelectionAnchorRef.current = path;
-      setSelectedPaths((current) => {
-        const next = new Set(current);
-        if (selected) {
-          next.add(path);
-        } else {
-          next.delete(path);
+  let empty: ReactNode = null;
+  if (loadError && !loaded) {
+    empty = (
+      <EmptyState
+        icon={CircleAlertIcon}
+        title="Could not read this day"
+        description={loadError}
+        action={
+          <Button variant="outline" onClick={() => onReloadDay(day)}>
+            Try again
+          </Button>
         }
-        return next;
-      });
-    },
-    [],
-  );
-
-  const applyTranscriptVisibility = useCallback(
-    async (entries: readonly RecentTranscript[]) => {
-      if (!onSetTranscriptsHidden || entries.length === 0) {
-        return false;
-      }
-      const succeeded = await onSetTranscriptsHidden(
-        entries,
-        visibilityMode === "visible",
-      );
-      if (succeeded) {
-        handleClearSelection();
-      }
-      return succeeded;
-    },
-    [handleClearSelection, onSetTranscriptsHidden, visibilityMode],
-  );
-
-  const handleTogglePlayback = useCallback(
-    (entry: RecentTranscript) => {
-      const next = transcriptPlaybackStateAfterToggle(
-        { playingTranscriptPath, playbackPaused },
-        entry,
-      );
-      if (
-        next.playingTranscriptPath === playingTranscriptPath &&
-        next.playbackPaused === playbackPaused
-      ) {
-        return;
-      }
-      setPlayingTranscriptPath(next.playingTranscriptPath);
-      setPlaybackPaused(next.playbackPaused);
-    },
-    [playingTranscriptPath, playbackPaused],
-  );
-
-  const handlePlaybackEnded = useCallback(() => {
-    if (autoPlayNext) {
-      const nextPath = nextPlayableTranscriptPath(
-        pageEntries,
-        playingTranscriptPath,
-      );
-      if (nextPath) {
-        setPlayingTranscriptPath(nextPath);
-        setPlaybackPaused(false);
-        return;
-      }
-    }
-    setPlaybackPaused(true);
-  }, [autoPlayNext, pageEntries, playingTranscriptPath]);
-
-  const openContextMenu = useCallback(
-    (entry: RecentTranscript, x: number, y: number) => {
-      const canOpenVisibilityMenu = Boolean(onSetTranscriptsHidden);
-      const canOpenRegenerationMenu =
-        Boolean(onRegenerate) &&
-        usableRegenerationModels.length > 0 &&
-        Boolean(entry.audio_path);
-      if (!canOpenVisibilityMenu && !canOpenRegenerationMenu) {
-        return;
-      }
-      const targets = transcriptVisibilityTargetsForContextMenu(
-        entry,
-        pageEntries,
-        selectedPaths,
-      );
-      if (targets.length === 0) {
-        return;
-      }
-      const regenerationTargets = transcriptRegenerationTargetsForContextMenu(
-        entry,
-        pageEntries,
-        selectedPaths,
-      );
-      if (!selectedPaths.has(entry.transcript_path)) {
-        setSelectedPaths(new Set([entry.transcript_path]));
-        lastSelectionAnchorRef.current = entry.transcript_path;
-      }
-      const menuWidth = 424;
-      const menuHeight = 88;
-      const maxX = Math.max(8, window.innerWidth - menuWidth - 8);
-      const maxY = Math.max(8, window.innerHeight - menuHeight - 8);
-      setContextMenu({
-        targets,
-        regenerationTargets,
-        x: Math.min(Math.max(8, x), maxX),
-        y: Math.min(Math.max(8, y), maxY),
-      });
-    },
-    [
-      pageEntries,
-      onRegenerate,
-      onSetTranscriptsHidden,
-      selectedPaths,
-      usableRegenerationModels.length,
-    ],
-  );
-
-  const handleRegenerateFromMenu = useCallback(
-    (modelId: string) => {
-      if (!contextMenu) {
-        return;
-      }
-      const targets = contextMenu.regenerationTargets;
-      setContextMenu(null);
-      void onRegenerate?.(targets, modelId);
-    },
-    [contextMenu, onRegenerate],
-  );
-
-  const handleVisibilityFromMenu = useCallback(() => {
-    if (!contextMenu) {
-      return;
-    }
-    const targets = contextMenu.targets;
-    setContextMenu(null);
-    void applyTranscriptVisibility(targets);
-  }, [applyTranscriptVisibility, contextMenu]);
-
-  const selectionCount = pageEntries.filter((entry) =>
-    selectedPaths.has(entry.transcript_path),
-  ).length;
-  const hasEntries = pageEntries.length > 0;
-  const hasAnyEntries = activeEntries.length > 0;
-  const isLoadingActive = loadingDay === effectiveActiveDay;
-  const canRegenerateFromContext =
-    Boolean(onRegenerate) && usableRegenerationModels.length > 0;
-  const canOpenContextMenu =
-    canRegenerateFromContext || Boolean(onSetTranscriptsHidden);
-  const canGenerateReports = Boolean(onGenerateReport) && hasEntries;
-  const reportDisabledReason = (kind: LlmReportKind) =>
-    reportBlockers[kind] ??
-    (reportRun && isActiveLlmReportRun(reportRun)
-      ? "A report is already running"
-      : undefined);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (!shouldCopySelectedTranscriptsOnKeydown(event, selectionCount)) {
-        return;
-      }
-      const target = event.target as HTMLElement | null;
-      if (isKeyboardCopyIgnoredTarget(target)) {
-        return;
-      }
-      event.preventDefault();
-      handleCopySelected();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [handleCopySelected, selectionCount]);
-
-  // The calendar count (size-based) can exceed the entries we managed to load
-  // when some of the day's sidecars are iCloud-evicted (skipped on the
-  // no-download navigation read). The gap is what an explicit reload would fetch.
-  const availableCount = useMemo(
-    () => days.find((entry) => entry.day === effectiveActiveDay)?.count ?? 0,
-    [days, effectiveActiveDay],
-  );
-  const visibleCount =
-    visibleCountByDay.get(effectiveActiveDay) ??
-    (visibilityMode === "visible" ? activeEntries.length : 0);
-  const hiddenCount =
-    hiddenCountByDay.get(effectiveActiveDay) ??
-    (visibilityMode === "hidden" ? activeEntries.length : 0);
-  const pendingCount = Math.max(0, availableCount - visibleCount - hiddenCount);
-  const hasPending = pendingCount > 0 && !isLoadingActive;
-  const transcriptCountText =
-    effectiveSourceFilter === ALL_SOURCE_FILTER
-      ? `${activeEntries.length} transcript${activeEntries.length === 1 ? "" : "s"}`
-      : `${filteredEntries.length} / ${activeEntries.length} transcripts`;
-  const effectiveWeekStart = viewWeekStart ?? weekStartFor(effectiveActiveDay);
-  const handlePrevWeek = () =>
-    setViewWeekStart(addDays(effectiveWeekStart, -7));
-  const handleNextWeek = () => setViewWeekStart(addDays(effectiveWeekStart, 7));
-  const exportRunning = exportState.status === "running";
-  const allPageEntriesSelected =
-    pageEntries.length > 0 && selectionCount === pageEntries.length;
-  const selectionChecked =
-    selectionCount === 0
-      ? false
-      : allPageEntriesSelected
-        ? true
-        : "indeterminate";
+      />
+    );
+  } else if (!loaded || (reloading && dayEntries.length === 0)) {
+    empty = <LoadingLines />;
+  } else if (dayEntries.length === 0 && cloudCount > 0) {
+    empty = (
+      <EmptyState
+        icon={CloudDownloadIcon}
+        title={`${cloudCount} transcript${cloudCount === 1 ? " is" : "s are"} in iCloud`}
+        description="They are not on this Mac yet."
+        action={
+          <Button variant="outline" onClick={() => onReloadDay(day)}>
+            Download
+          </Button>
+        }
+      />
+    );
+  } else if (entries.length === 0) {
+    empty = (
+      <EmptyDay
+        dictations={chosenSource === "dictation"}
+        hiddenList={hiddenList}
+        hiddenCount={hiddenCount}
+        isToday={day === todayDay}
+        onShowList={() => setMode("visible")}
+        onShowHidden={() => setMode("hidden")}
+        onShowAllSources={() => chooseSource(ALL_SOURCES)}
+        onShowToday={() => chooseDay(todayDay)}
+      />
+    );
+  }
 
   return (
-    <div className="transcripts-panel">
-      <section
-        className="transcript-archive-rail"
-        aria-label="Transcript archive"
-      >
-        <DatePagePicker
-          activeDay={effectiveActiveDay}
-          availableDays={availableDays}
-          todayDay={todayDay}
-          weekStart={effectiveWeekStart}
-          earliestDay={earliestDay}
-          itemLabel="Transcript"
-          onSelectDay={handleSelectDay}
-          onPrevWeek={handlePrevWeek}
-          onNextWeek={handleNextWeek}
-        />
-        <Button
-          aria-label="Export all transcript days"
-          disabled={exportRunning || days.length === 0 || !onExportAllDays}
-          onClick={() => void onExportAllDays?.()}
-          type="button"
-        >
-          {exportState.status === "running" && exportState.scope === "all" ? (
-            <Loader2 className="loading-spin" />
-          ) : (
-            <Download />
-          )}
-          Export all
-        </Button>
-      </section>
-      {exportState.status !== "idle" ? (
-        <section
-          aria-live="polite"
-          className={`transcript-export-status${
-            exportState.status === "error"
-              ? " warning-banner warning-banner--danger"
-              : ""
-          }`}
-          data-status={exportState.status}
-          role="status"
-        >
-          <span>
-            {exportState.status === "running"
-              ? exportState.scope === "all"
-                ? "Exporting all transcript days…"
-                : `Exporting transcripts for ${exportState.day ?? effectiveActiveDay}…`
-              : exportState.status === "success"
-                ? `Exported ${exportState.result.transcript_count} transcript${
-                    exportState.result.transcript_count === 1 ? "" : "s"
-                  } across ${exportState.result.day_count} day${
-                    exportState.result.day_count === 1 ? "" : "s"
-                  }`
-                : `Transcript export unavailable: ${exportState.message}`}
-          </span>
-          {exportState.status === "success" && onOpenExportFolder ? (
-            <Button
-              aria-label="Show export in Finder"
-              onClick={() =>
-                void onOpenExportFolder(exportState.result.destination_path)
+    <TranscriptCommandsContext value={commands}>
+      <Page
+        slot="transcripts"
+        title="Transcripts"
+        bodyRef={bodyRef}
+        meta={
+          !loaded
+            ? null
+            : filtered
+              ? `${entries.length} of ${dayEntries.length}`
+              : hiddenList
+                ? `${dayEntries.length} hidden`
+                : `${dayEntries.length} transcript${dayEntries.length === 1 ? "" : "s"}`
+        }
+        actions={
+          <>
+            {entries.length > 0 ? (
+              <CopyButton
+                label={filtered || hiddenList ? "Copy shown" : "Copy day"}
+                text={() => formatTranscriptsForCopy(entries, sourceLabels)}
+              />
+            ) : null}
+            <TranscriptDayMenu
+              entries={entries}
+              exportDayBlocker={
+                exportBlocker ??
+                (loadedCount + knownCount === 0
+                  ? "Nothing was recorded this day"
+                  : null)
               }
-              size="sm"
+              exportAllBlocker={
+                exportBlocker ??
+                (days.length === 0 ? "There are no transcripts yet" : null)
+              }
+              reloadBlocker={reloading ? "Reloading now" : null}
+              order={order}
+              pageSize={pageSize}
+              onExportDay={() => onExport(day)}
+              onExportAll={() => onExport(null)}
+              onReload={() => onReloadDay(day)}
+              onSelectAll={selectAll}
+              onOrderChange={(next) => {
+                setOrder(next);
+                setRequestedPage(1);
+                onChoose?.({ order: next });
+              }}
+              onPageSizeChange={(next) => {
+                setPageSize(next);
+                setRequestedPage(1);
+                onChoose?.({ pageSize: next });
+              }}
+            />
+          </>
+        }
+        toolbar={
+          <>
+            <div className="flex items-center gap-x-5 gap-y-2 max-[900px]:flex-wrap">
+              <div className="-ml-1.5 shrink-0">
+                <DatePagePicker
+                  activeDay={day}
+                  availableDays={availableDays}
+                  todayDay={todayDay}
+                  weekStart={weekStart}
+                  earliestDay={earliestDay}
+                  itemLabel="Transcript"
+                  onSelectDay={chooseDay}
+                  onPrevWeek={() => setViewWeekStart(addDays(weekStart, -7))}
+                  onNextWeek={() => setViewWeekStart(addDays(weekStart, 7))}
+                />
+              </div>
+              <div className="flex min-w-0 flex-1 items-center justify-end gap-2 max-[900px]:basis-full">
+                <FindField
+                  inputRef={findRef}
+                  query={query}
+                  position={matchIndex + 1}
+                  total={matches.length}
+                  onQueryChange={changeQuery}
+                  onStep={stepMatch}
+                />
+                <Select value={source} onValueChange={chooseSource}>
+                  <SelectTrigger
+                    size="sm"
+                    aria-label="Transcript source"
+                    className="max-w-44"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {sources.map((option) => (
+                      <SelectItem key={option.id} value={option.id}>
+                        {`${option.label} (${option.count})`}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <HiddenToggle
+                  mode={mode}
+                  hiddenCount={hiddenCount}
+                  onModeChange={(next) => {
+                    setMode(next);
+                    setRequestedPage(1);
+                  }}
+                />
+              </div>
+            </div>
+            <TranscriptNotices notices={notices} />
+          </>
+        }
+        floating={
+          selectedCount > 0 || playback ? (
+            <>
+              {selectedCount > 0 ? (
+                <SelectionBar count={selectedCount} onClear={clearSelection}>
+                  {selectedCount < pageEntries.length ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={selectAll}
+                    >
+                      Select all
+                    </Button>
+                  ) : null}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Copy selected transcripts"
+                    onClick={copySelection}
+                  >
+                    {selectionCopy.copied ? (
+                      <CheckIcon
+                        data-icon="inline-start"
+                        className="text-primary"
+                      />
+                    ) : (
+                      <CopyIcon data-icon="inline-start" />
+                    )}
+                    {selectionCopy.copied ? "Copied" : "Copy"}
+                  </Button>
+                  {mergeable.length > 0 ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Merge audio of ${mergeable.length} recordings`}
+                      disabled={mergeRunning}
+                      onClick={() => onMergeAudio(mergeable)}
+                    >
+                      <FileAudioIcon data-icon="inline-start" />
+                      Merge audio
+                    </Button>
+                  ) : null}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label={
+                      hiddenList ? "Restore selected" : "Hide selected"
+                    }
+                    disabled={visibilityBusy}
+                    onClick={() => void setHidden(selectedEntries)}
+                  >
+                    {hiddenList ? (
+                      <EyeIcon data-icon="inline-start" />
+                    ) : (
+                      <EyeOffIcon data-icon="inline-start" />
+                    )}
+                    {hiddenList ? "Restore" : "Hide"}
+                  </Button>
+                  <IconButton
+                    label="Move selected transcripts to Trash"
+                    side="top"
+                    disabled={trashRunning}
+                    className="not-disabled:hover:bg-destructive/12 not-disabled:hover:text-destructive"
+                    onClick={() => setTrashTargets(selectedEntries)}
+                  >
+                    <Trash2Icon />
+                  </IconButton>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="More actions for the selection"
+                      >
+                        <EllipsisIcon />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      side="top"
+                      align="end"
+                      className="w-auto max-w-72 min-w-52"
+                    >
+                      <ProcessItems
+                        targets={selectedEntries}
+                        parts={DROPDOWN_PARTS}
+                      />
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </SelectionBar>
+              ) : null}
+              {playback ? (
+                <AudioPlayer
+                  className="mx-auto max-w-[720px] not-first:mt-2"
+                  path={playback.entry.audio_path as string}
+                  label="Transcript player"
+                  title={playerTitle(
+                    playback.entry,
+                    day,
+                    todayDay,
+                    sourceLabels,
+                  )}
+                  detail={playback.entry.text}
+                  paused={playback.paused}
+                  onPausedChange={setPaused}
+                  onEnded={playNext}
+                  onClose={() => setPlayback(null)}
+                  actions={
+                    autoPlayNext ? (
+                      <span
+                        title="Autoplay next is on"
+                        className="shrink-0 text-muted-foreground"
+                      >
+                        <ListVideoIcon aria-hidden="true" className="size-4" />
+                        <span className="sr-only">Autoplay next is on</span>
+                      </span>
+                    ) : null
+                  }
+                />
+              ) : null}
+            </>
+          ) : null
+        }
+      >
+        <div className="flex flex-wrap items-center gap-x-3 pt-3 pb-4">
+          <h2 className="text-2xl font-semibold tracking-[-0.018em]">
+            {heading.title}
+          </h2>
+          {heading.detail ? (
+            <p className="pt-1.5 text-sm text-muted-foreground">
+              {heading.detail}
+            </p>
+          ) : null}
+          {cloudCount > 0 && dayEntries.length > 0 ? (
+            <Button
               type="button"
-              variant="secondary"
+              size="sm"
+              variant="ghost"
+              className="ml-auto"
+              onClick={() => onReloadDay(day)}
             >
-              <FolderOpen /> Show in Finder
+              <CloudDownloadIcon data-icon="inline-start" />
+              Download {cloudCount} more from iCloud
             </Button>
           ) : null}
-        </section>
-      ) : null}
-      <div className="transcript-browse-row">
-        <ListVisibilityToolbar
-          mode={visibilityMode}
-          visibleCount={visibleCount}
-          hiddenCount={hiddenCount}
-          selectedCount={selectionCount}
-          totalInMode={pageEntries.length}
-          mutating={visibilityMutating}
-          statusMessage={visibilityStatus}
-          selectionPlacement="external"
-          onModeChange={(mode) => onVisibilityModeChange?.(mode)}
-          onSelectAll={handleSelectAllVisible}
-          onClearSelection={handleClearSelection}
-          onApplySelection={() =>
-            void applyTranscriptVisibility(selectedEntries)
-          }
-        />
-        <div className="transcript-browse-row__filters">
-          <label className="transcript-source-filter">
-            <span>Source</span>
-            <Select
-              value={effectiveSourceFilter}
-              onValueChange={handleSourceFilterChange}
-            >
-              <SelectTrigger size="sm" aria-label="Transcript source">
-                <SelectValue>
-                  {selectedSourceOption
-                    ? `${selectedSourceOption.label} (${selectedSourceOption.count})`
-                    : "All sources"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {sourceFilterOptions.map((option) => (
-                  <SelectItem key={option.id} value={option.id}>
-                    {option.label} ({option.count})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
-          <label className="transcript-source-filter">
-            <span>Order</span>
-            <Select
-              value={sortOrder}
-              onValueChange={(value) =>
-                handleSortOrderChange(value as HistorySortOrder)
-              }
-            >
-              <SelectTrigger size="sm" aria-label="Transcript order">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="newest">Newest first</SelectItem>
-                <SelectItem value="oldest">Oldest first</SelectItem>
-              </SelectContent>
-            </Select>
-          </label>
-          <label className="transcript-source-filter">
-            <span>Per page</span>
-            <Select
-              value={String(pageSize)}
-              onValueChange={handlePageSizeChange}
-            >
-              <SelectTrigger size="sm" aria-label="Transcripts per page">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {TRANSCRIPT_PAGE_SIZE_OPTIONS.map((size) => (
-                  <SelectItem key={size} value={String(size)}>
-                    {size}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
         </div>
-      </div>
-      {translation?.enabled &&
-      translation.language &&
-      translation.blockedReason ? (
-        <p role="status" className="warning-banner warning-banner--danger">
-          Translation is on but cannot run. {translation.blockedReason}.
-        </p>
-      ) : null}
-      <article className="transcript-day transcript-day--condensed">
-        <header>
-          <div>
-            <span>{effectiveActiveDay}</span>
-            <strong>{transcriptCountText}</strong>
-          </div>
-          <div
-            data-slot="transcript-toolbar"
-            className="transcript-day__actions transcript-toolbar"
+        {hiddenList && visibilityAnnouncement ? (
+          <p role="status" className="sr-only">
+            {visibilityAnnouncement}
+          </p>
+        ) : null}
+        {empty ?? (
+          <ContextMenu
+            onOpenChange={(open) => {
+              if (!open) setContextPath(null);
+            }}
           >
-            {hasPending && hasAnyEntries ? (
-              <span className="transcript-day__icloud-hint">
-                {pendingCount} more in iCloud
-              </span>
-            ) : null}
-            <Button
-              aria-label={`Export transcripts for ${effectiveActiveDay}`}
-              disabled={
-                exportRunning ||
-                (availableCount === 0 && !hasAnyEntries) ||
-                !onExportDay
-              }
-              onClick={() => void onExportDay?.(effectiveActiveDay)}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              {exportState.status === "running" &&
-              exportState.scope === "day" ? (
-                <Loader2 className="loading-spin" />
-              ) : (
-                <Download />
-              )}
-              Export day
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  aria-label="More day actions"
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <MoreHorizontal /> More
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {hasEntries ? (
-                  <DropdownMenuItem onSelect={handleCopyAll}>
-                    <Copy /> {copyToast === "all" ? "Copied" : "Copy all"}
-                  </DropdownMenuItem>
-                ) : null}
-                {canGenerateReports ? (
-                  <>
-                    <DropdownMenuItem
-                      disabled={Boolean(reportDisabledReason("summary"))}
-                      title={reportDisabledReason("summary")}
-                      onSelect={() =>
-                        handleGenerateReport(filteredEntries, "summary")
-                      }
-                    >
-                      <FileText /> Summary all
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      disabled={Boolean(reportDisabledReason("detailed_report"))}
-                      title={reportDisabledReason("detailed_report")}
-                      onSelect={() =>
-                        handleGenerateReport(filteredEntries, "detailed_report")
-                      }
-                    >
-                      <FileText /> Report all
-                    </DropdownMenuItem>
-                  </>
-                ) : null}
-                {(hasEntries || canGenerateReports) && (
-                  <DropdownMenuSeparator />
-                )}
-                <DropdownMenuItem
-                  disabled={isLoadingActive}
-                  onSelect={() => onReload?.(effectiveActiveDay)}
-                >
-                  <RotateCw /> Reload
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </header>
-        {hasEntries && selectionCount > 0 ? (
-          <section
-            aria-label="Selected transcript actions"
-            className="transcript-selection-shelf"
-          >
-            <label className="transcript-selection-shelf__select-all">
-              <Checkbox
-                aria-label={
-                  allPageEntriesSelected
-                    ? "Clear transcript selection"
-                    : "Select all visible transcripts"
-                }
-                checked={selectionChecked}
-                disabled={visibilityMutating}
-                onCheckedChange={() => {
-                  if (allPageEntriesSelected) {
-                    handleClearSelection();
-                  } else {
-                    handleSelectAllVisible();
-                  }
+            <ContextMenuTrigger asChild className="select-auto">
+              <ul
+                ref={listRef}
+                aria-label="Transcripts"
+                data-selecting={selectedCount > 0}
+                className="group/list [overflow-anchor:none]"
+                onPointerDownCapture={() => {
+                  // Opening a menu makes macOS select the word under the pointer,
+                  // so only text that was selected before counts.
+                  textWasSelected.current = hasSelectedText();
                 }}
-              />
-              <strong>{selectionCount} selected</strong>
-            </label>
-            <Button
-              disabled={visibilityMutating}
-              onClick={handleClearSelection}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Clear
-            </Button>
-            <Button
-              aria-label="Copy selected transcripts"
-              onClick={handleCopySelected}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              {copyToast === "selected" ? <Check /> : <Copy />}
-              {copyToast === "selected" ? "Copied" : "Copy selection"}
-            </Button>
-            {onSetTranscriptsHidden ? (
-              <Button
-                disabled={visibilityMutating}
-                onClick={() => void applyTranscriptVisibility(selectedEntries)}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {visibilityMode === "visible" ? <EyeOff /> : <Eye />}
-                {visibilityMode === "visible"
-                  ? "Hide selected"
-                  : "Restore selected"}
-              </Button>
-            ) : null}
-            {onMergeAudio && selectedAudioMergeEntries.length >= 2 ? (
-              <Button
-                aria-label={`Merge Audio · ${selectedAudioMergeEntries.length}`}
-                disabled={audioMergeState.status === "running"}
-                onClick={() => onMergeAudio(selectedAudioMergeEntries)}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                {audioMergeState.status === "running" ? (
-                  <Loader2 className="loading-spin" />
-                ) : (
-                  <FileAudio />
-                )}
-                Merge Audio · {selectedAudioMergeEntries.length}
-              </Button>
-            ) : null}
-            {canGenerateReports ? (
-              <>
-                <Button
-                  aria-label="Summarize selected transcripts"
-                  disabled={Boolean(reportDisabledReason("summary"))}
-                  title={reportDisabledReason("summary")}
-                  onClick={() =>
-                    handleGenerateReport(selectedEntries, "summary")
+                onContextMenuCapture={(event) => {
+                  const row = (event.target as Element).closest<HTMLElement>(
+                    "[data-path]",
+                  );
+                  if (!row || textWasSelected.current) {
+                    event.stopPropagation();
+                    return;
                   }
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  <FileText /> Summary
-                </Button>
-                <Button
-                  aria-label="Create detailed report from selected transcripts"
-                  disabled={Boolean(reportDisabledReason("detailed_report"))}
-                  title={reportDisabledReason("detailed_report")}
-                  onClick={() =>
-                    handleGenerateReport(selectedEntries, "detailed_report")
-                  }
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  <FileText /> Report
-                </Button>
-              </>
-            ) : null}
-            {onTrashTranscripts ? (
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button
-                    aria-label="Move selected transcript bundles to Trash"
-                    disabled={trashMutating}
-                    size="sm"
-                    type="button"
-                    variant="destructive"
-                  >
-                    {trashMutating ? (
-                      <Loader2 className="loading-spin" />
-                    ) : (
-                      <Trash2 />
-                    )}
-                    {trashMutating ? "Moving…" : "Trash"}
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>
-                      Move {selectionCount} transcript
-                      {selectionCount === 1 ? "" : "s"} to Trash?
-                    </AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Each selected recording moves as one recoverable bundle
-                      containing its audio, transcript text, metadata JSON, and
-                      error text when present. Nothing is permanently deleted
-                      until you empty the macOS Trash.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction
-                      variant="destructive"
-                      onClick={() => void handleTrashSelected()}
-                    >
-                      Move bundles to Trash
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            ) : null}
-          </section>
-        ) : null}
-        {audioMergeState.status !== "idle" ? (
-          <AudioMergeStatus
-            state={audioMergeState}
-            onOpenFolder={onOpenMergedAudioFolder}
-          />
-        ) : null}
-        {hasEntries ? (
-          <div
-            data-slot="transcript-list"
-            className="transcript-entry-list transcript-entry-list--condensed"
-          >
-            {pageEntries.map((entry) => (
-              <TranscriptEntryRow
-                translation={translation}
-                entry={entry}
-                isPlaybackActive={
-                  entry.transcript_path === playingTranscriptPath
-                }
-                isPlaying={
-                  entry.transcript_path === playingTranscriptPath &&
-                  !playbackPaused
-                }
-                isSelected={selectedPaths.has(entry.transcript_path)}
-                key={entry.transcript_path}
-                sourceLabels={sourceLabels}
-                onOpenContextMenu={openContextMenu}
-                onOpenFolder={onOpenFolder}
-                onPlay={() => handleTogglePlayback(entry)}
-                onPointerDownSelect={beginDragSelection}
-                onPointerEnterSelect={continueDragSelection}
-                onSelectionChange={handleTranscriptSelectionChange}
-                canOpenContextMenu={canOpenContextMenu}
-                canRegenerateFromContext={canRegenerateFromContext}
-                visibilityMutating={visibilityMutating}
-              />
-            ))}
-          </div>
-        ) : isLoadingActive ? (
-          <EmptyState
-            className="transcripts-empty"
-            icon={Loader2}
-            iconClassName="loading-spin"
-            title="Loading…"
-          />
-        ) : hasPending ? (
-          <EmptyState
-            className="transcripts-empty"
-            icon={CloudDownload}
-            title={`${pendingCount} in iCloud — press Reload`}
-            description="These captures are stored in iCloud and not on this Mac yet. Reload downloads them."
-          />
-        ) : visibilityMode === "hidden" ? (
-          <EmptyState
-            className="transcripts-empty"
-            icon={EyeOff}
-            title={
-              effectiveSourceFilter === "dictation"
-                ? "No hidden dictations for this day · Files remain on disk"
-                : "No hidden transcripts for this day · Files remain on disk"
-            }
-            description="Hiding a capture only removes it from this list. Audio and transcript files are never deleted."
-          />
-        ) : (
-          <EmptyState
-            className="transcripts-empty"
-            icon={Mic}
-            title={
-              effectiveSourceFilter === "dictation"
-                ? "No dictations for this day"
-                : "No transcripts for this day"
-            }
-            description={
-              effectiveSourceFilter === "dictation"
-                ? "Pick another day, or use a dictation hotkey to record. Choose All sources to see other captures."
-                : "Captures land here automatically once recording picks up speech. Pick another day above, or start input from Capture."
-            }
-          />
+                  window.getSelection()?.removeAllRanges();
+                  setContextPath(row.dataset.path ?? null);
+                }}
+              >
+                {lines.map((line) => {
+                  const path = line.entry.transcript_path;
+                  const playing = playback?.entry.transcript_path === path;
+                  return (
+                    <TranscriptRow
+                      key={path}
+                      {...line}
+                      sourceLabels={sourceLabels}
+                      selected={selection.selected.has(path)}
+                      selectable={!visibilityBusy}
+                      playback={
+                        playing
+                          ? playback.paused
+                            ? "paused"
+                            : "playing"
+                          : null
+                      }
+                      menuOpen={contextPath === path}
+                      query={matchedPaths.has(path) ? searched : ""}
+                      currentMatch={match?.path === path ? match.start : null}
+                      translation={translation}
+                      actions={rowActions}
+                    />
+                  );
+                })}
+              </ul>
+            </ContextMenuTrigger>
+            <ContextMenuContent className="max-w-72 min-w-52">
+              {contextEntry ? (
+                <RowMenuItems entry={contextEntry} parts={CONTEXT_PARTS} />
+              ) : null}
+            </ContextMenuContent>
+          </ContextMenu>
         )}
         {pagination.pageCount > 1 ? (
-          <nav className="queue-pagination" aria-label="Transcript pages">
-            <span className="queue-pagination__range">
+          <nav
+            aria-label="Transcript pages"
+            className="mt-8 flex items-center gap-1 text-sm text-muted-foreground tabular-nums"
+          >
+            <span className="mr-auto">
               {pagination.rangeStart}–{pagination.rangeEnd} of{" "}
               {pagination.total}
             </span>
-            <div className="queue-pagination__controls">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Previous Transcript page"
-                disabled={pagination.page === 1}
-                onClick={() => setRequestedPage(pagination.page - 1)}
-              >
-                <ChevronLeft data-icon="solo" />
-              </Button>
-              <span aria-live="polite">
-                Page {pagination.page} of {pagination.pageCount}
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Next Transcript page"
-                disabled={pagination.page === pagination.pageCount}
-                onClick={() => setRequestedPage(pagination.page + 1)}
-              >
-                <ChevronRight data-icon="solo" />
-              </Button>
-            </div>
+            <span className="mr-1">
+              Page {pagination.page} of {pagination.pageCount}
+            </span>
+            <IconButton
+              label="Previous Transcript page"
+              side="top"
+              disabled={pagination.page === 1}
+              onClick={() => setRequestedPage(pagination.page - 1)}
+            >
+              <ChevronLeftIcon />
+            </IconButton>
+            <IconButton
+              label="Next Transcript page"
+              side="top"
+              disabled={pagination.page === pagination.pageCount}
+              onClick={() => setRequestedPage(pagination.page + 1)}
+            >
+              <ChevronRightIcon />
+            </IconButton>
           </nav>
         ) : null}
-        {visibilityError ? (
-          <div className="warning-banner warning-banner--danger">
-            List visibility unavailable: {visibilityError}
-          </div>
+        {selectedCount > 0 && playback ? (
+          <div aria-hidden="true" className="h-12" />
         ) : null}
-        {trashError ? (
-          <div className="warning-banner warning-banner--danger transcript-trash-error">
-            Move to Trash incomplete: {trashError}
-          </div>
-        ) : null}
-        {reportError ? (
-          <div className="warning-banner warning-banner--danger transcript-report-error">
-            {reportError}
-          </div>
-        ) : null}
-        {reportRun ? (
-          <section
-            aria-live="polite"
-            className="transcript-report-status"
-            data-status={reportRun.status}
-          >
-            <div>
-              <strong>{reportRun.message}</strong>
-              <span>
-                {reportRun.kind === "summary" ? "Summary" : "Detailed report"}
-                {" · "}
-                {reportRun.iteration > 0
-                  ? `Iteration ${reportRun.iteration} of ${reportRun.max_iterations}`
-                  : "Preparing"}
-              </span>
-            </div>
-            <Button
-              aria-label="Open Reports"
-              onClick={onOpenReports}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Open Reports
-            </Button>
-          </section>
-        ) : null}
-        {playingTranscript?.audio_path ? (
-          <TranscriptPlayerDock
-            entry={playingTranscript}
-            paused={playbackPaused}
-            autoPlayNext={autoPlayNext}
-            onClose={() => {
-              setPlayingTranscriptPath(null);
-              setPlaybackPaused(false);
-            }}
-            onPausedChange={setPlaybackPaused}
-            onEnded={handlePlaybackEnded}
-          />
-        ) : null}
-      </article>
-      {contextMenu ? (
-        <div
-          className="transcript-context-menu"
-          role="menu"
-          style={{ left: contextMenu.x, top: contextMenu.y }}
-          onPointerDown={(event) => event.stopPropagation()}
-        >
-          <button
-            className="transcript-context-menu__item"
-            onClick={handleVisibilityFromMenu}
-            role="menuitem"
-            type="button"
-          >
-            {visibilityMode === "visible" ? (
-              <EyeOff aria-hidden="true" />
-            ) : (
-              <Eye aria-hidden="true" />
-            )}
-            <span className="transcript-context-menu__label">
-              {visibilityMode === "visible"
-                ? "Hide selected"
-                : "Restore selected"}
-            </span>
-          </button>
-          {contextMenu.regenerationTargets.length > 0 &&
-          usableRegenerationModels.length > 0 ? (
-            <div
-              aria-haspopup="menu"
-              className="transcript-context-menu__item transcript-context-menu__item--has-submenu"
-              role="menuitem"
-              tabIndex={0}
-            >
-              <RotateCw aria-hidden="true" />
-              <span className="transcript-context-menu__label">
-                Regenerate with...
-              </span>
-              <ChevronRight
-                aria-hidden="true"
-                className="transcript-context-menu__chevron"
-              />
-              <div className="transcript-context-menu__submenu" role="menu">
-                {usableRegenerationModels.map((model) => (
-                  <button
-                    key={model.id}
-                    onClick={() => handleRegenerateFromMenu(model.id)}
-                    role="menuitem"
-                    type="button"
-                  >
-                    {formatModelLabel(model.id, usableRegenerationModels)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
+      </Page>
+      <TrashDialog
+        targets={trashTargets}
+        onClose={() => setTrashTargets(null)}
+        onConfirm={(targets) => void moveToTrash(targets)}
+      />
+    </TranscriptCommandsContext>
   );
 }
 
-function AudioMergeStatus({
-  state,
-  onOpenFolder,
-}: {
-  state: Exclude<AudioMergeUiState, { status: "idle" }>;
-  onOpenFolder?: (destinationPath: string) => void | Promise<void>;
-}) {
-  if (state.status === "running") {
-    return (
-      <section
-        aria-live="polite"
-        className="transcript-audio-merge-status"
-        data-status="running"
-      >
-        <div className="transcript-audio-merge-status__copy">
-          <strong>Merging audio · {state.percent}%</strong>
-          <span>
-            {audioMergeStageLabel(state.stage)} · {state.completed_inputs} of{" "}
-            {state.total_inputs} files
-            {state.current_input_label ? ` · ${state.current_input_label}` : ""}
-          </span>
-        </div>
-        <Progress aria-label="Audio merge progress" value={state.percent} />
-      </section>
-    );
-  }
-  if (state.status === "saved") {
-    return (
-      <section
-        aria-live="polite"
-        className="transcript-audio-merge-status"
-        data-status="saved"
-      >
-        <div className="transcript-audio-merge-status__copy">
-          <strong>Audio merged · {state.input_count} files</strong>
-          <code title={state.destination_path}>{state.destination_path}</code>
-        </div>
-        {onOpenFolder ? (
-          <Button
-            aria-label="Open merged audio folder"
-            onClick={() => onOpenFolder(state.destination_path)}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            <FolderOpen /> Open Folder
-          </Button>
-        ) : null}
-      </section>
-    );
-  }
-  return (
-    <section
-      aria-live="polite"
-      className="transcript-audio-merge-status"
-      data-status="error"
-    >
-      <div className="transcript-audio-merge-status__copy">
-        <strong>Audio merge failed</strong>
-        <span>{state.message}</span>
-        <span>Selection preserved. Try again.</span>
-      </div>
-    </section>
-  );
+function hasSelectedText(): boolean {
+  return window.getSelection()?.isCollapsed === false;
 }
 
-function audioMergeStageLabel(stage: string) {
-  switch (stage) {
-    case "preparing":
-      return "Preparing";
-    case "converting":
-      return "Converting";
-    case "combining":
-      return "Combining";
-    case "encoding":
-      return "Encoding M4A";
-    case "saved":
-      return "Saved";
-    default:
-      return stage;
-  }
+function playerTitle(
+  entry: RecentTranscript,
+  shownDay: string,
+  todayDay: string,
+  sourceLabels: Readonly<Record<string, string>>,
+): string {
+  const day = formatLocalTimestamp(entry.recorded_at).slice(0, 10);
+  return [
+    formatLocalClock(entry.recorded_at),
+    day && day !== shownDay ? dayLabel(day, todayDay).title : null,
+    transcriptSource(entry, sourceLabels).label,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
-function TranscriptEntryRow({
-  translation,
-  canOpenContextMenu,
-  canRegenerateFromContext,
-  entry,
-  isPlaybackActive,
-  isPlaying,
-  isSelected,
-  sourceLabels,
-  onOpenContextMenu,
-  onOpenFolder,
-  onPlay,
-  onPointerDownSelect,
-  onPointerEnterSelect,
-  onSelectionChange,
-  visibilityMutating,
-}: {
-  canOpenContextMenu: boolean;
-  translation?: TranslationPreferences;
-  canRegenerateFromContext: boolean;
-  entry: RecentTranscript;
-  isPlaybackActive: boolean;
-  isPlaying: boolean;
-  isSelected: boolean;
-  sourceLabels: Readonly<Record<string, string>>;
-  onOpenContextMenu: (entry: RecentTranscript, x: number, y: number) => void;
-  onOpenFolder?: (entry: RecentTranscript) => void | Promise<void>;
-  onPlay: () => void;
-  onPointerDownSelect: (path: string, extendRange?: boolean) => void;
-  onPointerEnterSelect: (path: string) => void;
-  onSelectionChange: (path: string, selected: boolean) => void;
-  visibilityMutating: boolean;
-}) {
-  const timestamp = formatLocalTimestamp(entry.recorded_at);
-  const regenerateAvailable = Boolean(
-    entry.audio_path && canRegenerateFromContext,
-  );
-  const folderAvailable = Boolean(onOpenFolder);
-  const playLabel = isPlaying
-    ? timestamp
-      ? `Pause recording from ${timestamp}`
-      : "Pause recording"
-    : timestamp
-      ? `Play recording from ${timestamp}`
-      : "Play recording";
-  const folderLabel = timestamp
-    ? `Open recording folder for ${timestamp}`
-    : "Open recording folder";
-
-  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
-    const target = event.target as HTMLElement | null;
-    if (target?.closest("a, button")) return;
-    event.preventDefault();
-    onPointerDownSelect(entry.transcript_path, event.shiftKey);
-  };
-
-  const handlePointerEnter = () => {
-    onPointerEnterSelect(entry.transcript_path);
-  };
-
-  const handleContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (!canOpenContextMenu) {
-      return;
-    }
-    const target = event.target as HTMLElement | null;
-    if (target?.closest("a, button")) {
-      return;
-    }
-    event.preventDefault();
-    onOpenContextMenu(entry, event.clientX, event.clientY);
-  };
-
+function LoadingLines() {
   return (
     <div
-      className="transcript-entry transcript-entry--condensed"
-      data-audio-path={
-        regenerateAvailable ? (entry.audio_path ?? undefined) : undefined
-      }
-      data-regenerate-available={regenerateAvailable ? "true" : undefined}
-      data-selected={isSelected ? "true" : undefined}
-      onContextMenu={handleContextMenu}
-      onPointerDown={handlePointerDown}
-      onPointerEnter={handlePointerEnter}
+      role="status"
+      className="grid animate-in gap-5 pt-2 pl-14 delay-150 duration-180 fill-mode-backwards fade-in"
     >
-      <Checkbox
-        checked={isSelected}
-        disabled={visibilityMutating}
-        aria-label={`Select transcript ${timestamp || entry.transcript_path}`}
-        onCheckedChange={(checked) =>
-          onSelectionChange(entry.transcript_path, checked === true)
-        }
-      />
-      <a
-        className="transcript-entry__timestamp"
-        href={fileUrlFromPath(entry.transcript_path)}
-        title={entry.transcript_path}
-      >
-        <span>{timestamp || entry.transcript_path}</span>
-      </a>
-      <TranscriptSourceBadge entry={entry} sourceLabels={sourceLabels} />
-      {translation ? (
-        <div className="transcript-entry__text">
-          <TranslatedText text={entry.text} preferences={translation} />
-        </div>
-      ) : (
-        <p className="transcript-entry__text">{entry.text}</p>
-      )}
-      <div className="transcript-entry__actions">
-        <Button
-          aria-label={playLabel}
-          aria-pressed={isPlaybackActive}
-          className="transcript-entry__play"
-          disabled={!entry.audio_path}
-          onClick={onPlay}
-          size="icon"
-          title={
-            entry.audio_path
-              ? isPlaying
-                ? "Pause recording"
-                : "Play recording"
-              : "No recording file"
-          }
-          type="button"
-          variant={isPlaybackActive ? "default" : "secondary"}
-        >
-          {isPlaying ? <Pause /> : <Play />}
-        </Button>
-        {folderAvailable ? (
-          <Button
-            aria-label={folderLabel}
-            className="transcript-entry__folder"
-            onClick={() => void onOpenFolder?.(entry)}
-            size="icon"
-            title={entry.audio_path ?? entry.transcript_path}
-            type="button"
-            variant="ghost"
-          >
-            <FolderOpen />
-          </Button>
-        ) : null}
-      </div>
+      <span className="sr-only">Loading transcripts</span>
+      {["w-4/5", "w-3/5", "w-2/3"].map((width) => (
+        <Skeleton key={width} className={`h-4 ${width}`} />
+      ))}
     </div>
   );
 }
 
-function TranscriptSourceBadge({
-  entry,
-  sourceLabels,
+function EmptyDay({
+  dictations,
+  hiddenList,
+  hiddenCount,
+  isToday,
+  onShowList,
+  onShowHidden,
+  onShowAllSources,
+  onShowToday,
 }: {
-  entry: RecentTranscript;
-  sourceLabels: Readonly<Record<string, string>>;
+  dictations: boolean;
+  hiddenList: boolean;
+  hiddenCount: number;
+  isToday: boolean;
+  onShowList: () => void;
+  onShowHidden: () => void;
+  onShowAllSources: () => void;
+  onShowToday: () => void;
 }) {
-  const presentation = transcriptSourcePresentation(entry, sourceLabels);
-  const Icon = presentation.icon;
-  return (
-    <span
-      className={`transcript-source-badge transcript-source-badge--${presentation.tone}`}
-      title={presentation.title}
-    >
-      <Icon aria-hidden="true" />
-      {presentation.label}
-    </span>
+  const action = (label: string, onClick: () => void) => (
+    <Button variant="outline" onClick={onClick}>
+      {label}
+    </Button>
   );
-}
-
-export function transcriptSourceFilterOptions(
-  entries: readonly RecentTranscript[],
-  sourceLabels: Readonly<Record<string, string>> = {},
-): TranscriptSourceFilterOption[] {
-  const byId = new Map<string, TranscriptSourceFilterOption>();
-  for (const entry of entries) {
-    const id = transcriptSourceFilterKey(entry);
-    const existing = byId.get(id);
-    if (existing) {
-      existing.count += 1;
-      continue;
-    }
-    byId.set(id, {
-      id,
-      label: transcriptSourceLabel(entry, sourceLabels),
-      count: 1,
-    });
-  }
-
-  const microphone = byId.get("microphone");
-  const dictation: TranscriptSourceFilterOption = {
-    id: "dictation",
-    label: "Dictations",
-    count: byId.get("dictation")?.count ?? 0,
-  };
-  const microphoneDevices = [...byId.values()].filter((option) =>
-    option.id.startsWith("microphone:"),
-  );
-  const ordered = [
-    dictation,
-    ...(microphone ? [microphone] : []),
-    ...microphoneDevices,
-    ...[...byId.values()].filter(
-      (option) =>
-        option.id !== "microphone" &&
-        option.id !== "dictation" &&
-        !option.id.startsWith("microphone:"),
-    ),
-  ];
-
-  return [
-    {
-      id: ALL_SOURCE_FILTER,
-      label: "All sources",
-      count: entries.length,
-    },
-    ...ordered,
-  ];
-}
-
-export function filterTranscriptsBySource(
-  entries: readonly RecentTranscript[],
-  sourceFilter: string,
-): RecentTranscript[] {
-  if (sourceFilter === ALL_SOURCE_FILTER) {
-    return [...entries];
-  }
-  return entries.filter(
-    (entry) => transcriptSourceFilterKey(entry) === sourceFilter,
-  );
-}
-
-export function selectTranscriptPathsForEntries(
-  entries: readonly RecentTranscript[],
-): Set<string> {
-  return new Set(entries.map((entry) => entry.transcript_path));
-}
-
-export function selectTranscriptPathsAfterShiftClick(
-  entries: readonly RecentTranscript[],
-  selectedPaths: ReadonlySet<string>,
-  anchorPath: string | null,
-  targetPath: string,
-): Set<string> {
-  const next = new Set(selectedPaths);
-  const targetIndex = entries.findIndex(
-    (entry) => entry.transcript_path === targetPath,
-  );
-  if (targetIndex < 0) {
-    return next;
-  }
-
-  const anchorIndex = anchorPath
-    ? entries.findIndex((entry) => entry.transcript_path === anchorPath)
-    : -1;
-  if (anchorIndex < 0) {
-    next.add(targetPath);
-    return next;
-  }
-
-  const start = Math.min(anchorIndex, targetIndex);
-  const end = Math.max(anchorIndex, targetIndex);
-  for (let index = start; index <= end; index += 1) {
-    next.add(entries[index].transcript_path);
-  }
-  return next;
-}
-
-export function transcriptRegenerationTargetsForContextMenu(
-  clickedEntry: RecentTranscript,
-  entries: readonly RecentTranscript[],
-  selectedPaths: ReadonlySet<string>,
-): RecentTranscript[] {
-  if (selectedPaths.has(clickedEntry.transcript_path)) {
-    const selectedEntries = entries.filter(
-      (entry) => selectedPaths.has(entry.transcript_path) && entry.audio_path,
+  if (hiddenList) {
+    return (
+      <EmptyState
+        icon={EyeOffIcon}
+        title={
+          dictations
+            ? "No hidden dictations on this day"
+            : "No hidden transcripts on this day"
+        }
+        description="Hiding only takes a transcript off this list. Its files stay on your Mac."
+        action={action("Back to the list", onShowList)}
+      />
     );
-    if (selectedEntries.length > 0) {
-      return selectedEntries;
-    }
   }
-  return clickedEntry.audio_path ? [clickedEntry] : [];
-}
-
-export function transcriptVisibilityTargetsForContextMenu(
-  clickedEntry: RecentTranscript,
-  entries: readonly RecentTranscript[],
-  selectedPaths: ReadonlySet<string>,
-): RecentTranscript[] {
-  if (selectedPaths.has(clickedEntry.transcript_path)) {
-    const selectedEntries = entries.filter((entry) =>
-      selectedPaths.has(entry.transcript_path),
+  if (dictations) {
+    return (
+      <EmptyState
+        icon={MicIcon}
+        title="No dictations on this day"
+        description="Text you dictate with a shortcut appears here."
+        action={action("Show all sources", onShowAllSources)}
+      />
     );
-    if (selectedEntries.length > 0) {
-      return selectedEntries;
-    }
   }
-  return [clickedEntry];
-}
-
-export function shouldCopySelectedTranscriptsOnKeydown(
-  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey">,
-  selectedCount: number,
-): boolean {
+  if (hiddenCount > 0) {
+    return (
+      <EmptyState
+        icon={EyeOffIcon}
+        title="Every transcript of this day is hidden"
+        action={action(`Show ${hiddenCount} hidden`, onShowHidden)}
+      />
+    );
+  }
   return (
-    selectedCount > 0 &&
-    !event.altKey &&
-    (event.metaKey || event.ctrlKey) &&
-    event.key.toLowerCase() === "c"
+    <EmptyState
+      icon={MicIcon}
+      title="No transcripts on this day"
+      description={
+        isToday
+          ? "Start input on Capture. What you say appears here as text."
+          : "Nothing was recorded, or its files were removed."
+      }
+      action={isToday ? undefined : action("Go to today", onShowToday)}
+    />
   );
-}
-
-function isKeyboardCopyIgnoredTarget(target: HTMLElement | null): boolean {
-  if (!target) {
-    return false;
-  }
-  return Boolean(
-    target.closest("input, textarea, select, [contenteditable='true']"),
-  );
-}
-
-function transcriptSourceFilterKey(entry: RecentTranscript): string {
-  if (isDictationTranscript(entry)) {
-    return "dictation";
-  }
-  if ((entry.source ?? "microphone") !== "system") {
-    return entry.device_id ? `microphone:${entry.device_id}` : "microphone";
-  }
-  return `system:${entry.source_label ?? ""}`;
-}
-
-function regenerationModelOptions(
-  models: readonly RegenerationModel[],
-): RegenerationModel[] {
-  return models.filter((model) =>
-    ["ready", "installed", "unloaded"].includes(model.status),
-  );
-}
-
-function orderRegenerationModelOptions(
-  models: RegenerationModel[],
-  selectedModelId: string,
-): RegenerationModel[] {
-  if (!selectedModelId) {
-    return models;
-  }
-  const selectedIndex = models.findIndex(
-    (model) => model.id === selectedModelId,
-  );
-  if (selectedIndex <= 0) {
-    return models;
-  }
-  const selected = models[selectedIndex];
-  return [
-    selected,
-    ...models.slice(0, selectedIndex),
-    ...models.slice(selectedIndex + 1),
-  ];
-}
-
-function transcriptSourcePresentation(
-  entry: RecentTranscript,
-  sourceLabels: Readonly<Record<string, string>>,
-): {
-  label: string;
-  title: string;
-  tone: "dictation" | "microphone" | "youtube" | "meet" | "system";
-  icon: typeof Mic;
-} {
-  if (isDictationTranscript(entry)) {
-    return {
-      label: "Dict",
-      title: "Dictation transcript",
-      tone: "dictation",
-      icon: Mic,
-    };
-  }
-  if ((entry.source ?? "microphone") !== "system") {
-    const label = transcriptSourceLabel(entry, sourceLabels);
-    const mergedDeviceName =
-      entry.source_label === "mic-merged" ||
-      entry.source_label === "mic-priority"
-        ? entry.device_name?.trim()
-        : "";
-    return {
-      label,
-      title: mergedDeviceName
-        ? `${label} · ${mergedDeviceName}`
-        : `${label} microphone transcript`,
-      tone: "microphone",
-      icon: Mic,
-    };
-  }
-
-  const label = transcriptSourceLabel(entry, sourceLabels);
-  if (entry.source_label === "youtube") {
-    return {
-      label,
-      title: "YouTube system-audio transcript",
-      tone: "youtube",
-      icon: Youtube,
-    };
-  }
-  if (entry.source_label === "meet") {
-    return {
-      label,
-      title: "Google Meet system-audio transcript",
-      tone: "meet",
-      icon: Video,
-    };
-  }
-  return {
-    label,
-    title: `${label} system-audio transcript`,
-    tone: "system",
-    icon: MonitorSpeaker,
-  };
-}
-
-function timestampValue(value: string): number {
-  const time = new Date(value).getTime();
-  return Number.isNaN(time) ? Number.MAX_SAFE_INTEGER : time;
 }
