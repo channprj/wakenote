@@ -28,6 +28,7 @@ export interface CapturePageProps {
   onStart: () => void;
   onStop: () => void;
   onPatch: (patch: Partial<AppSettings>) => void;
+  onListMicrophones: () => void;
   onOpenSettings: (section: SettingsSection, label?: string) => void;
   onNavigate: (route: PrimaryRoute) => void;
 }
@@ -40,6 +41,7 @@ export function CapturePage({
   onStart,
   onStop,
   onPatch,
+  onListMicrophones,
   onOpenSettings,
   onNavigate,
 }: CapturePageProps) {
@@ -127,6 +129,7 @@ export function CapturePage({
             settings={settings}
             microphones={microphones}
             onPatch={onPatch}
+            onOpen={onListMicrophones}
             onManage={() => onOpenSettings("audio")}
           />
           <ModelMenu

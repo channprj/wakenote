@@ -108,6 +108,7 @@ export function MicrophoneSettings({
         devices={devices}
         status={status}
         thresholdDbfs={settings.threshold_dbfs}
+        onOpen={actions.onListMicrophones}
         onSelect={(id) =>
           save(
             normalizeCaptureMicrophones([
@@ -123,6 +124,7 @@ export function MicrophoneSettings({
         devices={devices}
         status={status}
         thresholdDbfs={settings.threshold_dbfs}
+        onOpen={actions.onListMicrophones}
         note={
           !secondary
             ? "Optional. Records a second microphone at the same time."
@@ -194,6 +196,7 @@ function MicrophoneRow({
   status,
   thresholdDbfs,
   note,
+  onOpen,
   onSelect,
 }: {
   slot: "primary" | "secondary";
@@ -202,6 +205,7 @@ function MicrophoneRow({
   status: AppStatus;
   thresholdDbfs: number;
   note?: string;
+  onOpen?: () => void;
   onSelect: (id: string) => void;
 }) {
   const label =
@@ -238,7 +242,11 @@ function MicrophoneRow({
           thresholdDbfs={thresholdDbfs}
         />
       ) : null}
-      <Select value={selected?.id ?? NO_MICROPHONE} onValueChange={onSelect}>
+      <Select
+        value={selected?.id ?? NO_MICROPHONE}
+        onValueChange={onSelect}
+        onOpenChange={(open) => open && onOpen?.()}
+      >
         <SelectTrigger
           className="w-48 max-w-full"
           aria-label={label}

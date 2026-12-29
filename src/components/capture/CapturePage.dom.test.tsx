@@ -35,6 +35,7 @@ function capture(overrides: Partial<ComponentProps<typeof CapturePage>> = {}) {
     onStart: vi.fn(),
     onStop: vi.fn(),
     onPatch: vi.fn(),
+    onListMicrophones: vi.fn(),
     onOpenSettings: vi.fn(),
     onNavigate: vi.fn(),
     ...overrides,
@@ -148,11 +149,12 @@ describe("input options", () => {
       available: true,
       fallback: false,
     }));
-    const { onPatch } = capture({ snapshot });
+    const { onPatch, onListMicrophones } = capture({ snapshot });
 
     await user.click(
       screen.getByRole("button", { name: "Microphone: Wired + Wireless" }),
     );
+    expect(onListMicrophones).toHaveBeenCalledOnce();
     await user.click(
       await screen.findByRole("menuitemradio", { name: "Studio" }),
     );

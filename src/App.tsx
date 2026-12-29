@@ -401,6 +401,7 @@ export default function App() {
     return {
       onPatch: patchSettings,
       onSavePatch: saveSettings,
+      onListMicrophones: () => void refreshQuietly(),
       onOpenTranscriptionCosts: () => navigate("costs"),
       onOpenSetting: openSettings,
       onPermissionRequired: ensurePermission,
@@ -461,6 +462,7 @@ export default function App() {
     navigate,
     openSettings,
     patchSettings,
+    refreshQuietly,
     runAction,
     saveSettings,
     snapshot.permissions.microphone.can_request,
@@ -572,6 +574,7 @@ export default function App() {
         onStart={() => void startCapture()}
         onStop={stopCapture}
         onPatch={(patch) => void patchSettings(patch)}
+        onListMicrophones={() => void refreshQuietly()}
         onOpenSettings={openSettings}
         onNavigate={navigate}
       />

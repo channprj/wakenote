@@ -30,6 +30,7 @@ function SourceMenu({
   name,
   icon,
   value,
+  onOpen,
   onManage,
   manageLabel,
   children,
@@ -37,12 +38,13 @@ function SourceMenu({
   name: string;
   icon: ReactNode;
   value: string;
+  onOpen?: () => void;
   onManage: () => void;
   manageLabel: string;
   children: ReactNode;
 }) {
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(open) => open && onOpen?.()}>
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
@@ -73,11 +75,14 @@ export function MicrophoneMenu({
   settings,
   microphones,
   onPatch,
+  onOpen,
   onManage,
 }: {
   settings: AppSettings;
   microphones: readonly MicrophoneDevice[];
   onPatch: (patch: Partial<AppSettings>) => void;
+  /** Loads the list again, so that it has a microphone plugged in just now. */
+  onOpen: () => void;
   onManage: () => void;
 }) {
   const [primary, ...secondary] = rebindCaptureMicrophones(
@@ -89,6 +94,7 @@ export function MicrophoneMenu({
       name="Microphone"
       icon={<MicIcon data-icon="inline-start" />}
       value={[primary, ...secondary].map((entry) => entry.label).join(" + ")}
+      onOpen={onOpen}
       onManage={onManage}
       manageLabel="Microphone settings…"
     >
