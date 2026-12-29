@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -80,6 +81,8 @@ export interface MeetingListProps extends Omit<MeetingActions, "onSelect"> {
   query: string;
   /** Where the list was scrolled to, kept while a meeting is open. */
   scrollTop: RefObject<number>;
+  /** The meeting that was open before the list, if any. */
+  openedId: RefObject<string | null>;
   onReload: () => void;
   onImport: () => void;
   onQueryChange: (query: string) => void;
@@ -105,6 +108,7 @@ export function MeetingList({
   importing,
   query,
   scrollTop,
+  openedId,
   onReload,
   onImport,
   onQueryChange,
@@ -144,28 +148,35 @@ export function MeetingList({
     const body = bodyRef.current;
     if (!body) return;
     body.scrollTop = scrollTop.current;
+    const opened = openedId.current;
+    if (opened) {
+      [...body.querySelectorAll<HTMLElement>("[data-meeting-open]")]
+        .find((button) => button.dataset.meetingOpen === opened)
+        // Scrolls only to a row that the restored position leaves out.
+        ?.focus();
+    }
     return () => {
       scrollTop.current = body.scrollTop;
     };
-  }, [scrollTop]);
+  }, [openedId, scrollTop]);
 
   // Rows are memoized, so the handler they get must not change with the
   // selection it reads.
   const select = useSelection(order, selection, onSelectionChange);
-  const selecting = selection.size > 0;
+  // The search can hide selected rows. Only what is on screen counts.
+  const selectedMeetings = order.filter((meeting) => selection.has(meeting.id));
+  const selecting = selectedMeetings.length > 0;
   useEffect(() => {
     if (!selecting) return;
     const clear = (event: KeyboardEvent) => {
       // Menus and dialogs prevent the default when they close on Escape.
-      if (event.key === "Escape" && !event.defaultPrevented) {
-        onSelectionChange(new Set());
-      }
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (!event.isComposing) onSelectionChange(new Set());
     };
     window.addEventListener("keydown", clear);
     return () => window.removeEventListener("keydown", clear);
   }, [onSelectionChange, selecting]);
 
-  const selectedMeetings = order.filter((meeting) => selection.has(meeting.id));
   const ready = selectedMeetings.filter((meeting) =>
     canStartMeetingTranscription(meeting.status),
   );
@@ -239,6 +250,7 @@ export function MeetingList({
               className="pl-8"
               onChange={(event) => onQueryChange(event.target.value)}
               onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
                 if (event.key !== "Escape" || !query) return;
                 event.preventDefault();
                 onQueryChange("");
@@ -250,10 +262,10 @@ export function MeetingList({
       floating={
         selecting ? (
           <SelectionBar
-            count={selection.size}
+            count={selectedMeetings.length}
             onClear={() => onSelectionChange(new Set())}
           >
-            {selection.size < order.length ? (
+            {selectedMeetings.length < order.length ? (
               <Button
                 type="button"
                 size="sm"
@@ -284,7 +296,12 @@ export function MeetingList({
               type="button"
               size="sm"
               variant="ghost"
-              onClick={() => actions.onSetHidden([...selection], !hidden)}
+              onClick={() =>
+                actions.onSetHidden(
+                  selectedMeetings.map(({ id }) => id),
+                  !hidden,
+                )
+              }
             >
               {hidden ? (
                 <EyeIcon data-icon="inline-start" />
@@ -506,13 +523,16 @@ function DefaultModelMenu({
           </>
         ) : (
           <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
-            {groups.flatMap((group) =>
-              group.models.map((model) => (
-                <DropdownMenuRadioItem key={model.id} value={model.id}>
-                  {model.display_name}
-                </DropdownMenuRadioItem>
-              )),
-            )}
+            {groups.map((group) => (
+              <DropdownMenuGroup key={group.kind} aria-label={group.label}>
+                <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
+                {group.models.map((model) => (
+                  <DropdownMenuRadioItem key={model.id} value={model.id}>
+                    {model.display_name}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuGroup>
+            ))}
           </DropdownMenuRadioGroup>
         )}
       </DropdownMenuContent>

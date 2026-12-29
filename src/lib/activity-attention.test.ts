@@ -62,13 +62,20 @@ describe("activity attention", () => {
     ).toBeNull();
   });
 
-  it("keeps unread errors active and gives them priority over recent warnings", () => {
+  it("counts every unread problem once one of them is an error", () => {
+    const old = warning(now - ACTIVITY_WARNING_WINDOW_MS);
     expect(
       activityAttentionAt(
-        [job("completed", warning()), job("failed", error(), { id: 2 })],
+        [job("completed", old), job("failed", error(), { id: 2 })],
         now,
       ),
     ).toEqual({
+      tone: "danger",
+      count: 2,
+      message: "2 transcription jobs need attention",
+      nextExpiryAt: null,
+    });
+    expect(activityAttentionAt([job("failed", error())], now)).toEqual({
       tone: "danger",
       count: 1,
       message: "1 transcription job needs attention",

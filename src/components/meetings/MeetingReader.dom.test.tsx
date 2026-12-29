@@ -175,6 +175,23 @@ describe("MeetingReader find", () => {
     expect(document.querySelectorAll("mark")).toHaveLength(0);
   });
 
+  it("returns to the only match after the page has left it", async () => {
+    const view = render(<MeetingReader {...props()} />);
+    press("KeyF");
+    const field = screen.getByRole("textbox", { name: "Find in transcript" });
+    await userEvent.type(field, "second");
+    await waitFor(() => expect(screen.getByText("1 of 1")).toBeTruthy());
+    const body = view.container.querySelector("[data-slot=page-body]")!;
+    Object.defineProperty(body, "clientHeight", { value: 500 });
+    document.querySelector("mark")!.getBoundingClientRect = () =>
+      ({ top: 2_000 }) as DOMRect;
+    scrollTo.mockClear();
+    await userEvent.keyboard("{Enter}");
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    press("KeyG");
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
   it("leaves Enter to the input method while a word is being composed", async () => {
     render(<MeetingReader {...props()} />);
     press("KeyF");

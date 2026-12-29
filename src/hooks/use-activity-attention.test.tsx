@@ -32,7 +32,7 @@ describe("useActivityAttention", () => {
     vi.useRealTimers();
   });
 
-  it("expires a warning at exactly ten minutes with one timeout and no interval", () => {
+  it("expires a warning at exactly ten minutes without an interval", () => {
     vi.setSystemTime(occurredAt + ACTIVITY_WARNING_WINDOW_MS - 1);
     const intervalSpy = vi.spyOn(window, "setInterval");
     const { result, unmount } = renderHook(() =>
@@ -45,9 +45,11 @@ describe("useActivityAttention", () => {
 
     act(() => vi.advanceTimersByTime(1));
     expect(result.current.attention).toBeNull();
-    expect(vi.getTimerCount()).toBe(0);
+    // Only the end of the day is left to wait for.
+    expect(vi.getTimerCount()).toBe(1);
 
     unmount();
+    expect(vi.getTimerCount()).toBe(0);
     intervalSpy.mockRestore();
   });
 
@@ -68,5 +70,62 @@ describe("useActivityAttention", () => {
 
     unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  describe("without any job changing", () => {
+    const jobs: QueueJob[] = [];
+    const day = (nowMs: number) => new Date(nowMs).getDate();
+    const mount = () => renderHook(() => useActivityAttention(jobs));
+
+    it("moves to each new local day at midnight", () => {
+      vi.setSystemTime(new Date(2026, 7, 4, 23, 59, 59));
+      const { result } = mount();
+      expect(day(result.current.nowMs)).toBe(4);
+      act(() => vi.advanceTimersByTime(999));
+      expect(day(result.current.nowMs)).toBe(4);
+      act(() => vi.advanceTimersByTime(1));
+      expect(day(result.current.nowMs)).toBe(5);
+      act(() => vi.advanceTimersByTime(24 * 60 * 60_000));
+      expect(day(result.current.nowMs)).toBe(6);
+    });
+
+    it.each([
+      ["focus", () => window],
+      ["visibilitychange", () => document],
+    ] as const)("catches up on %s after the Mac slept", (type, target) => {
+      vi.setSystemTime(new Date(2026, 7, 4, 22));
+      const { result } = mount();
+      const before = result.current;
+      act(() => void target().dispatchEvent(new Event(type)));
+      expect(result.current).toBe(before);
+
+      // The clock moves on, but the timers do not.
+      vi.setSystemTime(new Date(2026, 7, 6, 8));
+      act(() => void target().dispatchEvent(new Event(type)));
+      expect(day(result.current.nowMs)).toBe(6);
+      expect(vi.getTimerCount()).toBe(1);
+    });
+
+    it("releases its listeners", () => {
+      const spies = [window, document].map((target) => ({
+        added: vi.spyOn(target, "addEventListener"),
+        removed: vi.spyOn(target, "removeEventListener"),
+      }));
+      const { unmount } = mount();
+      const mine = spies.map(({ added }) =>
+        added.mock.calls.filter(([type]) =>
+          ["focus", "visibilitychange"].includes(type),
+        ),
+      );
+      expect(mine.map((calls) => calls.length)).toEqual([1, 1]);
+      unmount();
+      spies.forEach(({ added, removed }, index) => {
+        for (const [type, listener] of mine[index]) {
+          expect(removed).toHaveBeenCalledWith(type, listener);
+        }
+        added.mockRestore();
+        removed.mockRestore();
+      });
+    });
   });
 });

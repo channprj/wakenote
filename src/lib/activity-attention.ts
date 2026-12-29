@@ -81,7 +81,7 @@ export interface ActivityReason {
 const reasons: Record<QueueIssueCode, ActivityReason> = {
   empty_transcript: {
     title: "The model returned no text",
-    fix: "Play the recording, then retry with another model.",
+    fix: "Play the recording, then transcribe it again with another model.",
   },
   no_speech: {
     title: "No speech was found",
@@ -89,11 +89,11 @@ const reasons: Record<QueueIssueCode, ActivityReason> = {
   },
   low_confidence: {
     title: "The transcript may be inaccurate",
-    fix: "Check the text, or reprocess with another model.",
+    fix: "Check the text, or transcribe again with another model.",
   },
   transcript_artifact: {
     title: "The transcript may contain invented text",
-    fix: "Check the text, or reprocess with another model.",
+    fix: "Check the text, or transcribe again with another model.",
   },
   authentication: {
     title: "The provider rejected the API key",
@@ -101,7 +101,7 @@ const reasons: Record<QueueIssueCode, ActivityReason> = {
   },
   billing_limit: {
     title: "The provider account reached its spending limit",
-    fix: "Raise the limit, or reprocess with another model.",
+    fix: "Raise the limit, or transcribe again with another model.",
   },
   rate_limit: {
     title: "The provider received too many requests",
@@ -109,7 +109,7 @@ const reasons: Record<QueueIssueCode, ActivityReason> = {
   },
   provider: {
     title: "The provider could not finish the request",
-    fix: "Retry, or reprocess with another model.",
+    fix: "Retry, or transcribe again with another model.",
   },
   transport: {
     title: "The connection to the provider failed",
@@ -117,11 +117,11 @@ const reasons: Record<QueueIssueCode, ActivityReason> = {
   },
   invalid_response: {
     title: "The provider sent an unreadable answer",
-    fix: "Retry, or reprocess with another model.",
+    fix: "Retry, or transcribe again with another model.",
   },
   model: {
     title: "The model is not ready",
-    fix: "Download it in Settings, or reprocess with another model.",
+    fix: "Download it in Settings, or transcribe again with another model.",
   },
   audio_decode: {
     title: "The recording could not be read",
@@ -135,7 +135,7 @@ const reasons: Record<QueueIssueCode, ActivityReason> = {
   skipped: { title: "Skipped", fix: null },
   unknown: {
     title: "The transcription failed",
-    fix: "Retry, or reprocess with another model.",
+    fix: "Retry, or transcribe again with another model.",
   },
 };
 
@@ -182,14 +182,13 @@ export function activityAttentionAt(
       (entry): entry is { job: QueueJob; issue: QueueJobIssue } =>
         entry.issue !== null,
     );
-  const errorCount = unreadIssues.filter(
-    ({ issue }) => issue.severity === "error",
-  ).length;
-  if (errorCount > 0) {
+  const count = unreadIssues.length;
+  if (unreadIssues.some(({ issue }) => issue.severity === "error")) {
     return {
       tone: "danger",
-      count: errorCount,
-      message: `${errorCount} transcription ${errorCount === 1 ? "job needs" : "jobs need"} attention`,
+      // The Activity page lists the warnings too, so the numbers must agree.
+      count,
+      message: `${count} transcription ${count === 1 ? "job needs" : "jobs need"} attention`,
       nextExpiryAt: null,
     };
   }
