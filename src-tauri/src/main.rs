@@ -3234,7 +3234,7 @@ fn start_dictation_capture(
         show_dictation_overlay(
             app,
             overlay::DictationOverlayState::Recording,
-            Some(dictation_listening_message(&active_slots)?),
+            Some("Listening…".to_string()),
         );
     } else {
         show_dictation_degraded(app, &active_slots, &failures);
