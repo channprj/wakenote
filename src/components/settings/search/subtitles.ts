@@ -2,24 +2,16 @@ import type { SettingEntry } from ".";
 
 export const subtitlesEntries: readonly SettingEntry[] = [
   {
-    label: "Translate subtitles",
-    keywords: "translation caption 자막 번역",
-  },
-  {
-    label: "Subtitles translation language",
-    keywords: "target 자막 번역 언어",
-  },
-  {
     label: "Show subtitles",
     keywords: "caption overlay 자막",
   },
   {
     label: "Subtitle source",
-    keywords: "자막 소스",
+    keywords: "live dictation 자막 소스 받아쓰기",
   },
   {
     label: "Subtitle position",
-    keywords: "screen 자막 위치",
+    keywords: "screen top bottom left right corner 자막 위치",
   },
   {
     label: "Subtitle font size",
@@ -32,6 +24,10 @@ export const subtitlesEntries: readonly SettingEntry[] = [
   {
     label: "Subtitle background opacity",
     keywords: "transparent 자막 투명도",
+  },
+  {
+    label: "Subtitle text color",
+    keywords: "font 자막 글자 색상",
   },
   {
     label: "Minimum subtitle duration",
@@ -68,5 +64,17 @@ export const subtitlesEntries: readonly SettingEntry[] = [
   {
     label: "Subtitle maximum height",
     keywords: "자막 높이",
+  },
+  {
+    label: "Subtitle border color",
+    keywords: "자막 테두리 색상",
+  },
+  {
+    label: "Translate subtitles",
+    keywords: "translation caption 자막 번역",
+  },
+  {
+    label: "Subtitles translation language",
+    keywords: "target 자막 번역 언어",
   },
 ];

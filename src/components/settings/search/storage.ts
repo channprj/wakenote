@@ -2,19 +2,24 @@ import type { SettingEntry } from ".";
 
 export const storageEntries: readonly SettingEntry[] = [
   {
+    label: "Save folder",
+    keywords:
+      "save root location path directory finder where archive 저장 폴더 위치 경로",
+  },
+  {
     label: "Audio format",
-    keywords: "wav m4a mp3 opus file 파일 형식",
+    keywords: "wav m4a mp3 aac pcm file size 파일 형식 용량",
   },
   {
     label: "Compressed bitrate",
-    keywords: "quality kbps 음질",
+    keywords: "quality kbps size 음질 용량",
   },
   {
     label: "Don't keep audio files",
-    keywords: "delete privacy 오디오 삭제 보관",
+    keywords: "delete remove privacy retention 오디오 삭제 보관",
   },
   {
     label: "Diagnostic logs",
-    keywords: "debug support 로그 진단",
+    keywords: "debug support error 로그 진단 오류",
   },
 ];
