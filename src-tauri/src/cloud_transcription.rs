@@ -1,7 +1,7 @@
 use std::fmt;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -21,6 +21,9 @@ const CLOUD_TRANSCRIPTION_TIMEOUT: Duration = Duration::from_secs(55);
 /// A self-hosted server can queue a request and then run slower than real time.
 const CUSTOM_ENDPOINT_TIMEOUT: Duration = Duration::from_secs(600);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// Long enough to reuse a connection within one job, short enough that the next
+/// job never waits on one that died while the Mac slept.
+pub(crate) const POOL_IDLE_TIMEOUT: Duration = Duration::from_secs(5);
 pub const CUSTOM_ENDPOINT_PROVIDER: &str = "Custom endpoint";
 
 #[derive(Clone, Copy)]
@@ -450,15 +453,24 @@ pub struct ReqwestCloudTranscriptionTransport {
 
 impl ReqwestCloudTranscriptionTransport {
     pub fn new() -> Result<Self, CloudTranscriptionError> {
+        // Jobs share one client: building it reads the macOS trust store, which
+        // takes about 85 ms.
+        static CLIENT: OnceLock<reqwest::blocking::Client> = OnceLock::new();
+        if let Some(client) = CLIENT.get().cloned() {
+            return Ok(Self { client });
+        }
         let client = reqwest::blocking::Client::builder()
             .timeout(CLOUD_TRANSCRIPTION_TIMEOUT)
             .connect_timeout(CONNECT_TIMEOUT)
+            .pool_idle_timeout(POOL_IDLE_TIMEOUT)
             // An HTTPS to HTTP redirect on the same host and port would resend
             // the API key in clear text.
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|_| CloudTranscriptionError::Request("Cloud"))?;
-        Ok(Self { client })
+        Ok(Self {
+            client: CLIENT.get_or_init(|| client).clone(),
+        })
     }
 
     fn send(

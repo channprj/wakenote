@@ -39,16 +39,18 @@ tauri-plugin-dialog = "2.8.0"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-notification = "2"
 thiserror = "2"
-ureq = "2"
+ureq = { version = "2", features = ["native-certs"] }
 whisper-rs = { version = "0.16", default-features = false }
 tokio-util = { version = "0.7", features = ["rt"] }
 async-trait = "0.1"
 enigo = "0.6.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "rustls-tls"] }
+# The *-native-roots and native-certs features also trust the CAs in the macOS
+# keychain. An HTTPS-inspecting proxy re-signs every site with a CA found only there.
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "rustls-tls", "rustls-tls-native-roots"] }
 base64 = "0.22"
 futures-util = "0.3"
-tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "rustls-tls-webpki-roots", "rustls-tls-native-roots"] }
 
 # Pin sherpa-onnx to v1.13.3, which adds multilingual Nemotron 3.5 streaming ASR
 # (PR #3671: the model needs a per-stream language `prompt_index` the bundled

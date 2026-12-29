@@ -1,6 +1,6 @@
 use std::fmt;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::Duration;
 
@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::cloud_transcription::{
     CloudTranscriptionError, CloudTranscriptionResponse, CloudTransportError, FailureCategory,
-    TranscriptionCredentials, TranscriptionFailure, failure_for_transport,
+    POOL_IDLE_TIMEOUT, TranscriptionCredentials, TranscriptionFailure, failure_for_transport,
 };
 use crate::dictionary::DictionaryContext;
 use crate::settings::TranscriptionLanguage;
@@ -58,11 +58,20 @@ struct ReqwestSonioxAsyncTransport {
 
 impl ReqwestSonioxAsyncTransport {
     fn new() -> Result<Self, CloudTranscriptionError> {
+        // Jobs share one client: building it reads the macOS trust store, which
+        // takes about 85 ms.
+        static CLIENT: OnceLock<reqwest::blocking::Client> = OnceLock::new();
+        if let Some(client) = CLIENT.get().cloned() {
+            return Ok(Self { client });
+        }
         let client = reqwest::blocking::Client::builder()
             .timeout(SONIOX_REQUEST_TIMEOUT)
+            .pool_idle_timeout(POOL_IDLE_TIMEOUT)
             .build()
             .map_err(|_| CloudTranscriptionError::Request(PROVIDER))?;
-        Ok(Self { client })
+        Ok(Self {
+            client: CLIENT.get_or_init(|| client).clone(),
+        })
     }
 }
 
