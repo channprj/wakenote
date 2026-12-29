@@ -1,6 +1,6 @@
-import { AlertCircle, Loader2, SparklesIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -11,27 +11,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import { dayLabel } from "@/lib/day-label";
 import {
-  REPORT_KINDS,
-  canGenerateReport,
   defaultSelectedDays,
   describeReportScope,
+  periodPresets,
+  REPORT_KINDS,
   reportComposerBlockedReason,
-  selectedCaptureCount,
+  selectedTranscriptCount,
   sortDaysDescending,
   toggleDaySelection,
 } from "@/lib/report-composer";
+import { countTranscripts, localDay } from "@/lib/report-text";
 import type { TextRoute } from "@/lib/text-route";
 import type { LlmReportKind, TranscriptDay } from "@/lib/types";
 
-/**
- * Starts a report from the Reports page.
- *
- * Report generation previously existed only in the Transcripts selection
- * toolbar, so users looking for it where reports live found nothing. This is the
- * same operation, reached from the place it belongs.
- */
+/** Starts a report: what to write, which days it covers, what it will use. */
 export function ReportComposer({
   open,
   onOpenChange,
@@ -43,6 +40,7 @@ export function ReportComposer({
   hasActiveRun,
   submitting = false,
   error = null,
+  onReloadDays,
   onGenerate,
   onOpenIntegrationSettings,
 }: {
@@ -56,16 +54,19 @@ export function ReportComposer({
   hasActiveRun: boolean;
   submitting?: boolean;
   error?: string | null;
+  onReloadDays: () => void;
   onGenerate: (kind: LlmReportKind, days: readonly string[]) => void;
-  onOpenIntegrationSettings?: () => void;
+  onOpenIntegrationSettings: () => void;
 }) {
   const [kind, setKind] = useState<LlmReportKind>("summary");
   const [selectedDays, setSelectedDays] = useState<Set<string>>(new Set());
   const wasOpenRef = useRef(false);
   const selectionEditedRef = useRef(false);
+  const today = localDay(new Date());
   const orderedDays = useMemo(() => sortDaysDescending(days), [days]);
+  const presets = useMemo(() => periodPresets(days, today), [days, today]);
 
-  // Reopening should offer the newest captures, not a stale selection.
+  // Reopening should offer the newest transcripts, not a stale selection.
   useEffect(() => {
     if (!open) {
       wasOpenRef.current = false;
@@ -90,171 +91,231 @@ export function ReportComposer({
     });
   }, [open, days]);
 
-  const captures = selectedCaptureCount(days, selectedDays);
+  const select = (next: Set<string>) => {
+    selectionEditedRef.current = true;
+    setSelectedDays(next);
+  };
+
   const route = routes[kind];
-  const gate = {
+  const blockedReason = reportComposerBlockedReason({
     providerBlockedReason: route.blockedReason,
     hasActiveRun,
-    selectedCaptureCount: captures,
-    submitting,
-  };
-  const blockedReason = reportComposerBlockedReason(gate);
-  const canGenerate = canGenerateReport(gate);
+    selectedTranscriptCount: selectedTranscriptCount(days, selectedDays),
+  });
+  const noDays = !daysLoading && !daysError && orderedDays.length === 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="report-composer"
-        aria-label="New report"
-        onOpenAutoFocus={(event) => event.preventDefault()}
+        className="gap-5"
+        onOpenAutoFocus={(event) => {
+          // Focus the dialog itself, so no control looks chosen already.
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
       >
-        <DialogHeader>
-          <DialogTitle>New report</DialogTitle>
-          <DialogDescription>
-            Choose what to write and which captures it should cover.
-          </DialogDescription>
-        </DialogHeader>
+        <form
+          className="contents"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!blockedReason && !submitting) {
+              onGenerate(kind, [...selectedDays].sort());
+            }
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>New report</DialogTitle>
+            <DialogDescription className="sr-only">
+              Choose what to write and which days it covers.
+            </DialogDescription>
+          </DialogHeader>
 
-        <div className="report-composer__body">
-          <fieldset className="report-composer__kinds">
-            <legend>Report type</legend>
-            {REPORT_KINDS.map((entry) => (
-              <label
-                key={entry.kind}
-                className="report-composer__kind"
-                data-selected={kind === entry.kind}
-              >
-                <input
-                  type="radio"
-                  name="report-kind"
-                  value={entry.kind}
-                  checked={kind === entry.kind}
-                  onChange={() => setKind(entry.kind)}
-                />
-                <span>
-                  <strong>{entry.label}</strong>
-                  <small>{entry.description}</small>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-
-          <fieldset className="report-composer__days">
-            <legend>Captures to cover</legend>
-            {daysError ? (
-              <Alert variant="destructive">
-                <AlertCircle />
-                <AlertDescription>{daysError}</AlertDescription>
-              </Alert>
-            ) : daysLoading && orderedDays.length === 0 ? (
-              <EmptyState
-                icon={Loader2}
-                iconClassName="loading-spin"
-                title="Loading captures"
-              />
-            ) : orderedDays.length === 0 ? (
-              <EmptyState
-                icon={SparklesIcon}
-                title="No captures to report on yet"
-                description="Record something first — captures are grouped by day here."
-              />
-            ) : (
-              <ul>
-                {orderedDays.map((day) => (
-                  <li key={day.day}>
-                    <label>
-                      <Checkbox
-                        checked={selectedDays.has(day.day)}
-                        onCheckedChange={() => {
-                          selectionEditedRef.current = true;
-                          setSelectedDays((current) =>
-                            toggleDaySelection(current, day.day),
-                          );
-                        }}
+          <div className="-mx-5 flex min-h-0 flex-col gap-5 overflow-y-auto px-5 pb-1">
+            <fieldset className="min-w-0">
+              <Legend>What to write</Legend>
+              <div className="grid grid-cols-2 gap-2">
+                {REPORT_KINDS.map((entry) => (
+                  <label
+                    key={entry.kind}
+                    className="relative rounded-lg border p-3 transition-[background-color,border-color] hover:bg-accent has-checked:border-primary has-checked:bg-primary/8 has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+                  >
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium">{entry.label}</span>
+                      <input
+                        type="radio"
+                        name="report-kind"
+                        value={entry.kind}
+                        checked={kind === entry.kind}
+                        onChange={() => setKind(entry.kind)}
+                        className="size-4 shrink-0 appearance-none rounded-full border border-input bg-card outline-none checked:border-5 checked:border-primary"
                       />
-                      <span>{day.day}</span>
-                      <small>
-                        {day.count} capture{day.count === 1 ? "" : "s"}
-                      </small>
-                    </label>
-                  </li>
+                    </span>
+                    <span className="mt-1 block pr-3 text-xs text-muted-foreground">
+                      {entry.description}
+                    </span>
+                  </label>
                 ))}
-              </ul>
-            )}
-          </fieldset>
+              </div>
+            </fieldset>
 
-          <dl className="report-composer__summary">
-            <div>
-              <dt>Scope</dt>
-              <dd>{describeReportScope(days, selectedDays)}</dd>
-            </div>
-            <div>
-              <dt>Model</dt>
-              <dd title={route.model}>
-                {route.model
-                  ? `${route.model} · ${route.providerLabel}`
-                  : `Not set up · ${route.providerLabel}`}
-              </dd>
-            </div>
-            <div>
-              <dt>Iteration budget</dt>
-              <dd>
-                Up to {maxIterations} pass{maxIterations === 1 ? "" : "es"}
-              </dd>
-            </div>
-          </dl>
+            <fieldset className="min-w-0">
+              <Legend>What it covers</Legend>
+              {daysError ? (
+                <Problem>
+                  <AlertDescription>
+                    The days could not be loaded. {daysError}
+                  </AlertDescription>
+                  <AlertAction>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={onReloadDays}
+                    >
+                      Try again
+                    </Button>
+                  </AlertAction>
+                </Problem>
+              ) : noDays ? (
+                <p className="text-sm text-muted-foreground prose-text">
+                  There are no transcripts yet. Record something first, and its
+                  day appears here.
+                </p>
+              ) : orderedDays.length === 0 ? (
+                <div role="status" aria-label="Loading days">
+                  <Skeleton className="mb-2.5 h-7 w-3/5" />
+                  <Skeleton className="h-28 w-full rounded-lg" />
+                </div>
+              ) : (
+                <>
+                  {presets.length > 1 ? (
+                    <div className="mb-2.5 flex flex-wrap gap-1.5">
+                      {presets.map((preset) => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          aria-pressed={
+                            preset.days.length === selectedDays.size &&
+                            preset.days.every((day) => selectedDays.has(day))
+                          }
+                          onClick={() => select(new Set(preset.days))}
+                          className="h-7 rounded-full border px-3 text-sm transition-[color,background-color,border-color] outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:bg-primary/8 aria-pressed:text-primary"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  <ul className="max-h-51 divide-y overflow-y-auto overscroll-contain rounded-lg border">
+                    {orderedDays.map((day) => {
+                      const label = dayLabel(day.day, today);
+                      return (
+                        <li key={day.day}>
+                          <label className="flex h-10 items-center gap-3 px-3 transition-colors hover:bg-accent">
+                            <Checkbox
+                              checked={selectedDays.has(day.day)}
+                              onCheckedChange={() =>
+                                select(
+                                  toggleDaySelection(selectedDays, day.day),
+                                )
+                              }
+                            />
+                            <span className="min-w-0 flex-1 truncate text-sm">
+                              {label.title}
+                              {label.detail ? (
+                                <span className="text-muted-foreground">
+                                  {" "}
+                                  {label.detail}
+                                </span>
+                              ) : null}
+                            </span>
+                            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                              {countTranscripts(day.count)}
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
+            </fieldset>
 
-          {error ? (
-            <Alert variant="destructive">
-              <AlertCircle />
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          ) : null}
-        </div>
+            {error ? (
+              <Problem>
+                <AlertDescription>{error}</AlertDescription>
+              </Problem>
+            ) : null}
+          </div>
 
-        <DialogFooter>
-          {blockedReason ? (
-            <p
-              className="report-composer__blocked"
-              data-tone={route.blockedReason ? "warning" : "neutral"}
+          <DialogFooter className="flex-nowrap items-center gap-3">
+            <div
+              role="status"
+              className="min-w-0 flex-1 text-xs text-muted-foreground"
             >
-              {blockedReason}
-              {route.blockedReason && onOpenIntegrationSettings ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={onOpenIntegrationSettings}
-                >
+              {route.blockedReason ? (
+                <p className="flex items-start gap-2 text-warning">
+                  <TriangleAlertIcon className="mt-px size-3.5 shrink-0" />
+                  <span>{blockedReason}</span>
+                </p>
+              ) : noDays ? null : blockedReason ? (
+                <p>{daysLoading ? null : blockedReason}</p>
+              ) : (
+                <>
+                  <p className="text-foreground">
+                    {describeReportScope(days, selectedDays, today)}
+                  </p>
+                  <p className="truncate" title={route.model}>
+                    {route.model.split("/").pop()} on {route.providerLabel}, up
+                    to {maxIterations} pass{maxIterations === 1 ? "" : "es"}
+                  </p>
+                </>
+              )}
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+              >
+                Cancel
+              </Button>
+              {route.blockedReason ? (
+                <Button type="button" onClick={onOpenIntegrationSettings}>
                   Open Integrations
                 </Button>
-              ) : null}
-            </p>
-          ) : null}
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => onOpenChange(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={!canGenerate}
-            title={blockedReason ?? undefined}
-            onClick={() => onGenerate(kind, [...selectedDays].sort())}
-          >
-            {submitting ? (
-              <Loader2 data-icon="inline-start" className="loading-spin" />
-            ) : (
-              <SparklesIcon data-icon="inline-start" />
-            )}
-            Generate
-          </Button>
-        </DialogFooter>
+              ) : (
+                <Button
+                  type="submit"
+                  disabled={blockedReason !== null || submitting}
+                >
+                  {submitting ? (
+                    <Spinner
+                      role="presentation"
+                      aria-label={undefined}
+                      data-icon="inline-start"
+                    />
+                  ) : null}
+                  {kind === "summary" ? "Write summary" : "Write report"}
+                </Button>
+              )}
+            </div>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function Legend({ children }: { children: ReactNode }) {
+  return <legend className="mb-2 text-sm font-medium">{children}</legend>;
+}
+
+function Problem({ children }: { children: ReactNode }) {
+  return (
+    <Alert variant="destructive">
+      <CircleAlertIcon />
+      {children}
+    </Alert>
   );
 }

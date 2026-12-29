@@ -1,12 +1,5 @@
+import { countTranscripts, formatDayRange, localDay } from "./report-text";
 import type { LlmReportKind, TranscriptDay } from "./types";
-
-/**
- * Selection state and validation for composing a new report.
- *
- * Kept free of React and of the Tauri client so the rules that decide whether a
- * report can be generated — and what the user is about to spend tokens on — are
- * assertable on their own.
- */
 
 export const REPORT_KINDS: ReadonlyArray<{
   kind: LlmReportKind;
@@ -16,20 +9,15 @@ export const REPORT_KINDS: ReadonlyArray<{
   {
     kind: "summary",
     label: "Summary",
-    description:
-      "A short read: one-line summary, key points, decisions, action items, open questions.",
+    description: "A short read: key points, decisions, and action items.",
   },
   {
     kind: "detailed_report",
     label: "Detailed report",
     description:
-      "A full write-up with chronological detail, risks, and evidence notes. Uses more iterations, so it costs more.",
+      "A full write-up with a timeline, risks, and evidence. Costs more.",
   },
 ];
-
-export function reportKindLabel(kind: LlmReportKind): string {
-  return kind === "summary" ? "Summary" : "Detailed report";
-}
 
 /** Days newest-first, which is the order a user scans them in. */
 export function sortDaysDescending(
@@ -38,7 +26,7 @@ export function sortDaysDescending(
   return [...days].sort((left, right) => right.day.localeCompare(left.day));
 }
 
-export function selectedCaptureCount(
+export function selectedTranscriptCount(
   days: readonly TranscriptDay[],
   selectedDays: ReadonlySet<string>,
 ): number {
@@ -48,41 +36,83 @@ export function selectedCaptureCount(
   );
 }
 
-/** Inclusive day span of the selection, or null when nothing is selected. */
-export function selectedDateRange(
-  selectedDays: ReadonlySet<string>,
-): { start: string; end: string } | null {
-  const sorted = [...selectedDays].sort();
-  if (sorted.length === 0) {
-    return null;
-  }
-  return { start: sorted[0], end: sorted[sorted.length - 1] };
-}
-
+/** "4 transcripts from today", or null when nothing is selected. */
 export function describeReportScope(
   days: readonly TranscriptDay[],
   selectedDays: ReadonlySet<string>,
-): string {
-  const captures = selectedCaptureCount(days, selectedDays);
-  if (captures === 0) {
-    return "No captures selected";
-  }
-  const dayCount = days.filter((day) => selectedDays.has(day.day)).length;
-  const captureLabel = `${captures} capture${captures === 1 ? "" : "s"}`;
-  const range = selectedDateRange(selectedDays);
-  if (dayCount === 1) {
-    return `${captureLabel} from ${range?.start}`;
-  }
-  return `${captureLabel} across ${dayCount} days · ${range?.start} → ${range?.end}`;
+  today: string,
+): string | null {
+  const selected = sortDaysDescending(
+    days.filter((day) => selectedDays.has(day.day)),
+  );
+  if (selected.length === 0) return null;
+  const count = countTranscripts(selectedTranscriptCount(days, selectedDays));
+  const range = formatDayRange(
+    selected[selected.length - 1].day,
+    selected[0].day,
+    today,
+  );
+  return selected.length === 1
+    ? `${count} from ${range}`
+    : `${count} from ${selected.length} days, ${range}`;
+}
+
+export interface PeriodPreset {
+  label: string;
+  days: string[];
+}
+
+/**
+ * One-click periods that hold transcripts. A period equal to an earlier one is
+ * left out, so every choice does something different.
+ */
+export function periodPresets(
+  days: readonly TranscriptDay[],
+  today: string,
+): PeriodPreset[] {
+  const available = sortDaysDescending(days).map((day) => day.day);
+  if (available.length === 0) return [];
+  const daysBack = (count: number) => {
+    const date = new Date(`${today}T12:00:00`);
+    date.setDate(date.getDate() - count);
+    return localDay(date);
+  };
+  const newest = available[0];
+  const candidates: PeriodPreset[] = [
+    { label: "Today", days: available.filter((day) => day === today) },
+    {
+      label: "Yesterday",
+      days: available.filter((day) => day === daysBack(1)),
+    },
+    ...(newest < daysBack(1) ? [{ label: "Latest day", days: [newest] }] : []),
+    {
+      label: "Last 7 days",
+      days: available.filter((day) => day > daysBack(7)),
+    },
+    {
+      label: "Last 30 days",
+      days: available.filter((day) => day > daysBack(30)),
+    },
+    { label: "All days", days: available },
+  ];
+  const seen = new Set<string>();
+  return candidates.filter(({ days: covered }) => {
+    const id = covered.join();
+    if (covered.length === 0 || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
 }
 
 export interface ReportComposerGate {
   /** Set while the selected report kind's provider cannot run. */
   providerBlockedReason: string | null;
   hasActiveRun: boolean;
-  selectedCaptureCount: number;
-  submitting: boolean;
+  selectedTranscriptCount: number;
 }
+
+export const ACTIVE_RUN_REASON =
+  "Another report is being written. Wait for it to finish, or cancel it.";
 
 /**
  * Why generation is blocked, or null when it can proceed. Order matters: the
@@ -92,22 +122,15 @@ export function reportComposerBlockedReason(
   gate: ReportComposerGate,
 ): string | null {
   if (gate.providerBlockedReason) {
-    return `${gate.providerBlockedReason} to generate reports.`;
+    return `${gate.providerBlockedReason}.`;
   }
   if (gate.hasActiveRun) {
-    return "A report is already being generated. Wait for it to finish or stop it first.";
+    return ACTIVE_RUN_REASON;
   }
-  if (gate.selectedCaptureCount === 0) {
-    return "Select at least one day of captures to report on.";
-  }
-  if (gate.submitting) {
-    return "Starting the report…";
+  if (gate.selectedTranscriptCount === 0) {
+    return "Choose at least one day.";
   }
   return null;
-}
-
-export function canGenerateReport(gate: ReportComposerGate): boolean {
-  return reportComposerBlockedReason(gate) === null;
 }
 
 export function toggleDaySelection(

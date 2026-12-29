@@ -1,0 +1,798 @@
+// @vitest-environment jsdom
+
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import {
+  applyListVisibilityRequest,
+  emptyListVisibilityState,
+} from "@/lib/list-visibility";
+import type { TextRoute } from "@/lib/text-route";
+import type {
+  LlmReportHistoryItem,
+  LlmReportRunSnapshot,
+  SetListVisibilityRequest,
+} from "@/lib/types";
+
+const client = vi.hoisted(() => ({
+  cancelLlmReport: vi.fn(),
+  downloadLlmReport: vi.fn(),
+  listLlmReportHistory: vi.fn(),
+  listLlmReportRuns: vi.fn(),
+  loadListVisibility: vi.fn(),
+  loadLlmReportHistoryDetail: vi.fn(),
+  loadTranscriptDays: vi.fn(),
+  loadTranscriptsForDay: vi.fn(),
+  retryLlmReport: vi.fn(),
+  setListVisibility: vi.fn(),
+  startLlmReport: vi.fn(),
+  subscribeLlmReportRuns: vi.fn(),
+}));
+vi.mock("@/lib/tauri-client", () => client);
+
+import { ReportHistoryPanel } from "./ReportHistoryPanel";
+
+let reports: LlmReportHistoryItem[];
+let runs: LlmReportRunSnapshot[];
+let contents: Record<string, string>;
+let publishRun: (run: LlmReportRunSnapshot) => void;
+
+const NOW = new Date(2026, 6, 27, 12);
+
+function report(
+  id: string,
+  content: string,
+  overrides: Partial<LlmReportHistoryItem> = {},
+): LlmReportHistoryItem {
+  contents[id] = content;
+  return {
+    report_id: id,
+    kind: "summary",
+    created_at: new Date(2026, 6, 27, 9, 24).toISOString(),
+    file_name: `${id}.md`,
+    report_path: `/tmp/${expect.getState().currentTestName}/${id}.md`,
+    model: "z-ai/glm-5.2",
+    iterations_used: 1,
+    max_iterations: 3,
+    success_criteria_met: true,
+    completion_reason: "success_criteria_met",
+    quality_feedback: "Complete and grounded.",
+    selected_count: 4,
+    date_range: "2026-07-26",
+    usage: {
+      request_count: 2,
+      prompt_tokens: 180,
+      completion_tokens: 60,
+      total_tokens: 240,
+      cost: 0.0015,
+    },
+    legacy: false,
+    ...overrides,
+  };
+}
+
+function run(
+  id: string,
+  overrides: Partial<LlmReportRunSnapshot> = {},
+): LlmReportRunSnapshot {
+  return {
+    run_id: id,
+    parent_run_id: null,
+    revision: 1,
+    status: "running",
+    stage: "evaluating",
+    kind: "detailed_report",
+    created_at: new Date(2026, 6, 27, 11, 57, 30).toISOString(),
+    updated_at: new Date(2026, 6, 27, 11, 59).toISOString(),
+    started_at: new Date(2026, 6, 27, 11, 57, 30).toISOString(),
+    finished_at: null,
+    iteration: 1,
+    max_iterations: 3,
+    message: "Checking success criteria",
+    detail: null,
+    error: null,
+    progress: [
+      {
+        run_id: id,
+        stage: "generating",
+        iteration: 1,
+        max_iterations: 3,
+        message: "Drafting report",
+        detail: null,
+      },
+      {
+        run_id: id,
+        stage: "evaluating",
+        iteration: 1,
+        max_iterations: 3,
+        message: "Checking success criteria",
+        detail: "The dates need a source.",
+      },
+    ],
+    model: "z-ai/glm-5.2",
+    selected_count: 2,
+    date_range: "2026-07-27",
+    report_id: null,
+    report_path: null,
+    completion_reason: null,
+    success_criteria_met: null,
+    quality_feedback: null,
+    usage: null,
+    ...overrides,
+  };
+}
+
+const ready: TextRoute = {
+  provider: "openrouter",
+  providerLabel: "OpenRouter",
+  model: "z-ai/glm-5.2",
+  blockedReason: null,
+};
+
+async function renderPanel(
+  overrides: Partial<Parameters<typeof ReportHistoryPanel>[0]> = {},
+) {
+  const props = {
+    routes: { summary: ready, detailed_report: ready },
+    maxIterations: 3,
+    onOpenIntegrationSettings: vi.fn(),
+    ...overrides,
+  };
+  const view = render(
+    <>
+      <ReportHistoryPanel {...props} />
+      <Toaster />
+    </>,
+  );
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("status", { name: "Loading reports" }),
+    ).toBeNull(),
+  );
+  return { ...view, ...props };
+}
+
+const row = (title: string | RegExp) =>
+  screen.getByRole("button", { name: title }).closest("li")!;
+const openMenu = async (scope = within(document.body)) => {
+  await userEvent.click(scope.getByRole("button", { name: "More actions" }));
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  Element.prototype.scrollIntoView = vi.fn();
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.setPointerCapture = () => {};
+  reports = [];
+  runs = [];
+  contents = {};
+  let hidden = emptyListVisibilityState();
+  for (const mock of Object.values(client)) mock.mockReset();
+  client.listLlmReportHistory.mockImplementation(async () => [...reports]);
+  client.listLlmReportRuns.mockImplementation(async () => [...runs]);
+  client.subscribeLlmReportRuns.mockImplementation(async (listener) => {
+    publishRun = (next) => act(() => listener(next));
+    return vi.fn();
+  });
+  client.loadLlmReportHistoryDetail.mockImplementation(async (id: string) => ({
+    item: reports.find((item) => item.report_id === id),
+    content: contents[id],
+  }));
+  client.loadListVisibility.mockImplementation(async () => hidden);
+  client.setListVisibility.mockImplementation(
+    async (request: SetListVisibilityRequest) => {
+      hidden = applyListVisibilityRequest(hidden, request);
+      return hidden;
+    },
+  );
+  client.loadTranscriptDays.mockResolvedValue([
+    { day: "2026-07-27", count: 2 },
+  ]);
+  client.loadTranscriptsForDay.mockResolvedValue([{ text: "hello" }]);
+});
+
+afterEach(() => {
+  cleanup();
+  toast.dismiss();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("report list", () => {
+  it("groups reports by day under what they are about", async () => {
+    reports = [
+      report("a", "# Standup notes\n\nText"),
+      report("b", "# Summary\n\nSearch ships first.", {
+        kind: "detailed_report",
+        created_at: new Date(2026, 6, 26, 15, 2).toISOString(),
+        date_range: "2026-07-24 ~ 2026-07-26",
+      }),
+    ];
+    await renderPanel();
+
+    const today = screen.getByRole("region", { name: "Today" });
+    const yesterday = screen.getByRole("region", { name: "Yesterday" });
+    expect(
+      await within(today).findByRole("button", { name: "Standup notes" }),
+    ).toBeTruthy();
+    expect(today.textContent).toContain("Summary of yesterday · 4 transcripts");
+    expect(
+      within(yesterday).getByRole("button", { name: "Search ships first." }),
+    ).toBeTruthy();
+    expect(yesterday.textContent?.replace(/\s/g, " ")).toContain(
+      "Detailed report of Jul 24 – 26",
+    );
+  });
+
+  it("orders by time even when time zones are written differently", async () => {
+    // 01:00 UTC is 10:00 in Seoul, one hour before the report.
+    runs = [
+      run("older", {
+        status: "cancelled",
+        created_at: "2026-07-27T01:00:00+00:00",
+      }),
+      run("newer", {
+        status: "cancelled",
+        kind: "summary",
+        created_at: "2026-07-27T02:30:00+00:00",
+      }),
+    ];
+    reports = [
+      report("a", "# Between", { created_at: "2026-07-27T11:00:00+09:00" }),
+    ];
+    await renderPanel();
+    await screen.findByRole("button", { name: "Between" });
+
+    expect(
+      [...document.querySelectorAll<HTMLElement>("[data-key]")].map(
+        (item) => item.dataset.key,
+      ),
+    ).toEqual(["run:newer", "report:a", "run:older"]);
+  });
+
+  it("puts a running report first, with its stage, pass, time, and Cancel", async () => {
+    reports = [report("a", "# Standup notes")];
+    runs = [run("live")];
+    client.cancelLlmReport.mockResolvedValue(undefined);
+    await renderPanel();
+
+    const [first] = screen.getAllByRole("listitem");
+    expect(first.textContent).toContain("Writing a detailed report");
+    expect(first.textContent).toContain("Checking quality · Pass 1 of 3");
+    expect(first.textContent).toContain("2:30");
+
+    await userEvent.click(
+      within(first).getByRole("button", { name: "Cancel" }),
+    );
+    expect(client.cancelLlmReport).toHaveBeenCalledWith("live");
+  });
+
+  it("explains a failed run in its row", async () => {
+    runs = [
+      run("failed", {
+        status: "failed",
+        stage: "failed",
+        error: "OpenRouter request failed with HTTP 429",
+      }),
+    ];
+    await renderPanel();
+
+    expect(row("Detailed report of today").textContent).toContain(
+      "Failed · OpenRouter is limiting requests",
+    );
+  });
+
+  it("finds reports by title, model, and date, and by kind", async () => {
+    reports = [
+      report("a", "# Standup notes"),
+      report("b", "# Customer interviews", {
+        kind: "detailed_report",
+        model: "anthropic/claude-sonnet-5",
+      }),
+    ];
+    await renderPanel();
+    await screen.findByRole("button", { name: "Customer interviews" });
+    const find = screen.getByRole("searchbox", { name: "Find reports" });
+
+    await userEvent.type(find, "INTERVIEWS claude");
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+
+    await userEvent.type(find, " zebra");
+    expect(
+      screen.getByText(/Nothing matches “INTERVIEWS claude zebra”/),
+    ).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Show all reports" }),
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+
+    await userEvent.click(screen.getByRole("tab", { name: "Summaries" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Standup notes" })).toBeTruthy();
+  });
+
+  it("offers the first report when there is none", async () => {
+    await renderPanel();
+
+    expect(screen.getByText("No reports yet")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "New report" })).toHaveLength(
+      1,
+    );
+  });
+
+  it("shows a load failure and tries again", async () => {
+    client.listLlmReportHistory.mockRejectedValueOnce(new Error("disk gone"));
+    reports = [report("a", "# Standup notes")];
+    await renderPanel();
+
+    expect(screen.getByRole("alert").textContent).toContain("disk gone");
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Standup notes" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("ignores an older list that arrives after a newer one", async () => {
+    await renderPanel();
+    let resolveOlder: (items: LlmReportHistoryItem[]) => void = () => {};
+    client.listLlmReportHistory
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOlder = resolve;
+          }),
+      )
+      .mockResolvedValueOnce([report("b", "# Roadmap")]);
+    publishRun(run("one", { status: "completed", report_id: "a" }));
+    publishRun(run("two", { status: "completed", report_id: "b" }));
+    await screen.findByRole("button", { name: "Roadmap" });
+
+    await act(async () => resolveOlder([]));
+
+    expect(screen.getByRole("button", { name: "Roadmap" })).toBeTruthy();
+  });
+});
+
+describe("hiding reports", () => {
+  it("hides one report, offers Undo, and lists it under Hidden", async () => {
+    reports = [report("a", "# Standup notes"), report("b", "# Roadmap")];
+    await renderPanel();
+    await screen.findByRole("button", { name: "Roadmap" });
+
+    await userEvent.click(
+      within(row("Roadmap")).getByRole("button", { name: "Hide from list" }),
+    );
+    expect(await screen.findByText("Report hidden")).toBeTruthy();
+    expect(screen.getByText("The file stays on disk.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Roadmap" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: /^Hidden/ }));
+    expect(screen.getByRole("button", { name: "Roadmap" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Standup notes" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /^Hidden/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("button", { name: "Roadmap" })).toBeTruthy();
+  });
+
+  it("hides running and legacy reports in one batch without stopping them", async () => {
+    reports = [report("old", "# Old notes", { legacy: true })];
+    runs = [run("live")];
+    await renderPanel();
+    await screen.findByRole("button", { name: "Old notes" });
+
+    await userEvent.click(
+      screen.getByRole("checkbox", {
+        name: "Select Writing a detailed report",
+      }),
+    );
+    const bar = screen.getByRole("toolbar", { name: "Selection actions" });
+    await userEvent.click(
+      within(bar).getByRole("button", { name: "Select all" }),
+    );
+    expect(bar.textContent).toContain("2 selected");
+    await userEvent.click(
+      within(bar).getByRole("button", { name: "Hide from list" }),
+    );
+
+    expect(client.setListVisibility).toHaveBeenCalledWith({
+      hidden: true,
+      targets: [
+        { kind: "report_run", id: "live" },
+        { kind: "legacy_report", id: "old" },
+      ],
+    });
+    expect(client.cancelLlmReport).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("toolbar", { name: "Selection actions" }),
+      ).toBeNull(),
+    );
+    expect(screen.getByText("Every report is hidden")).toBeTruthy();
+  });
+
+  it("extends a selection with Shift and clears it with Escape", async () => {
+    reports = ["a", "b", "c"].map((id, index) =>
+      report(id, `# Report ${id}`, {
+        created_at: new Date(2026, 6, 27, 9 - index).toISOString(),
+      }),
+    );
+    await renderPanel();
+    await screen.findByRole("button", { name: "Report c" });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("checkbox", { name: "Select Report a" }));
+    await user.keyboard("{Shift>}");
+    await user.click(screen.getByRole("checkbox", { name: "Select Report c" }));
+    await user.keyboard("{/Shift}");
+    expect(screen.getByText("3 selected")).toBeTruthy();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByText("3 selected")).toBeNull();
+  });
+
+  it("keeps the selection and says why when hiding fails", async () => {
+    reports = [report("a", "# Standup notes")];
+    client.setListVisibility.mockRejectedValue(new Error("read-only disk"));
+    await renderPanel();
+    const checkbox = await screen.findByRole("checkbox", {
+      name: "Select Standup notes",
+    });
+
+    await userEvent.click(checkbox);
+    await userEvent.click(
+      within(
+        screen.getByRole("toolbar", { name: "Selection actions" }),
+      ).getByRole("button", { name: "Hide from list" }),
+    );
+
+    expect(await screen.findByText("read-only disk")).toBeTruthy();
+    expect(checkbox.getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("reading a report", () => {
+  it("opens the report text and comes back to the same place", async () => {
+    reports = [
+      report("a", "# Standup notes\n\nWe ship Friday."),
+      report("b", "# Roadmap"),
+    ];
+    await renderPanel();
+    await screen.findByRole("button", { name: "Standup notes" });
+    await userEvent.type(screen.getByRole("searchbox"), "standup");
+    document.querySelector('[data-slot="page-body"]')!.scrollTop = 120;
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Standup notes" }),
+    );
+    expect(
+      await within(screen.getByRole("article")).findByRole("heading", {
+        name: "Standup notes",
+      }),
+    ).toBeTruthy();
+    expect(await screen.findByText("We ship Friday.")).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: "Reports" }));
+    expect(document.activeElement?.textContent).toBe("Standup notes");
+    expect(document.querySelector('[data-slot="page-body"]')!.scrollTop).toBe(
+      120,
+    );
+    expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe(
+      "standup",
+    );
+  });
+
+  it("goes back with Escape, but only after an open menu has closed", async () => {
+    reports = [report("a", "# Standup notes")];
+    await renderPanel();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Standup notes" }),
+    );
+    await screen.findByRole("button", { name: "Copy report Markdown" });
+
+    await openMenu();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.getByRole("button", { name: "Reports" })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("article"));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("heading", { name: "Reports" })).toBeTruthy();
+  });
+
+  it("copies, downloads, runs again, and opens the source day", async () => {
+    const user = userEvent.setup();
+    reports = [report("a", "# Standup notes")];
+    runs = [run("made-a", { status: "completed", report_id: "a" })];
+    client.downloadLlmReport.mockResolvedValue("/Users/me/a.md");
+    client.retryLlmReport.mockImplementation(async () => {
+      const next = run("again", { kind: "summary" });
+      runs = [next, ...runs];
+      return next;
+    });
+    const onOpenSourceDay = vi.fn();
+    await renderPanel({ onOpenSourceDay });
+    await user.click(
+      await screen.findByRole("button", { name: "Standup notes" }),
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Copy report Markdown" }),
+    );
+    expect(await navigator.clipboard.readText()).toBe("# Standup notes");
+    expect(screen.getByText("Copied")).toBeTruthy();
+
+    await openMenu();
+    await user.click(
+      screen.getByRole("menuitem", { name: "Download Markdown" }),
+    );
+    expect(client.downloadLlmReport).toHaveBeenCalledWith("a", "a.md");
+    expect(await screen.findByText("/Users/me/a.md")).toBeTruthy();
+
+    await openMenu();
+    await user.click(
+      screen.getByRole("menuitem", { name: "Open transcripts from yesterday" }),
+    );
+    expect(onOpenSourceDay).toHaveBeenCalledWith("2026-07-26");
+
+    await openMenu();
+    await user.click(screen.getByRole("menuitem", { name: "Run again" }));
+    expect(client.retryLlmReport).toHaveBeenCalledWith("made-a");
+    expect(
+      await screen.findByRole("heading", { name: "Writing a summary" }),
+    ).toBeTruthy();
+  });
+
+  it("says when a report cannot be saved", async () => {
+    reports = [report("a", "# Standup notes")];
+    client.downloadLlmReport.mockRejectedValue(new Error("disk is full"));
+    await renderPanel();
+    await screen.findByRole("button", { name: "Standup notes" });
+
+    await openMenu(within(row("Standup notes")));
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Download Markdown" }),
+    );
+
+    expect(
+      await screen.findByText("The report could not be saved"),
+    ).toBeTruthy();
+    expect(screen.getByText("disk is full")).toBeTruthy();
+  });
+
+  it("keeps how the report was made in Run details", async () => {
+    reports = [
+      report("a", "# Standup notes", {
+        success_criteria_met: false,
+        quality_feedback: "The owner is missing.",
+      }),
+    ];
+    runs = [run("made-a", { status: "completed", report_id: "a" })];
+    const { onOpenIntegrationSettings } = await renderPanel();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Standup notes" }),
+    );
+
+    expect(
+      await screen.findByText(/did not pass its quality check/),
+    ).toBeTruthy();
+    const toggle = await screen.findByRole("button", { name: "Run details" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await userEvent.click(toggle);
+
+    const fact = (label: string) =>
+      screen.getByText(label).nextElementSibling?.textContent;
+    expect(fact("Model")).toBe("z-ai/glm-5.2");
+    expect(fact("Passes")).toBe("1 of 3");
+    expect(fact("Transcripts")).toBe("4");
+    expect(fact("Input tokens")).toBe("180");
+    expect(fact("Output tokens")).toBe("60");
+    expect(fact("Total tokens")).toBe("240");
+    expect(fact("Provider cost")).toBe("0.001500 credits");
+    expect(fact("API requests")).toBe("2");
+    expect(fact("File")).toBe("a.md");
+    expect(screen.getByText("Success criteria not met")).toBeTruthy();
+    expect(screen.getByText("The owner is missing.")).toBeTruthy();
+    expect(
+      within(screen.getByRole("list", { name: "Report steps" })).getByText(
+        "The dates need a source.",
+      ),
+    ).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit prompt" }));
+    expect(onOpenIntegrationSettings).toHaveBeenCalled();
+  });
+
+  it("marks what a legacy report never recorded", async () => {
+    reports = [
+      report("a", "# Old notes", {
+        legacy: true,
+        model: null,
+        iterations_used: null,
+        max_iterations: null,
+        success_criteria_met: null,
+        completion_reason: null,
+        quality_feedback: null,
+        selected_count: null,
+        date_range: null,
+        usage: null,
+      }),
+    ];
+    await renderPanel();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Old notes" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Run details/ }),
+    );
+
+    expect(screen.getByText(/Written before WakeNote recorded/)).toBeTruthy();
+    expect(screen.getAllByText("Not recorded").length).toBeGreaterThan(3);
+    await openMenu();
+    expect(
+      screen.getByRole("menuitem", { name: "Download Markdown" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: /Run again/ })).toBeNull();
+  });
+
+  it("offers to retry a report that cannot be opened", async () => {
+    reports = [report("a", "# Standup notes")];
+    await renderPanel();
+    const open = await screen.findByRole("button", { name: "Standup notes" });
+    client.loadLlmReportHistoryDetail.mockRejectedValueOnce(new Error("moved"));
+    await userEvent.click(open);
+
+    expect((await screen.findByRole("alert")).textContent).toContain("moved");
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findByRole("button", { name: "Copy report Markdown" }),
+    ).toBeTruthy();
+  });
+
+  it("returns to the list when the open report is hidden", async () => {
+    reports = [report("a", "# Standup notes")];
+    await renderPanel();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Standup notes" }),
+    );
+
+    await openMenu();
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Hide from list" }),
+    );
+
+    expect(await screen.findByText("Every report is hidden")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+  });
+});
+
+describe("writing a report", () => {
+  it("follows a new run until it turns into the report", async () => {
+    client.startLlmReport.mockImplementation(async () => {
+      runs = [run("new", { kind: "summary", stage: "generating" })];
+      return runs[0];
+    });
+    await renderPanel();
+    await userEvent.click(screen.getByRole("button", { name: "New report" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Write summary" }),
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Writing a summary" }),
+    ).toBeTruthy();
+    expect(client.startLlmReport).toHaveBeenCalledWith({
+      kind: "summary",
+      transcripts: [{ text: "hello" }],
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("list", { name: "Report steps" })).toBeTruthy();
+
+    reports = [report("done", "# Friday plan\n\nWe ship.")];
+    publishRun(
+      run("new", {
+        kind: "summary",
+        revision: 2,
+        status: "completed",
+        stage: "completed",
+        report_id: "done",
+      }),
+    );
+
+    expect(await screen.findByText("We ship.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Reports" }));
+    expect(document.activeElement?.textContent).toBe("Friday plan");
+  });
+
+  it("reloads the days when the chosen ones have lost their transcripts", async () => {
+    client.loadTranscriptsForDay.mockResolvedValue([]);
+    await renderPanel();
+    await userEvent.click(screen.getByRole("button", { name: "New report" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Write summary" }),
+    );
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "no longer have any transcripts",
+    );
+    expect(client.loadTranscriptDays).toHaveBeenCalledTimes(2);
+    expect(client.startLlmReport).not.toHaveBeenCalled();
+  });
+
+  it("explains a failed run and runs it again", async () => {
+    runs = [
+      run("failed", {
+        status: "failed",
+        stage: "failed",
+        error: "OpenRouter request failed with HTTP 401",
+      }),
+    ];
+    client.retryLlmReport.mockImplementation(async () => {
+      runs = [run("again"), ...runs];
+      return runs[0];
+    });
+    await renderPanel();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Detailed report of today" }),
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "OpenRouter rejected the API key" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Open Integrations" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("OpenRouter request failed with HTTP 401"),
+    ).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: "Run again" }));
+    expect(client.retryLlmReport).toHaveBeenCalledWith("failed");
+    expect(
+      await screen.findByRole("heading", { name: "Writing a detailed report" }),
+    ).toBeTruthy();
+  });
+
+  it("says why a report cannot run again", async () => {
+    runs = [
+      run("live"),
+      run("stopped", {
+        kind: "summary",
+        status: "cancelled",
+        stage: "cancelled",
+        created_at: new Date(2026, 6, 27, 8).toISOString(),
+      }),
+    ];
+    await renderPanel();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Summary of today" }),
+    );
+
+    expect(screen.getByText("You cancelled this report")).toBeTruthy();
+    expect(screen.getByText(/Another report is being written/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Run again" })).toBeNull();
+
+    publishRun(run("live", { revision: 2, status: "cancelled" }));
+    expect(screen.getByRole("button", { name: "Run again" })).toBeTruthy();
+  });
+});

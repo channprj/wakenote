@@ -2,7 +2,7 @@
 
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TranscriptDay } from "@/lib/types";
 import type { TextRoute } from "@/lib/text-route";
 import { ReportComposer } from "./ReportComposer";
@@ -11,6 +11,11 @@ const days: TranscriptDay[] = [
   { day: "2026-07-25", count: 3 },
   { day: "2026-07-27", count: 4 },
 ];
+
+/** The scope line, with the thin spaces Intl puts in ranges made plain. */
+function scope() {
+  return screen.getByRole("status").textContent?.replace(/\s/g, " ");
+}
 
 const ready: TextRoute = {
   provider: "openrouter",
@@ -24,7 +29,9 @@ const noKey: TextRoute = {
   blockedReason: "Add an OpenRouter API key in Settings › Integrations",
 };
 
-function renderComposer(overrides: Partial<Parameters<typeof ReportComposer>[0]> = {}) {
+function renderComposer(
+  overrides: Partial<Parameters<typeof ReportComposer>[0]> = {},
+) {
   const onGenerate = vi.fn();
   const onOpenChange = vi.fn();
   render(
@@ -35,6 +42,8 @@ function renderComposer(overrides: Partial<Parameters<typeof ReportComposer>[0]>
       routes={routes}
       onGenerate={onGenerate}
       onOpenChange={onOpenChange}
+      onOpenIntegrationSettings={vi.fn()}
+      onReloadDays={vi.fn()}
       open
       {...overrides}
     />,
@@ -43,13 +52,33 @@ function renderComposer(overrides: Partial<Parameters<typeof ReportComposer>[0]>
 }
 
 function generateButton() {
-  return screen.getByRole("button", { name: "Generate" }) as HTMLButtonElement;
+  return screen.getByRole("button", {
+    name: "Write summary",
+  }) as HTMLButtonElement;
 }
 
 afterEach(cleanup);
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 6, 27, 12));
+  // Radix measures a checkbox inside a form.
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
 describe("ReportComposer", () => {
-  it("preserves the edited day selection while captures refresh", async () => {
+  it("preserves the edited day selection while days refresh", async () => {
     const onGenerate = vi.fn();
     const props = {
       hasActiveRun: false,
@@ -57,15 +86,17 @@ describe("ReportComposer", () => {
       routes,
       onGenerate,
       onOpenChange: vi.fn(),
+      onOpenIntegrationSettings: vi.fn(),
+      onReloadDays: vi.fn(),
       open: true,
     };
     const { rerender } = render(<ReportComposer {...props} days={days} />);
 
-    await userEvent.click(
-      screen.getByRole("checkbox", { name: /2026-07-25/ }),
-    );
+    await userEvent.click(screen.getByRole("checkbox", { name: /July 25/ }));
     rerender(<ReportComposer {...props} days={[...days]} />);
-    await userEvent.click(screen.getByRole("button", { name: "Generate" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Write summary" }),
+    );
 
     expect(onGenerate).toHaveBeenCalledWith("summary", [
       "2026-07-25",
@@ -73,20 +104,22 @@ describe("ReportComposer", () => {
     ]);
   });
 
-  it("selects the newest day when captures finish loading", () => {
+  it("selects the newest day when the days finish loading", () => {
     const props = {
       hasActiveRun: false,
       maxIterations: 3,
       routes,
       onGenerate: vi.fn(),
       onOpenChange: vi.fn(),
+      onOpenIntegrationSettings: vi.fn(),
+      onReloadDays: vi.fn(),
       open: true,
     };
     const { rerender } = render(<ReportComposer {...props} days={[]} />);
 
     rerender(<ReportComposer {...props} days={days} />);
 
-    expect(screen.getByText("4 captures from 2026-07-27")).toBeTruthy();
+    expect(scope()).toContain("4 transcripts from today");
   });
 
   it("starts a fresh default selection when reopened", async () => {
@@ -97,17 +130,17 @@ describe("ReportComposer", () => {
       routes,
       onGenerate,
       onOpenChange: vi.fn(),
+      onOpenIntegrationSettings: vi.fn(),
+      onReloadDays: vi.fn(),
     };
-    const { rerender } = render(
-      <ReportComposer {...props} days={days} open />,
-    );
-    await userEvent.click(
-      screen.getByRole("checkbox", { name: /2026-07-25/ }),
-    );
+    const { rerender } = render(<ReportComposer {...props} days={days} open />);
+    await userEvent.click(screen.getByRole("checkbox", { name: /July 25/ }));
 
     rerender(<ReportComposer {...props} days={days} open={false} />);
     rerender(<ReportComposer {...props} days={days} open />);
-    await userEvent.click(screen.getByRole("button", { name: "Generate" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Write summary" }),
+    );
 
     expect(onGenerate).toHaveBeenCalledWith("summary", ["2026-07-27"]);
   });
@@ -115,7 +148,9 @@ describe("ReportComposer", () => {
   it("offers both report kinds with summary chosen by default", () => {
     renderComposer();
 
-    const summary = screen.getByRole("radio", { name: /Summary/ }) as HTMLInputElement;
+    const summary = screen.getByRole("radio", {
+      name: /Summary/,
+    }) as HTMLInputElement;
     const detailed = screen.getByRole("radio", {
       name: /Detailed report/,
     }) as HTMLInputElement;
@@ -124,17 +159,17 @@ describe("ReportComposer", () => {
     expect(detailed.checked).toBe(false);
   });
 
-  it("lists each capture day with its count, newest first", () => {
+  it("lists each day with its count, newest first", () => {
     renderComposer();
 
     const listed = screen
       .getAllByRole("checkbox")
       .map((checkbox) => checkbox.closest("label")?.textContent ?? "");
 
-    expect(listed[0]).toContain("2026-07-27");
-    expect(listed[0]).toContain("4 captures");
-    expect(listed[1]).toContain("2026-07-25");
-    expect(listed[1]).toContain("3 captures");
+    expect(listed[0]).toContain("Today Monday, July 27");
+    expect(listed[0]).toContain("4 transcripts");
+    expect(listed[1]).toContain("Saturday, July 25");
+    expect(listed[1]).toContain("3 transcripts");
   });
 
   it("generates the chosen kind for the selected days", async () => {
@@ -142,8 +177,8 @@ describe("ReportComposer", () => {
     const { onGenerate } = renderComposer();
 
     await user.click(screen.getByRole("radio", { name: /Detailed report/ }));
-    await user.click(screen.getByRole("checkbox", { name: /2026-07-25/ }));
-    await user.click(screen.getByRole("button", { name: "Generate" }));
+    await user.click(screen.getByRole("checkbox", { name: /July 25/ }));
+    await user.click(screen.getByRole("button", { name: "Write report" }));
 
     expect(onGenerate).toHaveBeenCalledWith("detailed_report", [
       "2026-07-25",
@@ -155,16 +190,30 @@ describe("ReportComposer", () => {
     const user = userEvent.setup();
     renderComposer();
 
-    expect(screen.getByText("4 captures from 2026-07-27")).toBeTruthy();
+    expect(scope()).toContain("4 transcripts from today");
 
-    await user.click(screen.getByRole("checkbox", { name: /2026-07-25/ }));
+    await user.click(screen.getByRole("checkbox", { name: /July 25/ }));
 
-    expect(
-      screen.getByText("7 captures across 2 days · 2026-07-25 → 2026-07-27"),
-    ).toBeTruthy();
+    expect(scope()).toContain("7 transcripts from 2 days, Jul 25 – 27");
   });
 
-  it("blocks generation without an OpenRouter key and offers Settings", async () => {
+  it("covers a period in one click", async () => {
+    const user = userEvent.setup();
+    const { onGenerate } = renderComposer();
+    const week = screen.getByRole("button", { name: "Last 7 days" });
+    expect(week.getAttribute("aria-pressed")).toBe("false");
+
+    await user.click(week);
+
+    expect(week.getAttribute("aria-pressed")).toBe("true");
+    await user.click(generateButton());
+    expect(onGenerate).toHaveBeenCalledWith("summary", [
+      "2026-07-25",
+      "2026-07-27",
+    ]);
+  });
+
+  it("offers Integrations instead of writing without an OpenRouter key", async () => {
     const user = userEvent.setup();
     const onOpenIntegrationSettings = vi.fn();
     renderComposer({
@@ -172,7 +221,7 @@ describe("ReportComposer", () => {
       onOpenIntegrationSettings,
     });
 
-    expect(generateButton().disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Write summary" })).toBeNull();
     expect(screen.getByText(/OpenRouter API key/)).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Open Integrations" }));
@@ -193,17 +242,16 @@ describe("ReportComposer", () => {
       },
     });
 
-    expect(screen.getByText("z-ai/glm-5.2 · OpenRouter")).toBeTruthy();
+    expect(scope()).toContain("glm-5.2 on OpenRouter");
     expect(generateButton().disabled).toBe(false);
 
     await user.click(screen.getByRole("radio", { name: /Detailed report/ }));
 
-    expect(screen.getByText("Not set up · chat server")).toBeTruthy();
     expect(screen.getByText(/OpenAI-compatible chat server/)).toBeTruthy();
-    expect(generateButton().disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Write report" })).toBeNull();
   });
 
-  it("disables Generate with an explanation for prop-level gates", () => {
+  it("cannot write, and says why, for prop-level gates", () => {
     const cases: Array<{
       label: string;
       overrides: Partial<Parameters<typeof ReportComposer>[0]>;
@@ -212,12 +260,12 @@ describe("ReportComposer", () => {
       {
         label: "active run",
         overrides: { hasActiveRun: true },
-        explanation: /already being generated/,
+        explanation: /being written/,
       },
       {
-        label: "no capture days",
+        label: "no days",
         overrides: { days: [] },
-        explanation: "No captures to report on yet",
+        explanation: /no transcripts yet/,
       },
     ];
 
@@ -234,11 +282,10 @@ describe("ReportComposer", () => {
     const user = userEvent.setup();
     renderComposer();
 
-    await user.click(screen.getByRole("checkbox", { name: /2026-07-27/ }));
+    await user.click(screen.getByRole("checkbox", { name: /July 27/ }));
 
     expect(generateButton().disabled).toBe(true);
     expect(screen.getByText(/at least one day/)).toBeTruthy();
-    expect(screen.getByText("No captures selected")).toBeTruthy();
   });
 
   it("surfaces day-loading and run-start failures in an alert", () => {
@@ -267,11 +314,19 @@ describe("ReportComposer", () => {
     }
   });
 
-  it("shows the model and iteration budget the run will use", () => {
+  it("loads the days again after a failure", async () => {
+    const onReloadDays = vi.fn();
+    renderComposer({ days: [], daysError: "index unavailable", onReloadDays });
+
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(onReloadDays).toHaveBeenCalledOnce();
+  });
+
+  it("shows the model and the pass limit the run will use", () => {
     renderComposer();
 
-    expect(screen.getByText("z-ai/glm-5.2 · OpenRouter")).toBeTruthy();
-    expect(screen.getByText("Up to 3 passes")).toBeTruthy();
+    expect(scope()).toContain("glm-5.2 on OpenRouter, up to 3 passes");
   });
 
   it("closes on Cancel", async () => {
