@@ -1,44 +1,20 @@
-import { cloudCredentialLabel } from "@/components/ModelManager";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { Button } from "@/components/ui/button";
+import { modelProvider, type ProviderCredentials } from "@/lib/model-choice";
 import {
   availableFallbackModels,
   formatModelLabel,
   normalizeTranscriptionOptions,
 } from "@/lib/models";
-import type { AppSettings, AppSnapshot, ModelDescriptor } from "@/lib/types";
+import type { AppSettings, ModelDescriptor } from "@/lib/types";
+import { openIntegration } from "./open-integration";
+import { SettingNotice } from "./SettingNotice";
 import {
+  SettingsDisclosure,
   SettingSelect,
   SettingSwitch,
-  SettingsCard,
 } from "./settings-controls";
 
 const NO_FALLBACK = "__none__";
-
-type FallbackCredentials = Pick<
-  AppSnapshot,
-  | "openrouter_key_configured"
-  | "openai_key_configured"
-  | "soniox_key_configured"
-  | "custom_endpoint"
->;
-
-function credentialsSaved(
-  credentials: FallbackCredentials,
-  providerRuntime: string,
-) {
-  switch (providerRuntime) {
-    case "openrouter-stt":
-      return credentials.openrouter_key_configured;
-    case "openai-stt":
-      return credentials.openai_key_configured;
-    case "soniox-async-stt":
-      return credentials.soniox_key_configured;
-    case "custom-endpoint-stt":
-      return credentials.custom_endpoint !== null;
-    default:
-      return true;
-  }
-}
 
 export function transcriptionFallbackOptions(
   models: ModelDescriptor[],
@@ -51,13 +27,13 @@ export function transcriptionFallbackOptions(
   );
   const persistedIsUnavailable = Boolean(
     persistedFallbackId &&
-      !ready.some((model) => model.id === persistedFallbackId),
+    !ready.some((model) => model.id === persistedFallbackId),
   );
   return {
     ready,
     persistedIsUnavailable,
     options: [
-      { value: NO_FALLBACK, label: "None" },
+      { value: NO_FALLBACK, label: "Stop and show the error" },
       ...ready.map((model) => ({
         value: model.id,
         label: model.display_name,
@@ -66,7 +42,7 @@ export function transcriptionFallbackOptions(
         ? [
             {
               value: persistedFallbackId,
-              label: `${formatModelLabel(persistedFallbackId, models)} (Unavailable)`,
+              label: `${formatModelLabel(persistedFallbackId, models)} (unavailable)`,
             },
           ]
         : []),
@@ -74,6 +50,7 @@ export function transcriptionFallbackOptions(
   };
 }
 
+/** Options of cloud models. With a model on this Mac each row says why it rests. */
 export function TranscriptionOptionsSettings({
   settings,
   models,
@@ -82,7 +59,7 @@ export function TranscriptionOptionsSettings({
 }: {
   settings: AppSettings;
   models: ModelDescriptor[];
-  credentials: FallbackCredentials;
+  credentials: ProviderCredentials;
   onPatch: (patch: Partial<AppSettings>) => void;
 }) {
   const selectedModel = models.find(
@@ -94,110 +71,89 @@ export function TranscriptionOptionsSettings({
     models,
     requested,
   );
-  const fallbackChoices = transcriptionFallbackOptions(
+  const usesCloud = Boolean(selectedModel && !selectedModel.offline);
+  // The switch and the model are saved separately, but one choice sets both.
+  const fallbackId = requested.cost_limit_fallback_enabled
+    ? requested.cost_limit_fallback_model_id
+    : null;
+  const fallback = transcriptionFallbackOptions(
     models,
     selectedModel?.id,
-    requested.cost_limit_fallback_model_id,
+    fallbackId,
   );
-  const fallbackModels = fallbackChoices.ready;
-  const fallbackId = requested.cost_limit_fallback_model_id;
-  const selectedFallback = fallbackModels.find(
-    (model) => model.id === fallbackId,
-  );
-  const unavailableFallback = fallbackChoices.persistedIsUnavailable;
-  const streamingCapability =
-    selectedModel?.capabilities.streaming ?? "unsupported";
-  const streamingDescription =
-    streamingCapability === "required"
-      ? "Streaming is required by GPT Live Transcribe and stays on."
-      : streamingCapability === "optional"
-        ? "Receive partial transcript updates while the API processes audio."
-        : "The selected model does not support streaming.";
-  const fallbackAllowed = Boolean(selectedModel && !selectedModel.offline);
-  const fallbackCanEnable = fallbackAllowed && Boolean(selectedFallback);
-  const missingCredential =
-    fallbackAllowed &&
-    selectedFallback &&
-    !credentialsSaved(credentials, selectedFallback.provider_runtime)
-      ? cloudCredentialLabel(selectedFallback.provider_runtime)
+  const fallbackModel = fallback.ready.find((model) => model.id === fallbackId);
+  const fallbackProvider = fallbackModel && modelProvider(fallbackModel);
+  const missingProvider =
+    usesCloud && fallbackProvider && !fallbackProvider.isConnected(credentials)
+      ? fallbackProvider
       : null;
+  const streaming = selectedModel?.capabilities.streaming ?? "unsupported";
 
-  const patchOptions = (next: AppSettings["transcription_options"]) =>
-    onPatch({ transcription_options: next });
+  const patchOptions = (next: Partial<AppSettings["transcription_options"]>) =>
+    onPatch({ transcription_options: { ...requested, ...next } });
 
   return (
-    <SettingsCard
-      title="Transcription options"
-      description="Capability-aware API behavior and cost-limit recovery."
+    <SettingsDisclosure
+      title="Cloud model options"
+      description="Streaming, and what happens when a provider's budget runs out."
+      defaultOpen={usesCloud}
     >
       <SettingSwitch
         label="Streaming"
-        description={streamingDescription}
+        description={
+          {
+            required: `${selectedModel?.display_name} always streams.`,
+            optional: "Shows text while the provider is still working.",
+            unsupported: `${selectedModel?.display_name ?? "The model in use"} does not support streaming.`,
+          }[streaming]
+        }
         checked={effective.streaming_enabled}
-        disabled={streamingCapability !== "optional"}
-        title={
-          streamingCapability === "required"
-            ? "Required by this model"
-            : streamingCapability === "unsupported"
-              ? "Not supported by this model"
-              : undefined
-        }
-        onCheckedChange={(streamingEnabled) =>
-          patchOptions({
-            ...requested,
-            streaming_enabled: streamingEnabled,
-          })
-        }
-      />
-      <SettingSwitch
-        label="Cost-limit fallback"
-        description="Retry once with the selected fallback model only when the API reports an exhausted balance or spend limit."
-        checked={effective.cost_limit_fallback_enabled}
-        disabled={!fallbackCanEnable}
-        title={
-          fallbackAllowed
-            ? fallbackCanEnable
-              ? undefined
-              : "Choose an available fallback model first"
-            : "Fallback is only used from API models"
-        }
-        onCheckedChange={(enabled) =>
-          patchOptions({
-            ...requested,
-            cost_limit_fallback_enabled: enabled,
-          })
+        disabled={streaming !== "optional"}
+        onCheckedChange={(streaming_enabled) =>
+          patchOptions({ streaming_enabled })
         }
       />
       <SettingSelect
-        label="Fallback model"
-        description="Lists ready on-device models and file-capable API models from a different provider."
+        label="When the budget runs out"
+        description={
+          usesCloud
+            ? "If the provider reports no balance or a spend limit, tries once more with this model. It can be a model on this Mac or from another provider."
+            : "Only used while a cloud model is in use."
+        }
         value={fallbackId ?? NO_FALLBACK}
-        options={fallbackChoices.options}
-        disabled={!fallbackAllowed}
-        onValueChange={(modelId) =>
+        options={fallback.options}
+        disabled={!usesCloud}
+        onValueChange={(choice) =>
           patchOptions({
-            ...requested,
-            cost_limit_fallback_enabled:
-              modelId === NO_FALLBACK
-                ? false
-                : requested.cost_limit_fallback_enabled,
+            cost_limit_fallback_enabled: choice !== NO_FALLBACK,
             cost_limit_fallback_model_id:
-              modelId === NO_FALLBACK ? null : modelId,
+              choice === NO_FALLBACK ? null : choice,
           })
         }
       />
-      {missingCredential && selectedFallback ? (
-        <div className="transcription-fallback-unavailable">
-          <span>{selectedFallback.display_name}</span>
-          <StatusBadge tone="warning">{missingCredential}</StatusBadge>
-        </div>
+      {missingProvider && fallbackModel ? (
+        <SettingNotice
+          action={
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => openIntegration(missingProvider.name)}
+            >
+              Set up
+            </Button>
+          }
+        >
+          {fallbackModel.display_name} needs {missingProvider.needs} to take
+          over.
+        </SettingNotice>
       ) : null}
-      {unavailableFallback && fallbackId ? (
-        <div className="transcription-fallback-unavailable">
-          <span>{formatModelLabel(fallbackId, models)}</span>
-          <StatusBadge tone="warning">Unavailable</StatusBadge>
-        </div>
+      {usesCloud && fallback.persistedIsUnavailable && fallbackId ? (
+        <SettingNotice>
+          {formatModelLabel(fallbackId, models)} is not available, so nothing
+          takes over. Download it or choose another model.
+        </SettingNotice>
       ) : null}
-    </SettingsCard>
+    </SettingsDisclosure>
   );
 }

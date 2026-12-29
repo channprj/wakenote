@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { useState } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/lib/app-state";
+import type { SettingsSection } from "@/lib/navigation";
 import {
   installSettingsDom,
   makeActions,
@@ -29,7 +31,7 @@ describe("Transcription settings", () => {
       />,
     );
     expect(
-      screen.queryByRole("combobox", { name: "Transcription Language" }),
+      screen.queryByRole("combobox", { name: "Transcription language" }),
     ).toBeNull();
     await user.click(
       screen.getByRole("button", { name: "Transcription language hints" }),
@@ -147,5 +149,65 @@ describe("Transcription settings", () => {
       transcription_post_processing_enabled: false,
     });
     expect(snapshot.settings.dictation_style).toBe("formal");
+  });
+
+  it("goes to the provider in Integrations when a model needs a key", async () => {
+    const user = userEvent.setup();
+    const snapshot = mockSnapshot();
+    snapshot.soniox_key_configured = false;
+    const Page = () => {
+      const [section, setSection] = useState<SettingsSection>("models");
+      return (
+        <SettingsPage
+          section={section}
+          snapshot={snapshot}
+          actions={makeActions()}
+          onSectionChange={setSection}
+        />
+      );
+    };
+    render(<Page />);
+    await user.click(screen.getByRole("radio", { name: "Cloud" }));
+    await user.click(
+      screen.getByRole("button", { name: "Set up key Soniox · Async V6" }),
+    );
+    const row = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>(
+        '[data-setting][data-flash="true"]',
+      );
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect(within(row).getByRole("heading", { name: "Soniox" })).toBeTruthy();
+  });
+
+  it("saves the model folder once and keeps the draft of a failed save", async () => {
+    const user = userEvent.setup();
+    const actions = makeActions();
+    actions.onSavePatch = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Folder cannot be used"))
+      .mockResolvedValue(undefined);
+    const snapshot = mockSnapshot();
+    render(
+      <SettingsPage section="models" snapshot={snapshot} actions={actions} />,
+    );
+    const folder = screen.getByRole("textbox", {
+      name: "Model folder",
+    }) as HTMLInputElement;
+    await user.clear(folder);
+    await user.type(folder, "/Volumes/Models");
+    expect(actions.onSavePatch).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+    expect((await screen.findByText("Folder cannot be used")).role).toBe(
+      "alert",
+    );
+    expect(folder.value).toBe("/Volumes/Models");
+    await user.keyboard("{Enter}");
+    await user.tab();
+    expect(actions.onSavePatch).toHaveBeenCalledTimes(2);
+    expect(actions.onSavePatch).toHaveBeenLastCalledWith({
+      model_directory: "/Volumes/Models",
+    });
   });
 });

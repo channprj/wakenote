@@ -111,7 +111,7 @@ describe("SettingsPage ownership", () => {
     expect(models).toContain("Transcription language hints");
     expect(models).toContain("Translate transcripts");
     expect(models).toContain("Hide low-confidence transcripts");
-    expect(models).toContain("Model Directory");
+    expect(models).toContain("Model folder");
     expect(renderSection("storage")).toContain("Save Root");
   });
 

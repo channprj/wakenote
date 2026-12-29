@@ -1,30 +1,22 @@
-import { FolderOpenIcon } from "lucide-react";
-import { ModelManager } from "@/components/ModelManager";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldLabel,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { useMemo } from "react";
 import { LanguageHintsControl } from "@/components/LanguageHintsControl";
-import {
-  formatModelLabel,
-  modelSupportsMultipleLanguageHints,
-} from "@/lib/models";
-import { modelStatusBadgeTone } from "@/lib/status-summary";
+import { type ModelActions, ModelManager } from "@/components/ModelManager";
+import { Button } from "@/components/ui/button";
+import { modelSupportsMultipleLanguageHints } from "@/lib/models";
 import { textRoute } from "@/lib/text-route";
 import type { AppSnapshot } from "@/lib/types";
+import { openIntegration } from "./open-integration";
+import { SettingNotice } from "./SettingNotice";
+import { SettingTextInput } from "./SettingTextInput";
 import {
-  SettingsCard,
+  SettingsDisclosure,
+  SettingsGroup,
+  SettingsStack,
   SettingSelect,
   SettingSwitch,
 } from "./settings-controls";
-import { TranscriptionOptionsSettings } from "./TranscriptionOptionsSettings";
 import { TranscriptionCostDashboard } from "./TranscriptionCostDashboard";
+import { TranscriptionOptionsSettings } from "./TranscriptionOptionsSettings";
 import { TranslationControls } from "./TranslationControls";
 import type { SettingsActions } from "./types";
 
@@ -37,62 +29,47 @@ export function ModelsSettings({
 }) {
   const { settings, models } = snapshot;
   const editing = textRoute(snapshot, "text_transform");
-  const selectedStatus =
-    models.find((model) => model.id === settings.selected_model)?.status ?? "";
+  const usesSoniox = modelSupportsMultipleLanguageHints(
+    settings.selected_model,
+  );
+  const modelActions = useMemo<ModelActions>(
+    () => ({
+      onUse: (selected_model) => void actions.onPatch({ selected_model }),
+      onVerify: actions.onVerifyModel,
+      onDownload: actions.onDownloadModel,
+      onCancelDownload: actions.onCancelModelDownload,
+      onDelete: actions.onDeleteModel,
+      onConnect: openIntegration,
+    }),
+    [actions],
+  );
+  const languageHints = (
+    // The control brings no side padding of its own.
+    <div className="@container/field-group has-[>[data-slot=field]]:px-4 has-[>[data-slot=field]]:py-1">
+      <LanguageHintsControl
+        value={settings.transcription_language_hints}
+        onChange={(transcription_language_hints) =>
+          actions.onPatch({ transcription_language_hints })
+        }
+      />
+    </div>
+  );
   return (
-    <div className="flex flex-col gap-7">
-      <div data-slot="model-files-card">
-        <SettingsCard
-          title="Model files"
-          description="Local speech recognition runtime."
-        >
-          <Field orientation="responsive" className="settings-row">
-            <FieldContent>
-              <FieldLabel>Model Directory</FieldLabel>
-              <FieldDescription className="overflow-wrap-anywhere">
-                Store downloaded model files in this folder.
-              </FieldDescription>
-            </FieldContent>
-            <div className="settings-inline-control">
-              <Input
-                aria-label="Model Directory"
-                value={settings.model_directory}
-                title={settings.model_directory}
-                onChange={(event) =>
-                  actions.onPatch({
-                    model_directory: event.currentTarget.value,
-                  })
-                }
-              />
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={actions.onChooseModelDirectory}
-              >
-                <FolderOpenIcon data-icon="inline-start" />
-                Choose Folder
-              </Button>
-            </div>
-          </Field>
-          <Field orientation="horizontal" className="settings-row">
-            <FieldContent>
-              <FieldLabel>Selected model</FieldLabel>
-              <FieldDescription>
-                The active model used for new transcription jobs.
-              </FieldDescription>
-            </FieldContent>
-            <StatusBadge tone={modelStatusBadgeTone(selectedStatus)}>
-              {formatModelLabel(settings.selected_model, models)}
-            </StatusBadge>
-          </Field>
-        </SettingsCard>
-      </div>
+    <SettingsStack>
+      <ModelManager
+        models={models}
+        settings={settings}
+        credentials={snapshot}
+        actions={modelActions}
+      />
 
-      <SettingsCard title="Language">
-        {!modelSupportsMultipleLanguageHints(settings.selected_model) ? (
+      <SettingsGroup title="Language and translation">
+        {usesSoniox ? (
+          languageHints
+        ) : (
           <SettingSelect
-            label="Transcription Language"
+            label="Transcription language"
+            description="Auto-detect finds the language of each recording."
             value={settings.transcription_language}
             options={[
               { value: "auto", label: "Auto-detect" },
@@ -108,21 +85,23 @@ export function ModelsSettings({
               actions.onPatch({ transcription_language })
             }
           />
-        ) : null}
-        <LanguageHintsControl
-          value={settings.transcription_language_hints}
-          onChange={(transcription_language_hints) =>
-            actions.onPatch({ transcription_language_hints })
-          }
-        />
+        )}
         <TranslationControls
           scope="transcription"
           snapshot={snapshot}
           onPatch={actions.onPatch}
         />
-      </SettingsCard>
+        {usesSoniox ? null : (
+          <SettingsDisclosure
+            title="Languages for Soniox"
+            description="Used when Soniox transcribes a recording, a meeting, or dictation."
+          >
+            {languageHints}
+          </SettingsDisclosure>
+        )}
+      </SettingsGroup>
 
-      <SettingsCard title="Editing">
+      <SettingsGroup title="Editing and filtering">
         <SettingSwitch
           label="Auto-process transcriptions"
           description="Edits final recordings and imported files in the style set under Dictation. If editing fails, the original text is kept."
@@ -133,45 +112,60 @@ export function ModelsSettings({
         />
         {settings.transcription_post_processing_enabled &&
         editing.blockedReason ? (
-          <Alert variant="destructive">
-            <AlertDescription>
-              Automatic editing is on but cannot run. {editing.blockedReason}.
-            </AlertDescription>
-          </Alert>
+          <SettingNotice
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => openIntegration("Text processing provider")}
+              >
+                Open Integrations
+              </Button>
+            }
+          >
+            Automatic editing is on but cannot run. {editing.blockedReason}.
+          </SettingNotice>
         ) : null}
-      </SettingsCard>
-
-      <TranscriptionOptionsSettings
-        settings={settings}
-        models={models}
-        credentials={snapshot}
-        onPatch={actions.onPatch}
-      />
-
-      <SettingsCard title="Filtering">
         <SettingSwitch
           label="Hide low-confidence transcripts"
-          description="Leave out text the model was unsure about, such as phrases it hears in background noise."
+          description="Leaves out text the model was unsure about, such as phrases it hears in background noise."
           checked={settings.suppress_low_confidence_transcripts}
           onCheckedChange={(suppress_low_confidence_transcripts) =>
             actions.onPatch({ suppress_low_confidence_transcripts })
           }
         />
-      </SettingsCard>
+      </SettingsGroup>
 
       <TranscriptionCostDashboard
         onDetails={actions.onOpenTranscriptionCosts}
       />
 
-      <ModelManager
-        models={models}
-        settings={settings}
-        onPatch={actions.onPatch}
-        onVerify={actions.onVerifyModel}
-        onDownload={actions.onDownloadModel}
-        onCancelDownload={actions.onCancelModelDownload}
-        onDelete={actions.onDeleteModel}
-      />
-    </div>
+      <SettingsGroup title="Advanced">
+        <TranscriptionOptionsSettings
+          settings={settings}
+          models={models}
+          credentials={snapshot}
+          onPatch={actions.onPatch}
+        />
+        <SettingTextInput
+          label="Model folder"
+          description="Where downloaded models are kept."
+          value={settings.model_directory}
+          onSave={(model_directory) =>
+            (actions.onSavePatch ?? actions.onPatch)({ model_directory })
+          }
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              onClick={actions.onChooseModelDirectory}
+            >
+              Choose…
+            </Button>
+          }
+        />
+      </SettingsGroup>
+    </SettingsStack>
   );
 }

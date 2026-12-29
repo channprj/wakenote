@@ -1,476 +1,533 @@
 import {
-  CheckCircle2,
-  CircleX,
-  Download,
-  RotateCw,
-  ShieldCheck,
-  Trash2,
+  CheckIcon,
+  CloudIcon,
+  EllipsisIcon,
+  LaptopIcon,
+  ShieldCheckIcon,
+  Trash2Icon,
 } from "lucide-react";
+import { memo, type ReactNode, useCallback, useState } from "react";
+import { ConfirmDialog } from "@/components/settings/ConfirmDialog";
+import { SettingNotice } from "@/components/settings/SettingNotice";
+import { SettingsGroup } from "@/components/settings/settings-controls";
+import { settingId } from "@/components/settings/setting-id";
+import {
+  accuracyWord,
+  formatModelSize,
+  isModelBusy,
+  joinWords,
+  languageSummary,
+  modelAction,
+  modelExtras,
+  modelLocation,
+  type ModelLocation,
+  modelProblem,
+  modelProgressLabel,
+  modelProvider,
+  modelsByQuality,
+  modelUses,
+  type ProviderCredentials,
+  SPEECH_SERVER,
+  speedWord,
+} from "@/lib/model-choice";
+import type { AppSettings, ModelDescriptor } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { Segmented } from "./Segmented";
 import { Button } from "./ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { Progress } from "./ui/progress";
-import { StatusBadge } from "./ui/status-badge";
-import { modelStatusBadgeTone } from "../lib/status-summary";
-import { humanizeModelStatus } from "../lib/transcript-history";
-import type { AppSettings, ModelDescriptor, ModelStatus } from "../lib/types";
-import { useMasonryGrid } from "../hooks/use-masonry-grid";
 
-const LANGUAGE_LABELS: Record<string, string> = {
-  ko: "Korean",
-  en: "English",
-  ja: "Japanese",
-  zh: "Chinese",
-  es: "Spanish",
-  fr: "French",
-  de: "German",
-  multi: "Multilingual",
-};
-
-export function formatModelSize(sizeMb: number): string {
-  if (!Number.isFinite(sizeMb) || sizeMb < 0) {
-    return "—";
-  }
-  if (sizeMb >= 1024) {
-    return `${(sizeMb / 1024).toFixed(1)} GB`;
-  }
-  return `${sizeMb} MB`;
-}
-
-export function formatLanguageList(codes: string[]): string {
-  const seen = new Set<string>();
-  const labels: string[] = [];
-  for (const code of codes) {
-    const label = LANGUAGE_LABELS[code] ?? code;
-    if (!seen.has(label)) {
-      seen.add(label);
-      labels.push(label);
-    }
-  }
-  return labels.join(", ");
-}
-
-export function cloudCredentialLabel(providerRuntime: string): string | null {
-  switch (providerRuntime) {
-    case "openrouter-stt":
-      return "Requires OpenRouter API key";
-    case "openai-stt":
-    case "openai-realtime":
-      return "Requires OpenAI API key";
-    case "soniox-async-stt":
-    case "soniox-realtime":
-      return "Requires Soniox API key";
-    case "custom-endpoint-stt":
-      return "Requires an endpoint in Integrations";
-    default:
-      return null;
-  }
-}
-
-export function modelCapabilityLabels(model: ModelDescriptor): string[] {
-  const labels: string[] = [];
-  if (model.capabilities.realtime) {
-    labels.push("Realtime");
-  }
-  if (model.capabilities.streaming === "required") {
-    labels.push("Streaming required");
-  } else if (model.capabilities.streaming === "optional") {
-    labels.push("Streaming");
-  }
-  if (model.capabilities.diarization) {
-    labels.push("Speaker separation");
-  }
-  labels.push(model.offline ? "On-device" : "API");
-  return labels;
-}
-
-function statusProgress(model: ModelDescriptor) {
-  if (typeof model.download_progress === "number") {
-    return model.download_progress;
-  }
-
-  switch (model.status) {
-    case "downloading":
-      return 42;
-    case "verifying":
-      return 72;
-    case "extracting":
-      return 88;
-    case "ready":
-    case "installed":
-      return 100;
-    default:
-      return 0;
-  }
-}
-
-export function modelActionState(
-  model: Pick<ModelDescriptor, "download_url" | "status"> &
-    Partial<Pick<ModelDescriptor, "provider_runtime">>,
-) {
-  const activeDownload = ["downloading", "verifying", "extracting"].includes(
-    model.status,
-  );
-  const usableModel = ["ready", "installed", "unloaded"].includes(model.status);
-  const canSetUpQwen = model.provider_runtime === "qwen3-asr";
-
-  return {
-    canSwitch: usableModel,
-    canDownload:
-      (Boolean(model.download_url) || canSetUpQwen) &&
-      model.status === "missing",
-    canVerify: !activeDownload,
-    canRetry:
-      (Boolean(model.download_url) || canSetUpQwen) && model.status === "error",
-    canCancelDownload: activeDownload,
-    canDelete: !activeDownload && model.status !== "missing",
-  };
-}
-
-export type ModelAcquireKind = "download" | "none";
-
-/// The primary "acquire" action for a model's runtime: download an artifact
-/// (whisper-rs `.bin` or sherpa-onnx archive, both carry a `download_url`).
-export function modelAcquireAction(
-  model: Pick<ModelDescriptor, "provider_runtime" | "download_url" | "status">,
-): {
-  kind: ModelAcquireKind;
-  enabled: boolean;
-  label: string;
-  reason: string | null;
-} {
-  const reason = modelDownloadDisabledReason(model);
-  return {
-    kind: "download",
-    enabled: reason === null,
-    label:
-      model.provider_runtime === "qwen3-asr" ? "Set up Qwen3-ASR" : "Download",
-    reason,
-  };
-}
-
-function isActiveDownload(status: ModelStatus): boolean {
-  return (
-    status === "downloading" ||
-    status === "verifying" ||
-    status === "extracting"
-  );
-}
-
-function isUsable(status: ModelStatus): boolean {
-  return status === "ready" || status === "installed" || status === "unloaded";
-}
-
-export function modelSwitchDisabledReason(
-  model: Pick<ModelDescriptor, "status" | "provider_runtime">,
-  isSelected: boolean,
-): string | null {
-  if (isSelected) return null;
-  if (isUsable(model.status)) return null;
-  if (isActiveDownload(model.status)) return "Model is still downloading";
-  if (model.status === "missing") return "Download the model before switching";
-  if (model.status === "error") return "Model has a download error";
-  return null;
-}
-
-export function modelDownloadDisabledReason(
-  model: Pick<ModelDescriptor, "status" | "download_url"> &
-    Partial<Pick<ModelDescriptor, "provider_runtime">>,
-): string | null {
-  if (modelActionState(model).canDownload) return null;
-  if (isActiveDownload(model.status)) return "Download already in progress";
-  if (!model.download_url && model.provider_runtime !== "qwen3-asr") {
-    return "No download URL available";
-  }
-  if (isUsable(model.status)) return "Model is already installed";
-  if (model.status === "error") return "Download failed — use Retry";
-  return null;
-}
-
-export function modelVerifyDisabledReason(
-  model: Pick<ModelDescriptor, "status">,
-): string | null {
-  if (!isActiveDownload(model.status)) return null;
-  return "Download in progress";
-}
-
-export function modelRetryDisabledReason(
-  model: Pick<ModelDescriptor, "status" | "download_url"> &
-    Partial<Pick<ModelDescriptor, "provider_runtime">>,
-): string | null {
-  if (modelActionState(model).canRetry) return null;
-  if (isActiveDownload(model.status)) return "Download already in progress";
-  if (
-    model.status === "error" &&
-    !model.download_url &&
-    model.provider_runtime !== "qwen3-asr"
-  ) {
-    return "No download URL available";
-  }
-  return "Nothing to retry";
-}
-
-export function modelCancelDownloadDisabledReason(
-  model: Pick<ModelDescriptor, "status">,
-): string | null {
-  if (isActiveDownload(model.status)) return null;
-  return "No active download";
-}
-
-export function modelDeleteDisabledReason(
-  model: Pick<ModelDescriptor, "status">,
-  isInUse: boolean,
-): string | null {
-  if (isInUse) {
-    return "Cannot delete a model used by transcription, Dictation, or Meetings";
-  }
-  if (isActiveDownload(model.status)) return "Download in progress";
-  if (model.status === "missing") return "Model is not downloaded";
-  return null;
-}
-
-export function ModelManager({
-  models,
-  settings,
-  onPatch,
-  onVerify,
-  onDownload,
-  onCancelDownload,
-  onDelete,
-}: {
-  models: ModelDescriptor[];
-  settings: AppSettings;
-  onPatch: (patch: Partial<AppSettings>) => void;
+export interface ModelActions {
+  onUse: (modelId: string) => void;
   onVerify: (modelId: string) => void;
   onDownload: (modelId: string) => void;
   onCancelDownload: (modelId: string) => void;
   onDelete: (modelId: string) => void;
+  /** Opens where the provider's key is entered. */
+  onConnect: (provider: string) => void;
+}
+
+const LOCATIONS = [
+  {
+    value: "local",
+    label: "On this Mac",
+    icon: LaptopIcon,
+    description: "Audio stays on this Mac, and there is nothing to pay.",
+  },
+  {
+    value: "cloud",
+    label: "Cloud",
+    icon: CloudIcon,
+    description: "Audio is sent to the provider, which bills you by use.",
+  },
+] as const;
+
+/** The model in use, then every model to choose from. */
+export function ModelManager({
+  models,
+  settings,
+  credentials,
+  actions,
+}: {
+  models: ModelDescriptor[];
+  settings: Pick<
+    AppSettings,
+    "selected_model" | "dictation_model" | "meeting_model"
+  >;
+  credentials: ProviderCredentials;
+  /** Keep the object stable: rows render again when it changes. */
+  actions: ModelActions;
 }) {
-  const maxColumns = Math.max(1, Math.min(models.length, 3));
-  const localModels = models.filter((model) => model.offline);
-  const apiModels = models.filter((model) => !model.offline);
+  const selected = models.find((model) => model.id === settings.selected_model);
+  const [chosenLocation, setLocation] = useState<ModelLocation | null>(null);
+  const location =
+    chosenLocation ?? (selected ? modelLocation(selected) : "local");
+  const [deleting, setDeleting] = useState<ModelDescriptor | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const askToDelete = useCallback((model: ModelDescriptor) => {
+    setDeleting(model);
+    setConfirming(true);
+  }, []);
+  const isConnected = (model: ModelDescriptor) =>
+    modelProvider(model)?.isConnected(credentials) ?? true;
 
   return (
+    <>
+      <SettingsGroup title="Model in use">
+        <ModelInUse
+          model={selected}
+          modelId={settings.selected_model}
+          connected={selected ? isConnected(selected) : true}
+          actions={actions}
+        />
+      </SettingsGroup>
+      <SettingsGroup
+        title="Choose a model"
+        description={
+          LOCATIONS.find((choice) => choice.value === location)!.description
+        }
+        action={
+          <Segmented
+            label="Where models run"
+            value={location}
+            options={LOCATIONS}
+            onChange={setLocation}
+          />
+        }
+        className="@container"
+      >
+        <ColumnTitles location={location} />
+        <ul
+          aria-label={
+            location === "local" ? "Models on this Mac" : "Cloud models"
+          }
+          className="divide-y"
+        >
+          {modelsByQuality(models)
+            .filter((model) => modelLocation(model) === location)
+            .map((model) => (
+              <ModelRow
+                key={model.id}
+                model={model}
+                selected={model.id === settings.selected_model}
+                connected={isConnected(model)}
+                uses={joinWords(modelUses(settings, (id) => id === model.id))}
+                actions={actions}
+                onDelete={askToDelete}
+              />
+            ))}
+        </ul>
+      </SettingsGroup>
+      {deleting ? (
+        <ConfirmDialog
+          open={confirming}
+          onOpenChange={setConfirming}
+          title={`Delete ${deleting.display_name}?`}
+          description={`This frees ${formatModelSize(deleting.size_mb)} on this Mac. You can download it again.`}
+          action="Delete model"
+          onConfirm={() => actions.onDelete(deleting.id)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function ModelInUse({
+  model,
+  modelId,
+  connected,
+  actions,
+}: {
+  model: ModelDescriptor | undefined;
+  modelId: string;
+  connected: boolean;
+  actions: ModelActions;
+}) {
+  if (!model) {
+    return (
+      <SettingNotice>
+        {modelId ? `${modelId} is not available.` : "No model is chosen."}{" "}
+        Choose one below to transcribe.
+      </SettingNotice>
+    );
+  }
+  const provider = modelProvider(model);
+  const Icon = model.offline ? LaptopIcon : CloudIcon;
+  const action = modelAction(model, { selected: true, connected });
+  return (
+    <>
+      <div
+        data-setting={settingId("Transcription model")}
+        className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5 data-[flash=true]:animate-flash"
+      >
+        <span
+          aria-hidden="true"
+          className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"
+        >
+          <Icon className="size-5" />
+        </span>
+        <div className="-ml-3 min-w-48 flex-1">
+          <p className="text-base font-semibold">{model.display_name}</p>
+          <p className="text-xs text-muted-foreground prose-text">
+            {provider
+              ? `Sends audio to ${provider.name === SPEECH_SERVER ? "your speech server" : provider.name}`
+              : "Runs on this Mac, so audio stays here"}
+            {". "}
+            {languageSummary(model.languages)}.
+          </p>
+        </div>
+        <div className="flex gap-5">
+          <Meter label="Speed" score={model.speed_score} word={speedWord} />
+          <Meter
+            label="Accuracy"
+            score={model.accuracy_score}
+            word={accuracyWord}
+          />
+        </div>
+      </div>
+      {action === "in_use" ? null : (
+        <SettingNotice
+          action={
+            action === "cancel" || action === "none" ? null : (
+              <ActionButton
+                action={action}
+                model={model}
+                actions={actions}
+                variant="default"
+              />
+            )
+          }
+        >
+          {action === "connect"
+            ? `Transcription needs ${provider?.needs} to run.`
+            : action === "cancel"
+              ? `${modelProgressLabel(model)}. Transcription waits until it is ready.`
+              : (modelProblem(model)?.text ??
+                "This model is not downloaded, so transcription cannot run.")}
+        </SettingNotice>
+      )}
+    </>
+  );
+}
+
+const COLUMNS =
+  "grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-4 @[540px]:grid-cols-[minmax(0,1fr)_76px_76px_var(--size-column)_116px]";
+
+function columnStyle(location: ModelLocation) {
+  return {
+    "--size-column": location === "local" ? "56px" : "0px",
+  } as React.CSSProperties;
+}
+
+function ColumnTitles({ location }: { location: ModelLocation }) {
+  // Each value repeats its column's name for screen readers.
+  return (
     <div
-      className="model-groups"
-      data-slot="model-card-grid"
-      data-max-columns={maxColumns}
+      aria-hidden="true"
+      style={columnStyle(location)}
+      className={cn(
+        "hidden h-8 items-center text-xs text-muted-foreground @[540px]:grid",
+        COLUMNS,
+      )}
     >
-      {localModels.length > 0 ? (
-        <ModelGroup
-          kind="local"
-          title="Local models"
-          description="Run on this Mac and keep audio processing on-device."
-          models={localModels}
-          settings={settings}
-          onPatch={onPatch}
-          onVerify={onVerify}
-          onDownload={onDownload}
-          onCancelDownload={onCancelDownload}
-          onDelete={onDelete}
-        />
-      ) : null}
-      {apiModels.length > 0 ? (
-        <ModelGroup
-          kind="api"
-          title="API models"
-          description="Use a cloud provider and require its configured API key."
-          models={apiModels}
-          settings={settings}
-          onPatch={onPatch}
-          onVerify={onVerify}
-          onDownload={onDownload}
-          onCancelDownload={onCancelDownload}
-          onDelete={onDelete}
-        />
-      ) : null}
+      <span>Model</span>
+      <span>Speed</span>
+      <span>Accuracy</span>
+      <span>{location === "local" ? "Size" : ""}</span>
     </div>
   );
 }
 
-type ModelGroupProps = {
-  kind: "local" | "api";
-  title: string;
-  description: string;
-  models: ModelDescriptor[];
-  settings: AppSettings;
-  onPatch: (patch: Partial<AppSettings>) => void;
-  onVerify: (modelId: string) => void;
-  onDownload: (modelId: string) => void;
-  onCancelDownload: (modelId: string) => void;
-  onDelete: (modelId: string) => void;
-};
-
-function ModelGroup({
-  kind,
-  title,
-  description,
-  models,
-  settings,
-  onPatch,
-  onVerify,
-  onDownload,
-  onCancelDownload,
-  onDelete,
-}: ModelGroupProps) {
-  const headingId = `model-group-${kind}`;
-  const modelIdentity = JSON.stringify(models.map((model) => model.id));
-  const masonryRef = useMasonryGrid<HTMLDivElement>(
-    models.length,
-    modelIdentity,
-  );
-  const maxColumns = Math.max(1, Math.min(models.length, 3));
-
+/** A word people can compare, over a bar for the finer difference. */
+function Meter({
+  label,
+  score,
+  word,
+  compact = false,
+}: {
+  label: string;
+  score: number;
+  word: (score: number) => string;
+  /** The column title names it in a wide list. */
+  compact?: boolean;
+}) {
   return (
-    <section
-      className="model-group"
-      data-model-kind={kind}
-      aria-labelledby={headingId}
+    <span
+      className={cn(
+        "flex text-xs",
+        compact
+          ? "items-center gap-1.5 @[540px]:flex-col @[540px]:items-start @[540px]:gap-1.5"
+          : "flex-col gap-1.5",
+      )}
     >
-      <header className="model-group__header">
-        <div>
-          <h3 id={headingId}>{title}</h3>
-          <p>{description}</p>
-        </div>
-        <span>{models.length}</span>
-      </header>
-      <div
-        ref={masonryRef}
-        className="model-list"
-        data-max-columns={maxColumns}
+      <span>
+        <span
+          className={cn(
+            "text-muted-foreground",
+            compact && "@[540px]:sr-only",
+            !compact && "block",
+          )}
+        >
+          {label}{" "}
+        </span>
+        {word(score)}
+        <span className="sr-only"> ({score} of 10)</span>
+      </span>
+      <span
+        aria-hidden="true"
+        className="block h-1 w-14 shrink-0 overflow-hidden rounded-full bg-foreground/10"
       >
-        {models.map((model) => {
-          const selected = settings.selected_model === model.id;
-          const usedByDictation = settings.dictation_model.trim() === model.id;
-          const usedByMeetings = settings.meeting_model.trim() === model.id;
-          const inUse = selected || usedByDictation || usedByMeetings;
-          const progress = statusProgress(model);
-          const actions = modelActionState(model);
-          const switchReason = modelSwitchDisabledReason(model, selected);
-          const acquire = modelAcquireAction(model);
-          const verifyReason = modelVerifyDisabledReason(model);
-          const retryReason = modelRetryDisabledReason(model);
-          const cancelDownloadReason = modelCancelDownloadDisabledReason(model);
-          const deleteReason = modelDeleteDisabledReason(model, inUse);
-          const credentialLabel = cloudCredentialLabel(model.provider_runtime);
-          const capabilityLabels = modelCapabilityLabels(model);
-          return (
-            <article
-              className="model-row"
-              key={model.id}
-              data-selected={selected}
-            >
-              <div className="model-row__main">
-                <header>
-                  <div>
-                    <strong>{model.display_name}</strong>
-                    <span>
-                      {model.engine} · {model.provider_runtime} ·{" "}
-                      {model.offline ? formatModelSize(model.size_mb) : "API"}
-                    </span>
-                  </div>
-                  <StatusBadge tone={modelStatusBadgeTone(model.status)}>
-                    {humanizeModelStatus(model.status)}
-                  </StatusBadge>
-                </header>
-                <Progress
-                  value={progress}
-                  aria-label={`${model.display_name} installation progress`}
-                />
-                <div
-                  className="model-row__capabilities"
-                  aria-label="Model capabilities"
-                  role="list"
-                >
-                  {capabilityLabels.map((label) => (
-                    <span key={label} role="listitem">
-                      {label}
-                    </span>
-                  ))}
-                </div>
-                <div className="model-row__scores">
-                  <span>Speed {model.speed_score}/10</span>
-                  <span>Accuracy {model.accuracy_score}/10</span>
-                  <span>{formatLanguageList(model.languages)}</span>
-                  {credentialLabel ? <span>{credentialLabel}</span> : null}
-                  {model.download_error ? (
-                    <span data-tone="danger">{model.download_error}</span>
-                  ) : null}
-                </div>
-              </div>
-              <div className="model-row__actions">
-                <Button
-                  type="button"
-                  variant={selected ? "secondary" : "default"}
-                  size="sm"
-                  onClick={() => onPatch({ selected_model: model.id })}
-                  disabled={selected ? false : !actions.canSwitch}
-                  title={switchReason ?? undefined}
-                >
-                  <CheckCircle2 data-icon="inline-start" />
-                  {selected ? "Active" : "Switch"}
-                </Button>
-                {model.offline ? (
-                  <>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="icon"
-                      title={acquire.reason ?? acquire.label}
-                      onClick={() => {
-                        if (acquire.kind === "download") {
-                          onDownload(model.id);
-                        }
-                      }}
-                      disabled={!acquire.enabled}
-                    >
-                      <Download data-icon="solo" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="icon"
-                      title={verifyReason ?? "Verify"}
-                      onClick={() => onVerify(model.id)}
-                      disabled={!actions.canVerify}
-                    >
-                      <ShieldCheck data-icon="solo" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="icon"
-                      title={retryReason ?? "Retry"}
-                      onClick={() => onDownload(model.id)}
-                      disabled={!actions.canRetry}
-                    >
-                      <RotateCw data-icon="solo" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      title={cancelDownloadReason ?? "Cancel Download"}
-                      onClick={() => onCancelDownload(model.id)}
-                      disabled={!actions.canCancelDownload}
-                    >
-                      <CircleX data-icon="solo" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      title={deleteReason ?? "Delete"}
-                      onClick={() => onDelete(model.id)}
-                      disabled={inUse || !actions.canDelete}
-                    >
-                      <Trash2 data-icon="solo" />
-                    </Button>
-                  </>
-                ) : null}
-              </div>
-            </article>
-          );
-        })}
+        <span
+          className="block h-full rounded-full bg-foreground/55"
+          style={{ width: `${Math.min(10, Math.max(0, score)) * 10}%` }}
+        />
+      </span>
+    </span>
+  );
+}
+
+const ModelRow = memo(function ModelRow({
+  model,
+  selected,
+  connected,
+  uses,
+  actions,
+  onDelete,
+}: {
+  model: ModelDescriptor;
+  selected: boolean;
+  connected: boolean;
+  /** "Dictation and Meetings": features that need this model. */
+  uses: string;
+  actions: ModelActions;
+  onDelete: (model: ModelDescriptor) => void;
+}) {
+  const action = modelAction(model, { selected, connected });
+  const busy = isModelBusy(model.status);
+  const problem = busy ? null : modelProblem(model);
+  const extras = modelExtras(model);
+  return (
+    <li
+      style={columnStyle(modelLocation(model))}
+      className={cn(
+        "grid min-h-14 items-center gap-y-2 py-2",
+        COLUMNS,
+        selected && "bg-primary/8",
+      )}
+    >
+      <div className="min-w-0">
+        <p className="text-sm font-medium">{model.display_name}</p>
+        <p
+          className="text-xs text-muted-foreground prose-text"
+          title={languageSummary(model.languages)}
+        >
+          {[languageSummary(model.languages, 3), ...extras].join(" · ")}
+        </p>
       </div>
-    </section>
+      <div className="col-span-full row-start-2 flex flex-wrap gap-x-4 gap-y-1 @[540px]:contents">
+        <Meter
+          compact
+          label="Speed"
+          score={model.speed_score}
+          word={speedWord}
+        />
+        <Meter
+          compact
+          label="Accuracy"
+          score={model.accuracy_score}
+          word={accuracyWord}
+        />
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {model.offline ? (
+            <>
+              <span className="sr-only">Size </span>
+              {formatModelSize(model.size_mb)}
+            </>
+          ) : null}
+        </span>
+      </div>
+      <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 @[540px]:col-start-5">
+        {action === "in_use" ? (
+          <span className="flex items-center gap-1 pr-1 text-sm font-medium text-primary">
+            <CheckIcon className="size-4" aria-hidden="true" />
+            In use
+          </span>
+        ) : action === "none" ? null : (
+          <ActionButton action={action} model={model} actions={actions} />
+        )}
+        <ModelMenu
+          model={model}
+          uses={uses}
+          actions={actions}
+          onDelete={onDelete}
+        />
+      </div>
+      {busy ? (
+        <div className="col-span-full flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
+          <span className="min-w-28">{modelProgressLabel(model)}</span>
+          {typeof model.download_progress === "number" ? (
+            <Progress
+              value={model.download_progress}
+              aria-label={`${model.display_name} download`}
+            />
+          ) : null}
+        </div>
+      ) : problem ? (
+        <p
+          className={cn(
+            "col-span-full text-xs prose-text",
+            problem.failed ? "text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {problem.text}
+        </p>
+      ) : action === "none" ? (
+        <p className="col-span-full text-xs text-muted-foreground">
+          Has no download. Put its file in the model folder, then choose Check
+          files.
+        </p>
+      ) : null}
+    </li>
+  );
+});
+
+const ACTION_LABELS = {
+  use: "Use",
+  download: "Download",
+  retry: "Retry",
+  cancel: "Cancel",
+  connect: "Set up key",
+} as const;
+
+function ActionButton({
+  action,
+  model,
+  actions,
+  variant = "outline",
+}: {
+  action: keyof typeof ACTION_LABELS;
+  model: ModelDescriptor;
+  actions: ModelActions;
+  variant?: "default" | "outline";
+}) {
+  const run = {
+    use: () => actions.onUse(model.id),
+    download: () => actions.onDownload(model.id),
+    retry: () => actions.onDownload(model.id),
+    cancel: () => actions.onCancelDownload(model.id),
+    connect: () => {
+      const provider = modelProvider(model);
+      if (provider) actions.onConnect(provider.name);
+    },
+  }[action];
+  const label =
+    action === "connect" && model.provider_runtime.startsWith("custom-endpoint")
+      ? "Set up"
+      : ACTION_LABELS[action];
+  return (
+    <Button type="button" size="sm" variant={variant} onClick={run}>
+      {label}{" "}
+      <span className="sr-only">
+        {action === "cancel" ? "download of " : ""}
+        {model.display_name}
+      </span>
+    </Button>
+  );
+}
+
+function ModelMenu({
+  model,
+  uses,
+  actions,
+  onDelete,
+}: {
+  model: ModelDescriptor;
+  uses: string;
+  actions: ModelActions;
+  onDelete: (model: ModelDescriptor) => void;
+}) {
+  const provider = modelProvider(model);
+  const busy = isModelBusy(model.status);
+  let items: ReactNode = null;
+  if (provider) {
+    items = (
+      <DropdownMenuItem onSelect={() => actions.onConnect(provider.name)}>
+        <CloudIcon />
+        {provider.name} settings
+      </DropdownMenuItem>
+    );
+  } else if (!busy) {
+    items = (
+      <>
+        <DropdownMenuItem onSelect={() => actions.onVerify(model.id)}>
+          <ShieldCheckIcon />
+          Check files
+        </DropdownMenuItem>
+        {model.status === "missing" ? null : (
+          <DropdownMenuItem
+            variant="destructive"
+            disabled={uses !== ""}
+            onSelect={() => onDelete(model)}
+          >
+            <Trash2Icon />
+            Delete…
+          </DropdownMenuItem>
+        )}
+        {model.status !== "missing" && uses ? (
+          <p className="px-2 pb-1.5 text-xs text-muted-foreground">
+            {uses} {uses.includes(" ") ? "use" : "uses"} this model, so it
+            cannot be deleted.
+          </p>
+        ) : null}
+      </>
+    );
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          aria-label={`More for ${model.display_name}`}
+        >
+          <EllipsisIcon />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        {items}
+        {items ? <DropdownMenuSeparator /> : null}
+        <DropdownMenuLabel className="font-normal">
+          {[...new Set([model.engine, model.provider_runtime])].join(" · ")}
+        </DropdownMenuLabel>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
