@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AppUpdateControl } from "./AppUpdateControl";
+import { AppUpdateButton, AppUpdates } from "./AppUpdates";
 import type {
   UpdateInfo,
   UpdateProgress,
@@ -59,7 +59,9 @@ const idle: UpdateReadiness = {
 function mount() {
   return render(
     <TooltipProvider>
-      <AppUpdateControl />
+      <AppUpdates>
+        <AppUpdateButton />
+      </AppUpdates>
     </TooltipProvider>,
   );
 }
@@ -310,6 +312,38 @@ describe("sidebar app updates", () => {
       "Restarting WakeNote",
     );
     expect(api.unlisten).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a running install when the sidebar with its button is replaced", async () => {
+    api.check.mockResolvedValue(available);
+    let fail!: (reason: string) => void;
+    api.install.mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    const page = (sidebar: boolean) => (
+      <TooltipProvider>
+        <AppUpdates>{sidebar ? <AppUpdateButton /> : null}</AppUpdates>
+      </TooltipProvider>
+    );
+    const { rerender } = render(page(true));
+    await screen.findByRole("button", { name: /Update available/ });
+    open();
+    const install = screen.getByRole("button", {
+      name: "Install & restart",
+    }) as HTMLButtonElement;
+    await waitFor(() => expect(install.disabled).toBe(false));
+    fireEvent.click(install);
+    await waitFor(() => expect(api.install).toHaveBeenCalledOnce());
+
+    rerender(page(false));
+    expect(screen.getAllByText("Preparing download…")).not.toEqual([]);
+    await act(async () => fail("The download stopped."));
+    rerender(page(true));
+
+    expect(screen.getByText("The download stopped.")).toBeTruthy();
+    expect(api.check).toHaveBeenCalledOnce();
   });
 
   it("keeps the app usable and offers retry if native verification or final idle check fails", async () => {

@@ -13,6 +13,7 @@ const ACTION: Record<CaptureNotice["target"], string> = {
   audio: "Audio settings",
   storage: "Choose folder",
   models: "Choose model",
+  integrations: "Open Integrations",
   activity: "Open Activity",
 };
 

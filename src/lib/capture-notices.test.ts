@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultSettings, mockModels, mockSnapshot } from "./app-state";
 import { captureNotices } from "./capture-notices";
+import { withConnections } from "./model-choice";
 import type { AppSnapshot, MicrophoneDevice } from "./types";
 
 const settings = { ...defaultSettings(), save_root_confirmed: true };
@@ -55,6 +56,37 @@ describe("captureNotices", () => {
     expect(notices[0].detail).toBe(
       'Primary input "System Default" is unavailable. WakeNote will wait for the same device.',
     );
+  });
+
+  it("sends a cloud model without its account to Integrations", () => {
+    const models = mockModels();
+    const cloud = models.find((model) =>
+      model.provider_runtime.startsWith("soniox"),
+    )!;
+    const choose = (soniox_key_configured: boolean) => {
+      const value = snapshot({
+        settings: { ...settings, selected_model: cloud.id },
+        soniox_key_configured,
+      });
+      return captureNotices(
+        {
+          ...value,
+          models: withConnections(
+            models.map((model) => ({ ...model, status: "ready" })),
+            value,
+          ),
+        },
+        null,
+      );
+    };
+    expect(choose(true)).toEqual([]);
+    expect(choose(false)).toMatchObject([
+      {
+        title: `${cloud.display_name} is not connected`,
+        detail: "Transcription needs a Soniox API key. Audio is still saved.",
+        target: "integrations",
+      },
+    ]);
   });
 
   it("requires the chosen primary microphone, not any available one", () => {

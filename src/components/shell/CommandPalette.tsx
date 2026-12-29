@@ -4,7 +4,6 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import {
   SETTINGS_SEARCH,
   settingsSectionLabel,
-  type SettingsSearchEntry,
 } from "@/components/settings/search";
 import {
   Command,
@@ -14,8 +13,15 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { keepWhileComposing } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
-import { PRIMARY_NAV, type PrimaryRoute } from "@/lib/navigation";
+import { commandFilter, NAME_END } from "@/lib/command-filter";
+import {
+  PRIMARY_NAV,
+  type PrimaryRoute,
+  SETTINGS_SECTIONS,
+  type SettingsSection,
+} from "@/lib/navigation";
 import { NAV_ICONS } from "./AppSidebar";
 
 export interface CommandAction {
@@ -39,13 +45,17 @@ export function CommandPalette({
   onOpenChange,
   actions,
   onNavigate,
-  onOpenSetting,
+  onOpenSettings,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   actions: readonly CommandAction[];
   onNavigate: (route: PrimaryRoute) => void;
-  onOpenSetting: (entry: SettingsSearchEntry) => void;
+  onOpenSettings: (
+    section: SettingsSection,
+    label?: string,
+    fallback?: string,
+  ) => void;
 }) {
   const run = (action: () => void) => () => {
     onOpenChange(false);
@@ -58,12 +68,13 @@ export function CommandPalette({
         <DialogPrimitive.Content
           aria-describedby={undefined}
           data-slot="command-palette"
+          onEscapeKeyDown={keepWhileComposing}
           className="fixed top-[14vh] left-1/2 z-50 w-[calc(100vw-48px)] max-w-[560px] -translate-x-1/2 overflow-hidden rounded-2xl bg-popover text-popover-foreground shadow-pop outline-none"
         >
           <DialogPrimitive.Title className="sr-only">
             Search and commands
           </DialogPrimitive.Title>
-          <Command label="Search and commands" loop>
+          <Command label="Search and commands" loop filter={commandFilter}>
             <CommandInput placeholder="Search pages, actions, and settings" />
             <CommandList>
               <CommandEmpty>Nothing matches</CommandEmpty>
@@ -73,7 +84,7 @@ export function CommandPalette({
                   return (
                     <CommandItem
                       key={action.id}
-                      value={`action ${action.label}`}
+                      value={`${action.label}${NAME_END}Action`}
                       keywords={action.keywords?.split(" ")}
                       disabled={action.disabled}
                       onSelect={run(action.run)}
@@ -96,7 +107,7 @@ export function CommandPalette({
                   return (
                     <CommandItem
                       key={item.id}
-                      value={`page ${item.label}`}
+                      value={`${item.label}${NAME_END}Page`}
                       onSelect={run(() => onNavigate(item.id))}
                     >
                       <Icon aria-hidden="true" />
@@ -106,7 +117,7 @@ export function CommandPalette({
                   );
                 })}
                 <CommandItem
-                  value="page Settings"
+                  value={`Settings${NAME_END}Page`}
                   onSelect={run(() => onNavigate("settings"))}
                 >
                   <Settings2Icon aria-hidden="true" />
@@ -115,12 +126,32 @@ export function CommandPalette({
                 </CommandItem>
               </CommandGroup>
               <CommandGroup heading="Settings">
+                {SETTINGS_SECTIONS.map(({ id, label }) => (
+                  <CommandItem
+                    key={id}
+                    value={`${label}${NAME_END}Settings`}
+                    keywords={["settings", "설정"]}
+                    onSelect={run(() => onOpenSettings(id))}
+                  >
+                    <Settings2Icon aria-hidden="true" />
+                    <span className="flex-1">{label}</span>
+                    <span className="text-xs text-muted-foreground">
+                      Settings
+                    </span>
+                  </CommandItem>
+                ))}
                 {SETTINGS_SEARCH.map((entry) => (
                   <CommandItem
                     key={`${entry.section}:${entry.label}`}
-                    value={`setting ${entry.label} ${settingsSectionLabel(entry.section)}`}
+                    value={`${entry.label}${NAME_END}${settingsSectionLabel(entry.section)}`}
                     keywords={entry.keywords?.split(" ")}
-                    onSelect={run(() => onOpenSetting(entry))}
+                    onSelect={run(() =>
+                      onOpenSettings(
+                        entry.section,
+                        entry.label,
+                        entry.fallback,
+                      ),
+                    )}
                   >
                     <Settings2Icon aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate">

@@ -56,10 +56,13 @@ function SourceMenu({
           <ChevronDownIcon className="size-3! opacity-60" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-72">
+      <DropdownMenuContent className="w-72" collisionPadding={8}>
         {children}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onManage}>{manageLabel}</DropdownMenuItem>
+        {/* A long list scrolls behind the way to manage it. */}
+        <div className="sticky -bottom-1 -mx-1 -mb-1 bg-popover px-1 pb-1">
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={onManage}>{manageLabel}</DropdownMenuItem>
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );

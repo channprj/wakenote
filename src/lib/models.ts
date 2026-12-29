@@ -12,7 +12,7 @@ export function modelSupportsMultipleLanguageHints(modelId: string) {
 
 export interface ModelLocationGroup<T> {
   kind: "local" | "api";
-  label: "Local models" | "API models";
+  label: "On this Mac" | "Cloud";
   models: T[];
 }
 
@@ -22,8 +22,8 @@ export function groupModelsByLocation<
   const local = models.filter((model) => model.offline);
   const api = models.filter((model) => !model.offline);
   return [
-    { kind: "local", label: "Local models", models: local },
-    { kind: "api", label: "API models", models: api },
+    { kind: "local", label: "On this Mac", models: local },
+    { kind: "api", label: "Cloud", models: api },
   ].filter((group) => group.models.length > 0) as ModelLocationGroup<T>[];
 }
 

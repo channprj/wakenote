@@ -205,6 +205,21 @@ export function modelProvider(
   return PROVIDERS.get(model.provider_runtime.split("-")[0]) ?? null;
 }
 
+/**
+ * The backend counts every cloud model as ready. Without its account it cannot
+ * run, so the screens that offer models treat it like one that is not installed.
+ */
+export function withConnections(
+  models: readonly ModelDescriptor[],
+  credentials: ProviderCredentials,
+): ModelDescriptor[] {
+  return models.map((model) =>
+    (modelProvider(model)?.isConnected(credentials) ?? true)
+      ? model
+      : { ...model, status: "missing" },
+  );
+}
+
 type ModelSettings = Pick<
   AppSettings,
   "selected_model" | "dictation_model" | "meeting_model"

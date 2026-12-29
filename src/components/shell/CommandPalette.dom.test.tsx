@@ -47,7 +47,7 @@ function Harness({
         },
       ]}
       onNavigate={onNavigate}
-      onOpenSetting={() => {}}
+      onOpenSettings={() => {}}
     />
   );
 }
@@ -77,6 +77,20 @@ describe("CommandPalette", () => {
     await user.keyboard("{Enter}");
 
     expect(onNavigate).toHaveBeenCalledWith("meetings");
+  });
+
+  it("offers only what the words really name", async () => {
+    const user = userEvent.setup();
+    render(<Harness onNavigate={vi.fn()} run={vi.fn()} />);
+
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.type(screen.getByRole("combobox"), "summarize");
+    expect(screen.queryAllByRole("option")).toEqual([]);
+    await user.clear(screen.getByRole("combobox"));
+    await user.type(screen.getByRole("combobox"), "storage");
+    expect(screen.getAllByRole("option")[0].textContent).toBe(
+      "StorageSettings",
+    );
   });
 
   it("does not run a disabled action", async () => {

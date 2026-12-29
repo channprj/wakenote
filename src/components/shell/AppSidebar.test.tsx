@@ -23,7 +23,6 @@ describe("AppSidebar", () => {
     expect(markup).toMatch(
       /aria-label="Primary navigation"[\s\S]*data-route="activity"[\s\S]*data-route="webhooks"[\s\S]*data-route="settings"[\s\S]*<\/nav>/,
     );
-    expect(markup).toContain(`v${__APP_VERSION__}`);
   });
 
   it("shows the queue attention badge beside Activity with its tone", () => {

@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/tooltip";
 import { PRIMARY_NAV, type PrimaryRoute } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
-import { AppUpdateControl } from "./AppUpdateControl";
+import { AppUpdateButton } from "./AppUpdates";
 import {
   NavHighlight,
   NavItem,
@@ -68,7 +68,7 @@ export function AppSidebar({
       footer={
         <>
           {capsule}
-          <AppUpdateControl />
+          <AppUpdateButton />
         </>
       }
     >
@@ -107,8 +107,7 @@ export function AppSidebar({
                     data-route={item.id}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      item.id === FIRST_SECONDARY_ROUTE && "mt-4",
-                      settings && "mt-auto",
+                      (item.id === FIRST_SECONDARY_ROUTE || settings) && "mt-4",
                     )}
                     onClick={() => onNavigate(item.id)}
                     trailing={

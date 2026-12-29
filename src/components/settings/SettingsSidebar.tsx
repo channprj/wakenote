@@ -20,6 +20,7 @@ import {
   Sidebar,
   useNavHighlight,
 } from "@/components/shell/Sidebar";
+import { commandFilter, NAME_END } from "@/lib/command-filter";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/navigation";
 import {
   SETTINGS_SEARCH,
@@ -76,7 +77,11 @@ export function SettingsSidebar({
         />
         Settings
       </button>
-      <Command label="Search settings" className="flex min-h-0 flex-1 flex-col">
+      <Command
+        label="Search settings"
+        filter={commandFilter}
+        className="flex min-h-0 flex-1 flex-col"
+      >
         <div className="relative mb-3 shrink-0">
           <SearchIcon
             aria-hidden="true"
@@ -89,6 +94,7 @@ export function SettingsSidebar({
             placeholder="Search settings"
             className="h-8 w-full rounded-md bg-foreground/5 pr-8 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
               if (event.key === "Escape" && searching) {
                 event.stopPropagation();
                 clear();
@@ -102,7 +108,7 @@ export function SettingsSidebar({
               onClick={clear}
               // The list around this button opens its first result on Enter.
               onKeyDown={(event) => event.stopPropagation()}
-              className="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-md text-muted-foreground hover:text-foreground"
+              className="absolute top-1 right-1 grid size-6 place-items-center rounded-md text-muted-foreground hover:text-foreground"
             >
               <XIcon className="size-3.5" aria-hidden="true" />
             </button>
@@ -116,7 +122,7 @@ export function SettingsSidebar({
             {SETTINGS_SEARCH.map((entry) => (
               <Command.Item
                 key={`${entry.section}:${entry.label}`}
-                value={`${entry.label} ${entry.section}`}
+                value={`${entry.label}${NAME_END}${entry.section}`}
                 keywords={entry.keywords?.split(" ")}
                 onSelect={() => {
                   setQuery("");

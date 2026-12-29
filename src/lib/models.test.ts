@@ -23,12 +23,18 @@ describe("formatModelLabel", () => {
       model("whisper-medium", "Whisper Medium"),
       model("whisper-small", "Whisper Small"),
     ];
-    const cases: Array<[string, Parameters<typeof formatModelLabel>[1], string]> = [
+    const cases: Array<
+      [string, Parameters<typeof formatModelLabel>[1], string]
+    > = [
       // Friendly display name when the model is in the list.
       ["whisper-medium", listed, "Whisper Medium"],
       ["whisper-small", listed, "Whisper Small"],
       // Raw id when the model is not in the list.
-      ["whisper-removed", [model("whisper-medium", "Whisper Medium")], "whisper-removed"],
+      [
+        "whisper-removed",
+        [model("whisper-medium", "Whisper Medium")],
+        "whisper-removed",
+      ],
       // Raw id when the matched display name is blank.
       ["whisper-blank", [model("whisper-blank", "   ")], "whisper-blank"],
       // Empty model list.
@@ -36,19 +42,22 @@ describe("formatModelLabel", () => {
     ];
 
     for (const [id, models, expected] of cases) {
-      expect(formatModelLabel(id, models), `${id} in ${models.length} models`).toBe(expected);
+      expect(
+        formatModelLabel(id, models),
+        `${id} in ${models.length} models`,
+      ).toBe(expected);
     }
   });
 });
 
 describe("groupModelsByLocation", () => {
-  it("keeps local models before API models without changing group order", () => {
+  it("keeps local models before cloud models without changing group order", () => {
     const models = mockModels();
     const groups = groupModelsByLocation(models);
 
     expect(groups.map((group) => group.label)).toEqual([
-      "Local models",
-      "API models",
+      "On this Mac",
+      "Cloud",
     ]);
     expect(groups[0]?.models.every((candidate) => candidate.offline)).toBe(
       true,
@@ -64,7 +73,7 @@ describe("groupModelsByLocation", () => {
 
     expect(
       groupModelsByLocation(localModels).map((group) => group.label),
-    ).toEqual(["Local models"]);
+    ).toEqual(["On this Mac"]);
   });
 });
 

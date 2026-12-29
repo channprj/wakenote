@@ -42,12 +42,14 @@ import {
 } from "./components/shell/CommandPalette";
 import { LiveCapsule } from "./components/shell/LiveCapsule";
 import { TranscriptsPanel } from "./components/TranscriptsPanel";
+import { AppUpdates } from "./components/shell/AppUpdates";
 import { Toaster } from "./components/ui/sonner";
 import { WebhooksPanel } from "./components/WebhooksPanel";
 import { useActivityAttention } from "./hooks/use-activity-attention";
 import { reportError, useAppSnapshot } from "./hooks/use-app-snapshot";
 import { useAppShortcuts } from "./hooks/use-app-shortcuts";
 import { useBackendEvents } from "./hooks/use-backend-events";
+import { useFocusKeeper } from "./hooks/use-focus-keeper";
 import { appearanceFromSettings, applyAppearance } from "./lib/appearance";
 import {
   inputAvailability,
@@ -55,6 +57,7 @@ import {
   startLiveCaptureDisabledReason,
 } from "./lib/capture-controls";
 import { inRecordingOrder, latestTranscriptText } from "./lib/live-transcripts";
+import { withConnections } from "./lib/model-choice";
 import { isUsableModel } from "./lib/models";
 import type { PrimaryRoute, SettingsSection } from "./lib/navigation";
 import {
@@ -127,7 +130,29 @@ export default function App() {
     refreshQuietly,
     refreshTranscripts,
   } = useAppSnapshot({ awaitingAutoStart });
-  const { settings, status, queue, models } = snapshot;
+  const { settings, status, queue } = snapshot;
+  const {
+    openrouter_key_configured,
+    openai_key_configured,
+    soniox_key_configured,
+    custom_endpoint,
+  } = snapshot;
+  const models = useMemo(
+    () =>
+      withConnections(snapshot.models, {
+        openrouter_key_configured,
+        openai_key_configured,
+        soniox_key_configured,
+        custom_endpoint,
+      }),
+    [
+      snapshot.models,
+      openrouter_key_configured,
+      openai_key_configured,
+      soniox_key_configured,
+      custom_endpoint,
+    ],
+  );
   const attention = useActivityAttention(queue.jobs);
 
   const navigate = useCallback((next: PrimaryRoute) => {
@@ -167,6 +192,7 @@ export default function App() {
       openSettings(entry.section, entry.label, entry.fallback),
     [openSettings],
   );
+  useFocusKeeper();
 
   useAppShortcuts({
     onNavigate: navigate,
@@ -537,7 +563,7 @@ export default function App() {
   const pages: Record<PrimaryRoute, () => ReactNode> = {
     capture: () => (
       <CapturePage
-        snapshot={snapshot}
+        snapshot={{ ...snapshot, models }}
         activityAttention={attention.attention}
         transcriptEntries={transcriptEntries}
         busy={busy}
@@ -683,46 +709,48 @@ export default function App() {
   );
 
   return (
-    <Tabs.Root
-      orientation="vertical"
-      value={settingsSection}
-      onValueChange={(value) => {
-        setSettingsTarget(null);
-        setSettingsSection(value as SettingsSection);
-      }}
-      className="contents"
-    >
-      <AppFrame
-        sidebar={
-          route === "settings" ? (
-            <SettingsSidebar
-              section={settingsSection}
-              onBack={() => navigate(routeBeforeSettings.current)}
-              onJump={openSetting}
-              capsule={capsule}
-            />
-          ) : (
-            <AppSidebar
-              activeRoute={route}
-              queueAttentionCount={attention.attention?.count ?? 0}
-              queueAttentionTone={attention.attention?.tone ?? "warning"}
-              onNavigate={navigate}
-              onOpenCommands={() => setCommandsOpen(true)}
-              capsule={capsule}
-            />
-          )
-        }
+    <AppUpdates>
+      <Tabs.Root
+        orientation="vertical"
+        value={settingsSection}
+        onValueChange={(value) => {
+          setSettingsTarget(null);
+          setSettingsSection(value as SettingsSection);
+        }}
+        className="contents"
       >
-        <AppPageRouter route={route} pages={pages} />
-      </AppFrame>
-      <CommandPalette
-        open={commandsOpen}
-        onOpenChange={setCommandsOpen}
-        actions={commandActions}
-        onNavigate={navigate}
-        onOpenSetting={openSetting}
-      />
-      <Toaster />
-    </Tabs.Root>
+        <AppFrame
+          sidebar={
+            route === "settings" ? (
+              <SettingsSidebar
+                section={settingsSection}
+                onBack={() => navigate(routeBeforeSettings.current)}
+                onJump={openSetting}
+                capsule={capsule}
+              />
+            ) : (
+              <AppSidebar
+                activeRoute={route}
+                queueAttentionCount={attention.attention?.count ?? 0}
+                queueAttentionTone={attention.attention?.tone ?? "warning"}
+                onNavigate={navigate}
+                onOpenCommands={() => setCommandsOpen(true)}
+                capsule={capsule}
+              />
+            )
+          }
+        >
+          <AppPageRouter route={route} pages={pages} />
+        </AppFrame>
+        <CommandPalette
+          open={commandsOpen}
+          onOpenChange={setCommandsOpen}
+          actions={commandActions}
+          onNavigate={navigate}
+          onOpenSettings={openSettings}
+        />
+        <Toaster />
+      </Tabs.Root>
+    </AppUpdates>
   );
 }

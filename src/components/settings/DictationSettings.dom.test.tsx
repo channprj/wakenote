@@ -177,8 +177,8 @@ describe("Dictation settings", () => {
     });
 
     await user.click(screen.getByRole("combobox", { name: "Dictation model" }));
-    expect(screen.getByText("Local models")).toBeTruthy();
-    expect(screen.getByText("API models")).toBeTruthy();
+    expect(screen.getByText("On this Mac")).toBeTruthy();
+    expect(screen.getByText("Cloud")).toBeTruthy();
     await user.click(
       await screen.findByRole("option", { name: "Whisper Small" }),
     );

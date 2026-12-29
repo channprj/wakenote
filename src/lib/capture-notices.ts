@@ -1,5 +1,6 @@
 import type { ActivityAttention } from "./activity-attention";
 import { inputAvailability } from "./capture-controls";
+import { modelProvider } from "./model-choice";
 import { isUsableModel } from "./models";
 import { captureWarning } from "./status-summary";
 import type { AppSnapshot } from "./types";
@@ -10,7 +11,7 @@ export interface CaptureNotice {
   title: string;
   detail: string;
   /** Screen that resolves it. */
-  target: "audio" | "storage" | "models" | "activity";
+  target: "audio" | "storage" | "models" | "integrations" | "activity";
 }
 
 /** What stands between the user and a good recording, most urgent first. */
@@ -50,7 +51,16 @@ export function captureNotices(
     });
   }
   const model = models.find((entry) => entry.id === settings.selected_model);
-  if (!model || !isUsableModel(model)) {
+  const provider = model && modelProvider(model);
+  if (provider && !isUsableModel(model)) {
+    notices.push({
+      key: "setup:model",
+      tone: "warning",
+      title: `${model.display_name} is not connected`,
+      detail: `Transcription needs ${provider.needs}. Audio is still saved.`,
+      target: "integrations",
+    });
+  } else if (!model || !isUsableModel(model)) {
     notices.push({
       key: "setup:model",
       tone: "neutral",
