@@ -223,7 +223,7 @@ export function MeetingTranscriptionPanel({
 
   const resume = useStable(async (id: string) => {
     const running = meetings?.find(
-      (meeting) => meeting.id !== id && isMeetingActive(meeting.status),
+      (meeting) => meeting.id !== id && meeting.status === "processing",
     );
     if (running) {
       toast("Another meeting is being transcribed", {

@@ -809,6 +809,20 @@ describe("running transcriptions", () => {
     );
   });
 
+  it("resumes next to a meeting that only waits", async () => {
+    backend.listMeetings.mockResolvedValue([
+      { ...running, status: "pending" },
+      meetingSummary({ id: "f", title: "Failed", status: "failed" }),
+    ]);
+    backend.resumeMeeting.mockResolvedValue({ status: "pending" });
+    renderPanel();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Resume Failed" }),
+    );
+    expect(backend.resumeMeeting).toHaveBeenCalledWith("f");
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
   it("releases every listener, even one that arrives after it left", async () => {
     const view = renderPanel();
     await ready();
