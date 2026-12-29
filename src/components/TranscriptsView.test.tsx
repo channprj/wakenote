@@ -274,7 +274,6 @@ describe("TranscriptsView", () => {
     expect(markup).toContain('aria-label="Previous week"');
     expect(markup).toContain('aria-label="Next week"');
     expect(markup).toContain('aria-current="page"');
-    expect(markup).toContain("transcript-pagination--calendar");
   });
 
   it("renders week-day cells in Sun-Mon-Tue-Wed-Thu-Fri-Sat order with weekend tone hooks", () => {
@@ -301,7 +300,7 @@ describe("TranscriptsView", () => {
       /<button[^>]*aria-label="Go to 2026-05-16 transcripts"[^>]*disabled=""/,
     );
     expect(markup).toMatch(
-      /<button[^>]*aria-label="Next week"[^>]*disabled=""[^>]*title="Already on this week"/,
+      /<button[^>]*aria-label="Next week"[^>]*disabled=""/,
     );
   });
 
@@ -311,7 +310,7 @@ describe("TranscriptsView", () => {
       days: [{ day: "2026-05-13", count: 1 }],
     });
     expect(markup).toMatch(
-      /<button[^>]*aria-label="Previous week"[^>]*disabled=""[^>]*title="Already on the earliest week"/,
+      /<button[^>]*aria-label="Previous week"[^>]*disabled=""/,
     );
   });
 

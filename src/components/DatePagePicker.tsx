@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Button } from "./ui/button";
+import { IconButton } from "./ui/icon-button";
 
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
@@ -92,64 +92,53 @@ export function DatePagePicker({
   return (
     <nav
       data-slot={`${itemLabelLower}-week-picker`}
-      className="transcript-pagination transcript-pagination--calendar"
+      className="flex min-w-0 items-center gap-1"
       aria-label={`${itemLabel} date pages`}
     >
-      <Button
-        aria-label="Previous week"
+      <IconButton
+        label="Previous week"
         disabled={previousReason !== null}
         onClick={onPrevWeek}
-        size="icon"
-        title={previousReason ?? undefined}
-        type="button"
-        variant="secondary"
       >
         <ChevronLeft />
-      </Button>
-      <div className="transcript-pagination__week">
+      </IconButton>
+      <div className="flex min-w-0 gap-0.5">
         {weekDays.map((day, dayOfWeek) => {
           const hasEntries = availableDays.has(day);
-          const isFuture = day > todayDay;
           const isToday = day === todayDay;
-          const selectable = !isFuture && (hasEntries || isToday);
-          const isActive = activeDay === day;
-          const dayNumber = day.split("-")[2];
-          const monthNumber = day.split("-")[1];
+          const selectable = day <= todayDay && (hasEntries || isToday);
 
           return (
             <button
               key={day}
-              aria-current={isActive ? "page" : undefined}
+              aria-current={activeDay === day ? "page" : undefined}
               aria-label={`Go to ${day} ${dayItemLabel}`}
-              className="transcript-pagination__day"
+              title={day}
               data-day-of-week={dayOfWeek}
               data-has-entries={hasEntries ? "true" : undefined}
               data-today={isToday ? "true" : undefined}
               disabled={!selectable}
               onClick={() => onSelectDay(day)}
               type="button"
+              className="group/day flex h-11 w-10 flex-col items-center justify-center rounded-lg transition-colors outline-none not-disabled:hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-40 aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground"
             >
-              <span className="transcript-pagination__day-label">
+              <span className="text-2xs text-muted-foreground group-aria-[current=page]/day:text-primary-foreground">
                 {DAY_LABELS[dayOfWeek]}
               </span>
-              <span className="transcript-pagination__day-number">
-                {monthNumber}/{dayNumber}
+              <span className="text-sm font-semibold tabular-nums group-not-aria-[current=page]/day:group-data-[today=true]/day:text-primary">
+                {Number(day.slice(8))}
               </span>
             </button>
           );
         })}
       </div>
-      <Button
-        aria-label="Next week"
+      <IconButton
+        label="Next week"
         disabled={nextReason !== null}
         onClick={onNextWeek}
-        size="icon"
-        title={nextReason ?? undefined}
-        type="button"
-        variant="secondary"
       >
         <ChevronRight />
-      </Button>
+      </IconButton>
     </nav>
   );
 }
