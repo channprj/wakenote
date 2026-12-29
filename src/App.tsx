@@ -321,8 +321,8 @@ export default function App() {
 
   /** Text of a deleted recording must not stay on screen or in Copy latest. */
   const recordingsTrashed = useCallback(
-    (audioPaths: readonly (string | null)[]) => {
-      forgetRecordings(audioPaths);
+    (paths: readonly string[]) => {
+      forgetRecordings(paths);
       void refreshTranscripts();
     },
     [forgetRecordings, refreshTranscripts],
@@ -617,7 +617,7 @@ export default function App() {
         onOpenCapture={() => navigate("capture")}
         onOpenReports={(runId) => openReports({ runId })}
         onTrashed={(entries) =>
-          recordingsTrashed(entries.map((entry) => entry.audio_path))
+          recordingsTrashed(entries.map((entry) => entry.transcript_path))
         }
         onOpenSettings={openSettings}
       />

@@ -4,6 +4,7 @@ import {
   reduceTranscriptLog,
   type TranscriptEntry,
   type TranscriptEvent,
+  withoutRecordings,
 } from "./transcript-log";
 
 function apply(events: TranscriptEvent[]): TranscriptEntry[] {
@@ -12,6 +13,26 @@ function apply(events: TranscriptEvent[]): TranscriptEntry[] {
     [],
   );
 }
+
+describe("withoutRecordings", () => {
+  it("drops a recording by any of its files, also when its audio is gone", () => {
+    const entries = apply(
+      ["1-mic", "2-mic", "3-mic"].map((name) => ({
+        type: "final" as const,
+        chunk_id: Number(name[0]),
+        text: name,
+        recorded_at: "2026-05-09T08:00:00Z",
+        audio_path: `/notes/2026.05/${name}.m4a`,
+      })),
+    );
+    const left = withoutRecordings(entries, [
+      "/notes/2026.05/1-mic.txt",
+      "/notes/2026.05/3-mic.m4a",
+      "/notes/2026.txt",
+    ]);
+    expect(left.map((entry) => entry.text)).toEqual(["2-mic"]);
+  });
+});
 
 describe("reduceTranscriptLog", () => {
   it("keeps equal local chunk ids from distinct microphones", () => {

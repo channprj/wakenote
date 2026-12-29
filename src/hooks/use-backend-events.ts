@@ -11,6 +11,7 @@ import {
   reduceTranscriptLog,
   type TranscriptEntry,
   type TranscriptEvent,
+  withoutRecordings,
 } from "@/lib/transcript-log";
 import type {
   DictationStatePayload,
@@ -156,16 +157,9 @@ export function useBackendEvents(handlers: BackendEventHandlers) {
   }, []);
 
   /** Drops recordings that no longer exist from the session's log. */
-  const forgetRecordings = useCallback(
-    (audioPaths: readonly (string | null)[]) => {
-      setTranscriptLog((entries) =>
-        entries.filter(
-          ({ audio_path }) => !audio_path || !audioPaths.includes(audio_path),
-        ),
-      );
-    },
-    [],
-  );
+  const forgetRecordings = useCallback((paths: readonly string[]) => {
+    setTranscriptLog((entries) => withoutRecordings(entries, paths));
+  }, []);
 
   return {
     transcriptLog,

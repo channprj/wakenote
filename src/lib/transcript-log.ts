@@ -9,11 +9,7 @@
  */
 
 export type TranscriptEntryStatus =
-  | "listening"
-  | "partial"
-  | "queued"
-  | "final"
-  | "failed";
+  "listening" | "partial" | "queued" | "final" | "failed";
 
 export interface TranscriptEntry {
   source_key?: string;
@@ -255,6 +251,20 @@ function updateOrAppendByAudio(
   }
 
   return trimToLimit([...entries, patch(undefined)]);
+}
+
+/** The files of one recording differ only in their extension. */
+const recordingOf = (path: string) => path.replace(/\.[^./]+$/, "");
+
+/** Drops the recordings that these files belong to, such as audio or text. */
+export function withoutRecordings(
+  entries: TranscriptEntry[],
+  paths: readonly string[],
+): TranscriptEntry[] {
+  const removed = new Set(paths.map(recordingOf));
+  return entries.filter(
+    ({ audio_path }) => !audio_path || !removed.has(recordingOf(audio_path)),
+  );
 }
 
 function sourceIdentity(event: SourceIdentity): SourceIdentity {
