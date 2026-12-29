@@ -12,8 +12,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "@/lib/app-state";
 import {
   WEBHOOK_HISTORY_WINDOW_MS,
+  type WebhookHistoryDetail,
   type WebhookHistoryEntry,
   type WebhookHistoryPage,
+  type WebhookRetryResult,
 } from "@/lib/webhook-history";
 import { WebhooksPanel } from "./WebhooksPanel";
 
@@ -21,6 +23,8 @@ const api = vi.hoisted(() => ({
   list: vi.fn(),
   retry: vi.fn(),
   detail: vi.fn(),
+  warning: vi.fn(),
+  error: vi.fn(),
 }));
 vi.mock("@/lib/webhook-history", async (original) => ({
   ...(await original<typeof import("@/lib/webhook-history")>()),
@@ -28,11 +32,17 @@ vi.mock("@/lib/webhook-history", async (original) => ({
   retryWebhookHistory: api.retry,
   getWebhookHistoryDetail: api.detail,
 }));
+vi.mock("sonner", () => ({
+  toast: { warning: api.warning, error: api.error },
+}));
+
 const settings = {
   ...defaultSettings().live_transcription_webhook,
   enabled: true,
-  endpoint_url: "https://example.com/hook",
+  endpoint_url: "https://example.com/hook?key=private",
 };
+
+/** The id doubles as the transcript text, which names the row on screen. */
 function entry(
   id: string,
   patch: Partial<WebhookHistoryEntry> = {},
@@ -45,7 +55,7 @@ function entry(
     endpoint_origin: "https://example.com",
     payload_format: "text_only",
     body_bytes: 42,
-    transcript_preview: "A short transcription preview",
+    transcript_preview: `Text of ${id}`,
     attempt_count: 4,
     cycle_attempt: 4,
     manual_retries: 0,
@@ -56,6 +66,16 @@ function entry(
     ...patch,
   };
 }
+const delivered = (id: string, patch: Partial<WebhookHistoryEntry> = {}) =>
+  entry(id, {
+    status: "succeeded",
+    http_status: 204,
+    error_kind: null,
+    attempt_count: 1,
+    retry_blocked_reason: "not_failed",
+    ...patch,
+  });
+
 function page(
   entries: WebhookHistoryEntry[],
   patch: Partial<WebhookHistoryPage> = {},
@@ -69,9 +89,7 @@ function page(
     cancelled: 0,
     dropped: 0,
   };
-  entries.forEach((item) => {
-    counts[item.status] += 1;
-  });
+  for (const item of entries) counts[item.status] += 1;
   return {
     entries,
     counts,
@@ -84,284 +102,290 @@ function page(
     ...patch,
   };
 }
+const detail = (
+  id: string,
+  patch: Partial<WebhookHistoryDetail> = {},
+): WebhookHistoryDetail => ({
+  event_id: id,
+  created_at_ms: Date.now() - 1_000,
+  transcript_text: `Full text of ${id}`,
+  payload: `Full text of ${id}`,
+  ...patch,
+});
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 function mount(patch: Partial<typeof settings> = {}) {
   const onOpenSettings = vi.fn();
-  return {
-    ...render(
-      <WebhooksPanel
-        settings={{ ...settings, ...patch }}
-        onOpenSettings={onOpenSettings}
-      />,
-    ),
-    onOpenSettings,
-  };
+  const view = render(
+    <WebhooksPanel
+      settings={{ ...settings, ...patch }}
+      onOpenSettings={onOpenSettings}
+    />,
+  );
+  return { ...view, onOpenSettings };
 }
+const row = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-event-id="${id}"]`);
+const toggle = (id: string) =>
+  fireEvent.click(row(id)!.querySelector("button[aria-expanded]")!);
+const inRow = (id: string) => within(row(id)!);
+const shown = (id: string) => waitFor(() => expect(row(id)).toBeTruthy());
+const click = (name: string | RegExp) =>
+  fireEvent.click(screen.getByRole("button", { name }));
+const openTab = (name: RegExp) =>
+  fireEvent.mouseDown(screen.getByRole("tab", { name }));
+const advance = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
+let visibility: DocumentVisibilityState = "visible";
+const setVisibility = (next: DocumentVisibilityState) =>
+  act(async () => {
+    visibility = next;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+
 beforeEach(() => {
-  api.list.mockReset();
-  api.retry.mockReset();
-  api.detail.mockReset();
+  for (const mock of Object.values(api)) mock.mockReset();
+  visibility = "visible";
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(
+    () => visibility,
+  );
 });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
-describe("Webhook delivery history", () => {
-  it("loads full multiline text only on More, collapses it, and shows request content in Details", async () => {
-    const transcript =
-      "First line of the transcript.\n한글과 이모지 🙂\n<script>literal text</script>";
-    const payload = JSON.stringify({
-      transcript_text: transcript,
-      source: "microphone",
-    });
-    api.list.mockResolvedValue(
-      page([entry("one", { payload_format: "json" })]),
-    );
-    api.detail.mockResolvedValue({
-      event_id: "one",
-      created_at_ms: Date.now() - 1000,
-      transcript_text: transcript,
-      payload,
-    });
-    mount();
-    await screen.findByText("A short transcription preview");
-    expect(api.detail).not.toHaveBeenCalled();
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "More transcription for webhook one",
-      }),
-    );
-    const content = await screen.findByText(
-      (_, element) => element?.className === "webhooks-full-transcript",
-    );
-    expect(content.textContent).toBe(transcript);
-    expect(content.querySelector("script")).toBeNull();
-    expect(api.detail).toHaveBeenCalledExactlyOnceWith("one");
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Less transcription for webhook one",
-      }),
-    );
-    expect(screen.queryByText("Transcription")).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Details for webhook one" }),
-    );
-    const dialog = screen.getByRole("dialog", { name: "Webhook details" });
-    expect(within(dialog).getByText("HTTP 503")).toBeTruthy();
-    await waitFor(() =>
-      expect(within(dialog).getByText("Request payload (JSON)")).toBeTruthy(),
-    );
-    expect(dialog.querySelector("pre")?.textContent).toBe(payload);
-    expect(dialog.textContent).toContain("4 total · 0 manual retries");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("ignores a delayed detail after another row is opened and does not refetch on refresh", async () => {
-    let resolve!: (result: unknown) => void;
-    api.list.mockResolvedValue(page([entry("one"), entry("two")]));
-    api.detail
-      .mockReturnValueOnce(
-        new Promise((done) => {
-          resolve = done;
-        }),
-      )
-      .mockResolvedValue({
-        event_id: "two",
-        created_at_ms: Date.now() - 1000,
-        transcript_text: "Current full text",
-        payload: "Current full text",
-      });
-    mount();
-    await screen.findByText("one");
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "More transcription for webhook one",
-      }),
-    );
-    expect(screen.getByText("Loading transcription…")).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "More transcription for webhook two",
-      }),
-    );
-    await screen.findByText("Current full text");
-    await act(async () => {
-      resolve({
-        event_id: "one",
-        created_at_ms: Date.now() - 1000,
-        transcript_text: "Stale full text",
-        payload: "Stale full text",
-      });
-    });
-    expect(screen.queryByText("Stale full text")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
-    expect(api.detail).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("Current full text")).toBeTruthy();
-  });
-
-  it("offers a safe retry for failed content loads and explains missing transcripts", async () => {
-    api.list.mockResolvedValue(
-      page([
-        entry("one", { payload_format: "json", transcript_preview: null }),
-      ]),
-    );
-    api.detail
-      .mockRejectedValueOnce(new Error("/private/history.sqlite3"))
-      .mockResolvedValue({
-        event_id: "one",
-        created_at_ms: Date.now() - 1000,
-        transcript_text: null,
-        payload: '{"transcript_text":null}',
-      });
-    mount();
-    await screen.findByText("No transcription text");
+describe("setup", () => {
+  it("explains webhooks and leads to their settings while off", async () => {
+    api.list.mockResolvedValue(page([]));
+    const { onOpenSettings } = mount({ enabled: false });
     expect(
-      screen.queryByRole("button", { name: /^More transcription/ }),
-    ).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Details for webhook one" }),
-    );
-    expect(await screen.findByRole("alert")).toHaveProperty(
-      "textContent",
-      "Could not load webhook content. Try again.",
-    );
-    expect(document.body.textContent).not.toContain("/private/history.sqlite3");
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await screen.findByText(
-      "No transcription text was included in this request.",
-    );
-    expect(api.detail).toHaveBeenCalledTimes(2);
-  });
-
-  it("removes open details at expiry even if subsequent history refreshes fail", async () => {
-    vi.useFakeTimers();
-    const created = Date.now() - WEBHOOK_HISTORY_WINDOW_MS + 1000;
-    api.list
-      .mockResolvedValueOnce(
-        page([entry("expiring", { created_at_ms: created })]),
-      )
-      .mockRejectedValue(new Error("offline"));
-    api.detail.mockResolvedValue({
-      event_id: "expiring",
-      created_at_ms: created,
-      transcript_text: "Expiring full text",
-      payload: "Expiring full text",
-    });
-    mount();
-    await act(async () => {});
-    fireEvent.click(
-      screen.getByRole("button", { name: "Details for webhook expiring" }),
-    );
-    await act(async () => {});
-    expect(screen.getByText("Expiring full text")).toBeTruthy();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1000);
-    });
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.queryByText("Expiring full text")).toBeNull();
-  });
-
-  it("waits for a slow history query instead of superseding it on every refresh interval", async () => {
-    vi.useFakeTimers();
-    let resolve!: (result: WebhookHistoryPage) => void;
-    api.list.mockReturnValue(
-      new Promise((done) => {
-        resolve = done;
-      }),
-    );
-    mount();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(15_000);
-    });
-    expect(api.list).toHaveBeenCalledOnce();
-    await act(async () => {
-      resolve(page([entry("slow-result")]));
-    });
-    expect(screen.getByText("slow-result")).toBeTruthy();
-  });
-
-  it("shows results and keeps selection limited to eligible failures", async () => {
-    api.list.mockResolvedValue(
-      page([
-        entry("failed"),
-        entry("dropped", {
-          status: "dropped",
-          http_status: null,
-          error_kind: "queue_full",
-        }),
-        entry("ok", {
-          status: "succeeded",
-          http_status: 204,
-          retry_blocked_reason: "not_failed",
-        }),
-        entry("changed", { retry_blocked_reason: "settings_changed" }),
-        entry("cancelled", {
-          status: "cancelled",
-          retry_blocked_reason: "not_failed",
-        }),
-      ]),
-    );
-    api.retry.mockResolvedValue({
-      queued_ids: ["failed", "dropped"],
-      skipped: [],
-    });
-    const { onOpenSettings } = mount();
-    expect(await screen.findByText("HTTP 204")).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("checkbox", {
-        name: "Select failed webhooks on this page",
-      }),
-    );
-    expect(
-      (
-        screen.getByRole("checkbox", {
-          name: "Select webhook ok",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-    expect(screen.getByText(/Restore the original endpoint/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Retry selected (2)" }));
-    await waitFor(() =>
-      expect(api.retry).toHaveBeenCalledExactlyOnceWith(["failed", "dropped"]),
-    );
-    expect(await screen.findByRole("status")).toHaveProperty(
-      "textContent",
-      "2 requests queued for retry.",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Webhook settings" }));
+      await screen.findByText("Send transcripts to another app"),
+    ).toBeTruthy();
+    click("Set up webhook");
     expect(onOpenSettings).toHaveBeenCalledOnce();
   });
 
-  it("paginates 50 rows at a time, resets selection, and starts filters at page one", async () => {
-    const first = Array.from({ length: 50 }, (_, index) =>
-      entry(`first-${index}`),
-    );
-    api.list.mockImplementation(async (requested, filter) =>
-      filter === "needs_retry"
-        ? page([entry("filtered")])
-        : requested === 1
-          ? page(first, { total: 51, page_count: 2 })
-          : page([entry("last")], { page: 2, total: 51, page_count: 2 }),
+  it("shows where transcripts go without the private part of the address", async () => {
+    api.list.mockResolvedValue(page([]));
+    const { onOpenSettings } = mount();
+    expect(screen.getByText("On · example.com")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("private");
+    expect(
+      await screen.findByText("No deliveries in the last 24 hours"),
+    ).toBeTruthy();
+    click("Webhook settings");
+    expect(onOpenSettings).toHaveBeenCalledOnce();
+  });
+
+  it("keeps history readable after it was turned off, without retries", async () => {
+    api.list.mockResolvedValue(page([entry("one")]));
+    mount({ enabled: false });
+    await shown("one");
+    expect(screen.getByText(/The webhook is off/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Retry/ })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+});
+
+describe("rows", () => {
+  it("says what was sent, how it ended, and how often it was tried", async () => {
+    api.list.mockResolvedValue(
+      page([
+        delivered("ok"),
+        entry("bad"),
+        entry("lost", {
+          status: "dropped",
+          http_status: null,
+          error_kind: "queue_full",
+          attempt_count: 0,
+        }),
+        delivered("empty", { transcript_preview: null }),
+      ]),
     );
     mount();
-    await screen.findByText("Page 1 of 2");
-    expect(screen.getAllByRole("row")).toHaveLength(51);
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "Select webhook first-0" }),
+    await shown("ok");
+    expect(inRow("ok").getByText("Delivered")).toBeTruthy();
+    expect(inRow("ok").queryByText(/attempts/)).toBeNull();
+    expect(inRow("ok").queryByRole("button", { name: /^Retry/ })).toBeNull();
+    expect(inRow("bad").getByText("Service unavailable (503)")).toBeTruthy();
+    expect(inRow("bad").getByText("4 attempts")).toBeTruthy();
+    expect(inRow("bad").getByRole("button", { name: /^Retry/ })).toBeTruthy();
+    expect(inRow("lost").getByText("Queue full")).toBeTruthy();
+    expect(inRow("empty").getByText("No transcript text")).toBeTruthy();
+  });
+
+  it("opens the full text, formatted request, and response in place", async () => {
+    const transcript =
+      "First line.\n한글과 이모지 🙂\n<script>literal</script>";
+    api.list.mockResolvedValue(
+      page([entry("one", { payload_format: "json", manual_retries: 1 })]),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Next Webhooks page" }));
-    await screen.findByText("Page 2 of 2");
-    expect(screen.queryByText("first-0")).toBeNull();
-    expect(screen.getByText("0 selected")).toBeTruthy();
-    expect(screen.getByText("51–51 of 51")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Needs retry/ }));
-    await screen.findByText("filtered");
+    api.detail.mockResolvedValue(
+      detail("one", {
+        transcript_text: transcript,
+        payload: JSON.stringify({ source: "microphone" }),
+      }),
+    );
+    mount();
+    await shown("one");
+    expect(api.detail).not.toHaveBeenCalled();
+    toggle("one");
+    const text = await screen.findByText(/^First line/);
+    expect(text.textContent).toBe(transcript);
+    expect(text.querySelector("script")).toBeNull();
+    expect(row("one")?.querySelector("pre")?.textContent).toBe(
+      '{\n  "source": "microphone"\n}',
+    );
+    expect(
+      screen.getByText("Service unavailable (503) after 180 ms"),
+    ).toBeTruthy();
+    expect(screen.getByText("4, 1 manual retry")).toBeTruthy();
+    toggle("one");
+    await waitFor(() => expect(screen.queryByText(/^First line/)).toBeNull());
+    expect(api.detail).toHaveBeenCalledExactlyOnceWith("one");
+  });
+
+  it("explains why a failed request cannot be sent again", async () => {
+    api.list.mockResolvedValue(
+      page([entry("one", { retry_blocked_reason: "settings_changed" })]),
+    );
+    api.detail.mockResolvedValue(detail("one"));
+    mount();
+    await shown("one");
+    expect(screen.queryByRole("button", { name: /^Retry/ })).toBeNull();
+    toggle("one");
+    expect(
+      await screen.findByText(/Restore the original endpoint/),
+    ).toBeTruthy();
+  });
+
+  it("drops the content of a row that is no longer open", async () => {
+    const slow = deferred<WebhookHistoryDetail>();
+    api.list.mockResolvedValue(page([entry("one"), entry("two")]));
+    api.detail
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValue(detail("two"));
+    mount();
+    await shown("one");
+    toggle("one");
+    toggle("two");
+    await screen.findByText("Full text of two");
+    await waitFor(() =>
+      expect(screen.queryByText("Loading the request…")).toBeNull(),
+    );
+    await act(async () => slow.resolve(detail("one")));
+    expect(screen.queryByText("Full text of one")).toBeNull();
+  });
+
+  it("retries a failed content load without showing internal errors", async () => {
+    api.list.mockResolvedValue(
+      page([entry("one", { transcript_preview: null })]),
+    );
+    api.detail
+      .mockRejectedValueOnce(new Error("/private/history.sqlite3"))
+      .mockResolvedValue(detail("one", { transcript_text: null }));
+    mount();
+    await shown("one");
+    toggle("one");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "The request content could not be loaded.",
+    );
+    expect(document.body.textContent).not.toContain("sqlite3");
+    click("Try again");
+    expect(
+      await screen.findByText("This request did not include transcript text."),
+    ).toBeTruthy();
+  });
+});
+
+describe("refreshing", () => {
+  it("keeps the same rows and the open details while it polls", async () => {
+    vi.useFakeTimers();
+    const first = page([entry("one"), entry("two")]);
+    api.list.mockImplementation(async () => ({
+      ...structuredClone(first),
+      now_ms: Date.now(),
+    }));
+    api.detail.mockResolvedValue(detail("one"));
+    mount();
+    await advance(0);
+    toggle("one");
+    await advance(300);
+    const content = screen.getByText("Full text of one");
+    const mutations: MutationRecord[] = [];
+    const observer = new MutationObserver((list) => mutations.push(...list));
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      characterData: true,
+    });
+    await advance(15_000);
+    mutations.push(...observer.takeRecords());
+    observer.disconnect();
+    expect(api.list).toHaveBeenCalledTimes(4);
+    expect(api.detail).toHaveBeenCalledOnce();
+    expect(mutations).toEqual([]);
+    expect(screen.getByText("Full text of one")).toBe(content);
+  });
+
+  it("stops while hidden, catches up when shown, and stops for good on leave", async () => {
+    vi.useFakeTimers();
+    api.list.mockResolvedValue(page([delivered("one")]));
+    const { unmount } = mount();
+    await advance(5_000);
+    expect(api.list).toHaveBeenCalledTimes(2);
+    await setVisibility("hidden");
+    await advance(60_000);
+    expect(api.list).toHaveBeenCalledTimes(2);
+    await setVisibility("visible");
+    expect(api.list).toHaveBeenCalledTimes(3);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    await setVisibility("visible");
+    expect(api.list).toHaveBeenCalledTimes(3);
+  });
+
+  it("waits for a slow query instead of starting another", async () => {
+    vi.useFakeTimers();
+    const slow = deferred<WebhookHistoryPage>();
+    api.list.mockReturnValue(slow.promise);
+    mount();
+    await advance(15_000);
+    expect(api.list).toHaveBeenCalledOnce();
+    await act(async () => slow.resolve(page([entry("late")])));
+    expect(row("late")).toBeTruthy();
+  });
+
+  it("ignores a slow answer for the previous filter", async () => {
+    const slow = deferred<WebhookHistoryPage>();
+    api.list.mockResolvedValueOnce(page([entry("start")]));
+    mount();
+    await shown("start");
+    api.list
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValue(page([entry("current")]));
+    openTab(/^Delivered/);
+    openTab(/^Failed/);
+    await shown("current");
+    await act(async () => slow.resolve(page([entry("stale")])));
+    expect(row("stale")).toBeNull();
+    expect(row("current")).toBeTruthy();
     expect(api.list).toHaveBeenLastCalledWith(1, "needs_retry");
   });
 
-  it("hides expired and future rows even with automatic deletion off", async () => {
+  it("hides rows outside the last 24 hours", async () => {
     api.list.mockResolvedValue(
       page([
         entry("recent"),
@@ -370,134 +394,153 @@ describe("Webhook delivery history", () => {
       ]),
     );
     mount({ auto_delete_history: false });
-    await screen.findByText("recent");
-    expect(screen.queryByText("old")).toBeNull();
-    expect(screen.queryByText("future")).toBeNull();
+    await shown("recent");
+    expect(row("old")).toBeNull();
+    expect(row("future")).toBeNull();
+    expect(screen.getByRole("tab", { name: /^All/ }).textContent).toBe("All1");
   });
 
-  it("expires a selected row while open even when subsequent refreshes fail", async () => {
+  it("drops an open, selected row on time even when refreshing fails", async () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-09-11T01:00:00Z"));
+    const created_at_ms = Date.now() - WEBHOOK_HISTORY_WINDOW_MS + 1_000;
     api.list
-      .mockResolvedValueOnce(
-        page([
-          entry("expiring", {
-            created_at_ms: Date.now() - WEBHOOK_HISTORY_WINDOW_MS + 1_000,
-          }),
-        ]),
-      )
+      .mockResolvedValueOnce(page([entry("expiring", { created_at_ms })]))
       .mockRejectedValue(new Error("offline"));
-    mount({ auto_delete_history: false });
-    await act(async () => {});
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "Select webhook expiring" }),
+    api.detail.mockResolvedValue(detail("expiring", { created_at_ms }));
+    mount();
+    await advance(0);
+    toggle("expiring");
+    fireEvent.click(screen.getByRole("checkbox"));
+    await advance(100);
+    expect(screen.getByText("Full text of expiring")).toBeTruthy();
+    expect(screen.getByRole("toolbar")).toBeTruthy();
+    await advance(1_000);
+    expect(row("expiring")).toBeNull();
+    expect(screen.queryByRole("toolbar")).toBeNull();
+    await advance(4_000);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "could not be refreshed",
     );
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-    expect(screen.queryByText("expiring")).toBeNull();
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Retry selected",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(4_000);
-    });
-    expect(screen.getByRole("alert").textContent).toContain("Could not load");
-    expect(api.retry).not.toHaveBeenCalled();
   });
 
-  it("ignores a slow response from the previous filter", async () => {
-    let resolve!: (result: WebhookHistoryPage) => void;
+  it("offers another try when the first load fails, without internal details", async () => {
     api.list
-      .mockReturnValueOnce(
-        new Promise((done) => {
-          resolve = done;
-        }),
-      )
-      .mockResolvedValue(page([entry("current")]));
+      .mockRejectedValueOnce(new Error("https://secret.test/?token=secret"))
+      .mockResolvedValue(page([entry("one")]));
     mount();
-    fireEvent.click(screen.getByRole("button", { name: /^Needs retry/ }));
-    await screen.findByText("current");
-    await act(async () => {
-      resolve(page([entry("stale")]));
-    });
-    expect(screen.queryByText("stale")).toBeNull();
-    expect(screen.getByText("current")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "The history could not be loaded",
+    );
+    expect(document.body.textContent).not.toContain("secret");
+    click("Try again");
+    await shown("one");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("retrying", () => {
+  it("sends one failed request again from its row", async () => {
+    api.list.mockResolvedValue(page([entry("one"), delivered("ok")]));
+    api.retry.mockResolvedValue({ queued_ids: ["one"], skipped: [] });
+    mount();
+    await shown("one");
+    fireEvent.click(inRow("one").getByRole("button", { name: /^Retry/ }));
+    await waitFor(() =>
+      expect(screen.getByText("1 request queued for retry.")).toBeTruthy(),
+    );
+    expect(api.retry).toHaveBeenCalledExactlyOnceWith(["one"]);
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
   });
 
-  it("serializes retry clicks and explains partial admission", async () => {
-    let resolve!: (value: unknown) => void;
-    api.list.mockResolvedValue(page([entry("one"), entry("two")]));
-    api.retry.mockReturnValue(
-      new Promise((done) => {
-        resolve = done;
-      }),
+  it("selects failed requests only and sends them once", async () => {
+    const pending = deferred<WebhookRetryResult>();
+    api.list.mockResolvedValue(
+      page([
+        entry("one"),
+        entry("two"),
+        delivered("ok"),
+        entry("changed", { retry_blocked_reason: "settings_changed" }),
+      ]),
     );
+    api.retry.mockReturnValue(pending.promise);
     mount();
-    await screen.findByText("one");
-    fireEvent.click(
-      screen.getByRole("checkbox", {
-        name: "Select failed webhooks on this page",
-      }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Retry selected (2)" }));
-    fireEvent.click(screen.getByRole("button", { name: "Retrying…" }));
-    expect(api.retry).toHaveBeenCalledOnce();
-    await act(async () => {
-      resolve({
+    await shown("one");
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    fireEvent.click(inRow("one").getByRole("checkbox"));
+    click("Select all 2 failed");
+    click("Retry 2");
+    click("Retrying…");
+    expect(api.retry).toHaveBeenCalledExactlyOnceWith(["one", "two"]);
+    await act(async () =>
+      pending.resolve({
         queued_ids: ["one"],
         skipped: [{ event_id: "two", reason: "queue_full" }],
-      });
-    });
-    expect(screen.getByRole("status").textContent).toContain(
-      "1 request queued for retry. 1 skipped.",
+      }),
     );
-    expect(screen.getByRole("status").textContent).toContain("queue is full");
+    expect(api.warning).toHaveBeenCalledExactlyOnceWith(
+      "1 request queued for retry.",
+      { description: expect.stringMatching(/^1 skipped\. .*queue is full/) },
+    );
+    expect(screen.queryByRole("toolbar")).toBeNull();
   });
 
-  it("blocks retries when disabled or history writes were lost", async () => {
+  it("sends every failed request of the Failed view again", async () => {
+    api.list.mockResolvedValue(page([entry("one"), entry("two")]));
+    api.retry.mockResolvedValue({ queued_ids: ["one", "two"], skipped: [] });
+    mount();
+    await shown("one");
+    openTab(/^Failed/);
+    fireEvent.click(await screen.findByRole("button", { name: "Retry all 2" }));
+    await waitFor(() =>
+      expect(api.retry).toHaveBeenCalledExactlyOnceWith(["one", "two"]),
+    );
+  });
+
+  it("keeps the selection and hides internals when sending fails", async () => {
+    api.list.mockResolvedValue(page([entry("one")]));
+    api.retry.mockRejectedValue(new Error("/private/history.sqlite3"));
+    mount();
+    await shown("one");
+    fireEvent.click(screen.getByRole("checkbox"));
+    click("Retry 1");
+    await waitFor(() =>
+      expect(api.error).toHaveBeenCalledExactlyOnceWith(
+        "The requests could not be sent again",
+        { description: "Try again in a moment." },
+      ),
+    );
+    expect(await screen.findByRole("button", { name: "Retry 1" })).toBeTruthy();
+  });
+
+  it("blocks retries when history could not be saved", async () => {
     api.list.mockResolvedValue(page([entry("one")], { storage_warning: true }));
-    mount({ enabled: false });
-    await screen.findByText("one");
-    expect(screen.getByText(/Webhook delivery is off/)).toBeTruthy();
+    mount();
+    await shown("one");
     expect(screen.getByRole("alert").textContent).toContain(
       "Some history could not be saved",
     );
-    expect(
-      (
-        screen.getByRole("checkbox", {
-          name: "Select webhook one",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-    expect(api.retry).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /^Retry/ })).toBeNull();
   });
+});
 
-  it("shows safe load and retry errors without private endpoint details", async () => {
-    api.list
-      .mockRejectedValueOnce(
-        new Error("https://secret.test/private?token=secret"),
-      )
-      .mockResolvedValue(page([entry("one")]));
-    api.retry.mockRejectedValue(new Error("/private/history.sqlite3"));
-    mount();
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(document.body.textContent).not.toContain("token=secret");
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    await screen.findByText("one");
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "Select webhook one" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Retry selected (1)" }));
-    await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toContain(
-        "Could not retry",
-      ),
-    );
-    expect(document.body.textContent).not.toContain("/private/history.sqlite3");
-  });
+it("pages through history and starts a filter at its first page", async () => {
+  const first = Array.from({ length: 50 }, (_, index) => entry(`r${index}`));
+  api.list.mockImplementation(async (requested, filter) =>
+    filter === "needs_retry"
+      ? page([entry("filtered")])
+      : requested === 1
+        ? page(first, { total: 51, page_count: 2 })
+        : page([entry("last")], { page: 2, total: 51, page_count: 2 }),
+  );
+  mount();
+  await screen.findByText("Page 1 of 2");
+  fireEvent.click(inRow("r0").getByRole("checkbox"));
+  click("Next Webhooks page");
+  await screen.findByText("Page 2 of 2");
+  expect(row("r0")).toBeNull();
+  expect(screen.queryByRole("toolbar")).toBeNull();
+  expect(screen.getByText("51–51 of 51")).toBeTruthy();
+  openTab(/^Failed/);
+  await shown("filtered");
+  expect(api.list).toHaveBeenLastCalledWith(1, "needs_retry");
 });
