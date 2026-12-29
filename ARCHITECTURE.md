@@ -14,24 +14,32 @@ The central architectural boundary is the filesystem. A capture becomes useful o
 
 ### Frontend workspace
 
-`src/main.tsx` mounts `src/App.tsx`. Outside Tauri it also installs the browser-only fixtures from `src/lib/dev-fixtures.ts`; inside Tauri all state comes through `src/lib/tauri-client.ts`.
+`src/main.tsx` applies the remembered theme before the first paint and mounts `src/App.tsx`. Outside Tauri it also installs the browser-only fixtures from `src/lib/dev-fixtures.ts`; inside Tauri all state comes through `src/lib/tauri-client.ts`.
 
-The primary routes are defined in `src/lib/navigation.ts`:
+`App.tsx` holds the open route, connects backend state to the pages, and builds only the open page through `components/AppPageRouter.tsx`, so the other pages keep no state, media, or listeners. `components/shell/` holds the frame around every page: `AppFrame.tsx`, `AppSidebar.tsx` with the recording status in `LiveCapsule.tsx`, `CommandPalette.tsx`, and the shared page layout in `Page.tsx`.
+
+The routes and the settings sections are defined in `src/lib/navigation.ts`:
 
 | Route | Responsibility |
 | --- | --- |
-| Capture | Live levels, recorder state, calibration, and recent partial/final text |
-| Meetings | Imported or manually recorded long-form audio and resumable transcription |
-| Transcripts | Day-indexed archive, order/filter controls, 50-row pages, playback, recoverable bundle deletion, and report entry points |
+| Capture | Live levels, recorder state, microphone and model choice, sensitivity, and recent partial/final text |
+| Transcripts | Day-indexed archive, text search, source filter, order, pages, playback, recoverable bundle deletion, and report entry points |
+| Meetings | Imported or manually recorded long-form audio, resumable transcription, and a reader that follows playback |
 | Reports | Report composition, run progress, history, and rendered Markdown |
 | Activity | Day-indexed persistent queue, warnings/errors, running cancellation, retry, reprocessing, and recoverable bundle deletion |
-| Settings | General, Audio, Dictation, Models, Storage, Integrations, and Advanced configuration |
+| Webhooks | Delivery results of the last 24 hours and manual retry |
+| Settings | General, Audio, Transcription (section id `models`), Dictation, Subtitles, Storage, and Integrations |
+| Cloud usage (`costs`) | Estimated cloud transcription cost, opened from Settings › Transcription and loaded on demand |
 
-`src/lib/app-state.ts` reduces snapshots and events into frontend state. Domain helpers in `src/lib/` keep capability filtering, queue presentation, meeting progress, report composition, and browser mocks out of page components. `DatePagePicker.tsx` supplies the shared local-day navigation used by Transcripts and Activity; each view owns its order, filter, selection, and page-reset semantics. Activity's issue views bypass that day scope so warnings and errors are reviewed and cleared across every date.
+Two hooks connect the backend. `hooks/use-app-snapshot.ts` owns the application snapshot: it is the only code that polls it, it serializes settings writes, and it drops the settings of a snapshot that was loaded before a write. Its polling plan comes from `src/lib/app-state.ts`, and `src/lib/reconcile.ts` keeps unchanged parts identical so only screens whose data changed render again. Levels change many times a second, so `src/lib/live-levels.ts` publishes them outside the snapshot. `hooks/use-backend-events.ts` listens to Tauri events for the life of the window and reduces live transcript events through `src/lib/transcript-log.ts`.
+
+The settings pages in `components/settings/` have a search index in `components/settings/search/`, one file per section. An entry's label is the label of its row, which is how Settings search and the command palette jump to a setting. Playback in Transcripts, Activity, and Meetings shares `components/audio/AudioPlayer.tsx` and its waveform seek bar, `WaveformSeek.tsx`.
+
+Domain helpers in `src/lib/` keep capability filtering, queue presentation, meeting progress, report composition, and browser mocks out of page components. `components/DatePagePicker.tsx` supplies the shared local-day navigation used by Transcripts and Activity; each view owns its order, filter, selection, and page-reset semantics. Activity's issue views bypass that day scope so warnings and errors are reviewed and cleared across every date.
 
 ### Subtitle overlay
 
-`src/overlay/main.tsx` mounts `RecordingOverlay.tsx` into the separate Tauri overlay window. The backend emits Subtitle and dictation state events; the overlay never owns capture or transcription state. It is a click-through presentation surface, while the main window remains the control surface. One normalized style contract carries pixel padding, border, radius, and width/height bounds through settings, native window sizing, and CSS. Generation-tagged expiry timers give both previews and live text the configured lifetime without allowing stale timers to hide newer content.
+`src/overlay/main.tsx` mounts `RecordingOverlay.tsx` into the separate Tauri overlay window. The backend emits Subtitle and dictation state events; `overlay-events.ts` listens to them and `overlay-state.ts` reduces them into one visible layer, either the subtitle in `Caption.tsx` or the dictation bubble in `DictationCapsule.tsx`. `level-meter.ts` draws the bubble's level bars on a canvas and requests frames only while something moves. The overlay never owns capture or transcription state. It is a click-through presentation surface, while the main window remains the control surface. One normalized style contract carries pixel padding, border, radius, and width/height bounds through settings, native window sizing, and `overlay.css`. Generation-tagged expiry timers give both previews and live text the configured lifetime without allowing stale timers to hide newer content.
 
 ### Tauri command and event bridge
 
@@ -51,7 +59,7 @@ On macOS, `permission_drag/macos.rs` validates the running `.app` ancestor befor
 | --- | --- |
 | `audio.rs` | Speech gate, level monitoring, calibration inputs, and capture timing |
 | `live_capture.rs` | CPAL input runtime and bounded frame dispatch |
-| `multi_capture.rs` | Independent Primary/Secondary streams, recovery, resampling, adaptive drift-aware merge, and Priority Audio selection |
+| `multi_capture.rs` | Independent Primary/Secondary streams, recovery, resampling, adaptive drift-aware blending, and clearest-input selection |
 | `system_audio.rs` | ScreenCaptureKit-backed system-audio capture |
 | `source_watcher.rs` / `sources.rs` | Recognized application/window sources and lifecycle detection |
 | `capture.rs` | Converts gated frames into completed chunks |
@@ -60,7 +68,7 @@ On macOS, `permission_drag/macos.rs` validates the running `.app` ancestor befor
 | `trash.rs` | Stages exact-stem artifact bundles, moves them to recoverable macOS Trash, and rolls back partial failures |
 | `audio_analysis.rs` / `audio_merge.rs` | Waveform analysis and non-destructive audio merge operations |
 
-Live callbacks push frames into bounded queues so filesystem or inference work does not block the audio callback. Each selected microphone has its own stream and health state. Separate mode preserves both streams. Adaptive Merge uses a 220 ms bounded buffer to track fractional delay, gain, polarity, and clock drift; it blends coherent inputs and falls back toward the cleaner source when confidence drops. Priority Audio never sums room responses: it scores sufficiently voiced input quality, requires three windows before switching, and changes source through a 50 ms equal-power crossfade. Metadata retains both physical devices.
+Live callbacks push frames into bounded queues so filesystem or inference work does not block the audio callback. Each selected microphone has its own stream and health state. **Keep separate** preserves both streams. **Blend both** uses a 220 ms bounded buffer to track fractional delay, gain, polarity, and clock drift; it blends coherent inputs and falls back toward the cleaner source when confidence drops. **Use the clearest** never sums room responses: it scores sufficiently voiced input quality, requires three windows before switching, and changes source through a 50 ms equal-power crossfade. Metadata retains both physical devices.
 
 ### Transcription runtimes
 
@@ -105,13 +113,13 @@ The `dictation` preview in `transform_text` corrects the sample with the shared 
 
 Dictation selects the cleanest signal from the configured Primary and optional Secondary microphones without interrupting archival voice-activated recording. VOR chunks that overlap Dictation remain as audio-only records and skip live/final transcription so the same speech is not stored twice. Dictation audio, metadata, transcript, or recoverable error sidecar is stored like any other capture; only temporary inference files are discarded.
 
-The `recent_dictations` command scans daily transcript storage on a blocking worker, filtering microphone entries with a case-insensitive `dictation` label and excluding hidden records before applying the limit. Settings requests ten entries and links them into the Transcripts daily browser with the selected date and source filter. The Dictations source option remains available with a zero count so changing dates cannot silently clear the filter.
+The `recent_dictations` command scans daily transcript storage on a blocking worker, filtering microphone entries with a case-insensitive `dictation` label and excluding hidden records before applying the limit. Settings requests five entries and links them into the Transcripts daily browser with the selected date and source filter. The Dictations source option remains available with a zero count so changing dates cannot silently clear the filter.
 
 ### Meetings
 
 `meeting.rs` keeps long-form work separate from short capture chunks. Imported `mp3`, `m4a`, or `wav` files are copied into `meetings/<id>/` without changing their durable codec, normalized for inference, split into bounded segments, and checkpointed to `meeting.json` after each segment. Manual Meeting capture streams PCM into a hidden WAV, finalizes `audio.m4a` through the same native encoder and configured bitrate as transcript recordings, and removes the temporary file after success. Encoding failure preserves recoverable audio. Interrupted transcription work can resume from persisted progress.
 
-OpenAI GPT-4o Transcribe Diarize can persist speaker turns when speaker separation is requested. Other compatible models use the standard segment transcript path.
+OpenAI GPT-4o Transcribe Diarize can persist speaker turns when **Speaker labels** is requested. Other compatible models use the standard segment transcript path.
 
 ### Reports
 
@@ -127,7 +135,7 @@ The frontend renders report Markdown without enabling raw HTML. Hiding a report 
 physical microphones / supported system source
   -> one capture runtime per physical microphone and bounded frame queues
   -> level monitor + SpeechGate
-  -> Separated Audio / adaptive Merge Audio / Priority Audio
+  -> keep separate / blend both / use the clearest
   -> Recorder
   -> YYYYMMDD audio + metadata sidecar
   -> persistent TranscriptionQueue
@@ -246,10 +254,14 @@ wakenote/
 ├── src/
 │   ├── App.tsx                 Main workspace composition
 │   ├── main.tsx                Main browser/Tauri frontend entry
-│   ├── components/             Product pages, settings, shell, and UI primitives
-│   ├── lib/                    State, Tauri adapter, fixtures, and domain helpers
+│   ├── styles.css              Stylesheet entry: Tailwind, font, tokens, base rules
+│   ├── assets/                 App icon, dictation sounds, and the default Enhanced Prompt
+│   ├── components/             Product pages, settings, shell, audio, and UI primitives
+│   ├── hooks/                  Backend snapshot and events, shortcuts, and shared UI state
+│   ├── lib/                    State rules, Tauri adapter, fixtures, and domain helpers
 │   ├── overlay/                Separate caption/dictation window
-│   └── styles/                 Shared tokens and page/component styles
+│   ├── styles/                 Design tokens (theme.css) and base rules (base.css)
+│   └── test-fixtures/          Test data
 └── src-tauri/
     ├── Cargo.toml              Rust dependencies and optional asr-sherpa feature
     ├── tauri.conf.json         Window, bundle, resources, and macOS minimum version
@@ -270,7 +282,7 @@ Model descriptors define selectable contexts, streaming, diarization, and fallba
 
 ### Explicit network use
 
-Local models are the default. Cloud runtimes require a saved provider key, or a saved endpoint for the OpenAI-compatible runtime, and retain the selected model on failure. WakeNote does not silently switch between cloud providers. The one exception is a user-enabled cost-limit fallback: it retries once, only for a classified billing-limit failure, with a selected ready on-device model or a file-capable API model from a different provider. Models from the same provider are refused because a billing limit covers the whole provider account; the provider is the first segment of the descriptor's `provider_runtime`, such as `openai` in both `openai-stt` and `openai-realtime`.
+Local models are the default. Cloud runtimes require a saved provider key, or a saved endpoint for the OpenAI-compatible runtime, and retain the selected model on failure. WakeNote does not silently switch between cloud providers. The one exception is a fallback the user chooses for an exhausted budget: it retries once, only for a classified billing-limit failure, with a selected ready on-device model or a file-capable API model from a different provider. Models from the same provider are refused because a billing limit covers the whole provider account; the provider is the first segment of the descriptor's `provider_runtime`, such as `openai` in both `openai-stt` and `openai-realtime`.
 
 ### Provider isolation with shared result contracts
 
@@ -282,9 +294,9 @@ The OpenAI-compatible transcription endpoint reuses the OpenAI multipart request
 
 Resolved Activity outcomes and hidden transcripts, meetings, or reports remain stored. Deletion is explicit and separate from acknowledgement or visibility state. Transcript and Activity deletion operates on exact-stem bundles, moves audio plus `.txt`, `.json`, and `.error.txt` siblings to macOS Trash, rolls back on failure, and rebuilds the affected per-day index. Running Activity deletion also waits for worker acknowledgement so late output cannot recreate the bundle.
 
-Transcripts and Activity both navigate at the existing local-day index boundary and default to newest-first with an oldest-first option. Transcripts limits rendered results to 50 rows per page and resets page-local selection when the day, filter, or order changes. This bounds DOM and audio-control work; `all.json` still loads one day at a time, so the design does not claim backend cursor pagination.
+Transcripts and Activity both navigate at the existing local-day index boundary and default to newest-first with an oldest-first option. Transcripts renders one page of results, 50 rows unless the user picks another size, and clears the selection when the day, source, order, or page size changes. This bounds DOM and audio-control work; `all.json` still loads one day at a time, so the design does not claim backend cursor pagination.
 
-Activity's issue views are the exception: they select on outcome rather than date, so they page over every matching warning and error with day headings, and the existing select-all and bundle Trash actions apply to that whole cross-date set. The queue snapshot is already fully in memory, so this adds no additional disk read.
+Activity's issue views are the exception: they select on outcome rather than date, so they page over every matching warning and error with day headings, and the select-all and bundle Trash actions apply to that whole cross-date set. Canceled and skipped jobs are the user's own decisions, so they do not count as needing attention. The queue snapshot is already fully in memory, so this adds no additional disk read.
 
 ### Atomic small-state writes
 
