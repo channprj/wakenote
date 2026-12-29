@@ -59,6 +59,8 @@ use crate::{log_error, log_event};
 /// reverse-lookup after a queue worker finishes. Bounded to avoid unbounded growth
 /// over a long session.
 const LIVE_CHUNK_HISTORY_LIMIT: usize = 256;
+/// App sound above this level can be heard; a silent stream stays far below it.
+const SYSTEM_SOUND_DBFS: f32 = -60.0;
 
 /// Events surfaced from the capture pipeline that the runtime should forward
 /// to the frontend (or to the live transcription service).
@@ -700,7 +702,7 @@ pub struct AppBackend {
     system_meeting_capture: Option<SystemMeetingCapture>,
     finished_system_meetings: Vec<MeetingFinishedEvent>,
     next_system_meeting_generation: u64,
-    last_system_audio_frame_at: Option<Instant>,
+    last_call_sound_at: Option<Instant>,
     level_monitor: LevelMonitor,
     secondary_level_monitor: LevelMonitor,
     active_microphone_id: Option<String>,
@@ -741,10 +743,7 @@ impl std::fmt::Debug for AppBackend {
                 &self.system_meeting_capture.is_some(),
             )
             .field("finished_system_meetings", &self.finished_system_meetings)
-            .field(
-                "last_system_audio_frame_at",
-                &self.last_system_audio_frame_at,
-            )
+            .field("last_call_sound_at", &self.last_call_sound_at)
             .field("level_monitor", &self.level_monitor)
             .field("secondary_level_monitor", &self.secondary_level_monitor)
             .field("active_microphone_id", &self.active_microphone_id)
@@ -804,7 +803,7 @@ impl Default for AppBackend {
             system_meeting_capture: None,
             finished_system_meetings: Vec::new(),
             next_system_meeting_generation: 0,
-            last_system_audio_frame_at: None,
+            last_call_sound_at: None,
             level_monitor: LevelMonitor::default(),
             secondary_level_monitor: LevelMonitor::default(),
             active_microphone_id: None,
@@ -864,7 +863,7 @@ impl AppBackend {
             system_meeting_capture: None,
             finished_system_meetings: Vec::new(),
             next_system_meeting_generation: 0,
-            last_system_audio_frame_at: None,
+            last_call_sound_at: None,
             level_monitor: LevelMonitor::default(),
             secondary_level_monitor: LevelMonitor::default(),
             active_microphone_id: None,
@@ -2153,7 +2152,7 @@ impl AppBackend {
             "[system-capture] start source_id={} label={} app={} sample_rate={}",
             source_id, source_label, app_name, sample_rate
         ));
-        self.last_system_audio_frame_at = None;
+        self.last_call_sound_at = Some(Instant::now());
         self.next_system_meeting_generation =
             self.next_system_meeting_generation.wrapping_add(1).max(1);
         let meeting_generation = self.next_system_meeting_generation;
@@ -2229,6 +2228,7 @@ impl AppBackend {
             .as_mut()
             .ok_or_else(|| "system capture session is not running".to_string())?;
         let sample_rate = capture.sample_rate();
+        let system_heard = dbfs_from_samples(&frame.samples) > SYSTEM_SOUND_DBFS;
         let events = capture
             .process_samples_at(&frame.samples, frame.duration_ms, frame.captured_at)
             .map_err(|error| error.to_string())?;
@@ -2238,14 +2238,21 @@ impl AppBackend {
             capture.system_sender.try_send(frame, sample_rate);
             capture.received_audio = true;
         }
-        self.last_system_audio_frame_at = Some(Instant::now());
+        let microphone_heard =
+            self.system_meeting_capture.is_some() && self.is_microphone_recording();
+        if system_heard || microphone_heard {
+            self.last_call_sound_at = Some(Instant::now());
+        }
         self.handle_system_capture_events(events);
         Ok(self.app_status())
     }
 
-    pub fn has_recent_system_audio_frame(&self, now: Instant, window: Duration) -> bool {
-        self.last_system_audio_frame_at
-            .map(|last_frame_at| now.saturating_duration_since(last_frame_at) <= window)
+    /// Whether app sound, or the user's speech in a call, was heard within
+    /// `window`. macOS keeps sending silent frames after a call ends, so a frame
+    /// proves nothing.
+    pub fn has_recent_call_sound(&self, now: Instant, window: Duration) -> bool {
+        self.last_call_sound_at
+            .map(|heard_at| now.saturating_duration_since(heard_at) <= window)
             .unwrap_or(false)
     }
 
@@ -2258,7 +2265,7 @@ impl AppBackend {
             self.handle_system_capture_events(events);
         }
         self.system_capture = None;
-        self.last_system_audio_frame_at = None;
+        self.last_call_sound_at = None;
         if let Some(capture) = self.system_meeting_capture.take() {
             self.finish_system_meeting_capture(capture);
         }
@@ -3258,19 +3265,17 @@ impl AppBackend {
         )
     }
 
+    fn is_microphone_recording(&self) -> bool {
+        [&self.capture, &self.secondary_capture]
+            .into_iter()
+            .flatten()
+            .any(|capture| capture.is_recording())
+    }
+
     pub fn app_status(&self) -> AppStatus {
         let queue = self.queue.snapshot();
         let mode = derive_mode(&self.settings);
-        let is_recording = self
-            .capture
-            .as_ref()
-            .map(|capture| capture.is_recording())
-            .unwrap_or(false)
-            || self
-                .secondary_capture
-                .as_ref()
-                .map(|capture| capture.is_recording())
-                .unwrap_or(false)
+        let is_recording = self.is_microphone_recording()
             || self
                 .system_capture
                 .as_ref()

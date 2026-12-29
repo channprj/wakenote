@@ -3869,40 +3869,70 @@ fn system_capture_session_reports_recording_tray_state() {
 }
 
 #[test]
-fn system_capture_tracks_recent_audio_frame_liveness() {
+fn a_call_stays_alive_only_while_someone_is_heard() {
+    let hold = Duration::from_secs(20);
+    let tmp = tempfile::tempdir().expect("tempdir");
     let mut backend = AppBackend::default();
+    backend.update_settings(SettingsPatch {
+        save_root: Some(tmp.path().to_string_lossy().to_string()),
+        transcription_enabled: Some(false),
+        ..SettingsPatch::default()
+    });
     let base_time = chrono::Utc.with_ymd_and_hms(2026, 5, 6, 12, 0, 0).unwrap();
+    let frame = |level: f32, offset_ms: i64| AudioFrame {
+        samples: vec![level; 1_600],
+        duration_ms: 100,
+        captured_at: base_time + chrono::Duration::milliseconds(offset_ms),
+    };
+    // Reads the state as if `hold` had already passed since `heard_by`.
+    let heard_since = |backend: &AppBackend, heard_by: Instant| {
+        backend.has_recent_call_sound(heard_by + hold + Duration::from_millis(1), hold)
+    };
 
     backend
         .start_system_capture_session(
             16_000,
             base_time,
             "Google Chrome".into(),
-            "youtube".into(),
-            "youtube".into(),
+            "meet".into(),
+            "meet".into(),
         )
         .expect("start system capture session");
-    assert!(!backend.has_recent_system_audio_frame(Instant::now(), Duration::from_secs(20)));
+    assert!(backend.has_recent_call_sound(Instant::now(), hold));
 
-    let before_frame = Instant::now();
+    std::thread::sleep(Duration::from_millis(5));
+    let started = Instant::now();
     backend
-        .process_system_audio_frame(AudioFrame {
-            samples: vec![0.1; 1_600],
-            duration_ms: 100,
-            captured_at: base_time + chrono::Duration::milliseconds(100),
-        })
-        .expect("system audio frame");
+        .process_system_audio_frame(frame(0.0, 100))
+        .expect("silent frame");
+    assert!(!heard_since(&backend, started), "silence is not a sound");
 
-    assert!(backend.has_recent_system_audio_frame(Instant::now(), Duration::from_secs(20)));
-    assert!(!backend.has_recent_system_audio_frame(
-        before_frame + Duration::from_secs(21),
-        Duration::from_secs(20)
-    ));
+    std::thread::sleep(Duration::from_millis(5));
+    backend
+        .process_system_audio_frame(frame(0.1, 200))
+        .expect("audible frame");
+    assert!(heard_since(&backend, started), "app sound counts");
+
+    backend
+        .start_capture_session(16_000, base_time)
+        .expect("start microphone");
+    for index in 0..20 {
+        backend
+            .process_audio_frame(frame(0.2, 300 + index * 100))
+            .expect("microphone frame");
+    }
+    std::thread::sleep(Duration::from_millis(5));
+    let speaking = Instant::now();
+    std::thread::sleep(Duration::from_millis(5));
+    backend
+        .process_system_audio_frame(frame(0.0, 2_400))
+        .expect("silent frame while speaking");
+    assert!(heard_since(&backend, speaking), "microphone speech counts");
 
     backend
         .stop_system_capture_session()
         .expect("stop system capture session");
-    assert!(!backend.has_recent_system_audio_frame(Instant::now(), Duration::from_secs(20)));
+    assert!(!backend.has_recent_call_sound(Instant::now(), hold));
 }
 
 #[test]

@@ -217,12 +217,12 @@ pub fn should_auto_capture_source(
     capture_allowed && auto_capture && !already_capturing && !paused_this_session
 }
 
-pub fn should_defer_source_end_for_recent_audio(
+pub fn should_defer_source_end_for_recent_sound(
     transition: &SourceTransition,
     already_capturing: bool,
-    recent_audio: bool,
+    recent_sound: bool,
 ) -> bool {
-    matches!(transition, SourceTransition::Ended(_)) && already_capturing && recent_audio
+    matches!(transition, SourceTransition::Ended(_)) && already_capturing && recent_sound
 }
 
 #[cfg(test)]
@@ -538,7 +538,7 @@ mod tests {
     }
 
     #[test]
-    fn recent_audio_defers_auto_stop_for_missing_active_source() {
+    fn recent_sound_defers_auto_stop_for_missing_active_source() {
         let active = DetectedSource {
             source_id: "meet".into(),
             label: "Google Meet".into(),
@@ -547,14 +547,14 @@ mod tests {
         };
         let ended = SourceTransition::Ended(active);
 
-        assert!(should_defer_source_end_for_recent_audio(&ended, true, true));
-        assert!(!should_defer_source_end_for_recent_audio(
+        assert!(should_defer_source_end_for_recent_sound(&ended, true, true));
+        assert!(!should_defer_source_end_for_recent_sound(
             &ended, true, false
         ));
-        assert!(!should_defer_source_end_for_recent_audio(
+        assert!(!should_defer_source_end_for_recent_sound(
             &ended, false, true
         ));
-        assert!(!should_defer_source_end_for_recent_audio(
+        assert!(!should_defer_source_end_for_recent_sound(
             &SourceTransition::Unchanged,
             true,
             true

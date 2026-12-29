@@ -111,7 +111,7 @@ use wakenote::soniox_realtime::SonioxRealtimeManager;
 use wakenote::source_watcher::{
     DetectedSource, SOURCE_MISSING_GRACE_POLLS, SourceTransition,
     compute_source_transition_with_missing_grace_and_auto_preemption, should_auto_capture_source,
-    should_defer_source_end_for_recent_audio,
+    should_defer_source_end_for_recent_sound,
 };
 use wakenote::sources::source_definitions;
 use wakenote::system_audio::{PIPELINE_SAMPLE_RATE, SystemAudioInput, enumerate_windows};
@@ -871,7 +871,9 @@ const SOURCE_CAPTURE_RETRY_DELAYS: [Duration; 3] = [
     Duration::from_secs(5),
     Duration::from_secs(10),
 ];
-const SOURCE_CAPTURE_AUDIO_LIVENESS_HOLD: Duration = Duration::from_secs(20);
+/// A call window is also gone while another tab is in front, so recording goes
+/// on until neither side has been heard for this long.
+const SOURCE_CAPTURE_SOUND_HOLD: Duration = Duration::from_secs(120);
 /// Sleep inserted between a watchdog-driven `stop` and the immediately
 /// following `start`. macOS CoreAudio occasionally retains wedged state
 /// when a device is reopened the instant after it's released; a brief
@@ -7433,29 +7435,26 @@ fn spawn_source_watcher(
                 }
                 SourceTransition::Ended(source) => {
                     let capturing = source_capture_stream_is_healthy(&system_capture_state);
-                    let recent_audio = backend_state
+                    let recent_sound = backend_state
                         .lock()
                         .map(|backend| {
-                            backend.has_recent_system_audio_frame(
-                                Instant::now(),
-                                SOURCE_CAPTURE_AUDIO_LIVENESS_HOLD,
-                            )
+                            backend.has_recent_call_sound(Instant::now(), SOURCE_CAPTURE_SOUND_HOLD)
                         })
                         .unwrap_or(false);
                     let ended_transition = SourceTransition::Ended(source.clone());
-                    if should_defer_source_end_for_recent_audio(
+                    if should_defer_source_end_for_recent_sound(
                         &ended_transition,
                         capturing,
-                        recent_audio,
+                        recent_sound,
                     ) {
                         missing_source_polls = SOURCE_MISSING_GRACE_POLLS.saturating_sub(1);
                         debug_log::event(format!(
-                            "[source-watch] hold-ended source_id={} label={} app={} pid={} audio_liveness_window_ms={}",
+                            "[source-watch] hold-ended source_id={} label={} app={} pid={} sound_hold_ms={}",
                             source.source_id,
                             source.label,
                             source.app_name,
                             source.pid,
-                            SOURCE_CAPTURE_AUDIO_LIVENESS_HOLD.as_millis()
+                            SOURCE_CAPTURE_SOUND_HOLD.as_millis()
                         ));
                         continue;
                     }
