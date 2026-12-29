@@ -16,6 +16,8 @@ import type {
   LlmReportRunSnapshot,
   MeetingDetail,
   ModelDescriptor,
+  QueueJob,
+  QueueSnapshot,
   RecentTranscript,
   SettingsPatch,
   TranscriptionCostEntry,
@@ -32,6 +34,7 @@ export interface DevFixtures {
   openrouterApiKey: string;
   openaiApiKey: string;
   costEntries?: TranscriptionCostEntry[];
+  queue?: QueueSnapshot;
 }
 
 const saveRoot = "~/Documents/WakeNote";
@@ -307,13 +310,21 @@ function transcriptFromSeed(now: Date, seed: CaptureSeed): RecentTranscript {
 
 /** Marks the models a demo user would plausibly have on disk. */
 function fixtureModels(): ModelDescriptor[] {
-  const installed = new Set(["whisper-medium", "whisper-turbo", "sensevoice-small"]);
+  const installed = new Set([
+    "whisper-medium",
+    "whisper-turbo",
+    "sensevoice-small",
+  ]);
   return mockModels().map((model) =>
     installed.has(model.id) ? { ...model, status: "installed" } : model,
   );
 }
 
-function usage(promptTokens: number, completionTokens: number, requests: number) {
+function usage(
+  promptTokens: number,
+  completionTokens: number,
+  requests: number,
+) {
   return {
     request_count: requests,
     prompt_tokens: promptTokens,
@@ -433,11 +444,24 @@ function fixtureRuns(
     iteration: 2,
     max_iterations: 3,
     message: "근거 표와 본문의 시각 표기를 맞추는 중",
-    detail: "1회차 평가에서 Chronological Details의 시각이 본문과 어긋난다는 지적이 있었습니다.",
+    detail:
+      "1회차 평가에서 Chronological Details의 시각이 본문과 어긋난다는 지적이 있었습니다.",
     error: null,
     progress: [
-      progressEvent(inFlightRunId, "preparing", "선택한 트랜스크립트를 정리했습니다", 0, 3),
-      progressEvent(inFlightRunId, "generating", "1회차 초안을 작성했습니다", 1, 3),
+      progressEvent(
+        inFlightRunId,
+        "preparing",
+        "선택한 트랜스크립트를 정리했습니다",
+        0,
+        3,
+      ),
+      progressEvent(
+        inFlightRunId,
+        "generating",
+        "1회차 초안을 작성했습니다",
+        1,
+        3,
+      ),
       progressEvent(
         inFlightRunId,
         "evaluating",
@@ -446,7 +470,13 @@ function fixtureRuns(
         3,
         "근거 표의 시각이 본문과 어긋납니다. 두 곳을 맞춰야 합니다.",
       ),
-      progressEvent(inFlightRunId, "refining", "지적된 부분을 수정하고 있습니다", 2, 3),
+      progressEvent(
+        inFlightRunId,
+        "refining",
+        "지적된 부분을 수정하고 있습니다",
+        2,
+        3,
+      ),
     ],
     model: fixtureModel,
     selected_count: 5,
@@ -476,9 +506,27 @@ function fixtureRuns(
     detail: null,
     error: "OpenRouter returned 429 Too Many Requests. Retry after 32s.",
     progress: [
-      progressEvent(failedRunId, "preparing", "선택한 트랜스크립트를 정리했습니다", 0, 3),
-      progressEvent(failedRunId, "generating", "1회차 초안을 요청했습니다", 1, 3),
-      progressEvent(failedRunId, "failed", "OpenRouter 요청이 실패했습니다", 1, 3),
+      progressEvent(
+        failedRunId,
+        "preparing",
+        "선택한 트랜스크립트를 정리했습니다",
+        0,
+        3,
+      ),
+      progressEvent(
+        failedRunId,
+        "generating",
+        "1회차 초안을 요청했습니다",
+        1,
+        3,
+      ),
+      progressEvent(
+        failedRunId,
+        "failed",
+        "OpenRouter 요청이 실패했습니다",
+        1,
+        3,
+      ),
     ],
     model: fixtureModel,
     selected_count: 2,
@@ -624,6 +672,129 @@ function fixtureMeetings(now: Date): MeetingDetail[] {
   ];
 }
 
+/**
+ * A queue with every state: failures that need the person, one running job, two
+ * waiting, and the finished captures that own the sample transcripts.
+ */
+function fixtureQueue(now: Date): QueueSnapshot {
+  const issue = (
+    severity: "warning" | "error",
+    code: NonNullable<QueueJob["issue"]>["code"],
+    message: string,
+    minutesAgo: number,
+  ): Partial<QueueJob> => ({
+    status: severity === "error" ? "failed" : "completed",
+    error: severity === "error" ? message : null,
+    issue: {
+      severity,
+      code,
+      message,
+      occurred_at: new Date(now.getTime() - minutesAgo * 60_000).toISOString(),
+    },
+  });
+  const capture = (
+    daysAgo: number,
+    time: CaptureSeed["time"],
+    patch: Partial<QueueJob>,
+  ): Partial<QueueJob> => {
+    const date = captureDate(now, { daysAgo, time, text: "" });
+    return {
+      audio_path: `${saveRoot}/${dayFolder(date)}/${recordingBasename(date)}.m4a`,
+      ...patch,
+    };
+  };
+  const imported = (
+    daysAgo: number,
+    fileName: string,
+    patch: Partial<QueueJob>,
+  ): Partial<QueueJob> => ({
+    audio_path: `${saveRoot}/uploaded/${dayFolder(shiftDays(now, daysAgo))}/${fileName}`,
+    activity_kind: "imported_audio",
+    ...patch,
+  });
+  const finished = captureSeeds.map((seed) =>
+    capture(seed.daysAgo, seed.time, {
+      status: "completed",
+      activity_kind:
+        seed.sourceLabel === "dictation" ? "dictation" : "live_transcription",
+      model_id:
+        seed.sourceLabel === "dictation" ? "whisper-turbo" : "whisper-medium",
+    }),
+  );
+  const jobs = [
+    ...finished,
+    capture(1, [18, 2, 40], {
+      ...issue(
+        "warning",
+        "low_confidence",
+        "Low-confidence transcript",
+        60 * 15,
+      ),
+      activity_kind: "live_transcription",
+    }),
+    capture(0, [8, 41, 9], {
+      status: "skipped",
+      activity_kind: "live_transcription",
+      is_read: true,
+    }),
+    capture(0, [8, 52, 30], {
+      status: "cancelled",
+      error: "cancelled by user",
+      activity_kind: "live_transcription",
+      is_read: true,
+    }),
+    capture(2, [17, 20, 5], {
+      ...issue(
+        "error",
+        "transport",
+        "error sending request for url: connection closed before message completed",
+        60 * 40,
+      ),
+      activity_kind: "live_transcription",
+      model_id: "openai-gpt-transcribe",
+      is_read: true,
+    }),
+    imported(0, "customer-interview-onboarding.m4a", {
+      ...issue(
+        "error",
+        "rate_limit",
+        "OpenAI returned 429 Too Many Requests. Retry after 32s.",
+        24,
+      ),
+      model_id: "openai-gpt-transcribe",
+    }),
+    capture(0, [9, 20, 17], {
+      ...issue(
+        "error",
+        "authentication",
+        "OpenAI returned 401 Unauthorized: incorrect API key provided",
+        52,
+      ),
+      activity_kind: "dictation",
+      model_id: "openai-gpt-transcribe",
+    }),
+    imported(0, "quarterly-review.wav", { status: "running" }),
+    imported(0, "design-critique-2.m4a", { status: "pending" }),
+    capture(0, [10, 9, 51], {
+      status: "pending",
+      activity_kind: "live_transcription",
+    }),
+  ].map((job, index): QueueJob => ({
+    id: index + 1,
+    audio_path: "",
+    model_id: "whisper-medium",
+    status: "completed",
+    error: null,
+    ...job,
+  }));
+  return {
+    jobs,
+    pending_count: 2,
+    running_count: 1,
+    failed_count: jobs.filter((job) => job.status === "failed").length,
+  };
+}
+
 /** Sample content for the browser preview, anchored to `now` so it stays current. */
 export function devFixtures(now: Date = new Date()): DevFixtures {
   const reports = fixtureReports(now);
@@ -639,6 +810,12 @@ export function devFixtures(now: Date = new Date()): DevFixtures {
       dictation_bubble_background_opacity: 88,
       openrouter_model: fixtureModel,
       threshold_dbfs: -44,
+      live_transcription_webhook: {
+        enabled: true,
+        endpoint_url: "https://example.com/hook",
+        payload_format: "json",
+        auto_delete_history: true,
+      },
     },
     models: fixtureModels(),
     transcripts: captureSeeds.map((seed) => transcriptFromSeed(now, seed)),
@@ -646,6 +823,7 @@ export function devFixtures(now: Date = new Date()): DevFixtures {
     runs: fixtureRuns(now, reports),
     meetings: fixtureMeetings(now),
     costEntries: fixtureCosts(now),
+    queue: fixtureQueue(now),
     openrouterApiKey: "sk-or-browser-preview",
     openaiApiKey: "sk-openai-browser-preview",
   };

@@ -1,20 +1,25 @@
-import { Page } from "@/components/shell/Page";
 import {
-  Ban,
-  CheckCheck,
-  ChevronLeft,
-  ChevronRight,
-  FileAudio,
-  FolderOpen,
-  FolderInput,
-  ListFilter,
+  CheckCheckIcon,
+  CircleCheckIcon,
+  EllipsisIcon,
+  FileAudioIcon,
+  FolderSearchIcon,
   ListChecksIcon,
-  Play,
-  RotateCw,
-  SkipForward,
-  Trash2,
+  PlayIcon,
+  SearchXIcon,
+  SquareIcon,
 } from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
+import {
+  memo,
+  type ReactNode,
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { AudioPlayer } from "@/components/audio/AudioPlayer";
+import { Page } from "@/components/shell/Page";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,315 +29,69 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
-} from "./ui/alert-dialog";
-import { Button } from "./ui/button";
-import { Checkbox } from "./ui/checkbox";
-import { EmptyState } from "./ui/empty-state";
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "./ui/select";
-import { StatusBadge } from "./ui/status-badge";
-import { formatModelLabel, modelSupportsReprocessing } from "../lib/models";
-import { queueStatsCellTone } from "../lib/status-summary";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { EmptyState } from "@/components/ui/empty-state";
+import { needsAttention } from "@/lib/activity-attention";
 import {
-  activityAttentionAt,
-  activityJobPresentation,
-  countUnreadActivityOutcomes,
-  isActivityAttentionOutcome,
-  isRecentUnreadWarning,
-  isReprocessableActivityJob,
-  isReprocessableActivityStatus,
-} from "../lib/activity-attention";
+  ACTIVITY_KIND_LABELS,
+  type ActivityFilters,
+  type ActivityOrder,
+  type ActivityView,
+  activityDayForJob,
+  activityKindForJob,
+  activitySections,
+  activitySummary,
+  canRetry,
+  DEFAULT_ACTIVITY_FILTERS,
+  groupActivityByDay,
+  historySpansDays,
+  nearestDay,
+  pageOf,
+  processNextBlocker,
+  reprocessingModels,
+  transcriptPathForJob,
+} from "@/lib/activity-queue";
+import { dayLabel } from "@/lib/day-label";
+import { formatModelLabel } from "@/lib/models";
 import {
-  fileUrlFromPath,
   audioPathBasename,
-  formatAudioPathLabel,
-  groupQueueJobsByDay,
-  queueDayBreakdown,
-  queueJobSidecarPath,
-  queueStatsBanner,
-  transcriptDayFromAudioPath,
-} from "../lib/transcript-history";
+  transcriptSourceLabel,
+} from "@/lib/transcript-history";
 import type {
   ModelDescriptor,
   QueueJob,
-  QueueActivityKind,
-  QueueJobStatus,
   QueueSnapshot,
-} from "../lib/types";
-import { ActivityAudioPlayer } from "./activity/ActivityAudioPlayer";
-import { ModelSelectGroups } from "./ModelSelectGroups";
+  RecentTranscript,
+} from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { ActivityFilterBar } from "./activity/ActivityFilterBar";
+import { ActivityRow } from "./activity/ActivityRow";
+import {
+  ActivitySelectionBar,
+  useReprocessingModel,
+} from "./activity/ActivitySelection";
+import { Pager } from "./activity/Pager";
+import type { ActivityRowActions } from "./activity/types";
+import { useDayTranscripts } from "./activity/use-day-transcripts";
+import { useRowSelection } from "./activity/use-row-selection";
 import {
   addDays,
   DatePagePicker,
   formatLocalDay,
-  type HistorySortOrder,
-  isYearMonthDayLabel,
   weekStartFor,
 } from "./DatePagePicker";
 
-export const ACTIVITY_PAGE_SIZE = 50;
-const REPROCESSING_MODEL_STORAGE_KEY = "wakenote.activity.reprocessing-model";
-export type ActivityView = "all" | "issues" | "attention" | "resolved";
-export type ActivityKindFilter = "all" | QueueActivityKind;
-export type ActivityStatusFilter = "hide_successful" | "all" | QueueJobStatus;
+/** Rows of a section that is not the one being paged. */
+const PREVIEW_SIZE = 5;
 
-export interface ActivityFilters {
-  modelId: string;
-  kind: ActivityKindFilter;
-  status: ActivityStatusFilter;
-}
-
-export const DEFAULT_ACTIVITY_FILTERS: ActivityFilters = {
-  modelId: "all",
-  kind: "all",
-  status: "hide_successful",
-};
-
-export function activityKindForJob(job: QueueJob): QueueActivityKind {
-  if (job.activity_kind) {
-    return job.activity_kind;
-  }
-  if (/(?:^|[\\/])uploaded(?:[\\/]|$)/i.test(job.audio_path)) {
-    return "imported_audio";
-  }
-  if (/(?:^|[-_])dictation(?:[-_.]|$)/i.test(job.audio_path)) {
-    return "dictation";
-  }
-  return "other";
-}
-
-export function activityKindLabel(kind: QueueActivityKind): string {
-  switch (kind) {
-    case "dictation":
-      return "Dictation";
-    case "live_transcription":
-      return "Live transcription";
-    case "imported_audio":
-      return "Imported audio";
-    case "other":
-      return "Other";
-  }
-}
-
-export function filterActivityJobs(
-  jobs: QueueJob[],
-  view: ActivityView,
-  filters: ActivityFilters = DEFAULT_ACTIVITY_FILTERS,
-): QueueJob[] {
-  const viewedJobs = jobs.filter((job) => {
-    if (view === "all") {
-      return true;
-    }
-    if (!isActivityAttentionOutcome(job)) {
-      return false;
-    }
-    if (view === "attention") {
-      return job.is_read !== true;
-    }
-    if (view === "resolved") {
-      return job.is_read === true;
-    }
-    // "issues" keeps every outcome regardless of read state.
-    return true;
-  });
-
-  return viewedJobs.filter((job) => {
-    if (filters.modelId !== "all" && job.model_id !== filters.modelId) {
-      return false;
-    }
-    if (filters.kind !== "all" && activityKindForJob(job) !== filters.kind) {
-      return false;
-    }
-    if (filters.status === "all") {
-      return true;
-    }
-    if (filters.status === "hide_successful") {
-      return job.status !== "completed" || isActivityAttentionOutcome(job);
-    }
-    return job.status === filters.status;
-  });
-}
-
-export function isReprocessableJob(job: QueueJob): boolean {
-  return isReprocessableActivityJob(job);
-}
-
-export function reprocessingModels(
-  models: ModelDescriptor[],
-): ModelDescriptor[] {
-  return models.filter(
-    (model) =>
-      ["ready", "installed", "unloaded"].includes(model.status) &&
-      modelSupportsReprocessing(model),
-  );
-}
-
-export function preferredReprocessingModelId(
-  models: ModelDescriptor[],
-  selectedModelId: string,
-): string {
-  const available = reprocessingModels(models);
-  const sonioxAsync = available.find((model) => model.id === "soniox-async-v5");
-  if (sonioxAsync) return sonioxAsync.id;
-  return available.some((model) => model.id === selectedModelId)
-    ? selectedModelId
-    : (available[0]?.id ?? "");
-}
-
-export function activityPage(
-  jobs: QueueJob[],
-  requestedPage: number,
-  pageSize = ACTIVITY_PAGE_SIZE,
-  sortOrder: HistorySortOrder = "newest",
-) {
-  const groups = groupQueueJobsByDay(jobs);
-  const orderedJobs =
-    sortOrder === "newest"
-      ? groups.flatMap((group) => [...group.entries].reverse())
-      : [...groups].reverse().flatMap((group) => group.entries);
-  const total = orderedJobs.length;
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const page = Math.min(Math.max(1, Math.floor(requestedPage)), pageCount);
-  const offset = (page - 1) * pageSize;
-  const pageJobs = orderedJobs.slice(offset, offset + pageSize);
-
-  return {
-    jobs: pageJobs,
-    page,
-    pageCount,
-    rangeStart: total === 0 ? 0 : offset + 1,
-    rangeEnd: offset + pageJobs.length,
-    total,
-  };
-}
-
-export function activityDayForJob(job: QueueJob, fallbackDay: string): string {
-  const day = transcriptDayFromAudioPath(job.audio_path);
-  return isYearMonthDayLabel(day) ? day : fallbackDay;
-}
-
-// Keeps the order activityPage already produced and only inserts day headings,
-// so an all-dates page still reads newest-first or oldest-first as chosen.
-function groupActivityJobsByDay(
-  jobs: QueueJob[],
-  fallbackDay: string,
-): Array<{ day: string; entries: QueueJob[] }> {
-  const groups = new Map<string, QueueJob[]>();
-  for (const job of jobs) {
-    const day = activityDayForJob(job, fallbackDay);
-    const entries = groups.get(day);
-    if (entries) {
-      entries.push(job);
-    } else {
-      groups.set(day, [job]);
-    }
-  }
-  return [...groups].map(([day, entries]) => ({ day, entries }));
-}
-
-const AUDIO_NOT_KEPT = "Audio was not kept";
-
-export function queueJobActionState(status: QueueJobStatus) {
-  return {
-    canRetry: isReprocessableActivityStatus(status),
-    canSkip:
-      status === "pending" || status === "failed" || status === "cancelled",
-  };
-}
-
-export function queueToolbarActionState(
-  queue: Pick<QueueSnapshot, "pending_count" | "running_count">,
-  canProcessTranscription: boolean,
-) {
-  return {
-    canProcessNext:
-      canProcessTranscription &&
-      queue.pending_count > 0 &&
-      queue.running_count === 0,
-    canCancelCurrent: queue.running_count > 0,
-  };
-}
-
-export function processNextDisabledReason(
-  queue: Pick<QueueSnapshot, "pending_count" | "running_count">,
-  canProcessTranscription: boolean,
-): string | null {
-  if (
-    canProcessTranscription &&
-    queue.pending_count > 0 &&
-    queue.running_count === 0
-  ) {
-    return null;
-  }
-  if (queue.running_count > 0) {
-    return "A job is already running";
-  }
-  if (queue.pending_count === 0) {
-    return "No pending jobs";
-  }
-  return "Transcription unavailable";
-}
-
-export function cancelCurrentDisabledReason(
-  queue: Pick<QueueSnapshot, "running_count">,
-): string | null {
-  if (queue.running_count > 0) {
-    return null;
-  }
-  return "No running job to cancel";
-}
-
-export function queueJobRetryDisabledReason(
-  status: QueueJobStatus,
-): string | null {
-  if (queueJobActionState(status).canRetry) {
-    return null;
-  }
-  if (status === "running") {
-    return "Job is still running";
-  }
-  return "Job has not run yet";
-}
-
-export function queueJobSkipDisabledReason(
-  status: QueueJobStatus,
-): string | null {
-  if (queueJobActionState(status).canSkip) {
-    return null;
-  }
-  if (status === "running") {
-    return "Job is still running";
-  }
-  if (status === "completed") {
-    return "Job already completed";
-  }
-  return "Job already skipped";
-}
-
-export function QueuePanel({
-  queue,
-  models,
-  selectedModelId,
-  canProcessTranscription,
-  nowMs,
-  onImportAudioFiles,
-  onEnqueueBacklog,
-  onMarkAllRead,
-  onCancelCurrent,
-  onCancelJob = () => {},
-  onProcessNext,
-  onRetry,
-  onSkip,
-  onOpenFolder = () => {},
-  onTrash = async () => [],
-  onReprocess,
-}: {
+interface QueuePanelProps {
   queue: QueueSnapshot;
   models: ModelDescriptor[];
   selectedModelId: string;
@@ -349,951 +108,789 @@ export function QueuePanel({
   onOpenFolder?: (path: string) => void;
   onTrash?: (ids: number[]) => Promise<number[]>;
   onReprocess: (ids: number[], modelId: string) => Promise<boolean>;
-}) {
-  const todayDay = formatLocalDay(new Date(nowMs));
-  const [requestedPage, setRequestedPage] = useState(1);
-  const [activeDay, setActiveDay] = useState(todayDay);
-  const [viewWeekStart, setViewWeekStart] = useState<string | null>(null);
-  const [sortOrder, setSortOrder] = useState<HistorySortOrder>("newest");
-  const [activityView, setActivityView] = useState<ActivityView>("attention");
-  const [activityFilters, setActivityFilters] = useState<ActivityFilters>(
-    DEFAULT_ACTIVITY_FILTERS,
-  );
-  const [selectedJobIds, setSelectedJobIds] = useState<Set<number>>(
-    () => new Set(),
-  );
-  const [requestedReprocessingModelId, setRequestedReprocessingModelId] =
-    useState(() => {
-      try {
-        return (
-          window.localStorage.getItem(REPROCESSING_MODEL_STORAGE_KEY) ?? ""
-        );
-      } catch {
-        return "";
-      }
-    });
+}
 
-  const handleReprocessingModelChange = (modelId: string) => {
-    setRequestedReprocessingModelId(modelId);
-    try {
-      // Persist explicit choices only; a temporarily unavailable model must
-      // not lose its preference to the fallback shown by a snapshot update.
-      window.localStorage.setItem(REPROCESSING_MODEL_STORAGE_KEY, modelId);
-    } catch {
-      // Keep the choice for this visit when browser storage is unavailable.
-    }
+function stableActions(latest: { readonly current: QueuePanelProps }) {
+  return {
+    importAudio: () => latest.current.onImportAudioFiles(),
+    enqueueBacklog: () => latest.current.onEnqueueBacklog(),
+    markAllRead: () => latest.current.onMarkAllRead(),
+    cancelCurrent: () => latest.current.onCancelCurrent(),
+    cancelJob: (id: number) => latest.current.onCancelJob?.(id),
+    processNext: () => latest.current.onProcessNext(),
+    retry: (id: number) => latest.current.onRetry(id),
+    skip: (id: number) => latest.current.onSkip(id),
+    openFolder: (path: string) => latest.current.onOpenFolder?.(path),
+    trash: async (ids: number[]) => (await latest.current.onTrash?.(ids)) ?? [],
+    reprocess: (ids: number[], modelId: string) =>
+      latest.current.onReprocess(ids, modelId),
   };
+}
 
-  const [reprocessing, setReprocessing] = useState(false);
+/**
+ * The app renders this on every status change with new callbacks. The screen
+ * below only sees values that matter to it, so it stays still meanwhile.
+ */
+export function QueuePanel(props: QueuePanelProps) {
+  const latest = useRef(props);
+  latest.current = props;
+  const [actions] = useState(() => stableActions(latest));
+  return (
+    <ActivityScreen
+      queue={props.queue}
+      models={props.models}
+      selectedModelId={props.selectedModelId}
+      canProcessTranscription={props.canProcessTranscription}
+      today={formatLocalDay(new Date(props.nowMs))}
+      actions={actions}
+    />
+  );
+}
+
+const ActivityScreen = memo(function ActivityScreen({
+  queue,
+  models,
+  selectedModelId,
+  canProcessTranscription,
+  today,
+  actions,
+}: Pick<
+  QueuePanelProps,
+  "queue" | "models" | "selectedModelId" | "canProcessTranscription"
+> & {
+  /** Local `YYYY-MM-DD`. */
+  today: string;
+  actions: ReturnType<typeof stableActions>;
+}) {
+  const { jobs } = queue;
+  const listId = useId();
+  const [view, setView] = useState<ActivityView>("all");
+  const [filters, setFilters] = useState(DEFAULT_ACTIVITY_FILTERS);
+  const [order, setOrder] = useState<ActivityOrder>("newest");
+  const [requestedPage, setRequestedPage] = useState(1);
+  /** Null follows today, also past midnight. */
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const [week, setWeek] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [player, setPlayer] = useState<{
+    job: QueueJob;
+    paused: boolean;
+  } | null>(null);
+  const [backlogAsked, setBacklogAsked] = useState(false);
+  const [trashAsked, setTrashAsked] = useState<number[] | null>(null);
   const [trashing, setTrashing] = useState(false);
-  const [playingJob, setPlayingJob] = useState<QueueJob | null>(null);
-  const toolbarActions = queueToolbarActionState(
-    queue,
-    canProcessTranscription,
-  );
-  const processNextReason = processNextDisabledReason(
-    queue,
-    canProcessTranscription,
-  );
-  const cancelCurrentReason = cancelCurrentDisabledReason(queue);
-  const filteredJobs = filterActivityJobs(
-    queue.jobs,
-    activityView,
-    activityFilters,
-  );
-  const availableDays = new Set<string>([todayDay]);
-  for (const job of queue.jobs) {
-    const day = activityDayForJob(job, todayDay);
-    if (day <= todayDay) {
-      availableDays.add(day);
-    }
-  }
-  const effectiveActiveDay = availableDays.has(activeDay)
-    ? activeDay
-    : todayDay;
-  const earliestDay =
-    [...availableDays].filter(isYearMonthDayLabel).sort()[0] ?? todayDay;
-  // Issue views review outcomes rather than a day's work, so they ignore the
-  // date page and gather every matching warning and error instead.
-  const spansAllDays = activityView !== "all";
-  const scopedJobs = spansAllDays
-    ? filteredJobs
-    : filteredJobs.filter(
-        (job) => activityDayForJob(job, todayDay) === effectiveActiveDay,
-      );
-  const pagination = activityPage(
-    scopedJobs,
-    requestedPage,
-    ACTIVITY_PAGE_SIZE,
-    sortOrder,
-  );
-  const groupedJobs = spansAllDays
-    ? groupActivityJobsByDay(pagination.jobs, todayDay)
-    : [{ day: effectiveActiveDay, entries: pagination.jobs }];
-  const effectiveWeekStart = viewWeekStart ?? weekStartFor(effectiveActiveDay);
-  const statsBanner = queueStatsBanner(queue);
-  const activeAttention = activityAttentionAt(queue.jobs, nowMs);
-  const unreadOutcomeCount = countUnreadActivityOutcomes(queue.jobs);
-  const issueOutcomeCount = filterActivityJobs(queue.jobs, "issues", {
-    ...DEFAULT_ACTIVITY_FILTERS,
-    status: "all",
-  }).length;
-  const resolvedOutcomeCount = filterActivityJobs(queue.jobs, "resolved", {
-    ...DEFAULT_ACTIVITY_FILTERS,
-    status: "all",
-  }).length;
-  const visibleAllCount = filterActivityJobs(queue.jobs, "all").length;
-  const modelFilterOptions = Array.from(
-    new Set(queue.jobs.map((job) => job.model_id)),
-  ).sort((left, right) =>
-    formatModelLabel(left, models).localeCompare(
-      formatModelLabel(right, models),
-    ),
-  );
-  const filtersAreDefault =
-    activityFilters.modelId === DEFAULT_ACTIVITY_FILTERS.modelId &&
-    activityFilters.kind === DEFAULT_ACTIVITY_FILTERS.kind &&
-    activityFilters.status === DEFAULT_ACTIVITY_FILTERS.status;
-  const availableReprocessingModels = reprocessingModels(models);
-  const preferredModelId = preferredReprocessingModelId(
-    models,
+  const [reprocessing, setReprocessing] = useState(false);
+  const pagedRef = useRef<HTMLElement>(null);
+  const menuRef = useRef<HTMLButtonElement>(null);
+
+  const available = useMemo(() => reprocessingModels(models), [models]);
+  const [modelId, setModelId] = useReprocessingModel(
+    available,
     selectedModelId,
   );
-  const reprocessingModelId = availableReprocessingModels.some(
-    (model) => model.id === requestedReprocessingModelId,
-  )
-    ? requestedReprocessingModelId
-    : preferredModelId;
-  const filteredReprocessableJobs = scopedJobs.filter(isReprocessableJob);
-  const filteredReprocessableIds = filteredReprocessableJobs.map(
-    (job) => job.id,
-  );
-  const filteredSelectableIds = scopedJobs.map((job) => job.id);
-  const selectedIds = filteredSelectableIds.filter((id) =>
-    selectedJobIds.has(id),
-  );
-  const selectedReprocessableIds = filteredReprocessableIds.filter((id) =>
-    selectedJobIds.has(id),
-  );
-  const hasSelectableJobs = queue.jobs.length > 0;
-  const hasReprocessableJobs = queue.jobs.some(isReprocessableJob);
-  const allMatchingSelected =
-    filteredSelectableIds.length > 0 &&
-    filteredSelectableIds.every((id) => selectedJobIds.has(id));
-  const someMatchingSelected = filteredSelectableIds.some((id) =>
-    selectedJobIds.has(id),
-  );
-  const activityViews: Array<{
-    id: ActivityView;
-    label: string;
-    count: number;
-  }> = [
-    { id: "all", label: "Visible", count: visibleAllCount },
-    { id: "issues", label: "Warnings & errors", count: issueOutcomeCount },
-    { id: "attention", label: "Needs attention", count: unreadOutcomeCount },
-    { id: "resolved", label: "Resolved", count: resolvedOutcomeCount },
-  ];
-  const emptyCopy = activityEmptyCopy();
 
-  function activityEmptyCopy(): { title: string; description: string } {
-    if (activityView === "issues") {
-      return {
-        title: "No warnings or errors",
-        description:
-          "Every transcription job on every date finished without an issue.",
-      };
-    }
-    if (activityView === "attention") {
-      return {
-        title: "No jobs need attention",
-        description:
-          "New warnings, errors, cancelled, or skipped outcomes will appear here.",
-      };
-    }
-    if (activityView === "resolved") {
-      return {
-        title: "No resolved issues",
-        description:
-          "Outcomes marked as resolved remain available here for review.",
-      };
-    }
-    if (scopedJobs.length === 0 && queue.jobs.length > 0) {
-      return {
-        title: `No Activity for ${effectiveActiveDay}`,
-        description:
-          filteredJobs.length === 0
-            ? "Change a model, type, or status filter to show more transcription jobs."
-            : "Choose another date above to review matching transcription jobs.",
-      };
-    }
-    return {
-      title: "No queued transcription jobs",
-      description:
-        "Captures queue here automatically when transcription is on. You can also import audio files or scan the save folder for a backlog.",
-    };
-  }
+  const day = pickedDay ?? today;
+  const spansDays = historySpansDays(filters.status);
+  const sections = useMemo(
+    () => activitySections(jobs, filters, order, today),
+    [jobs, filters, order, today],
+  );
+  const days = useMemo(
+    () => new Set(sections.history.map((job) => activityDayForJob(job, today))),
+    [sections.history, today],
+  );
+  const history = useMemo(
+    () =>
+      spansDays
+        ? sections.history
+        : sections.history.filter(
+            (job) => activityDayForJob(job, today) === day,
+          ),
+    [day, sections.history, spansDays, today],
+  );
 
-  function updateActivityFilters(patch: Partial<ActivityFilters>) {
-    setActivityFilters((current) => ({ ...current, ...patch }));
+  // One section is read page by page. The others only preview their first rows.
+  const paged =
+    view === "attention"
+      ? "attention"
+      : filters.status === "pending" || filters.status === "running"
+        ? "active"
+        : "history";
+  const page = useMemo(
+    () => pageOf({ ...sections, history }[paged], requestedPage),
+    [history, paged, requestedPage, sections],
+  );
+  const shown = {
+    attention:
+      paged === "attention"
+        ? page.items
+        : sections.attention.slice(0, PREVIEW_SIZE),
+    active:
+      view === "attention"
+        ? []
+        : paged === "active"
+          ? page.items
+          : sections.active.slice(0, PREVIEW_SIZE),
+    history: paged === "history" ? page.items : [],
+  };
+
+  const matching = useMemo(
+    () =>
+      (view === "attention"
+        ? sections.attention
+        : [...sections.attention, ...sections.active, ...history]
+      ).map((job) => job.id),
+    [history, sections, view],
+  );
+  const selection = useRowSelection(
+    matching,
+    [...shown.attention, ...shown.active, ...shown.history].map(
+      (job) => job.id,
+    ),
+  );
+  const rerunnable = useMemo(() => {
+    const ids = new Set(jobs.filter(canRetry).map((job) => job.id));
+    return selection.selectedIds.filter((id) => ids.has(id));
+  }, [jobs, selection.selectedIds]);
+
+  const transcriptDay = paged === "history" && !spansDays ? day : null;
+  const completedThatDay = useMemo(
+    () =>
+      jobs.filter(
+        (job) =>
+          job.status === "completed" && activityDayForJob(job, today) === day,
+      ).length,
+    [day, jobs, today],
+  );
+  const transcripts = useDayTranscripts(transcriptDay, completedThatDay);
+
+  const queueModels = useMemo(
+    () =>
+      [...new Set(jobs.map((job) => job.model_id))]
+        .map((id) => ({ id, label: formatModelLabel(id, models) }))
+        .sort((left, right) => left.label.localeCompare(right.label)),
+    [jobs, models],
+  );
+  const filtered =
+    filters.kind !== "all" ||
+    filters.status !== "all" ||
+    filters.modelId !== "all";
+
+  const jobsRef = useRef(jobs);
+  jobsRef.current = jobs;
+  const { toggle: toggleSelected, clear: clearSelection } = selection;
+  const rowActions = useMemo<ActivityRowActions>(
+    () => ({
+      toggleOpen: (id) => setOpenId((current) => (current === id ? null : id)),
+      toggleSelected,
+      play: (id) => {
+        const job = jobsRef.current.find((candidate) => candidate.id === id);
+        if (!job) return;
+        setPlayer((current) =>
+          current?.job.id === id
+            ? { ...current, paused: !current.paused }
+            : { job, paused: false },
+        );
+      },
+      retry: actions.retry,
+      skip: actions.skip,
+      cancel: actions.cancelJob,
+      reprocess: (id, model) => void actions.reprocess([id], model),
+      reveal: actions.openFolder,
+      trash: (id) => setTrashAsked([id]),
+    }),
+    [actions, toggleSelected],
+  );
+
+  /** A different list starts at its first page with nothing selected. */
+  const restart = useCallback(() => {
     setRequestedPage(1);
-    setSelectedJobIds(new Set());
-  }
+    setOpenId(null);
+    clearSelection();
+  }, [clearSelection]);
+  const changeFilters = (patch: Partial<ActivityFilters>) => {
+    setFilters((current) => ({ ...current, ...patch }));
+    restart();
+  };
+  const clearFilters = () => {
+    setFilters(DEFAULT_ACTIVITY_FILTERS);
+    setOrder("newest");
+    restart();
+  };
+  const changeView = (next: ActivityView) => {
+    setView(next);
+    restart();
+  };
+  const changeDay = (next: string) => {
+    setPickedDay(next === today ? null : next);
+    setWeek(null);
+    restart();
+  };
 
-  function handleSelectDay(day: string) {
-    setActiveDay(day);
-    setViewWeekStart(null);
-    setRequestedPage(1);
-    setSelectedJobIds(new Set());
-  }
-
-  function handleSortOrderChange(nextOrder: HistorySortOrder) {
-    setSortOrder(nextOrder);
-    setRequestedPage(1);
-    setSelectedJobIds(new Set());
-  }
-
-  function setJobSelected(id: number, checked: boolean) {
-    setSelectedJobIds((current) => {
-      const next = new Set(current);
-      if (checked) {
-        next.add(id);
-      } else {
-        next.delete(id);
-      }
-      return next;
-    });
-  }
-
-  function setAllMatchingSelected(checked: boolean) {
-    setSelectedJobIds((current) => {
-      const next = new Set(current);
-      for (const id of filteredSelectableIds) {
-        if (checked) {
-          next.add(id);
-        } else {
-          next.delete(id);
-        }
-      }
-      return next;
-    });
-  }
-
-  async function handleReprocess() {
-    if (
-      selectedReprocessableIds.length === 0 ||
-      !reprocessingModelId ||
-      reprocessing
-    ) {
-      return;
-    }
+  async function reprocessSelected() {
+    if (rerunnable.length === 0 || !modelId || reprocessing) return;
     setReprocessing(true);
     try {
-      if (await onReprocess(selectedReprocessableIds, reprocessingModelId)) {
-        setSelectedJobIds((current) => {
-          const next = new Set(current);
-          for (const id of selectedReprocessableIds) {
-            next.delete(id);
-          }
-          return next;
-        });
+      if (await actions.reprocess(rerunnable, modelId)) {
+        selection.deselect(rerunnable);
       }
     } finally {
       setReprocessing(false);
     }
   }
 
-  async function handleTrashIds(ids: number[]) {
-    if (ids.length === 0 || trashing) {
-      return;
-    }
+  async function moveToTrash(ids: number[]) {
     setTrashing(true);
     try {
-      const removedIds = await onTrash(ids);
-      const removed = new Set(removedIds);
-      setSelectedJobIds((current) => {
-        const next = new Set(current);
-        for (const id of removed) {
-          next.delete(id);
-        }
-        return next;
-      });
-      if (playingJob && removed.has(playingJob.id)) {
-        setPlayingJob(null);
-      }
+      const removed = await actions.trash(ids);
+      setPlayer((current) =>
+        current && removed.includes(current.job.id) ? null : current,
+      );
     } finally {
       setTrashing(false);
     }
   }
 
-  async function handleTrash() {
-    await handleTrashIds(selectedIds);
-  }
-
-  function queueSummaryCellTone(status: string, count: number) {
-    if (count === 0) {
-      return undefined;
-    }
-    if (status === "warning") {
-      return queue.jobs.some((job) => isRecentUnreadWarning(job, nowMs))
-        ? "warning"
-        : undefined;
-    }
-    if (status === "error") {
-      return activeAttention?.tone === "danger" ? "danger" : undefined;
-    }
-    return queueStatsCellTone(status);
-  }
+  const row = (job: QueueJob, withDay: boolean) => {
+    const transcript = transcripts.get(transcriptPathForJob(job) ?? "");
+    return (
+      <ActivityRow
+        key={job.id}
+        job={job}
+        dayText={
+          withDay ? shortDay(activityDayForJob(job, today), today) : undefined
+        }
+        name={jobName(job, transcript)}
+        text={transcript?.text ?? null}
+        modelLabel={formatModelLabel(job.model_id, models)}
+        models={available}
+        selected={selection.picked.has(job.id)}
+        selecting={selection.selectedIds.length > 0}
+        open={openId === job.id}
+        playing={player?.job.id === job.id && !player.paused}
+        actions={rowActions}
+      />
+    );
+  };
+  const pager = (
+    <Pager
+      label="Activity"
+      {...page}
+      onPage={(next) => {
+        setRequestedPage(next);
+        setOpenId(null);
+        pagedRef.current?.scrollIntoView?.({ block: "start" });
+      }}
+    />
+  );
+  const blocker = processNextBlocker(queue, canProcessTranscription);
+  const summary = activitySummary(queue);
+  const runningOutOfView =
+    queue.running_count > 0 &&
+    !shown.active.some((job) => job.status === "running");
+  const importButton = (variant: "outline" | "default") => (
+    <Button type="button" variant={variant} onClick={actions.importAudio}>
+      <FileAudioIcon data-icon="inline-start" />
+      Import audio
+    </Button>
+  );
 
   return (
-    <Page slot="activity" title="Activity">
-      <div className="queue-panel">
-        <div data-slot="queue-summary" className="queue-stats">
-          {statsBanner.map(({ status, label, count, title }) => (
-            <div
-              key={status}
-              data-tone={queueSummaryCellTone(status, count)}
-              title={title || undefined}
-            >
-              <span>{label}</span>
-              <strong>{count}</strong>
-            </div>
-          ))}
-        </div>
-        <div className="toolbar">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={onImportAudioFiles}
-          >
-            <FileAudio data-icon="inline-start" />
-            Import Audio
-          </Button>
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button type="button" variant="secondary">
-                <FolderInput data-icon="inline-start" />
-                Process Backlog
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Process the entire backlog?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This will scan the full save folder and queue every supported
-                  audio file without a transcript. A large backlog may add many
-                  jobs at once.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={onEnqueueBacklog}>
-                  Process entire backlog
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={onMarkAllRead}
-            disabled={unreadOutcomeCount === 0}
-            title={
-              unreadOutcomeCount === 0
-                ? "No unresolved outcomes"
-                : `Mark ${unreadOutcomeCount} outcomes as resolved`
-            }
-          >
-            <CheckCheck data-icon="inline-start" />
-            Mark all resolved
-          </Button>
-          <Button
-            type="button"
-            onClick={onProcessNext}
-            disabled={!toolbarActions.canProcessNext}
-            title={processNextReason ?? undefined}
-          >
-            <Play data-icon="inline-start" />
-            Process Next
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={onCancelCurrent}
-            disabled={!toolbarActions.canCancelCurrent}
-            title={cancelCurrentReason ?? undefined}
-          >
-            <Ban data-icon="inline-start" />
-            Cancel Current
-          </Button>
-        </div>
-        {spansAllDays ? null : (
-          <DatePagePicker
-            activeDay={effectiveActiveDay}
-            availableDays={availableDays}
-            todayDay={todayDay}
-            weekStart={effectiveWeekStart}
-            earliestDay={earliestDay}
-            itemLabel="Activity"
-            onSelectDay={handleSelectDay}
-            onPrevWeek={() => setViewWeekStart(addDays(effectiveWeekStart, -7))}
-            onNextWeek={() => setViewWeekStart(addDays(effectiveWeekStart, 7))}
-          />
-        )}
-        <div className="queue-view-bar">
-          <div className="queue-view-bar__history">
-            <div
-              className="queue-view-tabs"
-              role="group"
-              aria-label="Activity history views"
-            >
-              {activityViews.map((view) => (
-                <Button
-                  key={view.id}
-                  type="button"
-                  size="sm"
-                  variant={activityView === view.id ? "secondary" : "ghost"}
-                  aria-pressed={activityView === view.id}
-                  onClick={() => {
-                    setActivityView(view.id);
-                    setRequestedPage(1);
-                    setSelectedJobIds(new Set());
-                  }}
-                >
-                  {view.label} <span>{view.count}</span>
-                </Button>
-              ))}
-            </div>
-            <span className="queue-view-bar__hint">
-              Resolved outcomes stay in history until reprocessed or moved to
-              Trash.
-            </span>
-          </div>
-          {hasSelectableJobs ? (
-            <div
-              className="queue-reprocess-controls"
-              aria-label="Selected Activity items"
-            >
-              <span
-                className="queue-reprocess-controls__count"
-                aria-live="polite"
+    <Page
+      slot="activity"
+      title="Activity"
+      meta={<span role="status">{summary}</span>}
+      actions={
+        <>
+          {jobs.length > 0 ? importButton("outline") : null}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                ref={menuRef}
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label="More Activity actions"
               >
-                {selectedIds.length} selected
-              </span>
-              {hasReprocessableJobs ? (
-                <>
-                  <Select
-                    value={reprocessingModelId || undefined}
-                    onValueChange={handleReprocessingModelChange}
-                    disabled={
-                      availableReprocessingModels.length === 0 || reprocessing
-                    }
-                  >
-                    <SelectTrigger size="sm" aria-label="Reprocessing model">
-                      <SelectValue placeholder="No model ready" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <ModelSelectGroups models={availableReprocessingModels} />
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => void handleReprocess()}
-                    disabled={
-                      selectedReprocessableIds.length === 0 ||
-                      !reprocessingModelId ||
-                      reprocessing
-                    }
-                    title={
-                      availableReprocessingModels.length === 0
-                        ? "No ready transcription model"
-                        : selectedReprocessableIds.length === 0
-                          ? "Select at least one rerunnable job"
-                          : `Reprocess ${selectedReprocessableIds.length} selected ${selectedReprocessableIds.length === 1 ? "job" : "jobs"}`
-                    }
-                  >
-                    <RotateCw data-icon="inline-start" />
-                    {reprocessing
-                      ? "Reprocessing…"
-                      : `Reprocess ${selectedReprocessableIds.length || ""}`.trim()}
-                  </Button>
-                </>
+                <EllipsisIcon />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-72">
+              <DropdownMenuItem
+                disabled={blocker !== null}
+                onSelect={actions.processNext}
+              >
+                <PlayIcon />
+                <MenuText label="Process next" detail={blocker} />
+              </DropdownMenuItem>
+              {runningOutOfView ? (
+                <DropdownMenuItem onSelect={actions.cancelCurrent}>
+                  <SquareIcon />
+                  Cancel the running recording
+                </DropdownMenuItem>
               ) : null}
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
+              <DropdownMenuItem onSelect={() => setBacklogAsked(true)}>
+                <FolderSearchIcon />
+                Find missing transcripts…
+              </DropdownMenuItem>
+              <ResolveItem jobs={jobs} onSelect={actions.markAllRead} />
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>
+      }
+      toolbar={
+        jobs.length > 0 ? (
+          <ActivityFilterBar
+            view={view}
+            attentionCount={sections.attention.length}
+            filters={filters}
+            order={order}
+            models={queueModels}
+            listId={listId}
+            onView={changeView}
+            onFilters={changeFilters}
+            onOrder={(next) => {
+              setOrder(next);
+              restart();
+            }}
+            onClear={clearFilters}
+          />
+        ) : null
+      }
+      floating={
+        selection.selectedIds.length > 0 || player ? (
+          <>
+            {selection.selectedIds.length > 0 ? (
+              <ActivitySelectionBar
+                count={selection.selectedIds.length}
+                matchingCount={matching.length}
+                rerunnableCount={rerunnable.length}
+                models={available}
+                modelId={modelId}
+                reprocessing={reprocessing}
+                trashing={trashing}
+                onModel={setModelId}
+                onSelectAll={selection.selectAll}
+                onReprocess={() => void reprocessSelected()}
+                onTrash={() => setTrashAsked(selection.selectedIds)}
+                onClear={clearSelection}
+              />
+            ) : null}
+            {player ? (
+              <AudioPlayer
+                className="mx-auto mt-2 max-w-3xl"
+                path={player.job.audio_path}
+                label="Activity audio player"
+                title={jobName(
+                  player.job,
+                  transcripts.get(transcriptPathForJob(player.job) ?? ""),
+                )}
+                detail={audioPathBasename(player.job.audio_path)}
+                paused={player.paused}
+                onPausedChange={(paused) =>
+                  setPlayer((current) => current && { ...current, paused })
+                }
+                onClose={() => setPlayer(null)}
+              />
+            ) : null}
+          </>
+        ) : null
+      }
+    >
+      {jobs.length === 0 ? (
+        <EmptyState
+          className="min-h-96"
+          icon={ListChecksIcon}
+          title="Nothing has been transcribed yet"
+          description="Recordings, dictation, and imported files appear here while they turn into text."
+          action={importButton("default")}
+        />
+      ) : (
+        <div
+          id={listId}
+          role="tabpanel"
+          aria-label={view === "all" ? "All activity" : "Needs attention"}
+          className={cn(
+            "flex flex-col gap-8",
+            // The page leaves room for one floating bar.
+            player && selection.selectedIds.length > 0 && "pb-16",
+          )}
+        >
+          {shown.attention.length > 0 ? (
+            <Section
+              ref={paged === "attention" ? pagedRef : undefined}
+              title="Needs attention"
+              count={sections.attention.length}
+              action={
+                shown.attention.length < sections.attention.length &&
+                paged !== "attention" ? (
                   <Button
                     type="button"
                     size="sm"
-                    variant="destructive"
-                    disabled={selectedIds.length === 0 || trashing}
+                    variant="ghost"
+                    onClick={() => changeView("attention")}
                   >
-                    <Trash2 data-icon="inline-start" />
-                    {trashing
-                      ? "Moving…"
-                      : selectedIds.length > 0
-                        ? `Move ${selectedIds.length} to Trash`
-                        : "Move to Trash"}
+                    Show all {sections.attention.length}
                   </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>
-                      Move {selectedIds.length}{" "}
-                      {selectedIds.length === 1 ? "recording" : "recordings"} to
-                      Trash?
-                    </AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Activity records will be removed and each selected
-                      recording will move to the macOS Trash as one bundle with
-                      its audio, transcript text, metadata JSON, and error text
-                      when present. Running tasks are cancelled first and move
-                      only after their worker exits. Bundles remain recoverable
-                      until you empty the Trash.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction
-                      variant="destructive"
-                      onClick={() => void handleTrash()}
-                    >
-                      Move bundles to Trash
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </div>
-          ) : null}
-        </div>
-        <div
-          className="queue-filters"
-          role="group"
-          aria-label="Activity filters"
-        >
-          <span className="queue-filters__label">
-            <ListFilter aria-hidden="true" />
-            Filters
-          </span>
-          <Select
-            value={activityFilters.modelId}
-            onValueChange={(modelId) => updateActivityFilters({ modelId })}
-          >
-            <SelectTrigger size="sm" aria-label="Filter by AI model">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All models</SelectItem>
-              {modelFilterOptions.map((modelId) => (
-                <SelectItem key={modelId} value={modelId}>
-                  {formatModelLabel(modelId, models)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select
-            value={activityFilters.kind}
-            onValueChange={(kind) =>
-              updateActivityFilters({ kind: kind as ActivityKindFilter })
-            }
-          >
-            <SelectTrigger size="sm" aria-label="Filter by transcription type">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All types</SelectItem>
-              <SelectItem value="dictation">Dictation</SelectItem>
-              <SelectItem value="live_transcription">
-                Live transcription
-              </SelectItem>
-              <SelectItem value="imported_audio">Imported audio</SelectItem>
-              <SelectItem value="other">Other</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select
-            value={activityFilters.status}
-            onValueChange={(status) =>
-              updateActivityFilters({ status: status as ActivityStatusFilter })
-            }
-          >
-            <SelectTrigger size="sm" aria-label="Filter by status">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="hide_successful">Successful hidden</SelectItem>
-              <SelectItem value="all">All statuses</SelectItem>
-              <SelectItem value="pending">Pending</SelectItem>
-              <SelectItem value="running">Running</SelectItem>
-              <SelectItem value="failed">Failed</SelectItem>
-              <SelectItem value="cancelled">Cancelled</SelectItem>
-              <SelectItem value="skipped">Skipped</SelectItem>
-              <SelectItem value="completed">Completed</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select
-            value={sortOrder}
-            onValueChange={(value) =>
-              handleSortOrderChange(value as HistorySortOrder)
-            }
-          >
-            <SelectTrigger size="sm" aria-label="Activity order">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="newest">Newest first</SelectItem>
-              <SelectItem value="oldest">Oldest first</SelectItem>
-            </SelectContent>
-          </Select>
-          <span className="queue-filters__result" aria-live="polite">
-            {spansAllDays
-              ? `${scopedJobs.length} of ${queue.jobs.length} across all dates`
-              : `${scopedJobs.length} on ${effectiveActiveDay} · ${filteredJobs.length} filtered of ${queue.jobs.length}`}
-          </span>
-          {!filtersAreDefault ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setActivityFilters(DEFAULT_ACTIVITY_FILTERS);
-                setRequestedPage(1);
-                setSelectedJobIds(new Set());
-              }}
+                ) : null
+              }
             >
-              Reset filters
-            </Button>
+              <ul className="flex flex-col">
+                {shown.attention.map((job) => row(job, true))}
+              </ul>
+              {paged === "attention" ? pager : null}
+            </Section>
+          ) : view === "attention" ? (
+            filtered ? (
+              <NoMatches onClear={clearFilters} />
+            ) : (
+              <EmptyState
+                className="min-h-80"
+                icon={CircleCheckIcon}
+                title="Nothing needs attention"
+                description="Failed transcriptions and warnings appear here."
+              />
+            )
+          ) : null}
+
+          {shown.active.length > 0 ? (
+            <Section
+              ref={paged === "active" ? pagedRef : undefined}
+              title="In progress"
+              count={sections.active.length}
+              detail={
+                queue.running_count === 0 && !canProcessTranscription
+                  ? "These wait until transcription is on and their model is ready."
+                  : null
+              }
+              action={
+                shown.active.length < sections.active.length &&
+                paged !== "active" ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => changeFilters({ status: "pending" })}
+                  >
+                    Show all {queue.pending_count} waiting
+                  </Button>
+                ) : null
+              }
+            >
+              <ul className="flex flex-col">
+                {shown.active.map((job) => row(job, false))}
+              </ul>
+              {paged === "active" ? pager : null}
+            </Section>
+          ) : paged === "active" ? (
+            <NoMatches onClear={clearFilters} />
+          ) : null}
+
+          {paged !== "history" ? null : spansDays ? (
+            history.length > 0 ? (
+              <div ref={(node) => void (pagedRef.current = node)}>
+                <div className="flex flex-col gap-6">
+                  {groupActivityByDay(page.items, today).map((group) => (
+                    <Section key={group.day} {...dayHeading(group.day, today)}>
+                      <ul className="flex flex-col">
+                        {group.jobs.map((job) => row(job, false))}
+                      </ul>
+                    </Section>
+                  ))}
+                </div>
+                {pager}
+              </div>
+            ) : sections.attention.length === 0 ? (
+              <NoMatches onClear={clearFilters} />
+            ) : null
+          ) : (
+            <Section
+              ref={pagedRef}
+              {...dayHeading(day, today)}
+              count={history.length}
+              action={
+                <DatePagePicker
+                  activeDay={day}
+                  availableDays={days}
+                  todayDay={today}
+                  weekStart={week ?? weekStartFor(day)}
+                  earliestDay={[...days, day].sort()[0]}
+                  itemLabel="Activity"
+                  onSelectDay={changeDay}
+                  onPrevWeek={() =>
+                    setWeek(addDays(week ?? weekStartFor(day), -7))
+                  }
+                  onNextWeek={() =>
+                    setWeek(addDays(week ?? weekStartFor(day), 7))
+                  }
+                />
+              }
+            >
+              {history.length > 0 ? (
+                <ul className="flex flex-col">
+                  {page.items.map((job) => row(job, false))}
+                </ul>
+              ) : (
+                <EmptyDay
+                  filtered={filtered}
+                  nearest={nearestDay(days, day)}
+                  today={today}
+                  onDay={changeDay}
+                  onClear={clearFilters}
+                />
+              )}
+              {pager}
+            </Section>
+          )}
+        </div>
+      )}
+
+      <AlertDialog open={backlogAsked} onOpenChange={setBacklogAsked}>
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            menuRef.current?.focus();
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Find missing transcripts?</AlertDialogTitle>
+            <AlertDialogDescription>
+              WakeNote scans the full save folder and queues every recording
+              without a transcript. A large folder can add many recordings at
+              once.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={actions.enqueueBacklog}>
+              Scan and queue
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <TrashDialog
+        ids={trashAsked}
+        jobs={jobs}
+        onClose={() => setTrashAsked(null)}
+        onConfirm={(ids) => void moveToTrash(ids)}
+      />
+    </Page>
+  );
+});
+
+function jobName(job: QueueJob, transcript?: RecentTranscript): string {
+  const kind = activityKindForJob(job);
+  if (kind === "imported_audio" || kind === "other") {
+    return audioPathBasename(job.audio_path);
+  }
+  return transcript?.source === "system"
+    ? transcriptSourceLabel(transcript)
+    : ACTIVITY_KIND_LABELS[kind];
+}
+
+/** "Today", "Yesterday", or a short date such as "Dec 27". */
+function shortDay(day: string, today: string): string {
+  const { title, detail } = dayLabel(day, today);
+  if (detail !== null) return title;
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
+  }).format(new Date(`${day}T12:00:00`));
+}
+
+function dayHeading(day: string, today: string) {
+  const { title, detail } = dayLabel(day, today);
+  return { title, detail };
+}
+
+function Section({
+  ref,
+  title,
+  count,
+  detail,
+  action,
+  children,
+}: {
+  ref?: React.Ref<HTMLElement>;
+  title: string;
+  count?: number;
+  detail?: string | null;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const headingId = useId();
+  return (
+    <section ref={ref} aria-labelledby={headingId}>
+      <div className="mb-1 flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <h2 id={headingId} className="text-sm font-semibold">
+            {title}
+          </h2>
+          {detail ? (
+            <span className="truncate text-xs text-muted-foreground">
+              {detail}
+            </span>
+          ) : null}
+          {count ? (
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {detail ? `· ${count}` : count}
+            </span>
           ) : null}
         </div>
-        <div className="table-wrap queue-table-wrap">
-          <table data-slot="queue-table">
-            <thead>
-              <tr>
-                <th className="queue-job__selection-heading">
-                  <Checkbox
-                    aria-label={`Select all ${filteredSelectableIds.length} matching items`}
-                    checked={
-                      allMatchingSelected
-                        ? true
-                        : someMatchingSelected
-                          ? "indeterminate"
-                          : false
-                    }
-                    disabled={filteredSelectableIds.length === 0}
-                    onCheckedChange={(checked) =>
-                      setAllMatchingSelected(checked === true)
-                    }
-                  />
-                </th>
-                <th>Audio</th>
-                <th>Model</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {scopedJobs.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="empty-cell">
-                    <EmptyState
-                      icon={ListChecksIcon}
-                      title={emptyCopy.title}
-                      description={emptyCopy.description}
-                      action={
-                        queue.jobs.length > 0 ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => {
-                              setActivityView("all");
-                              setActivityFilters({
-                                ...DEFAULT_ACTIVITY_FILTERS,
-                                status: "all",
-                              });
-                            }}
-                          >
-                            Show all Activity
-                          </Button>
-                        ) : undefined
-                      }
-                    />
-                  </td>
-                </tr>
-              ) : (
-                groupedJobs.map((group) => {
-                  const breakdown = queueDayBreakdown(group.entries);
-                  return (
-                    <Fragment key={group.day}>
-                      <tr className="table-group-row">
-                        <td colSpan={5}>
-                          {group.day} · {group.entries.length} job
-                          {group.entries.length === 1 ? "" : "s"}
-                          {breakdown.map(({ status, count }) => (
-                            <Fragment key={status}>
-                              {" · "}
-                              <span data-tone={queueStatsCellTone(status)}>
-                                {count} {status}
-                              </span>
-                            </Fragment>
-                          ))}
-                        </td>
-                      </tr>
-                      {group.entries.map((job) => {
-                        const audioKept = !job.audio_discarded;
-                        const actions = queueJobActionState(job.status);
-                        const retryReason = audioKept
-                          ? queueJobRetryDisabledReason(job.status)
-                          : AUDIO_NOT_KEPT;
-                        const skipReason = queueJobSkipDisabledReason(
-                          job.status,
-                        );
-                        const presentation = activityJobPresentation(job);
-                        const rowTone = presentation.primaryTone;
-                        const sidecarPath = queueJobSidecarPath(
-                          job.audio_path,
-                          job.status,
-                        );
-                        const statusBadge = (
-                          <StatusBadge tone={presentation.primaryTone}>
-                            {presentation.primaryLabel}
-                          </StatusBadge>
-                        );
-                        return (
-                          <tr
-                            key={job.id}
-                            data-tone={
-                              rowTone === "neutral" ? undefined : rowTone
-                            }
-                            data-read={job.is_read === true ? true : undefined}
-                          >
-                            <td
-                              className="queue-job__selection"
-                              data-label="Select"
-                            >
-                              <Checkbox
-                                aria-label={`Select ${formatAudioPathLabel(job.audio_path)}`}
-                                checked={selectedJobIds.has(job.id)}
-                                onCheckedChange={(checked) =>
-                                  setJobSelected(job.id, checked === true)
-                                }
-                              />
-                            </td>
-                            <td className="queue-job__audio" data-label="Audio">
-                              <a
-                                className="truncate"
-                                href={fileUrlFromPath(job.audio_path)}
-                                title={job.audio_path}
-                              >
-                                {formatAudioPathLabel(job.audio_path)}
-                              </a>
-                              <small
-                                className="queue-job__path"
-                                title={job.audio_path}
-                              >
-                                {job.audio_path}
-                              </small>
-                              <span
-                                className="queue-job__kind"
-                                data-kind={activityKindForJob(job)}
-                              >
-                                {activityKindLabel(activityKindForJob(job))}
-                              </span>
-                            </td>
-                            <td
-                              className="queue-job__model"
-                              data-label="Model"
-                              title={job.model_id}
-                            >
-                              {formatModelLabel(job.model_id, models)}
-                            </td>
-                            <td
-                              className="queue-job__status"
-                              data-label="Status"
-                            >
-                              {sidecarPath ? (
-                                <a
-                                  href={fileUrlFromPath(sidecarPath)}
-                                  title={sidecarPath}
-                                >
-                                  {statusBadge}
-                                </a>
-                              ) : (
-                                statusBadge
-                              )}
-                              {presentation.issueLabel &&
-                              presentation.issueTone ? (
-                                <StatusBadge tone={presentation.issueTone}>
-                                  {presentation.issueLabel}
-                                </StatusBadge>
-                              ) : null}
-                              {presentation.message ? (
-                                <span
-                                  className="queue-job__error overflow-wrap-anywhere"
-                                  title={presentation.message}
-                                >
-                                  {presentation.message}
-                                </span>
-                              ) : null}
-                              {job.is_read === true &&
-                              isActivityAttentionOutcome(job) ? (
-                                <span className="queue-job__resolution">
-                                  <CheckCheck aria-hidden="true" /> Resolved
-                                </span>
-                              ) : null}
-                            </td>
-                            <td
-                              className="queue-job__actions-cell"
-                              data-label="Actions"
-                            >
-                              <div className="row-actions">
-                                <Button
-                                  aria-label={`Play audio: ${audioPathBasename(job.audio_path)}`}
-                                  data-active={
-                                    playingJob?.id === job.id || undefined
-                                  }
-                                  disabled={!audioKept}
-                                  onClick={() => setPlayingJob(job)}
-                                  size="icon"
-                                  title={
-                                    audioKept ? "Play audio" : AUDIO_NOT_KEPT
-                                  }
-                                  type="button"
-                                  variant="secondary"
-                                >
-                                  <Play data-icon="solo" />
-                                </Button>
-                                <Button
-                                  aria-label={`Show in Finder: ${audioPathBasename(job.audio_path)}`}
-                                  onClick={() => onOpenFolder(job.audio_path)}
-                                  size="icon"
-                                  title="Show in Finder"
-                                  type="button"
-                                  variant="ghost"
-                                >
-                                  <FolderOpen data-icon="solo" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="secondary"
-                                  size="icon"
-                                  title={retryReason ?? "Retry"}
-                                  onClick={() => onRetry(job.id)}
-                                  disabled={!audioKept || !actions.canRetry}
-                                >
-                                  <RotateCw data-icon="solo" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  title={skipReason ?? "Skip"}
-                                  onClick={() => onSkip(job.id)}
-                                  disabled={!actions.canSkip}
-                                >
-                                  <SkipForward data-icon="solo" />
-                                </Button>
-                                {job.status === "running" ? (
-                                  <Button
-                                    aria-label={`Cancel task: ${audioPathBasename(job.audio_path)}`}
-                                    onClick={() => onCancelJob(job.id)}
-                                    size="icon"
-                                    title="Cancel running task"
-                                    type="button"
-                                    variant="secondary"
-                                  >
-                                    <Ban data-icon="solo" />
-                                  </Button>
-                                ) : null}
-                                <AlertDialog>
-                                  <AlertDialogTrigger asChild>
-                                    <Button
-                                      aria-label={`Move task to Trash: ${audioPathBasename(job.audio_path)}`}
-                                      disabled={trashing}
-                                      size="icon"
-                                      title="Move recording bundle to Trash"
-                                      type="button"
-                                      variant="ghost"
-                                    >
-                                      <Trash2 data-icon="solo" />
-                                    </Button>
-                                  </AlertDialogTrigger>
-                                  <AlertDialogContent>
-                                    <AlertDialogHeader>
-                                      <AlertDialogTitle>
-                                        Move this Activity task to Trash?
-                                      </AlertDialogTitle>
-                                      <AlertDialogDescription>
-                                        {job.status === "running"
-                                          ? "The task will be cancelled now. Its recording bundle moves to Trash after the worker exits."
-                                          : "Its audio, transcript text, metadata JSON, and error text move together as one recoverable bundle."}
-                                      </AlertDialogDescription>
-                                    </AlertDialogHeader>
-                                    <AlertDialogFooter>
-                                      <AlertDialogCancel>
-                                        Cancel
-                                      </AlertDialogCancel>
-                                      <AlertDialogAction
-                                        variant="destructive"
-                                        onClick={() =>
-                                          void handleTrashIds([job.id])
-                                        }
-                                      >
-                                        Move task to Trash
-                                      </AlertDialogAction>
-                                    </AlertDialogFooter>
-                                  </AlertDialogContent>
-                                </AlertDialog>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </Fragment>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-        {pagination.pageCount > 1 ? (
-          <nav className="queue-pagination" aria-label="Activity pages">
-            <span className="queue-pagination__range">
-              {pagination.rangeStart}–{pagination.rangeEnd} of{" "}
-              {pagination.total}
-            </span>
-            <div className="queue-pagination__controls">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Previous Activity page"
-                disabled={pagination.page === 1}
-                onClick={() => setRequestedPage(pagination.page - 1)}
-              >
-                <ChevronLeft data-icon="solo" />
-              </Button>
-              <span aria-live="polite">
-                Page {pagination.page} of {pagination.pageCount}
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Next Activity page"
-                disabled={pagination.page === pagination.pageCount}
-                onClick={() => setRequestedPage(pagination.page + 1)}
-              >
-                <ChevronRight data-icon="solo" />
-              </Button>
-            </div>
-          </nav>
-        ) : null}
-        {playingJob ? (
-          <ActivityAudioPlayer
-            job={playingJob}
-            onClose={() => setPlayingJob(null)}
-          />
-        ) : null}
+        {action}
       </div>
-    </Page>
+      {children}
+    </section>
+  );
+}
+
+function MenuText({ label, detail }: { label: string; detail: string | null }) {
+  return (
+    <span className="flex min-w-0 flex-col">
+      {label}
+      {detail ? (
+        <span className="text-xs text-muted-foreground">{detail}</span>
+      ) : null}
+    </span>
+  );
+}
+
+function ResolveItem({
+  jobs,
+  onSelect,
+}: {
+  jobs: QueueJob[];
+  onSelect: () => void;
+}) {
+  const count = jobs.filter(needsAttention).length;
+  return (
+    <DropdownMenuItem disabled={count === 0} onSelect={onSelect}>
+      <CheckCheckIcon />
+      <MenuText
+        label="Mark all resolved"
+        detail={
+          count === 0
+            ? "Nothing needs attention"
+            : `${count} ${count === 1 ? "recording" : "recordings"} from every day`
+        }
+      />
+    </DropdownMenuItem>
+  );
+}
+
+function NoMatches({ onClear }: { onClear: () => void }) {
+  return (
+    <EmptyState
+      className="min-h-80"
+      icon={SearchXIcon}
+      title="No recordings match these filters"
+      action={
+        <Button type="button" variant="outline" onClick={onClear}>
+          Clear filters
+        </Button>
+      }
+    />
+  );
+}
+
+function EmptyDay({
+  filtered,
+  nearest,
+  today,
+  onDay,
+  onClear,
+}: {
+  filtered: boolean;
+  nearest: string | null;
+  today: string;
+  onDay: (day: string) => void;
+  onClear: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 py-3 text-sm text-muted-foreground">
+      {filtered
+        ? "No recordings match these filters on this day."
+        : "No finished recordings on this day."}
+      {nearest ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => onDay(nearest)}
+        >
+          Show {shortDay(nearest, today)}
+        </Button>
+      ) : null}
+      {filtered ? (
+        <Button type="button" size="sm" variant="ghost" onClick={onClear}>
+          Clear filters
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function TrashDialog({
+  ids,
+  jobs,
+  onClose,
+  onConfirm,
+}: {
+  ids: number[] | null;
+  jobs: QueueJob[];
+  onClose: () => void;
+  onConfirm: (ids: number[]) => void;
+}) {
+  // The text stays while the dialog fades out.
+  const [asked, setAsked] = useState<number[]>([]);
+  if (ids && ids !== asked) setAsked(ids);
+  const targets = jobs.filter((job) => asked.includes(job.id));
+  // A dialog opened from a row's menu has no button left to return to.
+  const focusRow = (event: Event) => {
+    const row = document.querySelector<HTMLElement>(
+      `[data-job-id="${asked[0]}"] [data-row-toggle]`,
+    );
+    if (asked.length !== 1 || !row) return;
+    event.preventDefault();
+    row.focus();
+  };
+  const running = targets.some((job) => job.status === "running");
+  const what =
+    asked.length === 1
+      ? targets[0]
+        ? audioPathBasename(targets[0].audio_path)
+        : "this recording"
+      : `${asked.length} recordings`;
+  return (
+    <AlertDialog
+      open={ids !== null}
+      onOpenChange={(open) => !open && onClose()}
+    >
+      <AlertDialogContent onCloseAutoFocus={focusRow}>
+        <AlertDialogHeader>
+          <AlertDialogTitle className="wrap-anywhere">
+            Move {what} to Trash?
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            The audio, transcript, and any other files saved with{" "}
+            {asked.length === 1 ? "it" : "them"} move to the macOS Trash
+            together. You can put them back until you empty it.
+            {running
+              ? " The running recording is cancelled first, and moves after its worker stops."
+              : null}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            onClick={() => onConfirm(asked)}
+          >
+            Move to Trash
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

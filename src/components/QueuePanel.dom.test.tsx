@@ -1,48 +1,87 @@
 // @vitest-environment jsdom
 /// <reference types="vitest/jsdom" />
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ModelDescriptor, QueueJob } from "../lib/types";
-import { mockModels } from "../lib/app-state";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from "vitest";
+import type {
+  ModelDescriptor,
+  QueueJob,
+  QueueJobStatus,
+  QueueSnapshot,
+  RecentTranscript,
+} from "@/lib/types";
 import { QueuePanel } from "./QueuePanel";
+
+const api = vi.hoisted(() => ({ day: vi.fn() }));
+vi.mock("@/lib/tauri-client", async (original) => ({
+  ...(await original<typeof import("@/lib/tauri-client")>()),
+  loadTranscriptsForDay: api.day,
+}));
+
+const NOW = new Date(2026, 7, 4, 12).getTime();
 
 beforeEach(() => {
   // Node's native storage can shadow jsdom's browser storage in Vitest.
   vi.stubGlobal("localStorage", jsdom.window.localStorage);
   window.localStorage.clear();
+  api.day.mockReset().mockResolvedValue([]);
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
 });
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  window.localStorage.clear();
   vi.unstubAllGlobals();
 });
 
-Object.defineProperties(HTMLElement.prototype, {
-  hasPointerCapture: {
+for (const [name, value] of Object.entries({
+  hasPointerCapture: (): boolean => false,
+  setPointerCapture: () => {},
+  releasePointerCapture: () => {},
+  scrollIntoView: () => {},
+})) {
+  Object.defineProperty(HTMLElement.prototype, name, {
     configurable: true,
-    value: () => false,
-  },
-  setPointerCapture: {
-    configurable: true,
-    value: () => {},
-  },
-  releasePointerCapture: {
-    configurable: true,
-    value: () => {},
-  },
-  scrollIntoView: {
-    configurable: true,
-    value: () => {},
-  },
-});
+    value,
+  });
+}
 
-function readyFileModel(id: string, displayName: string): ModelDescriptor {
+function job(
+  id: number,
+  status: QueueJobStatus = "completed",
+  patch: Partial<QueueJob> = {},
+): QueueJob {
   return {
     id,
-    display_name: displayName,
+    audio_path: `/recordings/20260804/${String(id).padStart(6, "0")}.wav`,
+    model_id: "alpha",
+    status,
+    ...patch,
+  };
+}
+
+function model(id: string, contexts = ["file"]): ModelDescriptor {
+  return {
+    id,
+    display_name: id[0].toUpperCase() + id.slice(1),
     engine: "test",
     provider_runtime: "test",
     size_mb: 1,
@@ -52,961 +91,616 @@ function readyFileModel(id: string, displayName: string): ModelDescriptor {
     offline: true,
     status: "ready",
     capabilities: {
-      file_transcription: true,
-      realtime: false,
+      file_transcription: contexts.includes("file"),
+      realtime: contexts.includes("realtime"),
       streaming: "unsupported",
       diarization: false,
       cost_reporting: "none",
       maximum_request_bytes: null,
-      selectable_contexts: ["file"],
+      selectable_contexts:
+        contexts as ModelDescriptor["capabilities"]["selectable_contexts"],
     },
   };
 }
 
-function paginatedJobs(): QueueJob[] {
-  const olderJobs: QueueJob[] = Array.from({ length: 50 }, (_, index) => ({
-    id: index + 1,
-    audio_path: `/recordings/20260804/${String(index + 1).padStart(6, "0")}.wav`,
-    model_id: "whisper-medium",
-    status: "completed",
-  }));
-  return [
-    ...olderJobs,
-    {
-      id: 51,
-      audio_path: "/recordings/20260804/235959.wav",
-      model_id: "whisper-medium",
-      status: "failed",
-    },
-  ];
-}
+const models = [
+  model("alpha"),
+  model("beta"),
+  model("talker", ["realtime"]),
+  { ...model("missing"), status: "missing" as const },
+];
 
-async function showAllStatuses(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("combobox", { name: "Filter by status" }));
-  await user.click(screen.getByRole("option", { name: "All statuses" }));
-}
+const snapshot = (jobs: QueueJob[]): QueueSnapshot => ({
+  jobs,
+  pending_count: jobs.filter((item) => item.status === "pending").length,
+  running_count: jobs.filter((item) => item.status === "running").length,
+  failed_count: jobs.filter((item) => item.status === "failed").length,
+});
 
-async function showVisibleActivity(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(
-    screen.getByRole("button", { name: /^Visible \d+$/ }),
+function mount(
+  jobs: QueueJob[],
+  patch: Partial<Parameters<typeof QueuePanel>[0]> = {},
+) {
+  const handlers = {
+    onImportAudioFiles: vi.fn(),
+    onEnqueueBacklog: vi.fn(),
+    onMarkAllRead: vi.fn(),
+    onCancelCurrent: vi.fn(),
+    onCancelJob: vi.fn(),
+    onProcessNext: vi.fn(),
+    onRetry: vi.fn(),
+    onSkip: vi.fn(),
+    onOpenFolder: vi.fn(),
+    onTrash: vi.fn(async (ids: number[]) => ids),
+    onReprocess: vi.fn(async () => true),
+  };
+  const element = (next: QueueJob[], more: typeof patch = {}) => (
+    <QueuePanel
+      queue={snapshot(next)}
+      models={models}
+      selectedModelId="alpha"
+      canProcessTranscription
+      nowMs={NOW}
+      {...handlers}
+      {...patch}
+      {...more}
+    />
   );
+  const view = render(element(jobs));
+  return {
+    ...handlers,
+    user: userEvent.setup(),
+    update: (next: QueueJob[], more?: typeof patch) =>
+      view.rerender(element(next, more)),
+    unmount: view.unmount,
+  };
 }
 
-describe("QueuePanel pagination", () => {
-  it("renders content warnings separately from processing errors", () => {
-    const nowMs = Date.parse("2026-08-04T12:00:00.000Z");
-    const warningIssue = {
-      severity: "warning" as const,
-      code: "empty_transcript" as const,
-      message: "OpenAI returned an empty transcript",
-      occurred_at: new Date(nowMs - 1_000).toISOString(),
-    };
-    render(
-      <QueuePanel
-        nowMs={nowMs}
-        queue={{
-          jobs: [
-            {
-              id: 1,
-              audio_path: "/empty.wav",
-              model_id: "openai",
-              status: "failed",
-              issue: warningIssue,
-            },
-            {
-              id: 2,
-              audio_path: "/artifact.wav",
-              model_id: "whisper",
-              status: "completed",
-              issue: {
-                ...warningIssue,
-                code: "transcript_artifact",
-                message: "Transcript may contain an artifact",
-              },
-            },
-            {
-              id: 3,
-              audio_path: "/auth.wav",
-              model_id: "openai",
-              status: "failed",
-              issue: {
-                severity: "error",
-                code: "authentication",
-                message: "Authentication failed",
-                occurred_at: new Date(nowMs - 20 * 60_000).toISOString(),
-              },
-            },
-          ],
-          pending_count: 0,
-          running_count: 0,
-          failed_count: 2,
-        }}
-        models={[]}
-        selectedModelId="whisper-medium"
-        canProcessTranscription
-        onImportAudioFiles={() => {}}
-        onEnqueueBacklog={() => {}}
-        onMarkAllRead={() => {}}
-        onCancelCurrent={() => {}}
-        onProcessNext={() => {}}
-        onRetry={() => {}}
-        onSkip={() => {}}
-        onReprocess={async () => true}
-      />,
-    );
+const section = (name: string) => screen.getByRole("region", { name });
+const file = (id: number) => `${String(id).padStart(6, "0")}.wav`;
+const shownIds = (scope: HTMLElement = document.body) =>
+  [...scope.querySelectorAll<HTMLElement>("[data-job-id]")].map((row) =>
+    Number(row.dataset.jobId),
+  );
+const rowToggle = (id: number) =>
+  document.querySelector<HTMLElement>(
+    `[data-job-id="${id}"] button[aria-expanded]`,
+  )!;
+const pick = (id: number) =>
+  screen.getByRole("checkbox", { name: `Select ${file(id)}` });
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
-    const emptyRow = screen.getAllByTitle("/empty.wav")[0].closest("tr")!;
-    const artifactRow = screen.getAllByTitle("/artifact.wav")[0].closest("tr")!;
-    const authRow = screen.getAllByTitle("/auth.wav")[0].closest("tr")!;
-    expect(within(emptyRow).getByText("Warning").dataset.tone).toBe("warning");
-    expect(within(artifactRow).getByText("Completed").dataset.tone).toBe(
-      "success",
-    );
-    expect(within(artifactRow).getByText("Warning").dataset.tone).toBe(
-      "warning",
-    );
-    expect(within(authRow).getByText("Failed").dataset.tone).toBe("danger");
-    expect(screen.getByText("Warnings").parentElement?.dataset.tone).toBe(
-      "warning",
-    );
-    expect(screen.getByText("Errors").parentElement?.dataset.tone).toBe(
-      "danger",
-    );
-  });
+type User = ReturnType<typeof userEvent.setup>;
+async function setFilter(user: User, label: string, option: string) {
+  if (!screen.queryByRole("dialog", { name: "Activity filters" })) {
+    await user.click(button("Filters"));
+  }
+  await user.click(screen.getByRole("combobox", { name: label }));
+  await user.click(screen.getByRole("option", { name: option }));
+}
+const headerMenu = (user: User) => user.click(button("More Activity actions"));
 
-  it("moves between 50-item Activity pages without rendering the whole queue", async () => {
-    const user = userEvent.setup();
-    const jobs = paginatedJobs();
-    render(
-      <QueuePanel
-        nowMs={Date.parse("2026-08-04T12:00:00.000Z")}
-        queue={{
-          jobs,
-          pending_count: 0,
-          running_count: 0,
-          failed_count: 1,
-        }}
-        models={[]}
-        canProcessTranscription
-        onImportAudioFiles={() => {}}
-        onEnqueueBacklog={() => {}}
-        onMarkAllRead={() => {}}
-        onCancelCurrent={() => {}}
-        onProcessNext={() => {}}
-        onRetry={() => {}}
-        onSkip={() => {}}
-        selectedModelId="whisper-medium"
-        onReprocess={async () => true}
-      />,
-    );
-
-    await showVisibleActivity(user);
-    await showAllStatuses(user);
-
-    expect(screen.getByText("1–50 of 51")).toBeTruthy();
-    expect(
-      document.querySelectorAll(
-        '[data-slot="queue-table"] tbody > tr:not(.table-group-row)',
-      ),
-    ).toHaveLength(50);
-
-    await user.click(
-      screen.getByRole("button", { name: "Next Activity page" }),
-    );
-
-    expect(screen.getByText("51–51 of 51")).toBeTruthy();
-    expect(
-      document.querySelectorAll(
-        '[data-slot="queue-table"] tbody > tr:not(.table-group-row)',
-      ),
-    ).toHaveLength(1);
-    expect(
-      document.querySelector('a[title="/recordings/20260804/000001.wav"]'),
-    ).toBeTruthy();
-  });
-
-  it("browses Activity by date and reverses the selected day's order", async () => {
-    const user = userEvent.setup();
-    const { container } = render(
-      <QueuePanel
-        nowMs={Date.parse("2026-08-04T12:00:00.000Z")}
-        queue={{
-          jobs: [
-            {
-              id: 1,
-              audio_path: "/recordings/20260803/120000.wav",
-              model_id: "whisper-medium",
-              status: "failed",
-            },
-            {
-              id: 2,
-              audio_path: "/recordings/20260804/090000.wav",
-              model_id: "whisper-medium",
-              status: "failed",
-            },
-            {
-              id: 3,
-              audio_path: "/recordings/20260804/180000.wav",
-              model_id: "whisper-medium",
-              status: "failed",
-            },
-          ],
-          pending_count: 0,
-          running_count: 0,
-          failed_count: 3,
-        }}
-        models={[]}
-        canProcessTranscription
-        onImportAudioFiles={() => {}}
-        onEnqueueBacklog={() => {}}
-        onMarkAllRead={() => {}}
-        onCancelCurrent={() => {}}
-        onProcessNext={() => {}}
-        onRetry={() => {}}
-        onSkip={() => {}}
-        selectedModelId="whisper-medium"
-        onReprocess={async () => true}
-      />,
-    );
-
-    const visiblePaths = () =>
-      Array.from(
-        container.querySelectorAll<HTMLAnchorElement>(
-          '[data-slot="queue-table"] tbody a.truncate',
-        ),
-      ).map((link) => link.title);
-
-    await showVisibleActivity(user);
-    expect(visiblePaths()).toEqual([
-      "/recordings/20260804/180000.wav",
-      "/recordings/20260804/090000.wav",
-    ]);
-
-    await user.click(screen.getByRole("combobox", { name: "Activity order" }));
-    await user.click(screen.getByRole("option", { name: "Oldest first" }));
-    expect(visiblePaths()).toEqual([
-      "/recordings/20260804/090000.wav",
-      "/recordings/20260804/180000.wav",
-    ]);
-
-    await user.click(
-      screen.getByRole("button", {
-        name: "Go to 2026-08-03 Activity",
-      }),
-    );
-    expect(visiblePaths()).toEqual(["/recordings/20260803/120000.wav"]);
-  });
-
-  it("requires confirmation before scanning the full backlog", async () => {
-    const user = userEvent.setup();
-    const onEnqueueBacklog = vi.fn();
-    render(
-      <QueuePanel
-        nowMs={Date.parse("2026-08-04T12:00:00.000Z")}
-        queue={{
-          jobs: [],
-          pending_count: 0,
-          running_count: 0,
-          failed_count: 0,
-        }}
-        models={[]}
-        canProcessTranscription
-        onImportAudioFiles={() => {}}
-        onEnqueueBacklog={onEnqueueBacklog}
-        onMarkAllRead={() => {}}
-        onCancelCurrent={() => {}}
-        onProcessNext={() => {}}
-        onRetry={() => {}}
-        onSkip={() => {}}
-        selectedModelId="whisper-medium"
-        onReprocess={async () => true}
-      />,
-    );
-
-    const backlogButton = screen
-      .getAllByRole("button", { name: "Process Backlog" })
-      .at(-1)!;
-    await user.click(backlogButton);
-
-    expect(onEnqueueBacklog).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole("alertdialog", { name: "Process the entire backlog?" }),
-    ).toBeTruthy();
-    expect(screen.getByText(/scan the full save folder/i)).toBeTruthy();
-
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(onEnqueueBacklog).not.toHaveBeenCalled();
-
-    await user.click(backlogButton);
-    await user.click(
-      screen.getByRole("button", { name: "Process entire backlog" }),
-    );
-
-    expect(onEnqueueBacklog).toHaveBeenCalledTimes(1);
-  });
-
-  it("defaults to unresolved attention and switches to resolved issue history", async () => {
-    const user = userEvent.setup();
-    const { container } = render(
-      <QueuePanel
-        nowMs={Date.parse("2026-08-04T12:00:00.000Z")}
-        queue={{
-          jobs: [
-            {
-              id: 1,
-              audio_path: "/unread.wav",
-              model_id: "m",
-              status: "failed",
-            },
-            {
-              id: 2,
-              audio_path: "/resolved-failed.wav",
-              model_id: "m",
-              status: "failed",
-              is_read: true,
-            },
-            {
-              id: 3,
-              audio_path: "/resolved-cancelled.wav",
-              model_id: "m",
-              status: "cancelled",
-              is_read: true,
-            },
-            {
-              id: 4,
-              audio_path: "/completed.wav",
-              model_id: "m",
-              status: "completed",
-            },
-          ],
-          pending_count: 0,
-          running_count: 0,
-          failed_count: 2,
-        }}
-        models={[]}
-        canProcessTranscription
-        onImportAudioFiles={() => {}}
-        onEnqueueBacklog={() => {}}
-        onMarkAllRead={() => {}}
-        onCancelCurrent={() => {}}
-        onProcessNext={() => {}}
-        onRetry={() => {}}
-        onSkip={() => {}}
-        selectedModelId="whisper-medium"
-        onReprocess={async () => true}
-      />,
-    );
-    const panel = within(container);
-
-    expect(
-      panel
-        .getByRole("button", { name: "Needs attention 1" })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
-    expect(container.querySelector('a[title="/unread.wav"]')).toBeTruthy();
-    expect(
-      container.querySelector('a[title="/resolved-failed.wav"]'),
-    ).toBeNull();
-    expect(container.querySelector('a[title="/completed.wav"]')).toBeNull();
-
-    await user.click(panel.getByRole("button", { name: "Resolved 2" }));
-
-    expect(
-      container.querySelector('a[title="/resolved-failed.wav"]'),
-    ).toBeTruthy();
-    expect(
-      container.querySelector('a[title="/resolved-cancelled.wav"]'),
-    ).toBeTruthy();
-    expect(container.querySelector('a[title="/unread.wav"]')).toBeNull();
-    expect(container.querySelector('a[title="/completed.wav"]')).toBeNull();
-
-    await user.click(panel.getByRole("button", { name: "Needs attention 1" }));
-
-    expect(container.querySelector('a[title="/unread.wav"]')).toBeTruthy();
-    expect(
-      container.querySelector('a[title="/resolved-failed.wav"]'),
-    ).toBeNull();
-  });
-
-  it("reviews every date's warnings and errors in one list and trashes them together", async () => {
-    const user = userEvent.setup();
-    const onTrash = vi.fn().mockResolvedValue([1, 2, 3, 4]);
-    const { container } = render(
-      <QueuePanel
-        nowMs={Date.parse("2026-08-04T12:00:00.000Z")}
-        queue={{
-          jobs: [
-            {
-              id: 1,
-              audio_path: "/recordings/20260801/120000.wav",
-              model_id: "m",
-              status: "failed",
-            },
-            {
-              id: 2,
-              audio_path: "/recordings/20260803/120000.wav",
-              model_id: "m",
-              status: "cancelled",
-              is_read: true,
-            },
-            {
-              id: 3,
-              audio_path: "/recordings/20260803/130000.wav",
-              model_id: "m",
-              status: "completed",
-              issue: {
-                severity: "warning",
-                code: "no_speech",
-                message: "No speech detected",
-              },
-            },
-            {
-              id: 4,
-              audio_path: "/recordings/20260804/090000.wav",
-              model_id: "m",
-              status: "failed",
-            },
-            {
-              id: 5,
-              audio_path: "/recordings/20260804/100000.wav",
-              model_id: "m",
-              status: "completed",
-            },
-            {
-              id: 6,
-              audio_path: "/recordings/20260804/110000.wav",
-              model_id: "m",
-              status: "pending",
-            },
-          ],
-          pending_count: 1,
-          running_count: 0,
-          failed_count: 2,
-        }}
-        models={[]}
-        canProcessTranscription
-        onImportAudioFiles={() => {}}
-        onEnqueueBacklog={() => {}}
-        onMarkAllRead={() => {}}
-        onCancelCurrent={() => {}}
-        onProcessNext={() => {}}
-        onRetry={() => {}}
-        onSkip={() => {}}
-        onTrash={onTrash}
-        selectedModelId="whisper-medium"
-        onReprocess={async () => true}
-      />,
-    );
-    const panel = within(container);
-    const visiblePaths = () =>
-      Array.from(
-        container.querySelectorAll<HTMLAnchorElement>(
-          '[data-slot="queue-table"] tbody a.truncate',
-        ),
-      ).map((link) => link.title);
-
-    await showVisibleActivity(user);
-    expect(visiblePaths()).toEqual([
-      "/recordings/20260804/110000.wav",
-      "/recordings/20260804/090000.wav",
-    ]);
-
-    await user.click(
-      panel.getByRole("button", { name: "Warnings & errors 4" }),
-    );
-
-    expect(visiblePaths()).toEqual([
-      "/recordings/20260804/090000.wav",
-      "/recordings/20260803/130000.wav",
-      "/recordings/20260803/120000.wav",
-      "/recordings/20260801/120000.wav",
+describe("what Activity shows first", () => {
+  it("answers what needs me, what runs, and what happened, in that order", () => {
+    mount([
+      job(1),
+      job(2, "pending"),
+      job(3, "failed", { error: "whisper exited with 3" }),
+      job(4, "running"),
+      job(5, "failed", { is_read: true }),
+      job(6, "skipped", { is_read: false }),
     ]);
     expect(
-      container.querySelector('[data-slot="activity-week-picker"]'),
-    ).toBeNull();
-    const dayHeadings = Array.from(
-      container.querySelectorAll(".table-group-row td"),
-    ).map((cell) => cell.textContent?.split(" ·")[0]);
-    expect(dayHeadings).toEqual(["2026-08-04", "2026-08-03", "2026-08-01"]);
-
-    await user.click(
-      panel.getByRole("checkbox", { name: "Select all 4 matching items" }),
-    );
-    expect(panel.getByText("4 selected")).toBeTruthy();
-
-    await user.click(panel.getByRole("button", { name: "Move 4 to Trash" }));
-    await user.click(
-      screen.getByRole("button", { name: "Move bundles to Trash" }),
-    );
-
-    expect(onTrash).toHaveBeenCalledWith([1, 2, 3, 4]);
-  }, 15_000);
-
-  it("hides clean completions in the visible view and combines Activity filters", async () => {
-    const user = userEvent.setup();
-    const { container } = render(
-      <QueuePanel
-        nowMs={Date.parse("2026-08-04T12:00:00.000Z")}
-        queue={{
-          jobs: [
-            {
-              id: 1,
-              audio_path: "/dictation-openai.wav",
-              model_id: "openai",
-              status: "failed",
-              activity_kind: "dictation",
-            },
-            {
-              id: 2,
-              audio_path: "/live-openai.wav",
-              model_id: "openai",
-              status: "running",
-              activity_kind: "live_transcription",
-            },
-            {
-              id: 3,
-              audio_path: "/live-local.wav",
-              model_id: "local",
-              status: "completed",
-              activity_kind: "live_transcription",
-            },
-          ],
-          pending_count: 0,
-          running_count: 1,
-          failed_count: 1,
-        }}
-        models={[]}
-        selectedModelId="local"
-        canProcessTranscription
-        onImportAudioFiles={() => {}}
-        onEnqueueBacklog={() => {}}
-        onMarkAllRead={() => {}}
-        onCancelCurrent={() => {}}
-        onProcessNext={() => {}}
-        onRetry={() => {}}
-        onSkip={() => {}}
-        onReprocess={async () => true}
-      />,
-    );
-
-    await showVisibleActivity(user);
-    expect(container.querySelector('a[title="/live-local.wav"]')).toBeNull();
-    expect(
-      container.querySelector('a[title="/dictation-openai.wav"]'),
-    ).toBeTruthy();
-
-    await user.click(
-      screen.getByRole("combobox", { name: "Filter by AI model" }),
-    );
-    await user.click(screen.getByRole("option", { name: "openai" }));
-    await user.click(
-      screen.getByRole("combobox", { name: "Filter by transcription type" }),
-    );
-    await user.click(screen.getByRole("option", { name: "Dictation" }));
-    await user.click(
-      screen.getByRole("combobox", { name: "Filter by status" }),
-    );
-    await user.click(screen.getByRole("option", { name: "Failed" }));
-
-    expect(
-      container.querySelector('a[title="/dictation-openai.wav"]'),
-    ).toBeTruthy();
-    expect(container.querySelector('a[title="/live-openai.wav"]')).toBeNull();
-    expect(screen.getByText("1 on 2026-08-04 · 1 filtered of 3")).toBeTruthy();
+      screen
+        .getAllByRole("heading", { level: 2 })
+        .map((heading) => heading.textContent),
+    ).toEqual(["Needs attention", "In progress", "Today"]);
+    expect(shownIds(section("Needs attention"))).toEqual([3]);
+    expect(shownIds(section("In progress"))).toEqual([4, 2]);
+    expect(shownIds(section("Today"))).toEqual([6, 5, 1]);
+    expect(screen.getByText("1 waiting · 1 needs attention")).toBeTruthy();
   });
 
-  it("selects every matching issue across pages and reprocesses with the chosen model", async () => {
-    const user = userEvent.setup();
-    const onReprocess = vi.fn().mockResolvedValue(true);
-    const jobs: QueueJob[] = Array.from({ length: 51 }, (_, index) => ({
-      id: index + 1,
-      audio_path: `/recordings/20260803/${String(index + 1).padStart(6, "0")}.wav`,
-      model_id: "whisper-medium",
-      status: index % 2 === 0 ? "failed" : "skipped",
-      is_read: index > 24,
-    }));
-    const { container } = render(
-      <QueuePanel
-        nowMs={Date.parse("2026-08-03T12:00:00.000Z")}
-        queue={{ jobs, pending_count: 0, running_count: 0, failed_count: 26 }}
-        models={[
-          readyFileModel("whisper-medium", "Whisper Medium"),
-          readyFileModel("whisper-small", "Whisper Small"),
-          {
-            ...readyFileModel("openai", "OpenAI Transcribe"),
-            offline: false,
-            provider_runtime: "openai-stt",
-          },
-        ]}
-        selectedModelId="whisper-medium"
-        canProcessTranscription
-        onImportAudioFiles={() => {}}
-        onEnqueueBacklog={() => {}}
-        onMarkAllRead={() => {}}
-        onCancelCurrent={() => {}}
-        onProcessNext={() => {}}
-        onRetry={() => {}}
-        onSkip={() => {}}
-        onReprocess={onReprocess}
-      />,
-    );
-
-    const panel = within(container);
-    await user.click(
-      panel.getByRole("button", { name: "Warnings & errors 51" }),
-    );
-    const selectAll = panel.getByRole("checkbox", {
-      name: "Select all 51 matching items",
-    });
-    expect(selectAll.closest("th")).toBeTruthy();
-    expect(panel.queryByText("Select all")).toBeNull();
-    await user.click(selectAll);
-    expect(panel.getByText("51 selected")).toBeTruthy();
-    expect(panel.getByRole("button", { name: "Reprocess 51" })).toBeTruthy();
-
-    await user.click(
-      panel.getByRole("combobox", { name: "Reprocessing model" }),
-    );
-    expect(screen.getByText("Local models")).toBeTruthy();
-    expect(screen.getByText("API models")).toBeTruthy();
-    await user.click(screen.getByRole("option", { name: "Whisper Small" }));
-    await user.click(panel.getByRole("button", { name: "Reprocess 51" }));
-
-    expect(onReprocess).toHaveBeenCalledTimes(1);
-    expect(onReprocess).toHaveBeenCalledWith(
-      Array.from({ length: 51 }, (_, index) => index + 1),
-      "whisper-small",
-    );
-  }, 15_000);
-
-  it.each(["soniox-realtime-v5", "openai-gpt-live-transcribe"])(
-    "remembers the Re-run model across remounts and global model changes to %s",
-    async (defaultModelId) => {
-      const user = userEvent.setup();
-      const onReprocess = vi.fn().mockResolvedValue(true);
-      const defaultModel = mockModels().find((model) => model.id === defaultModelId)!;
-      const sonioxAsync = mockModels().find((model) => model.id === "soniox-async-v5")!;
-      const props = {
-        nowMs: Date.parse("2026-08-04T12:00:00.000Z"),
-        queue: {
-          jobs: [
-            {
-              id: 1,
-              audio_path: "/one.wav",
-              model_id: "old",
-              status: "failed" as const,
-            },
-          ],
-          pending_count: 0,
-          running_count: 0,
-          failed_count: 1,
+  it("explains a problem in words with its actions beside it", async () => {
+    const { user, onRetry, onSkip } = mount([
+      job(1, "failed", {
+        issue: {
+          severity: "error",
+          code: "authentication",
+          message: "401 Unauthorized",
+          occurred_at: "2026-08-03T01:00:00Z",
         },
-        models: [
-          readyFileModel("whisper-small", "Whisper Small"),
-          readyFileModel("whisper-medium", "Whisper Medium"),
-          { ...defaultModel, status: "ready" as const },
-          sonioxAsync,
-        ],
-        selectedModelId: "whisper-medium",
-        canProcessTranscription: true,
-        onImportAudioFiles: () => {},
-        onEnqueueBacklog: () => {},
-        onMarkAllRead: () => {},
-        onCancelCurrent: () => {},
-        onProcessNext: () => {},
-        onRetry: () => {},
-        onSkip: () => {},
-        onReprocess,
-      };
-      const { rerender, unmount } = render(<QueuePanel {...props} />);
-      const selectedModelLabel = () =>
-        screen.getByRole("combobox", { name: "Reprocessing model" }).textContent;
-
-      expect(selectedModelLabel()).toBe(sonioxAsync.display_name);
-      await user.click(
-        screen.getByRole("combobox", { name: "Reprocessing model" }),
-      );
-      await user.click(screen.getByRole("option", { name: "Whisper Small" }));
-
-      // Ordinary snapshot updates must keep the user's explicit choice.
-      rerender(
-        <QueuePanel
-          {...props}
-          models={[...props.models]}
-          nowMs={props.nowMs + 1_000}
-        />,
-      );
-      expect(selectedModelLabel()).toBe("Whisper Small");
-      await user.click(screen.getByRole("checkbox", { name: "Select one.wav" }));
-
-      rerender(<QueuePanel {...props} selectedModelId={defaultModelId} />);
-      expect(selectedModelLabel()).toBe("Whisper Small");
-      await user.click(screen.getByRole("button", { name: "Reprocess 1" }));
-      expect(onReprocess).toHaveBeenCalledWith([1], "whisper-small");
-
-      // Fall back while the chosen model is unavailable without erasing it.
-      rerender(
-        <QueuePanel
-          {...props}
-          models={props.models.filter((model) => model.id !== "whisper-small")}
-        />,
-      );
-      expect(selectedModelLabel()).toBe(sonioxAsync.display_name);
-
-      unmount();
-      const reopened = render(<QueuePanel {...props} models={[]} />);
-      reopened.rerender(<QueuePanel {...props} />);
-      expect(selectedModelLabel()).toBe("Whisper Small");
-      await user.click(screen.getByRole("checkbox", { name: "Select one.wav" }));
-      await user.click(screen.getByRole("button", { name: "Reprocess 1" }));
-      expect(onReprocess).toHaveBeenLastCalledWith([1], "whisper-small");
-    },
-  );
-
-  it("supports selecting only one issue", async () => {
-    const user = userEvent.setup();
-    const onReprocess = vi.fn().mockResolvedValue(true);
-    render(
-      <QueuePanel
-        nowMs={Date.parse("2026-08-04T12:00:00.000Z")}
-        queue={{
-          jobs: [
-            {
-              id: 1,
-              audio_path: "/one.wav",
-              model_id: "old",
-              status: "failed",
-            },
-            {
-              id: 2,
-              audio_path: "/two.wav",
-              model_id: "old",
-              status: "cancelled",
-            },
-            {
-              id: 3,
-              audio_path: "/done.wav",
-              model_id: "old",
-              status: "completed",
-            },
-          ],
-          pending_count: 0,
-          running_count: 0,
-          failed_count: 1,
-        }}
-        models={[readyFileModel("whisper-small", "Whisper Small")]}
-        selectedModelId="whisper-small"
-        canProcessTranscription
-        onImportAudioFiles={() => {}}
-        onEnqueueBacklog={() => {}}
-        onMarkAllRead={() => {}}
-        onCancelCurrent={() => {}}
-        onProcessNext={() => {}}
-        onRetry={() => {}}
-        onSkip={() => {}}
-        onReprocess={onReprocess}
-      />,
-    );
-
-    await user.click(screen.getByRole("checkbox", { name: "Select one.wav" }));
-    await user.click(screen.getByRole("button", { name: "Reprocess 1" }));
-
-    expect(onReprocess).toHaveBeenCalledWith([1], "whisper-small");
+      }),
+      job(2, "completed", {
+        issue: {
+          severity: "warning",
+          code: "transcript_artifact",
+          message: "Transcript may contain an artifact",
+          occurred_at: "2026-08-03T01:00:00Z",
+        },
+      }),
+    ]);
+    const attention = within(section("Needs attention"));
+    expect(
+      attention.getByText("The provider rejected the API key."),
+    ).toBeTruthy();
+    expect(attention.getByRole("img", { name: "Error" })).toBeTruthy();
+    expect(attention.getByRole("img", { name: "Warning" })).toBeTruthy();
+    // A finished transcript with a warning is there to check, not to skip.
+    expect(
+      attention.queryByRole("button", { name: `Skip ${file(2)}` }),
+    ).toBeNull();
+    await user.click(button(`Retry ${file(1)}`));
+    await user.click(button(`Skip ${file(1)}`));
+    expect(onRetry).toHaveBeenCalledExactlyOnceWith(1);
+    expect(onSkip).toHaveBeenCalledExactlyOnceWith(1);
   });
 
-  it("cancels and moves running Activity items to Trash", async () => {
-    const user = userEvent.setup();
-    const onCancelJob = vi.fn();
-    const onTrash = vi.fn().mockResolvedValue([1, 2, 3]);
-    render(
-      <QueuePanel
-        nowMs={Date.parse("2026-08-04T12:00:00.000Z")}
-        queue={{
-          jobs: [
-            {
-              id: 1,
-              audio_path: "/done.wav",
-              model_id: "old",
-              status: "completed",
-            },
-            {
-              id: 2,
-              audio_path: "/failed.wav",
-              model_id: "old",
-              status: "failed",
-            },
-            {
-              id: 3,
-              audio_path: "/active.wav",
-              model_id: "old",
-              status: "running",
-            },
-          ],
-          pending_count: 0,
-          running_count: 1,
-          failed_count: 1,
-        }}
-        models={[readyFileModel("whisper-small", "Whisper Small")]}
-        selectedModelId="whisper-small"
-        canProcessTranscription
-        onImportAudioFiles={() => {}}
-        onEnqueueBacklog={() => {}}
-        onMarkAllRead={() => {}}
-        onCancelCurrent={() => {}}
-        onCancelJob={onCancelJob}
-        onProcessNext={() => {}}
-        onRetry={() => {}}
-        onSkip={() => {}}
-        onTrash={onTrash}
-        onReprocess={async () => true}
-      />,
-    );
+  it("cancels the running recording and skips a waiting one", async () => {
+    const { user, onCancelJob, onSkip } = mount([
+      job(1, "running"),
+      job(2, "pending"),
+    ]);
+    await user.click(button(`Cancel ${file(1)}`));
+    await user.click(button(`Skip ${file(2)}`));
+    expect(onCancelJob).toHaveBeenCalledExactlyOnceWith(1);
+    expect(onSkip).toHaveBeenCalledExactlyOnceWith(2);
+  });
 
-    await showVisibleActivity(user);
-    await showAllStatuses(user);
+  it("offers the import when nothing was ever transcribed", async () => {
+    const { user, onImportAudioFiles } = mount([]);
+    expect(screen.getByText("Nothing has been transcribed yet")).toBeTruthy();
+    expect(screen.queryByRole("tab")).toBeNull();
+    await user.click(button("Import audio"));
+    expect(onImportAudioFiles).toHaveBeenCalledOnce();
+  });
+});
 
+describe("history", () => {
+  it("shows one day, moves to another, and offers the nearest one when empty", async () => {
+    const yesterday = job(9, "completed", {
+      audio_path: "/recordings/20260803/120000.wav",
+    });
+    const { user, update } = mount([job(1), yesterday]);
+    expect(shownIds()).toEqual([1]);
+    await user.click(button("Go to 2026-08-03 Activity"));
+    expect(shownIds(section("Yesterday"))).toEqual([9]);
+
+    update([job(1)]);
     expect(
-      screen.getByRole("checkbox", { name: "Select active.wav" }),
+      screen.getByText("No finished recordings on this day."),
     ).toBeTruthy();
-    await user.click(
-      screen.getByRole("button", { name: "Cancel task: active.wav" }),
+    await user.click(button("Show Today"));
+    expect(shownIds(section("Today"))).toEqual([1]);
+  });
+
+  it("moves to the new day after midnight", () => {
+    const { update } = mount([job(1)]);
+    update([job(1)], { nowMs: NOW + 24 * 60 * 60_000 });
+    expect(section("Today")).toBeTruthy();
+    expect(shownIds()).toEqual([]);
+    expect(button("Show Yesterday")).toBeTruthy();
+  });
+
+  it("names a dictation by its transcript once the day's file is read", async () => {
+    const entry: RecentTranscript = {
+      transcript_path: "/recordings/20260804/000001.txt",
+      audio_path: null,
+      recorded_at: "2026-08-04T00:00:01Z",
+      text: "Buy oat milk",
+    };
+    api.day.mockResolvedValue([entry]);
+    mount([job(1, "completed", { activity_kind: "dictation" })]);
+    expect(await screen.findByText("Buy oat milk")).toBeTruthy();
+    expect(api.day).toHaveBeenCalledExactlyOnceWith("2026-08-04");
+  });
+
+  it("reads 50 rows at a time and starts over when the list changes", async () => {
+    const { user } = mount(Array.from({ length: 51 }, (_, i) => job(i + 1)));
+    expect(shownIds()).toHaveLength(50);
+    expect(screen.getByText("1–50 of 51")).toBeTruthy();
+    await user.click(button("Next Activity page"));
+    expect(shownIds()).toEqual([1]);
+    await setFilter(user, "Activity order", "Oldest first");
+    expect(shownIds()[0]).toBe(1);
+    expect(shownIds()).toHaveLength(50);
+  });
+
+  it("opens the details in place and closes them again", async () => {
+    api.day.mockResolvedValue([
+      {
+        transcript_path: "/recordings/20260804/000001.txt",
+        audio_path: null,
+        recorded_at: "2026-08-04T00:00:01Z",
+        text: "The whole transcript",
+      },
+    ]);
+    const { user, onOpenFolder } = mount([job(1), job(2)]);
+    await user.click(rowToggle(1));
+    const row = within(
+      document.querySelector<HTMLElement>('[data-job-id="1"]')!,
     );
-    expect(onCancelJob).toHaveBeenCalledWith(3);
-    await user.click(
-      screen.getByRole("button", {
-        name: "Move task to Trash: active.wav",
+    expect((await row.findByLabelText("Transcript")).textContent).toBe(
+      "The whole transcript",
+    );
+    expect(row.getByText("/recordings/20260804/000001.wav")).toBeTruthy();
+    expect(row.getByText("/recordings/20260804/000001.txt")).toBeTruthy();
+    await user.click(row.getByRole("button", { name: "Show in Finder" }));
+    expect(onOpenFolder).toHaveBeenCalledWith(
+      "/recordings/20260804/000001.wav",
+    );
+
+    await user.click(rowToggle(2));
+    expect(rowToggle(1).getAttribute("aria-expanded")).toBe("false");
+    await waitFor(() => expect(row.queryByLabelText("Transcript")).toBeNull());
+  });
+
+  it("shows the provider's own words and the error file of a failure", async () => {
+    const { user } = mount([
+      job(1, "failed", {
+        issue: {
+          severity: "error",
+          code: "rate_limit",
+          message: "429 slow down",
+          occurred_at: "2026-08-04T01:00:00Z",
+        },
       }),
-    );
+    ]);
+    await user.click(rowToggle(1));
+    expect(screen.getByText("429 slow down")).toBeTruthy();
     expect(
-      screen.getByText(
-        /recording bundle moves to Trash after the worker exits/i,
+      screen.getByText("/recordings/20260804/000001.error.txt"),
+    ).toBeTruthy();
+  });
+
+  it("lets a failed transcript load be tried again", async () => {
+    api.day.mockRejectedValue(new Error("disk"));
+    const { user } = mount([job(1)]);
+    await user.click(rowToggle(1));
+    await screen.findByText("The transcript could not be loaded.");
+    api.day.mockResolvedValue([]);
+    await user.click(button("Try again"));
+    expect(
+      await screen.findByText(
+        "No transcript text is saved for this recording.",
       ),
     ).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+  });
+});
 
-    await user.click(
-      screen.getByRole("checkbox", { name: "Select all 3 matching items" }),
-    );
+describe("filters", () => {
+  const jobs = [
+    job(1, "failed", { activity_kind: "dictation", is_read: true }),
+    job(2, "failed", { activity_kind: "live_transcription", is_read: true }),
+    job(3, "failed", {
+      activity_kind: "dictation",
+      model_id: "beta",
+      is_read: true,
+    }),
+    job(4, "completed", { activity_kind: "dictation" }),
+  ];
 
-    await user.click(screen.getByRole("button", { name: "Move 3 to Trash" }));
+  it("combines them, keeps them in sight, and clears them in one click", async () => {
+    const { user } = mount(jobs);
+    await setFilter(user, "Filter by transcription type", "Dictation");
+    await setFilter(user, "Filter by status", "Hide successful");
+    await setFilter(user, "Filter by AI model", "Alpha");
+    expect(shownIds()).toEqual([1]);
+    await user.keyboard("{Escape}");
 
-    expect(onTrash).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole("alertdialog", {
-        name: "Move 3 recordings to Trash?",
-      }),
-    ).toBeTruthy();
-    expect(screen.getByText(/Activity records will be removed/i)).toBeTruthy();
-
-    await user.click(
-      screen.getByRole("button", { name: "Move bundles to Trash" }),
-    );
-
-    expect(onTrash).toHaveBeenCalledWith([1, 2, 3]);
+    await user.click(button("Remove filter: Alpha"));
+    expect(shownIds()).toEqual([3, 1]);
+    await user.click(button("Clear all"));
+    expect(shownIds()).toEqual([4, 3, 2, 1]);
+    expect(screen.queryByRole("button", { name: /^Remove filter/ })).toBeNull();
   });
 
-  it("plays an Activity item in one shared dock and opens its containing folder", async () => {
-    const user = userEvent.setup();
-    const onOpenFolder = vi.fn();
-    render(
-      <QueuePanel
-        nowMs={Date.parse("2026-08-04T12:00:00.000Z")}
-        queue={{
-          jobs: [
-            {
-              id: 7,
-              audio_path: "/recordings/20260804/010203.m4a",
-              model_id: "whisper-small",
-              status: "completed",
-            },
-          ],
-          pending_count: 0,
-          running_count: 0,
-          failed_count: 0,
-        }}
-        models={[]}
-        selectedModelId="whisper-small"
-        canProcessTranscription
-        onImportAudioFiles={() => {}}
-        onEnqueueBacklog={() => {}}
-        onMarkAllRead={() => {}}
-        onCancelCurrent={() => {}}
-        onProcessNext={() => {}}
-        onRetry={() => {}}
-        onSkip={() => {}}
-        onOpenFolder={onOpenFolder}
-        onReprocess={async () => true}
-      />,
+  it("lists warnings and errors of every day, also the resolved ones", async () => {
+    const { user } = mount([
+      ...jobs,
+      job(8, "failed", {
+        audio_path: "/recordings/20260802/120000.wav",
+        is_read: true,
+      }),
+      job(9, "failed", { audio_path: "/recordings/20260801/120000.wav" }),
+    ]);
+    await setFilter(user, "Filter by status", "Warnings and errors");
+    expect(shownIds()).toEqual([9, 3, 2, 1, 8]);
+    await setFilter(user, "Filter by status", "Resolved");
+    expect(shownIds()).toEqual([3, 2, 1, 8]);
+  });
+
+  it("offers a way out when nothing matches", async () => {
+    const { user } = mount([job(1)]);
+    await setFilter(user, "Filter by status", "Waiting");
+    await user.keyboard("{Escape}");
+    expect(screen.getByText("No recordings match these filters")).toBeTruthy();
+    await user.click(button("Clear filters"));
+    expect(shownIds()).toEqual([1]);
+  });
+
+  it("previews five problems and shows all of them in their own view", async () => {
+    const { user } = mount([
+      ...Array.from({ length: 6 }, (_, i) => job(i + 1, "failed")),
+      job(7),
+    ]);
+    expect(shownIds(section("Needs attention"))).toHaveLength(5);
+    await user.click(button("Show all 6"));
+    expect(
+      screen
+        .getByRole("tab", { name: /^Needs attention/ })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(shownIds()).toEqual([6, 5, 4, 3, 2, 1]);
+  });
+
+  it("says so when nothing needs attention", async () => {
+    const { user } = mount([job(1)]);
+    await user.click(screen.getByRole("tab", { name: "Needs attention" }));
+    expect(screen.getByText("Nothing needs attention")).toBeTruthy();
+  });
+});
+
+describe("selection", () => {
+  it("fills a range with Shift, adds single rows, and clears with Escape", async () => {
+    const { user } = mount([1, 2, 3, 4, 5].map((id) => job(id)));
+    await user.click(pick(5));
+    fireEvent.click(pick(3), { shiftKey: true });
+    expect(screen.getByText("3 selected")).toBeTruthy();
+    await user.click(pick(4));
+    await user.click(pick(1));
+    expect(screen.getByText("3 selected")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("toolbar")).toBeNull();
+  });
+
+  it("reprocesses every match across pages with the chosen model and remembers it", async () => {
+    const jobs = Array.from({ length: 52 }, (_, i) => job(i + 1, "failed"));
+    const first = mount(jobs);
+    await first.user.click(
+      screen.getByRole("tab", { name: /^Needs attention/ }),
     );
-
-    await showVisibleActivity(user);
-    await showAllStatuses(user);
-
-    await user.click(
-      screen.getByRole("button", { name: "Play audio: 010203.m4a" }),
+    await first.user.click(pick(52));
+    await first.user.click(button("Select all 52"));
+    await first.user.click(
+      screen.getByRole("combobox", { name: "Reprocessing model" }),
     );
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual(["Alpha", "Beta"]);
+    await first.user.click(screen.getByRole("option", { name: "Beta" }));
+    await first.user.click(button("Reprocess 52"));
+    expect(first.onReprocess).toHaveBeenCalledExactlyOnceWith(
+      jobs.map((item) => item.id).reverse(),
+      "beta",
+    );
+    await waitFor(() => expect(screen.queryByRole("toolbar")).toBeNull());
 
-    const player = screen.getByRole("complementary", {
-      name: "Activity audio player",
+    first.unmount();
+    const second = mount(jobs);
+    await second.user.click(pick(52));
+    expect(
+      screen.getByRole("combobox", { name: "Reprocessing model" }).textContent,
+    ).toContain("Beta");
+  });
+
+  it("keeps the selection when reprocessing was refused", async () => {
+    const { user } = mount([job(1)], {
+      onReprocess: vi.fn(async () => false),
     });
-    expect(player.querySelector("audio")?.getAttribute("src")).toBe(
-      "file:///recordings/20260804/010203.m4a",
-    );
-    expect(within(player).getByText("010203.m4a")).toBeTruthy();
+    await user.click(pick(1));
+    await user.click(button("Reprocess 1"));
+    expect(screen.getByText("1 selected")).toBeTruthy();
+  });
 
-    await user.click(
-      screen.getByRole("button", { name: "Show in Finder: 010203.m4a" }),
+  it("only offers Trash for recordings that cannot be processed again", async () => {
+    const { user } = mount([
+      job(1, "completed", { audio_discarded: true }),
+      job(2, "running"),
+    ]);
+    await user.click(pick(1));
+    await user.click(pick(2));
+    const bar = within(screen.getByRole("toolbar"));
+    expect(bar.queryByRole("button", { name: /^Reprocess/ })).toBeNull();
+    expect(bar.getByRole("button", { name: "Move to Trash" })).toBeTruthy();
+  });
+
+  it("explains why no reprocessing is offered without a ready model", async () => {
+    const { user } = mount([job(1)], { models: [] });
+    await user.click(pick(1));
+    expect(screen.getByText("No model is ready to reprocess")).toBeTruthy();
+  });
+});
+
+describe("Trash", () => {
+  it("asks once for many recordings and says the running one stops first", async () => {
+    const { user, onTrash } = mount([job(1), job(2, "running"), job(3)]);
+    for (const id of [1, 2, 3]) await user.click(pick(id));
+    await user.click(button("Move to Trash"));
+    const dialog = within(
+      screen.getByRole("alertdialog", { name: "Move 3 recordings to Trash?" }),
     );
-    expect(onOpenFolder).toHaveBeenCalledWith(
-      "/recordings/20260804/010203.m4a",
+    expect(dialog.getByText(/is cancelled first/)).toBeTruthy();
+    expect(onTrash).not.toHaveBeenCalled();
+    await user.click(dialog.getByRole("button", { name: "Move to Trash" }));
+    expect(onTrash).toHaveBeenCalledExactlyOnceWith([2, 3, 1]);
+  });
+
+  it("returns the keyboard to the row when a row's request is dropped", async () => {
+    const { user, onTrash } = mount([job(1)]);
+    await user.click(button(`More actions for ${file(1)}`));
+    await user.click(screen.getByRole("menuitem", { name: "Move to Trash…" }));
+    const dialog = screen.getByRole("alertdialog", {
+      name: `Move ${file(1)} to Trash?`,
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(document.activeElement).toBe(rowToggle(1)));
+    expect(onTrash).not.toHaveBeenCalled();
+  });
+
+  it("closes the player of a recording that was moved", async () => {
+    const { user } = mount([job(1)]);
+    await user.click(button(`Play ${file(1)}`));
+    expect(
+      screen.getByRole("region", { name: "Activity audio player" }),
+    ).toBeTruthy();
+    await user.click(button(`More actions for ${file(1)}`));
+    await user.click(screen.getByRole("menuitem", { name: "Move to Trash…" }));
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Move to Trash",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("region", { name: "Activity audio player" }),
+      ).toBeNull(),
     );
   });
 });
 
-describe("QueuePanel discarded audio", () => {
-  it("disables playback and retry when a transcript's audio was not kept", async () => {
-    const user = userEvent.setup();
-    const onRetry = vi.fn();
-    render(
-      <QueuePanel
-        nowMs={Date.parse("2026-08-04T12:00:00.000Z")}
-        queue={{
-          jobs: [
-            {
-              id: 7,
-              audio_path: "/recordings/20260804/010203.m4a",
-              model_id: "whisper-medium",
-              status: "completed",
-              audio_discarded: true,
-            },
-          ],
-          pending_count: 0,
-          running_count: 0,
-          failed_count: 0,
-        }}
-        models={[]}
-        canProcessTranscription
-        onImportAudioFiles={() => {}}
-        onEnqueueBacklog={() => {}}
-        onMarkAllRead={() => {}}
-        onCancelCurrent={() => {}}
-        onProcessNext={() => {}}
-        onRetry={onRetry}
-        onSkip={() => {}}
-        selectedModelId="whisper-medium"
-        onReprocess={async () => true}
-      />,
-    );
-
-    await showVisibleActivity(user);
-    await showAllStatuses(user);
-
-    const play = screen.getByRole("button", { name: "Play audio: 010203.m4a" });
-    const disabledActions = screen.getAllByTitle("Audio was not kept");
-    expect(disabledActions).toHaveLength(2);
-    expect(disabledActions).toContain(play);
-    for (const action of disabledActions) {
-      expect((action as HTMLButtonElement).disabled).toBe(true);
-    }
+describe("row menu and playback", () => {
+  it("keeps one player, which the row can pause", async () => {
+    const { user } = mount([job(1), job(2)]);
+    await user.click(button(`Play ${file(1)}`));
+    await user.click(button(`Play ${file(2)}`));
+    const players = screen.getAllByRole("region", {
+      name: "Activity audio player",
+    });
+    expect(players).toHaveLength(1);
+    expect(within(players[0]).getAllByText(file(2)).length).toBeGreaterThan(0);
+    await user.click(button(`Pause ${file(2)}`));
+    expect(button(`Play ${file(2)}`)).toBeTruthy();
+    await user.click(button("Close player"));
+    expect(
+      screen.queryByRole("region", { name: "Activity audio player" }),
+    ).toBeNull();
   });
+
+  it("does not offer playback or another transcription without audio", async () => {
+    const { user } = mount([job(1, "completed", { audio_discarded: true })]);
+    expect(
+      screen.queryByRole("button", { name: `Play ${file(1)}` }),
+    ).toBeNull();
+    await user.click(button(`More actions for ${file(1)}`));
+    expect(screen.getByText("The audio was not kept")).toBeTruthy();
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.textContent),
+    ).toEqual(["Show in Finder", "Move to Trash…"]);
+  });
+
+  it("processes one recording with another model", async () => {
+    const { user, onReprocess } = mount([job(1)]);
+    await user.click(button(`More actions for ${file(1)}`));
+    screen.getByRole("menuitem", { name: "Reprocess with" }).focus();
+    await user.keyboard("{ArrowRight}");
+    (await screen.findByRole("menuitem", { name: "Beta" })).focus();
+    await user.keyboard("{Enter}");
+    expect(onReprocess).toHaveBeenCalledExactlyOnceWith([1], "beta");
+  });
+
+  it("retries, reveals, and skips a cancelled recording", async () => {
+    const { user, onRetry, onOpenFolder, onSkip } = mount([
+      job(1, "cancelled"),
+    ]);
+    const choose = async (name: string) => {
+      await user.click(button(`More actions for ${file(1)}`));
+      await user.click(screen.getByRole("menuitem", { name }));
+    };
+    await choose("Retry");
+    await choose("Show in Finder");
+    await choose("Skip");
+    expect(onRetry).toHaveBeenCalledWith(1);
+    expect(onOpenFolder).toHaveBeenCalledWith(job(1).audio_path);
+    expect(onSkip).toHaveBeenCalledWith(1);
+  });
+});
+
+describe("header menu", () => {
+  it("processes the next recording, or names what keeps it waiting", async () => {
+    const { user, onProcessNext, update } = mount([job(1, "pending")]);
+    await headerMenu(user);
+    await user.click(screen.getByRole("menuitem", { name: /^Process next/ }));
+    expect(onProcessNext).toHaveBeenCalledOnce();
+
+    update([job(1, "running"), job(2, "pending")]);
+    await headerMenu(user);
+    const item = screen.getByRole("menuitem", { name: /^Process next/ });
+    expect(item.textContent).toContain("A recording is already running");
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("asks before it scans the whole save folder", async () => {
+    const { user, onEnqueueBacklog } = mount([job(1)]);
+    const open = async () => {
+      await headerMenu(user);
+      await user.click(
+        screen.getByRole("menuitem", { name: "Find missing transcripts…" }),
+      );
+    };
+    await open();
+    await user.click(button("Cancel"));
+    expect(onEnqueueBacklog).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(button("More Activity actions")),
+    );
+    await open();
+    await user.click(button("Scan and queue"));
+    expect(onEnqueueBacklog).toHaveBeenCalledOnce();
+  });
+
+  it("resolves problems of every day at once", async () => {
+    const { user, onMarkAllRead, update } = mount([
+      job(1, "failed"),
+      job(2, "failed", { audio_path: "/recordings/20260701/120000.wav" }),
+      job(3, "cancelled"),
+    ]);
+    await headerMenu(user);
+    const item = screen.getByRole("menuitem", { name: /^Mark all resolved/ });
+    expect(item.textContent).toContain("2 recordings from every day");
+    await user.click(item);
+    expect(onMarkAllRead).toHaveBeenCalledOnce();
+
+    update([job(1, "failed", { is_read: true })]);
+    expect(
+      screen.queryByRole("region", { name: "Needs attention" }),
+    ).toBeNull();
+  });
+
+  it("can cancel the running recording while a filter hides it", async () => {
+    const { user, onCancelCurrent } = mount([job(1, "running"), job(2)]);
+    await user.click(screen.getByRole("tab", { name: "Needs attention" }));
+    await headerMenu(user);
+    await user.click(
+      screen.getByRole("menuitem", { name: "Cancel the running recording" }),
+    );
+    expect(onCancelCurrent).toHaveBeenCalledOnce();
+  });
+});
+
+it("reads the length of an open recording and lets the file go again", async () => {
+  const load = HTMLMediaElement.prototype.load as Mock;
+  const created: HTMLAudioElement[] = [];
+  const RealAudio = window.Audio;
+  vi.stubGlobal(
+    "Audio",
+    class {
+      constructor() {
+        const audio = new RealAudio();
+        created.push(audio);
+        // biome-ignore lint/correctness/noConstructorReturn: a real element is observed.
+        return audio;
+      }
+    },
+  );
+  const { user, unmount } = mount([job(1)]);
+  await user.click(rowToggle(1));
+  await waitFor(() => expect(created[0]?.hasAttribute("src")).toBe(true));
+  Object.defineProperty(created[0], "duration", { value: 65 });
+  act(() => void created[0].dispatchEvent(new Event("loadedmetadata")));
+  expect(screen.getByText("1:05")).toBeTruthy();
+  load.mockClear();
+  unmount();
+  expect(created[0].hasAttribute("src")).toBe(false);
+  expect(load).toHaveBeenCalledOnce();
 });
