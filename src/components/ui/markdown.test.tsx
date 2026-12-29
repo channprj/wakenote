@@ -42,9 +42,9 @@ describe("MarkdownDocument", () => {
         forbidden: ["**Decided**"],
       },
       {
-        label: "GFM task lists as checkboxes",
+        label: "GFM task lists as read-only checkboxes",
         content: "- [x] shipped\n- [ ] pending",
-        expected: ['type="checkbox"', "checked"],
+        expected: ['aria-checked="true"', 'aria-checked="false"'],
         forbidden: ["[x]"],
       },
       {
@@ -69,11 +69,15 @@ describe("MarkdownDocument", () => {
 
   it("renders GFM tables inside a horizontal scroll container", () => {
     const markup = render(
-      ["| Decision | Owner |", "| --- | --- |", "| Ship it | 희찬 |"].join("\n"),
+      ["| Decision | Owner |", "| --- | --- |", "| Ship it | 희찬 |"].join(
+        "\n",
+      ),
     );
 
-    // The page is overflow-x: hidden, so a wide table must scroll in its own box.
-    expect(markup).toContain('class="markdown-doc__scroll"');
+    // The page never scrolls sideways, so the box must take keyboard focus.
+    expect(markup).toMatch(
+      /<div role="region" aria-label="Table" tabindex="0"/,
+    );
     expect(markup).toContain("<th>Decision</th>");
     expect(markup).toContain("<td>Ship it</td>");
     expect(markup).not.toContain("| --- |");
@@ -114,7 +118,7 @@ describe("MarkdownDocument", () => {
   it("keeps long unbroken values inside the document", () => {
     const markup = render(`${LONG_CONTENT.korean}\n\n${LONG_CONTENT.token}`);
 
-    expect(markup).toContain('class="markdown-doc"');
+    expect(markup).toContain("prose-text");
     expect(markup).toContain(LONG_CONTENT.korean);
     expect(markup).toContain(LONG_CONTENT.token);
   });
