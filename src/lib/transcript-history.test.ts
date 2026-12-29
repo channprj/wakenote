@@ -100,7 +100,7 @@ describe("transcript history helpers", () => {
     expect(countUnreadActivityOutcomes(jobs)).toBe(3);
   });
 
-  it("derives sidecar paths for completed and failed m4a/wav jobs only", () => {
+  it("derives sidecar paths for completed and failed jobs only", () => {
     const audio = "/Users/me/Documents/WakeNote/20260510/010203.m4a";
     const cases: Array<[string, QueueJobStatus, string | null]> = [
       [audio, "completed", "/Users/me/Documents/WakeNote/20260510/010203.txt"],
@@ -113,7 +113,7 @@ describe("transcript history helpers", () => {
       [audio, "running", null],
       [audio, "cancelled", null],
       [audio, "skipped", null],
-      // Swaps both m4a and wav extensions and preserves collision suffixes.
+      // Swaps every recording extension and preserves collision suffixes.
       [
         "/tmp/WakeNote/20260510/010203-001.wav",
         "completed",
@@ -124,8 +124,13 @@ describe("transcript history helpers", () => {
         "failed",
         "/tmp/WakeNote/20260510/010203.error.txt",
       ],
+      [
+        "/tmp/WakeNote/20260510/010203.mp3",
+        "completed",
+        "/tmp/WakeNote/20260510/010203.txt",
+      ],
       // Unsupported or missing extensions have no sidecar.
-      ["/tmp/import/notes.mp3", "completed", null],
+      ["/tmp/import/notes.ogg", "completed", null],
       ["/tmp/import/recording", "failed", null],
       ["", "completed", null],
     ];

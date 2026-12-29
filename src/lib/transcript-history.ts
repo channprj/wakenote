@@ -143,10 +143,10 @@ function swapAudioExtension(
   audioPath: string,
   replacement: string,
 ): string | null {
-  if (!/\.(m4a|wav)$/i.test(audioPath)) {
+  if (!/\.(m4a|mp3|wav)$/i.test(audioPath)) {
     return null;
   }
-  return audioPath.replace(/\.(m4a|wav)$/i, replacement);
+  return audioPath.replace(/\.(m4a|mp3|wav)$/i, replacement);
 }
 
 export function fileUrlFromPath(path: string): string {
