@@ -111,7 +111,7 @@ describe("SettingsPage ownership", () => {
     expect(models).toContain("Translate transcripts");
     expect(models).toContain("Hide low-confidence transcripts");
     expect(models).toContain("Model Directory");
-    expect(renderSection("storage")).toContain("Save Root");
+    expect(renderSection("storage")).toContain("Save folder");
   });
 
   it("keeps shortcut dictation in its own settings section", () => {
