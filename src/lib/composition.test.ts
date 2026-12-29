@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { isComposingKey } from "./composition";
 
 const press = (key: string, init: KeyboardEventInit = {}) =>
   new KeyboardEvent("keydown", { key, ...init });
-
-afterEach(() => void vi.useRealTimers());
 
 describe("isComposingKey", () => {
   it("knows the keys that browsers mark", () => {
@@ -14,13 +12,14 @@ describe("isComposingKey", () => {
     expect(isComposingKey(press("Escape", { keyCode: 27 }))).toBe(false);
   });
 
-  it("takes an Escape right after the word ended as the key that ended it", () => {
-    vi.useFakeTimers({ toFake: ["performance"] });
-    window.dispatchEvent(new CompositionEvent("compositionend"));
-    expect(isComposingKey(press("Escape", { keyCode: 27 }))).toBe(true);
+  it("knows the Escape that ended a word, which WebKit reports after it", async () => {
+    const escape = press("Escape", { keyCode: 27 });
     // Enter ends a Korean word and acts at once, as in other Mac apps.
-    expect(isComposingKey(press("Enter", { keyCode: 13 }))).toBe(false);
-    vi.advanceTimersByTime(150);
+    const enter = press("Enter", { keyCode: 13 });
+    window.dispatchEvent(new CompositionEvent("compositionend"));
+    expect(isComposingKey(escape)).toBe(true);
+    expect(isComposingKey(enter)).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 2));
     expect(isComposingKey(press("Escape", { keyCode: 27 }))).toBe(false);
   });
 });
