@@ -275,10 +275,10 @@ describe("dictation capsule", () => {
 
   it("names a missing microphone next to the time", async () => {
     await open();
-    dictation("recording", "Listening · Primary only");
-    expect(screen.getByText("Primary only")).toBeTruthy();
+    dictation("recording", "Listening · Primary mic only");
+    expect(screen.getByText("Primary mic only")).toBeTruthy();
     expect(screen.getByText("0:00")).toBeTruthy();
-    expect(screen.getByText("Listening · Primary only").className).toBe(
+    expect(screen.getByText("Listening · Primary mic only").className).toBe(
       "overlay-sr-only",
     );
   });

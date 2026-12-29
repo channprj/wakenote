@@ -4,7 +4,6 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager};
 use crate::caption_layout::{
     MAX_CAPTION_LINES, caption_line_capacity_for_width, caption_line_metrics,
 };
-use crate::commands::TrayState;
 use crate::settings::{
     DictationBubblePosition, DictationOverlayStyle, FloatingOverlayCaptionStyle,
     FloatingOverlayPosition,
@@ -18,7 +17,6 @@ pub const DICTATION_OVERLAY_EVENT: &str = "dictation-overlay-state";
 pub const DICTATION_OVERLAY_LEVEL_EVENT: &str = "dictation-overlay-level";
 
 const OVERLAY_MAX_WIDTH_LOGICAL: f64 = 720.0;
-const OVERLAY_MIN_WIDTH_LOGICAL: f64 = 280.0;
 const OVERLAY_HEIGHT_LOGICAL: f64 = 104.0;
 const DICTATION_OVERLAY_WIDTH_LOGICAL: f64 = 248.0;
 const DICTATION_OVERLAY_HEIGHT_LOGICAL: f64 = 76.0;
@@ -75,13 +73,6 @@ pub enum DictationOverlayState {
     Recording,
     Transcribing,
     Error,
-}
-
-pub fn overlay_state_for_tray_state(tray_state: TrayState) -> OverlayState {
-    match tray_state {
-        TrayState::Recording => OverlayState::Recording,
-        _ => OverlayState::Hidden,
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -216,38 +207,6 @@ pub fn create_overlay_window(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-pub fn show_overlay(
-    app: &AppHandle,
-    state: OverlayState,
-    position: FloatingOverlayPosition,
-) -> tauri::Result<()> {
-    if matches!(position, FloatingOverlayPosition::Off) || matches!(state, OverlayState::Hidden) {
-        return hide_overlay(app);
-    }
-
-    if app.get_webview_window(OVERLAY_LABEL).is_none() {
-        create_overlay_window(app)?;
-    }
-    let Some(window) = app.get_webview_window(OVERLAY_LABEL) else {
-        return Ok(());
-    };
-
-    if let Some(rect) = monitor_with_cursor(&window) {
-        let Some(anchor) = overlay_anchor(position) else {
-            return hide_overlay(app);
-        };
-        let overlay_size = overlay_size_for_monitor(rect);
-        let logical = calculate_position(rect, anchor, overlay_size);
-        window.set_size(LogicalSize::new(overlay_size.0, overlay_size.1))?;
-        window.set_position(logical)?;
-    }
-
-    window.show()?;
-    let payload = OverlayStatePayload { state, position };
-    let _ = app.emit(OVERLAY_EVENT, payload);
-    Ok(())
-}
-
 pub fn show_caption_overlay(
     app: &AppHandle,
     position: FloatingOverlayPosition,
@@ -348,20 +307,6 @@ pub fn hide_dictation_overlay_state(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-pub fn show_overlay_on_main_thread(
-    app: &AppHandle,
-    state: OverlayState,
-    position: FloatingOverlayPosition,
-    context: &'static str,
-) -> tauri::Result<()> {
-    let app_for_task = app.clone();
-    app.run_on_main_thread(move || {
-        if let Err(error) = show_overlay(&app_for_task, state, position) {
-            crate::log_error!("[overlay] {context} failed: {error}");
-        }
-    })
-}
-
 pub fn hide_overlay(app: &AppHandle) -> tauri::Result<()> {
     let payload = OverlayStatePayload {
         state: OverlayState::Hidden,
@@ -414,37 +359,10 @@ fn monitor_with_cursor<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) -> O
     })
 }
 
-pub(crate) fn calculate_position(
-    monitor: MonitorRect,
-    anchor: OverlayAnchor,
-    size_logical: (f64, f64),
-) -> LogicalPosition<f64> {
-    calculate_position_with_horizontal_margin(
-        monitor,
-        anchor,
-        size_logical,
-        OVERLAY_SCREEN_MARGIN_LOGICAL,
-    )
-}
-
 fn calculate_caption_position(
     monitor: MonitorRect,
     anchor: OverlayAnchor,
     size_logical: (f64, f64),
-) -> LogicalPosition<f64> {
-    calculate_position_with_horizontal_margin(
-        monitor,
-        anchor,
-        size_logical,
-        OVERLAY_CAPTION_CORNER_MARGIN_LOGICAL,
-    )
-}
-
-fn calculate_position_with_horizontal_margin(
-    monitor: MonitorRect,
-    anchor: OverlayAnchor,
-    size_logical: (f64, f64),
-    horizontal_margin_logical: f64,
 ) -> LogicalPosition<f64> {
     let (overlay_w, overlay_h) = size_logical;
     let scale = if monitor.scale_factor > 0.0 {
@@ -460,13 +378,15 @@ fn calculate_position_with_horizontal_margin(
 
     let logical_x = match anchor {
         OverlayAnchor::TopLeft | OverlayAnchor::BottomLeft => {
-            monitor_origin_logical_x + horizontal_margin_logical
+            monitor_origin_logical_x + OVERLAY_CAPTION_CORNER_MARGIN_LOGICAL
         }
         OverlayAnchor::Top | OverlayAnchor::Bottom => {
             monitor_origin_logical_x + (monitor_logical_w - overlay_w) / 2.0
         }
         OverlayAnchor::TopRight | OverlayAnchor::BottomRight => {
-            monitor_origin_logical_x + monitor_logical_w - overlay_w - horizontal_margin_logical
+            monitor_origin_logical_x + monitor_logical_w
+                - overlay_w
+                - OVERLAY_CAPTION_CORNER_MARGIN_LOGICAL
         }
     };
     let logical_y = match anchor {
@@ -532,20 +452,6 @@ pub(crate) fn calculate_dictation_position(
     };
 
     LogicalPosition::new(x, y)
-}
-
-fn overlay_size_for_monitor(monitor: MonitorRect) -> (f64, f64) {
-    let scale = if monitor.scale_factor > 0.0 {
-        monitor.scale_factor
-    } else {
-        1.0
-    };
-    let monitor_logical_w = monitor.size_physical.0 as f64 / scale;
-    let available_w = (monitor_logical_w - OVERLAY_SCREEN_MARGIN_LOGICAL * 2.0).max(1.0);
-    let width = available_w
-        .min(OVERLAY_MAX_WIDTH_LOGICAL)
-        .max(OVERLAY_MIN_WIDTH_LOGICAL.min(available_w));
-    (width, OVERLAY_HEIGHT_LOGICAL)
 }
 
 fn dictation_overlay_size_for_monitor(_monitor: MonitorRect) -> (f64, f64) {
@@ -719,25 +625,25 @@ mod tests {
                 "primary top left",
                 primary,
                 OverlayAnchor::TopLeft,
-                (24.0, top_y),
+                (4.0, top_y),
             ),
             (
                 "primary top right",
                 primary,
                 OverlayAnchor::TopRight,
-                (1176.0, top_y),
+                (1196.0, top_y),
             ),
             (
                 "primary bottom left",
                 primary,
                 OverlayAnchor::BottomLeft,
-                (24.0, bottom_y),
+                (4.0, bottom_y),
             ),
             (
                 "primary bottom right",
                 primary,
                 OverlayAnchor::BottomRight,
-                (1176.0, bottom_y),
+                (1196.0, bottom_y),
             ),
             (
                 "secondary monitor with negative origin",
@@ -753,7 +659,11 @@ mod tests {
                 (600.0, top_y),
             ),
         ] {
-            let actual = calculate_position(monitor, anchor, overlay_size_for_monitor(monitor));
+            let actual = calculate_caption_position(
+                monitor,
+                anchor,
+                (OVERLAY_MAX_WIDTH_LOGICAL, OVERLAY_HEIGHT_LOGICAL),
+            );
             assert_eq!((actual.x, actual.y), expected, "{label}");
         }
     }
@@ -771,15 +681,6 @@ mod tests {
         assert_eq!(left.y, TOP_OFFSET_LOGICAL);
         assert_eq!(right.x, 1920.0 - size.0 - 4.0);
         assert_eq!(right.y, 1080.0 - size.1 - BOTTOM_OFFSET_LOGICAL);
-    }
-
-    #[test]
-    fn overlay_size_shrinks_to_current_monitor_width() {
-        let monitor = rect((0, 0), (640, 480), 1.0);
-        let size = overlay_size_for_monitor(monitor);
-
-        assert!(size.0 <= 592.0);
-        assert_eq!(size.1, OVERLAY_HEIGHT_LOGICAL);
     }
 
     #[test]
@@ -1032,24 +933,6 @@ mod tests {
                 .can_join_all_spaces()
                 .full_screen_auxiliary()
                 .stationary()
-        );
-    }
-
-    #[test]
-    fn overlay_stays_hidden_until_audio_is_actively_recording() {
-        use crate::commands::TrayState;
-
-        assert_eq!(
-            overlay_state_for_tray_state(TrayState::Listening),
-            OverlayState::Hidden
-        );
-        assert_eq!(
-            overlay_state_for_tray_state(TrayState::Recording),
-            OverlayState::Recording
-        );
-        assert_eq!(
-            overlay_state_for_tray_state(TrayState::Transcribing),
-            OverlayState::Hidden
         );
     }
 

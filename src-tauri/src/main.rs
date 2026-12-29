@@ -939,18 +939,29 @@ struct TranscriptionModelFallbackPayload {
     effective_model_id: String,
 }
 
-fn dictation_allows_caption_window_mutation(
+/// Requests to show the overlay window. A delayed hide compares this count, so
+/// it never hides something that was shown after it was scheduled.
+static OVERLAY_SHOW_REQUESTS: AtomicU64 = AtomicU64::new(0);
+static DICTATION_BUBBLE_SHOWN: AtomicBool = AtomicBool::new(false);
+/// The Dictation bubble fades out in 160 ms after Dictation ends.
+const DICTATION_BUBBLE_EXIT: Duration = Duration::from_millis(180);
+
+/// Whether a caption may move, resize, or hide the overlay window. The bubble
+/// shares that window, so only Dictation's own text may take its place, and
+/// nothing may hide the window under it.
+fn caption_may_change_overlay_window(
     stage: DictationStage,
     source: OverlayCaptionSource,
+    caption_visible: bool,
+    bubble_shown: bool,
 ) -> bool {
-    matches!(stage, DictationStage::Idle)
-        || matches!(
-            (stage, source),
-            (
-                DictationStage::Transcribing,
-                OverlayCaptionSource::Dictation
-            )
-        )
+    match stage {
+        DictationStage::Idle => !bubble_shown,
+        DictationStage::Transcribing => {
+            caption_visible && source == OverlayCaptionSource::Dictation
+        }
+        DictationStage::Recording | DictationStage::Error => false,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1216,11 +1227,17 @@ fn publish_overlay_caption_snapshot(
             .try_state::<DictationState>()
             .and_then(|state| state.lock().ok().map(|runtime| runtime.stage()))
             .unwrap_or(DictationStage::Idle);
-        if !dictation_allows_caption_window_mutation(dictation_stage, snapshot.source) {
+        if !caption_may_change_overlay_window(
+            dictation_stage,
+            snapshot.source,
+            is_visible,
+            DICTATION_BUBBLE_SHOWN.load(Ordering::SeqCst),
+        ) {
             return;
         }
 
         if is_visible {
+            OVERLAY_SHOW_REQUESTS.fetch_add(1, Ordering::SeqCst);
             if let Err(error) = overlay::show_caption_overlay(
                 &app_for_task,
                 snapshot.position,
@@ -1242,13 +1259,7 @@ fn publish_overlay_caption_snapshot(
                     log_error!("[overlay-caption] {context} hide failed: {error}");
                 }
             } else {
-                schedule_subtitle_window_hide(
-                    app_for_task.clone(),
-                    snapshot.generation,
-                    snapshot.source,
-                    exit_duration,
-                    context,
-                );
+                schedule_overlay_window_hide(app_for_task.clone(), exit_duration, context);
             }
         }
     }) {
@@ -1269,30 +1280,17 @@ fn subtitle_exit_duration(animation: SubtitleAnimation) -> Duration {
     }
 }
 
-fn schedule_subtitle_window_hide(
-    app: AppHandle,
-    generation: u64,
-    source: OverlayCaptionSource,
-    delay: Duration,
-    context: &'static str,
-) {
+/// Hides the overlay window once its content has faded out, unless something was
+/// shown in the meantime.
+fn schedule_overlay_window_hide(app: AppHandle, delay: Duration, context: &'static str) {
+    let requests = OVERLAY_SHOW_REQUESTS.load(Ordering::SeqCst);
     thread::spawn(move || {
         thread::sleep(delay);
-        let should_hide = app
-            .try_state::<OverlayCaptionState>()
-            .and_then(|state| state.lock().ok().map(|runtime| runtime.snapshot()))
-            .is_some_and(|snapshot| {
-                snapshot.generation == generation && snapshot.source == source && !snapshot.visible
-            });
-        let dictation_allows_hide = app
-            .try_state::<DictationState>()
-            .and_then(|state| state.lock().ok().map(|runtime| runtime.stage()))
-            .is_none_or(|stage| dictation_allows_caption_window_mutation(stage, source));
-        if !should_hide || !dictation_allows_hide {
-            return;
-        }
         let app_for_task = app.clone();
         if let Err(error) = app.run_on_main_thread(move || {
+            if OVERLAY_SHOW_REQUESTS.load(Ordering::SeqCst) != requests {
+                return;
+            }
             if let Err(error) = overlay::hide_overlay(&app_for_task) {
                 log_error!("[overlay-caption] {context} delayed hide failed: {error}");
             }
@@ -2235,6 +2233,8 @@ fn show_dictation_overlay(
     state: overlay::DictationOverlayState,
     message: Option<String>,
 ) {
+    OVERLAY_SHOW_REQUESTS.fetch_add(1, Ordering::SeqCst);
+    DICTATION_BUBBLE_SHOWN.store(true, Ordering::SeqCst);
     let (position, style) = app
         .try_state::<BackendState>()
         .and_then(|state| {
@@ -2396,49 +2396,23 @@ fn refresh_tray_from_backend(app: &AppHandle) {
     }
 }
 
+/// Ends the bubble and gives the overlay window back to the captions. Without a
+/// caption to show, the window closes after the bubble has faded out.
 fn restore_overlay_after_dictation(app: &AppHandle) {
+    DICTATION_BUBBLE_SHOWN.store(false, Ordering::SeqCst);
     let _ = overlay::hide_dictation_overlay_state(app);
-    let caption = app
-        .try_state::<OverlayCaptionState>()
-        .and_then(|state| state.lock().ok().map(|runtime| runtime.snapshot()));
-    if caption.as_ref().is_some_and(|snapshot| {
+    let caption = current_caption_snapshot(app).filter(|snapshot| {
         snapshot.visible
             && !snapshot.text.is_empty()
             && !matches!(snapshot.position, FloatingOverlayPosition::Off)
-    }) {
-        publish_overlay_caption_snapshot(
-            app,
-            caption.expect("visible caption snapshot"),
-            "dictation finish",
-        );
-        return;
-    }
-
-    let restored = app.try_state::<BackendState>().and_then(|state| {
-        state.lock().ok().map(|backend| {
-            let settings = backend.settings();
-            let status = backend.app_status();
-            (settings, status)
-        })
     });
-    if let Some((settings, status)) = restored
-        && matches!(status.tray_state, TrayState::Recording)
-    {
-        if let Err(error) = overlay::show_overlay_on_main_thread(
-            app,
-            overlay::OverlayState::Recording,
-            settings.effective_floating_overlay_position(),
-            "dictation restore",
-        ) {
-            log_error!("[dictation] overlay restore failed: {error}");
-        }
-        return;
-    }
-
-    if let Some(caption) = caption {
-        publish_overlay_caption_snapshot(app, caption, "dictation finish");
-    } else if let Err(error) = overlay::hide_overlay_on_main_thread(app, "dictation finish") {
-        log_error!("[dictation] overlay hide failed: {error}");
+    match caption {
+        Some(caption) => publish_overlay_caption_snapshot(app, caption, "dictation finish"),
+        None => schedule_overlay_window_hide(
+            app.clone(),
+            DICTATION_BUBBLE_EXIT,
+            "dictation finish",
+        ),
     }
 }
 
@@ -3137,8 +3111,8 @@ fn dictation_start_error(failures: &[DictationSlotFailure]) -> String {
 fn dictation_listening_message(active_slots: &[MicrophoneSlot]) -> Result<String, String> {
     match active_slots {
         [MicrophoneSlot::Primary, MicrophoneSlot::Secondary] => Ok("Listening…".to_string()),
-        [MicrophoneSlot::Primary] => Ok("Listening · Primary only".to_string()),
-        [MicrophoneSlot::Secondary] => Ok("Listening · Secondary only".to_string()),
+        [MicrophoneSlot::Primary] => Ok("Listening · Primary mic only".to_string()),
+        [MicrophoneSlot::Secondary] => Ok("Listening · Secondary mic only".to_string()),
         _ => Err("Dictation did not start a microphone".to_string()),
     }
 }
@@ -10234,11 +10208,11 @@ mod tests {
         );
         assert_eq!(
             dictation_listening_message(&[MicrophoneSlot::Primary]).as_deref(),
-            Ok("Listening · Primary only"),
+            Ok("Listening · Primary mic only"),
         );
         assert_eq!(
             dictation_listening_message(&[MicrophoneSlot::Secondary]).as_deref(),
-            Ok("Listening · Secondary only"),
+            Ok("Listening · Secondary mic only"),
         );
         assert!(dictation_listening_message(&[]).is_err());
     }
@@ -11974,27 +11948,29 @@ mod tests {
     }
 
     #[test]
-    fn dictation_stage_and_caption_source_gate_window_mutation() {
-        assert!(dictation_allows_caption_window_mutation(
-            DictationStage::Transcribing,
-            OverlayCaptionSource::Dictation,
-        ));
-        assert!(!dictation_allows_caption_window_mutation(
-            DictationStage::Transcribing,
-            OverlayCaptionSource::LiveTranscription,
-        ));
-        assert!(!dictation_allows_caption_window_mutation(
-            DictationStage::Recording,
-            OverlayCaptionSource::Dictation,
-        ));
-        assert!(!dictation_allows_caption_window_mutation(
-            DictationStage::Error,
-            OverlayCaptionSource::Dictation,
-        ));
-        assert!(dictation_allows_caption_window_mutation(
-            DictationStage::Idle,
-            OverlayCaptionSource::LiveTranscription,
-        ));
+    fn captions_leave_the_overlay_window_alone_while_the_bubble_needs_it() {
+        use DictationStage::{Error, Idle, Recording, Transcribing};
+        use OverlayCaptionSource::{Dictation, LiveTranscription};
+        // (stage, caption source, caption visible, bubble shown) -> allowed
+        for (stage, source, visible, bubble, allowed) in [
+            (Transcribing, Dictation, true, true, true),
+            // Hiding Dictation's text must not take the bubble with it.
+            (Transcribing, Dictation, false, true, false),
+            (Transcribing, LiveTranscription, true, true, false),
+            (Recording, Dictation, true, true, false),
+            (Error, Dictation, false, true, false),
+            (Idle, LiveTranscription, true, false, true),
+            (Idle, LiveTranscription, false, false, true),
+            // "Style failed" stays up after Dictation is already idle.
+            (Idle, Dictation, false, true, false),
+            (Idle, LiveTranscription, true, true, false),
+        ] {
+            assert_eq!(
+                caption_may_change_overlay_window(stage, source, visible, bubble),
+                allowed,
+                "{stage:?} {source:?} visible={visible} bubble={bubble}"
+            );
+        }
     }
 
     #[test]
