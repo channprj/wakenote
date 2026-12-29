@@ -33,7 +33,7 @@ export type DictationBubblePosition =
   | "bottom_left"
   | "bottom_center"
   | "bottom_right";
-export type ThemeMode = "light" | "dark";
+export type ThemeMode = "light" | "dark" | "system";
 export type TrayClickAction = "toggle_pause" | "open_menu";
 export type TranscriptionLanguage =
   | "auto"

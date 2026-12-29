@@ -3,11 +3,10 @@ import { describe, expect, it } from "vitest";
 import App from "./App";
 
 describe("App information architecture", () => {
-  it("renders the compact application frame in dark theme by default", () => {
+  it("opens on Capture inside the app frame", () => {
     const markup = renderToStaticMarkup(<App />);
 
-    expect(markup).toContain('class="app-frame"');
-    expect(markup).toContain('data-theme="dark"');
+    expect(markup).toContain('data-slot="app-frame"');
     expect(markup).toContain('data-slot="capture-page"');
   });
 

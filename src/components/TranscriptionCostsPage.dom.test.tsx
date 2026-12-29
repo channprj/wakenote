@@ -211,7 +211,9 @@ describe("transcription cost details page", () => {
   it("shows a useful empty state, refresh and back navigation", () => {
     const { onBack, onRefresh } = view({ ...details(), entries: [] });
     expect(screen.getByText("No API usage in this range")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Back to Models" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Back to Transcription" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(onBack).toHaveBeenCalledOnce();
     expect(onRefresh).toHaveBeenCalledOnce();

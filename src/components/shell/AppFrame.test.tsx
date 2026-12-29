@@ -1,43 +1,41 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AppFrame } from "./AppFrame";
-import { PageHeader } from "./PageHeader";
+import { Page } from "./Page";
 
 describe("AppFrame", () => {
-  it("keeps page content and the optional recording rail in separate rows", () => {
+  it("puts the page beside the sidebar in the main landmark", () => {
     const markup = renderToStaticMarkup(
-      <AppFrame
-        activeRoute="transcripts"
-        queueAttentionCount={0}
-        queueAttentionTone="warning"
-        onNavigate={() => {}}
-        statusRail={<div data-testid="rail">Recording</div>}
-      >
+      <AppFrame sidebar={<nav>Places</nav>}>
         <p>Archive</p>
       </AppFrame>,
     );
 
-    expect(markup).toContain('class="app-frame"');
-    expect(markup).toContain('class="app-viewport"');
-    expect(markup).toContain('class="app-page"');
-    expect(markup).toMatch(/class="app-page">[\s\S]*?Archive[\s\S]*?<\/div><div data-testid="rail"/);
+    expect(markup).toMatch(
+      /<nav>Places<\/nav><main[^>]*><p>Archive<\/p><\/main>/,
+    );
   });
 });
 
-describe("PageHeader", () => {
-  it("wraps long descriptions separately from fixed actions", () => {
+describe("Page", () => {
+  it("keeps the header, toolbar, and floating controls out of the scrolling body", () => {
     const markup = renderToStaticMarkup(
-      <PageHeader
-        eyebrow="Workspace"
+      <Page
+        slot="transcripts"
         title="Transcripts"
-        description="Review every short capture without clipping the available actions."
-        actions={<button type="button">Refresh</button>}
-      />,
+        actions={<button type="button">Export</button>}
+        toolbar={<span>Week</span>}
+        floating={<span>Player</span>}
+      >
+        <p>Text</p>
+      </Page>,
     );
+    const body = markup.slice(markup.indexOf('data-slot="page-body"'));
 
-    expect(markup).toContain('data-slot="page-header"');
-    expect(markup).toContain('data-slot="page-header-copy"');
-    expect(markup).toContain('data-slot="page-header-actions"');
-    expect(markup).toContain("overflow-wrap-anywhere");
+    expect(markup).toContain('data-slot="transcripts-page"');
+    expect(markup).toMatch(/<h1[^>]*>Transcripts<\/h1>/);
+    expect(body).toContain("Text");
+    for (const fixed of ["Export", "Week"]) expect(body).not.toContain(fixed);
+    expect(body.indexOf("Player")).toBeGreaterThan(body.indexOf("Text"));
   });
 });

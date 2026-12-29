@@ -10,10 +10,6 @@ export function confirmSaveRootDisabledReason(
   return settings.save_root.trim() ? null : "Enter a save folder first";
 }
 
-export function vadGateDisabledReason(): string {
-  return "Planned for v1 — Silero VAD will gate non-speech noise";
-}
-
 export function formatChunkDuration(value: number): string {
   return value % 60_000 === 0
     ? `${value / 60_000} min`

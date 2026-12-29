@@ -543,6 +543,15 @@ function statusFrom(
   };
 }
 
+/** Current status and levels; `queue.jobs` is always empty here. */
+export async function loadLiveStatus(): Promise<AppStatus> {
+  if (!isTauriRuntime()) {
+    const status = statusFrom(browserSnapshot.settings, browserSnapshot.queue);
+    return { ...status, queue: { ...status.queue, jobs: [] } };
+  }
+  return invoke<AppStatus>("live_status");
+}
+
 export async function loadSnapshot(): Promise<AppSnapshot> {
   if (!isTauriRuntime()) {
     const settings = browserSnapshot.settings ?? defaultSettings();

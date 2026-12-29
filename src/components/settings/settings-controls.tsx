@@ -1,26 +1,16 @@
+import { ChevronRightIcon } from "lucide-react";
+import { ToggleGroup } from "radix-ui";
 import {
-  Children,
+  createContext,
   type ReactNode,
+  useContext,
   useEffect,
   useId,
   useRef,
   useState,
 } from "react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-  FieldTitle,
-} from "@/components/ui/field";
+import { FieldHelp } from "@/components/ui/FieldHelp";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -32,60 +22,247 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { Input } from "@/components/ui/input";
-import { useMasonryGrid } from "@/hooks/use-masonry-grid";
+import { cn } from "@/lib/utils";
+import { SETTING_REVEAL_EVENT, settingId } from "./setting-id";
 
-export function SettingsCard({
+/** Groups on a settings screen, read top to bottom in one column. */
+export function SettingsStack({ children }: { children: ReactNode }) {
+  return (
+    <div data-slot="settings-stack" className="flex min-w-0 flex-col gap-7">
+      {children}
+    </div>
+  );
+}
+
+const NestedGroup = createContext(false);
+
+/** A titled group of rows. The title sits outside, so the box holds only rows. */
+export function SettingsGroup({
+  title,
+  description,
+  action,
+  children,
+  className,
+}: {
+  title?: string;
+  description?: ReactNode;
+  /** One small control for the whole group, beside the title. */
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  const titleId = useId();
+  return (
+    <section
+      data-slot="settings-group"
+      aria-labelledby={title ? titleId : undefined}
+      className={cn("min-w-0", className)}
+    >
+      {title ? (
+        <div className="mb-2 flex items-end gap-3 px-1">
+          <div className="min-w-0 flex-1">
+            <h2 id={titleId} className="text-sm font-semibold">
+              {title}
+            </h2>
+            {description ? (
+              <p className="mt-0.5 text-xs text-muted-foreground prose-text">
+                {description}
+              </p>
+            ) : null}
+          </div>
+          {action}
+        </div>
+      ) : null}
+      <NestedGroup.Provider value>
+        <div className="divide-y overflow-hidden rounded-xl bg-card shadow-raised ring-1 ring-border">
+          {children}
+        </div>
+      </NestedGroup.Provider>
+    </section>
+  );
+}
+
+/**
+ * Rows most people never change, folded into one line at the end of a group.
+ * It opens by itself when search jumps to a row inside it.
+ */
+export function SettingsDisclosure({
   title,
   description,
   children,
+  defaultOpen = false,
 }: {
+  title: string;
+  description?: ReactNode;
+  children: ReactNode;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const contentId = useId();
+  const nested = useContext(NestedGroup);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const reveal = () => setOpen(true);
+    root.addEventListener(SETTING_REVEAL_EVENT, reveal);
+    return () => root.removeEventListener(SETTING_REVEAL_EVENT, reveal);
+  }, []);
+
+  return (
+    <div
+      ref={rootRef}
+      data-slot="settings-disclosure"
+      className={cn(
+        !nested &&
+          "overflow-hidden rounded-xl bg-card shadow-raised ring-1 ring-border",
+      )}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={contentId}
+        onClick={() => setOpen((current) => !current)}
+        className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors outline-none hover:bg-accent focus-visible:bg-accent"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium">{title}</span>
+          {description ? (
+            <span className="block text-xs text-muted-foreground prose-text">
+              {description}
+            </span>
+          ) : null}
+        </span>
+        <ChevronRightIcon
+          aria-hidden="true"
+          className={cn(
+            "size-4 shrink-0 text-faint transition-transform duration-180 ease-out-soft",
+            open && "rotate-90",
+          )}
+        />
+      </button>
+      <div id={contentId} data-open={open} className="disclosure">
+        <div inert={!open} className="min-h-0 overflow-hidden">
+          <div className="divide-y border-t">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One setting: name and explanation on the left, its control on the right.
+ * `stacked` puts a wide control such as a text editor underneath. Search finds
+ * the row by its label, so a label is used once per page.
+ */
+export function SettingRow({
+  label,
+  description,
+  help,
+  htmlFor,
+  disabled = false,
+  stacked = false,
+  children,
+  className,
+}: {
+  label: string;
+  description?: ReactNode;
+  /** Longer background that would crowd the row. */
+  help?: string;
+  htmlFor?: string;
+  disabled?: boolean;
+  stacked?: boolean;
+  children?: ReactNode;
+  className?: string;
+}) {
+  const Label = htmlFor ? "label" : "div";
+  return (
+    <div
+      data-slot="setting-row"
+      data-setting={settingId(label)}
+      data-disabled={disabled || undefined}
+      className={cn(
+        "flex min-h-12 min-w-0 gap-x-6 gap-y-2.5 px-4 py-2.5 data-[flash=true]:animate-flash",
+        stacked ? "flex-col" : "items-center justify-between",
+        className,
+      )}
+    >
+      <div
+        className={cn(
+          "min-w-0",
+          !stacked && "flex-1",
+          disabled && "opacity-55",
+        )}
+      >
+        <div className="flex items-center gap-1">
+          <Label htmlFor={htmlFor} className="text-sm font-medium">
+            {label}
+          </Label>
+          {help ? <FieldHelp label={label} description={help} /> : null}
+        </div>
+        {description ? (
+          <div className="mt-0.5 text-xs text-muted-foreground prose-text">
+            {description}
+          </div>
+        ) : null}
+      </div>
+      {children ? (
+        <div
+          className={cn(
+            "min-w-0",
+            stacked ? "w-full" : "flex max-w-[60%] shrink-0 items-center gap-2",
+          )}
+        >
+          {children}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function SettingsCard(props: {
   title: string;
   description?: string;
   children: ReactNode;
 }) {
-  return (
-    <Card size="sm" className="settings-card">
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        {description ? <CardDescription>{description}</CardDescription> : null}
-      </CardHeader>
-      <CardContent>
-        <FieldGroup className="gap-0 divide-y divide-border">
-          {children}
-        </FieldGroup>
-      </CardContent>
-    </Card>
-  );
+  return <SettingsGroup {...props} />;
+}
+
+export function SettingsGrid({
+  children,
+}: {
+  children: ReactNode;
+  maxColumns?: 1 | 2 | 3;
+}) {
+  return <SettingsStack>{children}</SettingsStack>;
 }
 
 export function SettingSwitch({
   label,
   description,
+  help,
   checked,
   disabled,
   title,
   onCheckedChange,
 }: {
   label: string;
-  description?: string;
+  description?: ReactNode;
+  help?: string;
   checked: boolean;
   disabled?: boolean;
+  /** Says why the switch is disabled. */
   title?: string;
   onCheckedChange: (checked: boolean) => void;
 }) {
   return (
-    <Field
-      orientation="horizontal"
-      className="settings-row"
-      data-disabled={disabled || undefined}
+    <SettingRow
+      label={label}
+      description={description}
+      help={help}
+      disabled={disabled}
     >
-      <FieldContent>
-        <FieldTitle>{label}</FieldTitle>
-        {description ? (
-          <FieldDescription>{description}</FieldDescription>
-        ) : null}
-      </FieldContent>
       <Switch
         aria-label={label}
         checked={checked}
@@ -93,7 +270,7 @@ export function SettingSwitch({
         title={title}
         onCheckedChange={onCheckedChange}
       />
-    </Field>
+    </SettingRow>
   );
 }
 
@@ -107,6 +284,7 @@ export interface SelectOption<T extends string = string> {
 export function SettingSelect<T extends string>({
   label,
   description,
+  help,
   value,
   options,
   disabled,
@@ -114,7 +292,8 @@ export function SettingSelect<T extends string>({
   onValueChange,
 }: {
   label: string;
-  description?: string;
+  description?: ReactNode;
+  help?: string;
   value: T;
   options: ReadonlyArray<SelectOption<T>>;
   disabled?: boolean;
@@ -134,21 +313,15 @@ export function SettingSelect<T extends string>({
   }, []);
 
   return (
-    <Field
-      orientation="responsive"
-      className="settings-row"
-      data-disabled={disabled || undefined}
+    <SettingRow
+      label={label}
+      description={description}
+      help={help}
+      disabled={disabled}
     >
-      <FieldContent>
-        <FieldLabel>{label}</FieldLabel>
-        {description ? (
-          <FieldDescription>{description}</FieldDescription>
-        ) : null}
-      </FieldContent>
       <Select value={value} disabled={disabled} onValueChange={onValueChange}>
         <SelectTrigger
-          size="sm"
-          className="min-w-40"
+          className="max-w-full min-w-40"
           aria-label={label}
           title={title}
         >
@@ -171,13 +344,65 @@ export function SettingSelect<T extends string>({
           ))}
         </SelectContent>
       </Select>
-    </Field>
+    </SettingRow>
+  );
+}
+
+/** Two to four short choices shown at once, so switching takes one click. */
+export function SettingSegmented<T extends string>({
+  label,
+  description,
+  help,
+  value,
+  options,
+  disabled,
+  title,
+  onValueChange,
+}: {
+  label: string;
+  description?: ReactNode;
+  help?: string;
+  value: T;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  disabled?: boolean;
+  title?: string;
+  onValueChange: (value: T) => void;
+}) {
+  return (
+    <SettingRow
+      label={label}
+      description={description}
+      help={help}
+      disabled={disabled}
+    >
+      <ToggleGroup.Root
+        type="single"
+        aria-label={label}
+        title={title}
+        value={value}
+        disabled={disabled}
+        // Pressing the current choice reports an empty value.
+        onValueChange={(next) => next && onValueChange(next as T)}
+        className="flex h-8 rounded-lg bg-muted p-0.5"
+      >
+        {options.map((option) => (
+          <ToggleGroup.Item
+            key={option.value}
+            value={option.value}
+            className="rounded-md px-3 text-sm font-medium text-muted-foreground transition-[color,background-color,box-shadow] duration-120 outline-none not-disabled:hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-45 data-[state=on]:bg-segment data-[state=on]:text-foreground data-[state=on]:shadow-raised"
+          >
+            {option.label}
+          </ToggleGroup.Item>
+        ))}
+      </ToggleGroup.Root>
+    </SettingRow>
   );
 }
 
 export function SettingSlider({
   label,
   description,
+  help,
   value,
   min,
   max,
@@ -188,7 +413,8 @@ export function SettingSlider({
   onValueChange,
 }: {
   label: string;
-  description?: string;
+  description?: ReactNode;
+  help?: string;
   value: number;
   min: number;
   max: number;
@@ -205,19 +431,13 @@ export function SettingSlider({
   }, [value]);
 
   return (
-    <Field
-      orientation="responsive"
-      className="settings-row settings-row--slider"
+    <SettingRow
+      label={label}
+      description={description}
+      help={help}
+      disabled={disabled}
     >
-      <FieldContent>
-        <FieldLabel>{label}</FieldLabel>
-        {description ? (
-          <FieldDescription>{description}</FieldDescription>
-        ) : null}
-      </FieldContent>
-      <div
-        className={`settings-slider${valueLabel ? " settings-slider--wide-output" : ""}`}
-      >
+      <div className="flex w-64 max-w-full items-center gap-3">
         <Slider
           aria-label={label}
           aria-disabled={disabled}
@@ -243,15 +463,18 @@ export function SettingSlider({
             setDraft(value);
           }}
         />
-        <output>{valueLabel ?? `${draft}${suffix}`}</output>
+        <output className="min-w-14 shrink-0 text-right text-sm text-muted-foreground tabular-nums">
+          {valueLabel ?? `${draft}${suffix}`}
+        </output>
       </div>
-    </Field>
+    </SettingRow>
   );
 }
 
 export function SettingNumberInput({
   label,
   description,
+  help,
   value,
   min,
   max,
@@ -261,7 +484,8 @@ export function SettingNumberInput({
   onValueChange,
 }: {
   label: string;
-  description?: string;
+  description?: ReactNode;
+  help?: string;
   value: number;
   min: number;
   max: number;
@@ -297,73 +521,44 @@ export function SettingNumberInput({
   };
 
   return (
-    <Field
-      orientation="responsive"
-      className="settings-row"
-      data-disabled={disabled || undefined}
+    <SettingRow
+      label={label}
+      description={description}
+      help={help}
+      htmlFor={inputId}
+      disabled={disabled}
     >
-      <FieldContent>
-        <FieldLabel htmlFor={inputId}>{label}</FieldLabel>
-        {description ? (
-          <FieldDescription>{description}</FieldDescription>
-        ) : null}
-      </FieldContent>
-      <div className="settings-inline-control">
-        <Input
-          id={inputId}
-          aria-label={label}
-          type="number"
-          inputMode="numeric"
-          className="w-24 text-right tabular-nums"
-          value={draft}
-          min={min}
-          max={max}
-          step={step}
-          disabled={disabled}
-          onFocus={() => {
-            focused.current = true;
-          }}
-          onChange={(event) => setDraft(event.currentTarget.value)}
-          onBlur={commit}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              event.currentTarget.blur();
-            } else if (event.key === "Escape") {
-              event.preventDefault();
-              canceled.current = true;
-              setDraft(String(value));
-              event.currentTarget.blur();
-            }
-          }}
-        />
-        {suffix ? (
-          <span className="text-xs text-muted-foreground">{suffix}</span>
-        ) : null}
-      </div>
-    </Field>
-  );
-}
-
-export function SettingsGrid({
-  children,
-  maxColumns,
-}: {
-  children: ReactNode;
-  maxColumns: 1 | 2 | 3;
-}) {
-  const itemCount = Children.toArray(children).length;
-  const effectiveMaxColumns = Math.max(1, Math.min(itemCount, maxColumns));
-  const gridRef = useMasonryGrid<HTMLDivElement>(itemCount);
-
-  return (
-    <div
-      ref={gridRef}
-      className="settings-grid"
-      data-slot="settings-grid"
-      data-max-columns={effectiveMaxColumns}
-    >
-      {children}
-    </div>
+      <Input
+        id={inputId}
+        aria-label={label}
+        type="number"
+        inputMode="numeric"
+        className="w-24 text-right tabular-nums"
+        value={draft}
+        min={min}
+        max={max}
+        step={step}
+        disabled={disabled}
+        onFocus={() => {
+          focused.current = true;
+        }}
+        onChange={(event) => setDraft(event.currentTarget.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            event.currentTarget.blur();
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            canceled.current = true;
+            setDraft(String(value));
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      {suffix ? (
+        <span className="text-xs text-muted-foreground">{suffix}</span>
+      ) : null}
+    </SettingRow>
   );
 }

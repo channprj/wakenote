@@ -1,86 +1,62 @@
+import { Tabs } from "radix-ui";
 import { useEffect, useRef } from "react";
-import { PageHeader } from "@/components/shell/PageHeader";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/navigation";
+import { Page } from "@/components/shell/Page";
+import type { SettingsSection } from "@/lib/navigation";
 import type { AppSnapshot } from "@/lib/types";
-import { AdvancedSettings } from "./AdvancedSettings";
 import { AudioSettings } from "./AudioSettings";
 import { DictationSettings } from "./DictationSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { IntegrationsSettings } from "./IntegrationsSettings";
 import { ModelsSettings } from "./ModelsSettings";
+import { settingsSectionLabel } from "./search";
+import { revealSetting } from "./setting-id";
 import { StorageSettings } from "./StorageSettings";
 import { SubtitlesSettings } from "./SubtitlesSettings";
 import type { SettingsActions } from "./types";
 
+/** A setting to scroll to; `key` changes even when the same one is reopened. */
+export interface SettingsTarget {
+  label: string;
+  key: number;
+}
+
+/** Panel of the settings `Tabs` root; the tabs are in `SettingsSidebar`. */
 export function SettingsPage({
   section,
-  onSectionChange,
+  target,
   snapshot,
   actions,
 }: {
   section: SettingsSection;
-  onSectionChange: (section: SettingsSection) => void;
+  target?: SettingsTarget | null;
   snapshot: AppSnapshot;
   actions: SettingsActions;
 }) {
-  const activeTabRef = useRef<HTMLButtonElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    activeTabRef.current?.scrollIntoView?.({
-      block: "nearest",
-      inline: "nearest",
-    });
-  }, [section]);
+    if (!target || !bodyRef.current) return;
+    return revealSetting(bodyRef.current, target.label);
+  }, [target?.key]);
 
   return (
-    <div data-slot="settings-page" className="settings-page">
-      <PageHeader
-        eyebrow="Application"
-        title="Settings"
-        description="Configure capture, dictation, subtitles, models, storage, and integrations."
-      />
-      <Tabs
-        value={section}
-        onValueChange={(value) => onSectionChange(value as SettingsSection)}
+    <Tabs.Content value={section} tabIndex={-1} className="h-full outline-none">
+      <Page
+        key={section}
+        slot="settings"
+        width="narrow"
+        title={settingsSectionLabel(section)}
+        bodyRef={bodyRef}
       >
-        <div className="settings-tabs-scroll">
-          <TabsList
-            aria-label="Settings sections"
-            className="max-w-full"
-            variant="line"
-          >
-            {SETTINGS_SECTIONS.map((item) => (
-              <TabsTrigger
-                ref={section === item.id ? activeTabRef : undefined}
-                key={item.id}
-                value={item.id}
-                id={`settings-tab-${item.id}`}
-                aria-controls="settings-panel"
-                className="shrink-0 px-2.5"
-              >
-                {item.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
-        <div
-          id="settings-panel"
-          role="tabpanel"
-          aria-labelledby={`settings-tab-${section}`}
-          tabIndex={0}
-          data-slot="settings-section"
-          data-section={section}
-          className="settings-section"
-        >
+        <div data-slot="settings-section" data-section={section}>
           <SettingsSectionContent
             section={section}
             snapshot={snapshot}
             actions={actions}
           />
         </div>
-      </Tabs>
-    </div>
+      </Page>
+    </Tabs.Content>
   );
 }
 
@@ -113,14 +89,5 @@ export function SettingsSectionContent({
       return <StorageSettings settings={snapshot.settings} actions={actions} />;
     case "integrations":
       return <IntegrationsSettings snapshot={snapshot} actions={actions} />;
-    case "advanced":
-      return (
-        <AdvancedSettings
-          settings={snapshot.settings}
-          models={snapshot.models}
-          onPatch={actions.onPatch}
-          onSavePatch={actions.onSavePatch}
-        />
-      );
   }
 }

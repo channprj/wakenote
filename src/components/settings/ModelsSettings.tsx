@@ -9,12 +9,21 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { formatModelLabel } from "@/lib/models";
+import { LanguageHintsControl } from "@/components/LanguageHintsControl";
+import {
+  formatModelLabel,
+  modelSupportsMultipleLanguageHints,
+} from "@/lib/models";
 import { modelStatusBadgeTone } from "@/lib/status-summary";
 import type { AppSnapshot } from "@/lib/types";
-import { SettingsCard } from "./settings-controls";
+import {
+  SettingsCard,
+  SettingSelect,
+  SettingSwitch,
+} from "./settings-controls";
 import { TranscriptionOptionsSettings } from "./TranscriptionOptionsSettings";
 import { TranscriptionCostDashboard } from "./TranscriptionCostDashboard";
+import { TranslationControls } from "./TranslationControls";
 import type { SettingsActions } from "./types";
 
 export function ModelsSettings({
@@ -28,7 +37,7 @@ export function ModelsSettings({
   const selectedStatus =
     models.find((model) => model.id === settings.selected_model)?.status ?? "";
   return (
-    <div className="models-settings">
+    <div className="flex flex-col gap-7">
       <div data-slot="model-files-card">
         <SettingsCard
           title="Model files"
@@ -77,12 +86,56 @@ export function ModelsSettings({
         </SettingsCard>
       </div>
 
+      <SettingsCard title="Language">
+        {!modelSupportsMultipleLanguageHints(settings.selected_model) ? (
+          <SettingSelect
+            label="Transcription Language"
+            value={settings.transcription_language}
+            options={[
+              { value: "auto", label: "Auto-detect" },
+              { value: "ko", label: "Korean" },
+              { value: "en", label: "English" },
+              { value: "ja", label: "Japanese" },
+              { value: "zh", label: "Chinese" },
+              { value: "es", label: "Spanish" },
+              { value: "fr", label: "French" },
+              { value: "de", label: "German" },
+            ]}
+            onValueChange={(transcription_language) =>
+              actions.onPatch({ transcription_language })
+            }
+          />
+        ) : null}
+        <LanguageHintsControl
+          value={settings.transcription_language_hints}
+          onChange={(transcription_language_hints) =>
+            actions.onPatch({ transcription_language_hints })
+          }
+        />
+        <TranslationControls
+          scope="transcription"
+          snapshot={snapshot}
+          onPatch={actions.onPatch}
+        />
+      </SettingsCard>
+
       <TranscriptionOptionsSettings
         settings={settings}
         models={models}
         credentials={snapshot}
         onPatch={actions.onPatch}
       />
+
+      <SettingsCard title="Filtering">
+        <SettingSwitch
+          label="Hide low-confidence transcripts"
+          description="Leave out text the model was unsure about, such as phrases it hears in background noise."
+          checked={settings.suppress_low_confidence_transcripts}
+          onCheckedChange={(suppress_low_confidence_transcripts) =>
+            actions.onPatch({ suppress_low_confidence_transcripts })
+          }
+        />
+      </SettingsCard>
 
       <TranscriptionCostDashboard
         onDetails={actions.onOpenTranscriptionCosts}

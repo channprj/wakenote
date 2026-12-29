@@ -1,120 +1,77 @@
-import { CircleAlertIcon } from "lucide-react";
-import type { ReactNode } from "react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import {
+  CopyIcon,
+  FolderOpenIcon,
+  MicIcon,
+  MonitorIcon,
+  MoonIcon,
+  SquareIcon,
+  SunIcon,
+  UploadIcon,
+} from "lucide-react";
+import { Tabs } from "radix-ui";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { toast } from "sonner";
 import { AppPageRouter } from "./components/AppPageRouter";
+import { CapturePage } from "./components/capture/CapturePage";
 import { MeetingTranscriptionPanel } from "./components/MeetingTranscriptionPanel";
 import { QueuePanel } from "./components/QueuePanel";
-import { WebhooksPanel } from "./components/WebhooksPanel";
 import { ReportHistoryPanel } from "./components/ReportHistoryPanel";
-import { TranscriptsPanel } from "./components/TranscriptsPanel";
-import { CapturePage } from "./components/capture/CapturePage";
+import type { SettingsSearchEntry } from "./components/settings/search";
+import {
+  SettingsPage,
+  type SettingsTarget,
+} from "./components/settings/SettingsPage";
+import { SettingsSidebar } from "./components/settings/SettingsSidebar";
+import type { SettingsActions } from "./components/settings/types";
 import { AppFrame } from "./components/shell/AppFrame";
-import { PageHeader } from "./components/shell/PageHeader";
-import { RecordingStatusRail } from "./components/shell/RecordingStatusRail";
-import { SettingsPage } from "./components/settings/SettingsPage";
+import { AppSidebar } from "./components/shell/AppSidebar";
+import {
+  type CommandAction,
+  CommandPalette,
+} from "./components/shell/CommandPalette";
+import { LiveCapsule } from "./components/shell/LiveCapsule";
+import { TranscriptsPanel } from "./components/TranscriptsPanel";
 import { EmptyState } from "./components/ui/empty-state";
-import { Alert, AlertDescription, AlertTitle } from "./components/ui/alert";
-import { newestTranscriptTextEntries } from "./lib/live-transcripts";
-import { formatLocalTimestamp } from "./lib/transcript-history";
+import { Toaster } from "./components/ui/sonner";
+import { WebhooksPanel } from "./components/WebhooksPanel";
 import { useActivityAttention } from "./hooks/use-activity-attention";
+import { reportError, useAppSnapshot } from "./hooks/use-app-snapshot";
+import { useAppShortcuts } from "./hooks/use-app-shortcuts";
+import { useBackendEvents } from "./hooks/use-backend-events";
+import { appearanceFromSettings, applyAppearance } from "./lib/appearance";
+import {
+  inputAvailability,
+  startLiveCaptureDisabledReason,
+} from "./lib/capture-controls";
+import { newestTranscriptTextEntries } from "./lib/live-transcripts";
 import type { PrimaryRoute, SettingsSection } from "./lib/navigation";
 import {
-  reduceTranscriptLog,
-  type TranscriptEntry,
-  type TranscriptEvent,
-} from "./lib/transcript-log";
-import {
-  cancelModelDownload,
-  cancelCurrentTranscription,
-  cancelActivityJob,
-  cancelDictation,
-  chooseModelDirectory,
-  chooseSaveRoot,
-  revealSaveFolder,
-  chooseAudioFiles,
-  deleteModel,
-  downloadModel,
-  enqueueBacklog,
-  loadRecentTranscripts,
-  loadDictationState,
-  loadPermissionSnapshot,
-  loadSnapshot,
-  isTauriRuntime,
-  logFrontendError,
-  markAllActivityRead,
-  openAccessibilityPermissionAssistant,
-  openTranscriptFolder,
-  requestMicrophonePermission,
-  openMicrophonePermissionSettings,
-  pressedModifierShortcut,
-  resumeDictationShortcut,
-  openScreenRecordingPermissionAssistant,
-  openDictionaryFile,
-  processNextTranscription,
-  previewSubtitle,
-  reloadDictionaryFile,
-  reprocessJobs,
-  trashActivityJobs,
-  retryJob,
-  saveOpenRouterApiKey,
-  saveSettingsPatch,
-  setMicrophoneInputVolume,
-  skipJob,
-  startLiveCapture,
-  stopLiveCapture,
-  suspendDictationShortcut,
-  deleteOpenRouterApiKey,
-  saveOpenAiApiKey,
-  deleteOpenAiApiKey,
-  saveSonioxApiKey,
-  deleteSonioxApiKey,
-  saveCustomEndpoint,
-  deleteCustomEndpoint,
-  saveChatEndpoint,
-  deleteChatEndpoint,
-  verifyModel,
-} from "./lib/tauri-client";
-import { textRoute } from "./lib/text-route";
-import {
-  coalescedRunner,
-  mockSnapshot,
-  pollSnapshotDependencyKey,
-  shouldRefreshSnapshotForTauriEvent,
-  shouldPollSnapshot,
-} from "./lib/app-state";
-import type {
-  AppSnapshot,
-  AppSettings,
-  DictationStatePayload,
-} from "./lib/types";
-import {
   missingPermissions,
-  PERMISSION_GUIDANCE_EVENT,
-  permissionOnboardingNeedsGuidance,
-  type NativePermissionGuidancePayload,
   type PermissionFeature,
+  permissionOnboardingNeedsGuidance,
 } from "./lib/permission-guidance";
+import * as backend from "./lib/tauri-client";
+import { textRoute } from "./lib/text-route";
+import { formatLocalTimestamp } from "./lib/transcript-history";
+import type { TranscriptEntry } from "./lib/transcript-log";
+import type { AppSnapshot } from "./lib/types";
 import { shouldHandleFrontendHideShortcut } from "./lib/window-shortcuts";
 
 const TranscriptionCostsPage = lazy(
   () => import("./components/TranscriptionCostsPage"),
 );
 
-const launchAutoStartPollWindowMs = 130_000;
-
-function preserveRecentTranscripts(
-  current: AppSnapshot,
-  next: AppSnapshot,
-): AppSnapshot {
-  if (next.recent_transcripts.length > 0) {
-    return next;
-  }
-
-  return {
-    ...next,
-    recent_transcripts: current.recent_transcripts,
-  };
-}
+const LAUNCH_AUTO_START_WINDOW_MS = 130_000;
+const USABLE_MODEL_STATUSES = ["ready", "installed", "unloaded"];
 
 function transcriptEntriesFromRecent(
   recentTranscripts: AppSnapshot["recent_transcripts"],
@@ -130,840 +87,544 @@ function transcriptEntriesFromRecent(
   }));
 }
 
-function WorkspacePage({
-  slot,
-  eyebrow,
-  title,
-  description,
-  children,
-}: {
-  slot: string;
-  eyebrow: string;
-  title: string;
-  description: string;
-  children: ReactNode;
-}) {
-  return (
-    <div data-slot={`${slot}-page`} className="primary-workspace">
-      <PageHeader eyebrow={eyebrow} title={title} description={description} />
-      {children}
-    </div>
-  );
-}
-
 export default function App() {
-  const [activeRoute, setActiveRoute] = useState<PrimaryRoute>("capture");
+  const [route, setRoute] = useState<PrimaryRoute>("capture");
+  const [settingsSection, setSettingsSection] =
+    useState<SettingsSection>("general");
+  const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(
+    null,
+  );
+  const [commandsOpen, setCommandsOpen] = useState(false);
   const [dictationHistory, setDictationHistory] = useState<{
     day: string | null;
   } | null>(null);
-  const [activeSettingsSection, setActiveSettingsSection] =
-    useState<SettingsSection>("general");
-  const [snapshot, setSnapshot] = useState<AppSnapshot>(mockSnapshot());
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const settingsWrites = useRef({
-    tail: Promise.resolve(),
-    pending: 0,
-    revision: 0,
-  });
-  const quietRefresh = useRef<(() => Promise<void>) | null>(null);
-  const [transcriptLog, setTranscriptLog] = useState<TranscriptEntry[]>([]);
-  const [dictationState, setDictationState] = useState<DictationStatePayload>({
-    state: "idle",
-    error: null,
-  });
-  const activityAttention = useActivityAttention(snapshot.queue.jobs);
-  const launchAutoStartPollUntilMs = useRef(
-    Date.now() + launchAutoStartPollWindowMs,
+  const routeBeforeSettings = useRef<PrimaryRoute>("capture");
+  const onboardingHandled = useRef(false);
+  const [awaitingAutoStart, setAwaitingAutoStart] = useState(true);
+
+  const {
+    snapshot,
+    busy,
+    trackSnapshot,
+    update,
+    perform,
+    runAction,
+    saveSettings,
+    patchSettings,
+    refreshQuietly,
+    refreshTranscripts,
+  } = useAppSnapshot({ awaitingAutoStart });
+  const { settings, status, queue, models } = snapshot;
+  const attention = useActivityAttention(queue.jobs);
+
+  const navigate = useCallback((next: PrimaryRoute) => {
+    setDictationHistory(null);
+    setSettingsTarget(null);
+    setRoute((current) => {
+      if (
+        next === "settings" &&
+        current !== "settings" &&
+        current !== "costs"
+      ) {
+        routeBeforeSettings.current = current;
+      }
+      return next;
+    });
+  }, []);
+
+  const openSettings = useCallback(
+    (section: SettingsSection, label?: string) => {
+      navigate("settings");
+      setSettingsSection(section);
+      if (label) setSettingsTarget({ label, key: Date.now() });
+    },
+    [navigate],
   );
-  const permissionOnboardingHandled = useRef(false);
-  const launchAutoStartSuppressed = useRef(false);
-  const transcriptDispatch = useRef((event: TranscriptEvent) => {
-    setTranscriptLog((entries) => reduceTranscriptLog(entries, event));
+  const openSetting = useCallback(
+    (entry: SettingsSearchEntry) => openSettings(entry.section, entry.label),
+    [openSettings],
+  );
+
+  useAppShortcuts({
+    onNavigate: navigate,
+    onToggleCommands: () => setCommandsOpen((open) => !open),
+  });
+
+  const { transcriptLog, dictation, setDictation } = useBackendEvents({
+    onSnapshotStale: () => void refreshQuietly(),
+    onTranscriptSaved: () => void refreshTranscripts(),
+    onError: reportError,
+    onPermissionRequired: () => {
+      openSettings("audio");
+      void (async () => {
+        const { getCurrentWindow } = await import("@tauri-apps/api/window");
+        const current = getCurrentWindow();
+        await current.show();
+        await current.setFocus();
+      })().catch(reportError);
+    },
   });
 
   async function refresh() {
-    const revision = settingsWrites.current.revision;
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await loadSnapshot();
-      acceptSnapshot(next, revision);
-      await handlePermissionOnboarding(next);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-    } finally {
-      setBusy(false);
-    }
+    await perform(async () => {
+      const commit = trackSnapshot();
+      const next = await backend.loadSnapshot();
+      commit(next);
+      await guideFirstLaunch(next);
+    });
   }
 
-  async function handlePermissionOnboarding(next: AppSnapshot) {
-    if (!isTauriRuntime() || permissionOnboardingHandled.current) {
-      return;
-    }
-    permissionOnboardingHandled.current = true;
-    if (next.settings.permission_onboarding_seen) {
-      return;
-    }
-
-    launchAutoStartSuppressed.current = true;
-    if (permissionOnboardingNeedsGuidance(next.permissions)) {
+  /** A fresh install without permissions opens Settings › Audio once. */
+  async function guideFirstLaunch(next: AppSnapshot) {
+    if (!backend.isTauriRuntime() || onboardingHandled.current) return;
+    onboardingHandled.current = true;
+    if (next.settings.permission_onboarding_seen) return;
+    setAwaitingAutoStart(false);
+    if (permissionOnboardingNeedsGuidance(next.permissions))
       openSettings("audio");
-    }
-
-    try {
-      await commitSettingsPatch({
-        permission_onboarding_seen: true,
-      });
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-    }
+    await saveSettings({ permission_onboarding_seen: true });
   }
-
-  async function refreshTranscripts() {
-    try {
-      // Footer's recent strip only needs the most recent handful; the
-      // Transcripts panel now loads per-day on its own.
-      const recentTranscripts = await loadRecentTranscripts();
-      setSnapshot((current) => ({
-        ...current,
-        recent_transcripts: recentTranscripts,
-      }));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-    }
-  }
-
-  useEffect(() => {
-    if (error) logFrontendError(error);
-  }, [error]);
 
   useEffect(() => {
     void refresh();
     void refreshTranscripts();
-    void loadDictationState()
-      .then(setDictationState)
-      .catch(() => {});
+    const timer = window.setTimeout(
+      () => setAwaitingAutoStart(false),
+      LAUNCH_AUTO_START_WINDOW_MS,
+    );
+    return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !window.__TAURI_INTERNALS__) {
-      return;
-    }
-    const handleHideShortcut = (event: KeyboardEvent) => {
-      if (!shouldHandleFrontendHideShortcut(event, navigator.platform)) {
-        return;
-      }
+    if (!window.__TAURI_INTERNALS__) return;
+    const hideWindow = (event: KeyboardEvent) => {
+      if (!shouldHandleFrontendHideShortcut(event, navigator.platform)) return;
       event.preventDefault();
-      void (async () => {
-        const { getCurrentWindow } = await import("@tauri-apps/api/window");
-        await getCurrentWindow().hide();
-      })();
+      void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+        getCurrentWindow().hide(),
+      );
     };
-    window.addEventListener("keydown", handleHideShortcut);
-    return () => window.removeEventListener("keydown", handleHideShortcut);
+    window.addEventListener("keydown", hideWindow);
+    return () => window.removeEventListener("keydown", hideWindow);
   }, []);
 
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.__TAURI_INTERNALS__) {
-      return;
-    }
-    let cancelled = false;
-    const unlisteners: Array<() => void> = [];
+  const appearance = appearanceFromSettings(settings);
+  useEffect(
+    () => applyAppearance(appearance),
+    [appearance.mode, appearance.accent],
+  );
 
-    void (async () => {
-      const { listen } = await import("@tauri-apps/api/event");
-      const dispatch = transcriptDispatch.current;
-      const subscriptions: Array<
-        [string, (payload: unknown) => TranscriptEvent | null]
-      > = [
-        [
-          "live-transcript-started",
-          (payload) => {
-            const data = payload as {
-              source_key: string;
-              source_label: string;
-              microphone_slot?: "primary" | "secondary" | null;
-              chunk_id: number;
-              started_at: string;
-            };
-            return {
-              type: "started",
-              source_key: data.source_key,
-              source_label: data.source_label,
-              microphone_slot: data.microphone_slot,
-              chunk_id: data.chunk_id,
-              started_at: data.started_at,
-            };
-          },
-        ],
-        [
-          "live-transcript-partial",
-          (payload) => {
-            const data = payload as {
-              source_key: string;
-              source_label: string;
-              microphone_slot?: "primary" | "secondary" | null;
-              chunk_id: number;
-              text: string;
-            };
-            return { type: "partial", ...data };
-          },
-        ],
-        [
-          "live-transcript-committed",
-          (payload) => {
-            const data = payload as {
-              source_key: string;
-              source_label: string;
-              microphone_slot?: "primary" | "secondary" | null;
-              chunk_id: number;
-              audio_path: string;
-              will_transcribe: boolean;
-            };
-            return {
-              type: "committed",
-              source_key: data.source_key,
-              source_label: data.source_label,
-              microphone_slot: data.microphone_slot,
-              chunk_id: data.chunk_id,
-              audio_path: data.audio_path,
-              will_transcribe: data.will_transcribe,
-            };
-          },
-        ],
-        [
-          "live-transcript-final",
-          (payload) => {
-            const data = payload as {
-              source_key: string;
-              source_label: string;
-              microphone_slot?: "primary" | "secondary" | null;
-              chunk_id: number | null;
-              audio_path: string;
-              text: string;
-              recorded_at?: string;
-            };
-            return {
-              type: "final",
-              source_key: data.source_key,
-              source_label: data.source_label,
-              microphone_slot: data.microphone_slot,
-              chunk_id: data.chunk_id,
-              audio_path: data.audio_path,
-              text: data.text,
-              recorded_at: data.recorded_at,
-            };
-          },
-        ],
-        [
-          "live-transcript-failed",
-          (payload) => {
-            const data = payload as {
-              source_key: string;
-              source_label: string;
-              microphone_slot?: "primary" | "secondary" | null;
-              chunk_id: number | null;
-              audio_path: string;
-              error: string;
-              recorded_at?: string;
-            };
-            return {
-              type: "failed",
-              source_key: data.source_key,
-              source_label: data.source_label,
-              microphone_slot: data.microphone_slot,
-              chunk_id: data.chunk_id,
-              audio_path: data.audio_path,
-              error: data.error,
-              recorded_at: data.recorded_at,
-            };
-          },
-        ],
-        ["source-capture-started", () => null],
-        ["source-capture-stopped", () => null],
-        ["source-capture-error", () => null],
-        ["dictionary-changed", () => null],
-        ["dictionary-file-error", () => null],
-        ["microphone-input-levels-changed", () => null],
-        ["live-input-changed", () => null],
-        [
-          "text-transform-error",
-          (payload) => {
-            setError(String(payload));
-            return null;
-          },
-        ],
-        [
-          "auto-type-error",
-          (payload) => {
-            setError(String(payload));
-            return null;
-          },
-        ],
-        [
-          "live-transcript-discarded",
-          (payload) => {
-            const data = payload as { source_key: string; chunk_id: number };
-            return {
-              type: "committed",
-              ...data,
-              audio_path: "",
-              will_transcribe: false,
-            };
-          },
-        ],
-      ];
-
-      for (const [eventName, parse] of subscriptions) {
-        const unlisten = await listen(eventName, (rawEvent) => {
-          // Event payloads include private transcripts; never log their contents.
-          const next = parse(rawEvent.payload);
-          if (next) {
-            dispatch(next);
-          }
-          if (eventName === "live-transcript-final") {
-            void refreshTranscripts();
-          }
-          if (shouldRefreshSnapshotForTauriEvent(eventName)) {
-            void refreshQuietly();
-          }
-        });
-        if (cancelled) {
-          unlisten();
-        } else {
-          unlisteners.push(unlisten);
-        }
-      }
-      const unlistenDictation = await listen("dictation-state", (rawEvent) => {
-        setDictationState(rawEvent.payload as DictationStatePayload);
-      });
-      if (cancelled) {
-        unlistenDictation();
-      } else {
-        unlisteners.push(unlistenDictation);
-      }
-      const unlistenPermissionGuidance =
-        await listen<NativePermissionGuidancePayload>(
-          PERMISSION_GUIDANCE_EVENT,
-          async () => {
-            if (cancelled) {
-              return;
-            }
-            openSettings("audio");
-            try {
-              const { getCurrentWindow } = await import(
-                "@tauri-apps/api/window"
-              );
-              const currentWindow = getCurrentWindow();
-              await currentWindow.show();
-              await currentWindow.setFocus();
-            } catch (caught) {
-              setError(
-                caught instanceof Error ? caught.message : String(caught),
-              );
-            }
-          },
-        );
-      if (cancelled) {
-        unlistenPermissionGuidance();
-      } else {
-        unlisteners.push(unlistenPermissionGuidance);
-      }
-      // eslint-disable-next-line no-console
-      console.log("[wakenote FE] live transcription listeners registered");
-    })();
-
-    return () => {
-      cancelled = true;
-      for (const unlisten of unlisteners) {
-        unlisten();
-      }
-    };
-  }, []);
-
-  // Polls every 100 ms and on backend events. Loads never overlap: while the
-  // backend is blocked or slow, polls fold into one follow-up load instead of
-  // queueing behind it.
-  async function refreshQuietly() {
-    quietRefresh.current ??= coalescedRunner(loadSnapshotQuietly);
-    await quietRefresh.current();
-  }
-
-  async function loadSnapshotQuietly() {
-    if (settingsWrites.current.pending > 0) return;
-    const revision = settingsWrites.current.revision;
+  const cancelDictation = useCallback(async () => {
     try {
-      const next = await loadSnapshot();
-      acceptSnapshot(next, revision);
+      setDictation(await backend.cancelDictation());
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
+      reportError(caught);
     }
-  }
+  }, [setDictation]);
 
-  async function cancelActiveDictation() {
-    setError(null);
-    try {
-      setDictationState(await cancelDictation());
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-    }
-  }
-
+  const dictating =
+    dictation.state === "recording" || dictation.state === "transcribing";
   useEffect(() => {
-    if (
-      dictationState.state !== "recording" &&
-      dictationState.state !== "transcribing"
-    ) {
-      return;
-    }
+    if (!dictating) return;
     const cancelOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.repeat) {
-        return;
-      }
+      if (event.key !== "Escape" || event.repeat) return;
       event.preventDefault();
-      void cancelActiveDictation();
+      void cancelDictation();
     };
     window.addEventListener("keydown", cancelOnEscape);
     return () => window.removeEventListener("keydown", cancelOnEscape);
-  }, [dictationState.state]);
+  }, [cancelDictation, dictating]);
 
-  const launchAutoStartPending =
-    !launchAutoStartSuppressed.current &&
-    snapshot.settings.permission_onboarding_seen &&
-    snapshot.settings.start_live_input_on_launch &&
-    snapshot.settings.recording_enabled &&
-    !snapshot.settings.pause_all &&
-    !snapshot.status.live_input_active &&
-    Date.now() <= launchAutoStartPollUntilMs.current;
-
-  const pollingDependencyKey = pollSnapshotDependencyKey(
-    snapshot.status,
-    snapshot.queue,
-    snapshot.models,
-    { launchAutoStartPending },
-  );
-
-  useEffect(() => {
-    if (
-      !shouldPollSnapshot(snapshot.status, snapshot.queue, snapshot.models, {
-        launchAutoStartPending,
-      })
-    ) {
-      return;
-    }
-
-    const timer = window.setInterval(() => {
-      void refreshQuietly();
-    }, 100);
-    return () => window.clearInterval(timer);
-  }, [pollingDependencyKey]);
-
-  function acceptSnapshot(next: AppSnapshot, revision: number) {
-    setSnapshot((current) =>
-      preserveRecentTranscripts(current, {
-        ...next,
-        settings:
-          settingsWrites.current.pending > 0 ||
-          settingsWrites.current.revision !== revision
-            ? current.settings
-            : next.settings,
-      }),
-    );
-  }
-
-  function commitSettingsPatch(patch: Partial<AppSettings>): Promise<void> {
-    const writes = settingsWrites.current;
-    writes.pending += 1;
-    writes.revision += 1;
-    setBusy(true);
-    setError(null);
-    const pending = writes.tail.then(async () => {
-      const next = await saveSettingsPatch(patch);
-      setSnapshot((current) => preserveRecentTranscripts(current, next));
-    });
-    // One failed write must not poison subsequent retries or unrelated fields.
-    writes.tail = pending.catch(() => {});
-    return pending.finally(() => {
-      writes.pending -= 1;
-      if (writes.pending === 0) setBusy(false);
-    });
-  }
-
-  async function patchSettings(patch: Partial<AppSettings>) {
-    try {
-      await commitSettingsPatch(patch);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-    }
-  }
-
-  async function runAction(
-    action: () => Promise<AppSnapshot>,
-    propagateError = false,
-  ) {
-    const revision = settingsWrites.current.revision;
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await action();
-      acceptSnapshot(next, revision);
-      return true;
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-      if (propagateError) throw caught;
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function ensurePermission(feature: PermissionFeature) {
-    setBusy(true);
-    setError(null);
-    try {
-      const permissions = await loadPermissionSnapshot();
-      setSnapshot((current) => ({ ...current, permissions }));
-      if (missingPermissions(feature, permissions).length > 0) {
-        openSettings("audio");
-        return false;
-      }
-      return true;
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
+  /** Checks the permission again and opens its settings when it is missing. */
+  const ensurePermission = useCallback(
+    async (feature: PermissionFeature) => {
+      const result = await perform(async () => {
+        const permissions = await backend.loadPermissionSnapshot();
+        update((current) => ({ ...current, permissions }));
+        return missingPermissions(feature, permissions).length === 0;
+      });
+      if (result.ok && result.value) return true;
       openSettings("audio");
       return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function runPermissionAction(
-    feature: PermissionFeature,
-    action: () => Promise<AppSnapshot>,
-  ) {
-    if (!(await ensurePermission(feature))) {
-      return false;
-    }
-    return runAction(action);
-  }
-
-  async function moveActivityJobsToTrash(ids: number[]): Promise<number[]> {
-    setBusy(true);
-    setError(null);
-    try {
-      const outcome = await trashActivityJobs(ids);
-      setSnapshot((current) =>
-        preserveRecentTranscripts(current, outcome.snapshot),
-      );
-      if (outcome.failures.length > 0) {
-        const detail = outcome.failures
-          .slice(0, 3)
-          .map((failure) => `${failure.audio_path}: ${failure.error}`)
-          .join("; ");
-        setError(
-          `${outcome.failures.length} selected ${outcome.failures.length === 1 ? "recording was" : "recordings were"} not moved to Trash. ${detail}`,
-        );
-      }
-      return outcome.removed_ids;
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-      return [];
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const themeMode = snapshot.settings.theme_mode === "light" ? "light" : "dark";
-
-  useEffect(() => {
-    if (typeof document === "undefined") {
-      return;
-    }
-    document.documentElement.dataset.theme = themeMode;
-  }, [themeMode]);
-
-  const transcriptEntries = [
-    ...transcriptEntriesFromRecent(snapshot.recent_transcripts),
-    ...transcriptLog,
-  ];
-  const latestTranscriptText =
-    newestTranscriptTextEntries(transcriptEntries).at(-1)?.text ?? "";
-  const usableModelIds = new Set(
-    snapshot.models
-      .filter((model) =>
-        ["ready", "installed", "unloaded"].includes(model.status),
-      )
-      .map((model) => model.id),
+    },
+    [openSettings, perform, update],
   );
-  const canProcessTranscription =
-    !snapshot.settings.pause_all &&
-    snapshot.settings.transcription_enabled &&
-    snapshot.queue.jobs.some(
-      (job) => job.status === "pending" && usableModelIds.has(job.model_id),
+
+  const startCapture = useCallback(async () => {
+    if (await ensurePermission("live_input")) {
+      await runAction(backend.startLiveCapture);
+    }
+  }, [ensurePermission, runAction]);
+  const stopCapture = useCallback(
+    () => void runAction(backend.stopLiveCapture),
+    [runAction],
+  );
+
+  const trashJobs = useCallback(
+    async (ids: number[]): Promise<number[]> => {
+      const result = await perform(async () => {
+        const commit = trackSnapshot();
+        const outcome = await backend.trashActivityJobs(ids);
+        commit(outcome.snapshot);
+        if (outcome.failures.length > 0) {
+          const count = outcome.failures.length;
+          const detail = outcome.failures
+            .slice(0, 3)
+            .map((failure) => `${failure.audio_path}: ${failure.error}`)
+            .join("; ");
+          reportError(
+            `${count} selected ${count === 1 ? "recording was" : "recordings were"} not moved to Trash. ${detail}`,
+          );
+        }
+        return outcome.removed_ids;
+      });
+      return result.ok ? result.value : [];
+    },
+    [perform, trackSnapshot],
+  );
+
+  const transcriptEntries = useMemo(
+    () => [
+      ...transcriptEntriesFromRecent(snapshot.recent_transcripts),
+      ...transcriptLog,
+    ],
+    [snapshot.recent_transcripts, transcriptLog],
+  );
+  const latestText = useMemo(
+    () => newestTranscriptTextEntries(transcriptEntries).at(-1)?.text ?? "",
+    [transcriptEntries],
+  );
+  const canProcessTranscription = useMemo(() => {
+    const usable = new Set(
+      models
+        .filter((model) => USABLE_MODEL_STATUSES.includes(model.status))
+        .map((model) => model.id),
     );
+    return (
+      !settings.pause_all &&
+      settings.transcription_enabled &&
+      queue.jobs.some(
+        (job) => job.status === "pending" && usable.has(job.model_id),
+      )
+    );
+  }, [models, queue.jobs, settings.pause_all, settings.transcription_enabled]);
 
-  function openSettings(section: SettingsSection) {
-    setActiveSettingsSection(section);
-    setActiveRoute("settings");
-  }
+  const settingsActions = useMemo<SettingsActions>(() => {
+    const run = (action: () => Promise<AppSnapshot>) => () =>
+      void runAction(action);
+    const save = async (action: () => Promise<AppSnapshot>) => {
+      await runAction(action, true);
+    };
+    return {
+      onPatch: patchSettings,
+      onSavePatch: saveSettings,
+      onOpenTranscriptionCosts: () => navigate("costs"),
+      onPermissionRequired: ensurePermission,
+      onPreviewSubtitle: backend.previewSubtitle,
+      onSetMicrophoneInputVolume: (deviceId, volumePercent) =>
+        void runAction(() =>
+          backend.setMicrophoneInputVolume(deviceId, volumePercent),
+        ),
+      onSuspendDictationShortcut: backend.suspendDictationShortcut,
+      onResumeDictationShortcut: backend.resumeDictationShortcut,
+      onPressedModifierShortcut: backend.pressedModifierShortcut,
+      onOpenDictationHistory: (entry) => {
+        navigate("transcripts");
+        setDictationHistory({
+          day: entry
+            ? formatLocalTimestamp(entry.recorded_at).slice(0, 10)
+            : null,
+        });
+      },
+      onChooseSaveRoot: run(backend.chooseSaveRoot),
+      onRevealSaveFolder: run(backend.revealSaveFolder),
+      onChooseModelDirectory: run(backend.chooseModelDirectory),
+      onOpenDictionaryFile: run(backend.openDictionaryFile),
+      onReloadDictionaryFile: run(backend.reloadDictionaryFile),
+      onRequestAccessibilityPermission: run(
+        backend.openAccessibilityPermissionAssistant,
+      ),
+      onRequestMicrophonePermission: run(
+        snapshot.permissions.microphone.can_request
+          ? backend.requestMicrophonePermission
+          : backend.openMicrophonePermissionSettings,
+      ),
+      onRequestScreenRecordingPermission: run(
+        backend.openScreenRecordingPermissionAssistant,
+      ),
+      onVerifyModel: (id) => void runAction(() => backend.verifyModel(id)),
+      onDownloadModel: (id) => void runAction(() => backend.downloadModel(id)),
+      onCancelModelDownload: (id) =>
+        void runAction(() => backend.cancelModelDownload(id)),
+      onDeleteModel: (id) => void runAction(() => backend.deleteModel(id)),
+      onSaveOpenRouterApiKey: (key) =>
+        save(() => backend.saveOpenRouterApiKey(key)),
+      onDeleteOpenRouterApiKey: () => save(backend.deleteOpenRouterApiKey),
+      onSaveOpenAiApiKey: (key) => save(() => backend.saveOpenAiApiKey(key)),
+      onDeleteOpenAiApiKey: () => save(backend.deleteOpenAiApiKey),
+      onSaveSonioxApiKey: (key) => save(() => backend.saveSonioxApiKey(key)),
+      onDeleteSonioxApiKey: () => save(backend.deleteSonioxApiKey),
+      onSaveChatEndpoint: (endpoint) =>
+        save(() => backend.saveChatEndpoint(endpoint)),
+      onDeleteChatEndpoint: () => save(backend.deleteChatEndpoint),
+      onSaveCustomEndpoint: (endpoint) =>
+        save(() => backend.saveCustomEndpoint(endpoint)),
+      onDeleteCustomEndpoint: () => save(backend.deleteCustomEndpoint),
+    };
+  }, [
+    ensurePermission,
+    navigate,
+    patchSettings,
+    runAction,
+    saveSettings,
+    snapshot.permissions.microphone.can_request,
+  ]);
 
-  const textProcessing = textRoute(snapshot, "text_transform");
+  const startDisabledReason = startLiveCaptureDisabledReason(
+    settings,
+    status,
+    inputAvailability(settings, snapshot.microphones).canStart,
+  );
+  const live = status.live_input_active;
+
+  const commandActions: CommandAction[] = [
+    live
+      ? {
+          id: "stop",
+          label: "Stop input",
+          icon: SquareIcon,
+          keywords: "microphone recording capture 녹음 중지 정지 마이크",
+          run: stopCapture,
+        }
+      : {
+          id: "start",
+          label: "Start input",
+          icon: MicIcon,
+          keywords: "microphone recording capture listen 녹음 시작 마이크",
+          hint: startDisabledReason ?? undefined,
+          disabled: startDisabledReason !== null,
+          run: () => void startCapture(),
+        },
+    {
+      id: "copy-latest",
+      label: "Copy latest transcript",
+      icon: CopyIcon,
+      keywords: "clipboard text 복사 전사",
+      disabled: latestText === "",
+      run: () =>
+        void navigator.clipboard
+          .writeText(latestText)
+          .then(
+            () => toast.success("Copied the latest transcript"),
+            reportError,
+          ),
+    },
+    {
+      id: "import",
+      label: "Import audio files",
+      icon: UploadIcon,
+      keywords: "transcribe file mp3 m4a wav 가져오기 파일",
+      run: () => {
+        navigate("activity");
+        void runAction(backend.chooseAudioFiles);
+      },
+    },
+    {
+      id: "reveal",
+      label: "Show recordings in Finder",
+      icon: FolderOpenIcon,
+      keywords: "folder save 폴더 파인더",
+      run: () => void runAction(backend.revealSaveFolder),
+    },
+    ...(
+      [
+        ["light", "Light", SunIcon],
+        ["dark", "Dark", MoonIcon],
+        ["system", "System", MonitorIcon],
+      ] as const
+    )
+      .filter(([mode]) => mode !== settings.theme_mode)
+      .map(([mode, label, icon]) => ({
+        id: `theme-${mode}`,
+        label: `Use ${label} appearance`,
+        icon,
+        keywords: "theme mode 테마 다크 라이트",
+        run: () => void patchSettings({ theme_mode: mode }),
+      })),
+  ];
+
   const reportRoutes = {
     summary: textRoute(snapshot, "summary"),
     detailed_report: textRoute(snapshot, "detailed_report"),
   };
+  const textProcessing = textRoute(snapshot, "text_transform");
 
-  const pages: Record<PrimaryRoute, ReactNode> = {
-    capture: (
+  const pages: Record<PrimaryRoute, () => ReactNode> = {
+    capture: () => (
       <CapturePage
         snapshot={snapshot}
-        activityAttention={activityAttention.attention}
+        activityAttention={attention.attention}
         transcriptEntries={transcriptEntries}
         busy={busy}
-        onStart={() => void runPermissionAction("live_input", startLiveCapture)}
-        onStop={() => void runAction(stopLiveCapture)}
+        onStart={() => void startCapture()}
+        onStop={stopCapture}
         onRefresh={() => void refresh()}
         onPatch={(patch) => void patchSettings(patch)}
-        onOpenAudioSettings={() => openSettings("audio")}
+        onOpenSettings={openSettings}
+        onNavigate={navigate}
       />
     ),
-    meetings: (
-      <WorkspacePage
-        slot="meetings"
-        eyebrow="Long-form audio"
-        title="Meetings"
-        description="Import, monitor, resume, and review long meeting recordings."
-      >
-        <MeetingTranscriptionPanel
-          onPermissionRequired={ensurePermission}
-          models={snapshot.models}
-          meetingModelId={snapshot.settings.meeting_model}
-          selectedModelId={snapshot.settings.selected_model}
-          transcriptionLanguageHints={
-            snapshot.settings.transcription_language_hints
-          }
-          onMeetingModelChange={(meeting_model) =>
-            void patchSettings({ meeting_model })
-          }
-        />
-      </WorkspacePage>
+    meetings: () => (
+      <MeetingTranscriptionPanel
+        onPermissionRequired={ensurePermission}
+        models={models}
+        meetingModelId={settings.meeting_model}
+        selectedModelId={settings.selected_model}
+        transcriptionLanguageHints={settings.transcription_language_hints}
+        onMeetingModelChange={(meeting_model) =>
+          void patchSettings({ meeting_model })
+        }
+      />
     ),
-    transcripts: (
-      <WorkspacePage
-        slot="transcripts"
-        eyebrow="Short captures"
-        title="Transcripts"
-        description="Browse daily voice clips, play audio, and create reports."
-      >
-        <TranscriptsPanel
-          initialSourceFilter={dictationHistory ? "dictation" : "all"}
-          initialActiveDay={dictationHistory?.day}
-          translation={{
-            enabled: snapshot.settings.transcription_translation_enabled,
-            language: snapshot.settings.transcription_translation_language,
-            model: JSON.stringify([
-              textProcessing.provider,
-              textProcessing.provider === "custom"
-                ? snapshot.chat_endpoint?.base_url
-                : null,
-              textProcessing.model,
-            ]),
-            configured: !textProcessing.blockedReason,
-            blockedReason: textProcessing.blockedReason,
-          }}
-          customSources={snapshot.settings.custom_sources}
-          models={snapshot.models}
-          selectedModelId={snapshot.settings.selected_model}
-          autoPlayNext={snapshot.settings.autoplay_next_transcript}
-          reportBlockers={{
-            summary: reportRoutes.summary.blockedReason,
-            detailed_report: reportRoutes.detailed_report.blockedReason,
-          }}
-          onOpenReports={() => setActiveRoute("reports")}
-        />
-      </WorkspacePage>
+    transcripts: () => (
+      <TranscriptsPanel
+        initialSourceFilter={dictationHistory ? "dictation" : "all"}
+        initialActiveDay={dictationHistory?.day}
+        translation={{
+          enabled: settings.transcription_translation_enabled,
+          language: settings.transcription_translation_language,
+          model: JSON.stringify([
+            textProcessing.provider,
+            textProcessing.provider === "custom"
+              ? snapshot.chat_endpoint?.base_url
+              : null,
+            textProcessing.model,
+          ]),
+          configured: !textProcessing.blockedReason,
+          blockedReason: textProcessing.blockedReason,
+        }}
+        customSources={settings.custom_sources}
+        models={models}
+        selectedModelId={settings.selected_model}
+        autoPlayNext={settings.autoplay_next_transcript}
+        reportBlockers={{
+          summary: reportRoutes.summary.blockedReason,
+          detailed_report: reportRoutes.detailed_report.blockedReason,
+        }}
+        onOpenReports={() => navigate("reports")}
+        onOpenSettings={openSettings}
+      />
     ),
-    reports: (
-      <WorkspacePage
-        slot="reports"
-        eyebrow="Generated output"
-        title="Reports"
-        description="Review and download LLM-generated transcript reports."
-      >
-        <ReportHistoryPanel
-          routes={reportRoutes}
-          maxIterations={snapshot.settings.llm_max_iterations}
-          onOpenIntegrationSettings={() => openSettings("integrations")}
-        />
-      </WorkspacePage>
+    reports: () => (
+      <ReportHistoryPanel
+        routes={reportRoutes}
+        maxIterations={settings.llm_max_iterations}
+        onOpenIntegrationSettings={() => openSettings("integrations")}
+      />
     ),
-    activity: (
-      <WorkspacePage
-        slot="activity"
-        eyebrow="Processing queue"
-        title="Activity"
-        description="Track pending, active, completed, and failed transcription jobs."
-      >
-        <QueuePanel
-          nowMs={activityAttention.nowMs}
-          queue={snapshot.queue}
-          models={snapshot.models}
-          selectedModelId={snapshot.settings.selected_model}
-          canProcessTranscription={canProcessTranscription}
-          onImportAudioFiles={() => void runAction(chooseAudioFiles)}
-          onEnqueueBacklog={() =>
-            void runAction(() => enqueueBacklog(snapshot.settings.save_root))
-          }
-          onMarkAllRead={() => void runAction(markAllActivityRead)}
-          onCancelCurrent={() => void runAction(cancelCurrentTranscription)}
-          onCancelJob={(id) => void runAction(() => cancelActivityJob(id))}
-          onProcessNext={() => void runAction(processNextTranscription)}
-          onRetry={(id) => void runAction(() => retryJob(id))}
-          onSkip={(id) => void runAction(() => skipJob(id))}
-          onOpenFolder={(path) =>
-            void runAction(() => openTranscriptFolder(path))
-          }
-          onTrash={moveActivityJobsToTrash}
-          onReprocess={(ids, modelId) =>
-            runAction(() => reprocessJobs(ids, modelId))
-          }
-        />
-      </WorkspacePage>
+    activity: () => (
+      <QueuePanel
+        nowMs={attention.nowMs}
+        queue={queue}
+        models={models}
+        selectedModelId={settings.selected_model}
+        canProcessTranscription={canProcessTranscription}
+        onImportAudioFiles={() => void runAction(backend.chooseAudioFiles)}
+        onEnqueueBacklog={() =>
+          void runAction(() => backend.enqueueBacklog(settings.save_root))
+        }
+        onMarkAllRead={() => void runAction(backend.markAllActivityRead)}
+        onCancelCurrent={() =>
+          void runAction(backend.cancelCurrentTranscription)
+        }
+        onCancelJob={(id) =>
+          void runAction(() => backend.cancelActivityJob(id))
+        }
+        onProcessNext={() => void runAction(backend.processNextTranscription)}
+        onRetry={(id) => void runAction(() => backend.retryJob(id))}
+        onSkip={(id) => void runAction(() => backend.skipJob(id))}
+        onOpenFolder={(path) =>
+          void runAction(() => backend.openTranscriptFolder(path))
+        }
+        onTrash={trashJobs}
+        onReprocess={(ids, modelId) =>
+          runAction(() => backend.reprocessJobs(ids, modelId))
+        }
+      />
     ),
-    webhooks: (
-      <WorkspacePage
-        slot="webhooks-page"
-        eyebrow="Delivery history"
-        title="Webhooks"
-        description="Review deliveries from the last 24 hours and retry failed requests."
-      >
-        <WebhooksPanel
-          settings={snapshot.settings.live_transcription_webhook}
-          onOpenSettings={() => openSettings("advanced")}
-        />
-      </WorkspacePage>
+    webhooks: () => (
+      <WebhooksPanel
+        settings={settings.live_transcription_webhook}
+        onOpenSettings={() => openSettings("integrations")}
+      />
     ),
-    costs: (
+    costs: () => (
       <Suspense fallback={<EmptyState title="Loading API usage…" />}>
         <TranscriptionCostsPage onBack={() => openSettings("models")} />
       </Suspense>
     ),
-    settings: (
+    settings: () => (
       <SettingsPage
-        section={activeSettingsSection}
-        onSectionChange={setActiveSettingsSection}
+        section={settingsSection}
+        target={settingsTarget}
         snapshot={snapshot}
-        actions={{
-          onPatch: patchSettings,
-          onSavePatch: commitSettingsPatch,
-          onOpenTranscriptionCosts: () => setActiveRoute("costs"),
-          onPermissionRequired: ensurePermission,
-          onPreviewSubtitle: (patch) => previewSubtitle(patch),
-          onSetMicrophoneInputVolume: (deviceId, volumePercent) =>
-            void runAction(() =>
-              setMicrophoneInputVolume(deviceId, volumePercent),
-            ),
-          onSuspendDictationShortcut: suspendDictationShortcut,
-          onResumeDictationShortcut: resumeDictationShortcut,
-          onPressedModifierShortcut: pressedModifierShortcut,
-          onOpenDictationHistory: (entry) => {
-            setDictationHistory({
-              day: entry
-                ? formatLocalTimestamp(entry.recorded_at).slice(0, 10)
-                : null,
-            });
-            setActiveRoute("transcripts");
-          },
-          onChooseSaveRoot: () => void runAction(chooseSaveRoot),
-          onRevealSaveFolder: () => void runAction(revealSaveFolder),
-          onChooseModelDirectory: () => void runAction(chooseModelDirectory),
-          onOpenDictionaryFile: () => void runAction(openDictionaryFile),
-          onReloadDictionaryFile: () => void runAction(reloadDictionaryFile),
-          onRequestAccessibilityPermission: () =>
-            void runAction(openAccessibilityPermissionAssistant),
-          onRequestMicrophonePermission: () =>
-            void runAction(
-              snapshot.permissions.microphone.can_request
-                ? requestMicrophonePermission
-                : openMicrophonePermissionSettings,
-            ),
-          onRequestScreenRecordingPermission: () =>
-            void runAction(openScreenRecordingPermissionAssistant),
-          onVerifyModel: (modelId) =>
-            void runAction(() => verifyModel(modelId)),
-          onDownloadModel: (modelId) =>
-            void runAction(() => downloadModel(modelId)),
-          onCancelModelDownload: (modelId) =>
-            void runAction(() => cancelModelDownload(modelId)),
-          onDeleteModel: (modelId) =>
-            void runAction(() => deleteModel(modelId)),
-          onSaveOpenRouterApiKey: async (apiKey) => {
-            await runAction(() => saveOpenRouterApiKey(apiKey), true);
-          },
-          onDeleteOpenRouterApiKey: async () => {
-            await runAction(deleteOpenRouterApiKey, true);
-          },
-          onSaveOpenAiApiKey: async (apiKey) => {
-            await runAction(() => saveOpenAiApiKey(apiKey), true);
-          },
-          onDeleteOpenAiApiKey: async () => {
-            await runAction(deleteOpenAiApiKey, true);
-          },
-          onSaveSonioxApiKey: async (apiKey) => {
-            await runAction(() => saveSonioxApiKey(apiKey), true);
-          },
-          onDeleteSonioxApiKey: async () => {
-            await runAction(deleteSonioxApiKey, true);
-          },
-          onSaveChatEndpoint: async (endpoint) => {
-            await runAction(() => saveChatEndpoint(endpoint), true);
-          },
-          onDeleteChatEndpoint: async () => {
-            await runAction(deleteChatEndpoint, true);
-          },
-          onSaveCustomEndpoint: async (endpoint) => {
-            await runAction(() => saveCustomEndpoint(endpoint), true);
-          },
-          onDeleteCustomEndpoint: async () => {
-            await runAction(deleteCustomEndpoint, true);
-          },
-        }}
+        actions={settingsActions}
       />
     ),
   };
 
   return (
-    <AppFrame
-      activeRoute={activeRoute}
-      queueAttentionCount={activityAttention.attention?.count ?? 0}
-      queueAttentionTone={activityAttention.attention?.tone ?? "warning"}
-      onNavigate={(route) => {
-        setDictationHistory(null);
-        setActiveRoute(route);
+    <Tabs.Root
+      orientation="vertical"
+      value={settingsSection}
+      onValueChange={(value) => {
+        setSettingsTarget(null);
+        setSettingsSection(value as SettingsSection);
       }}
-      theme={themeMode}
-      statusRail={
-        activeRoute === "capture" &&
-        dictationState.state === "idle" ? undefined : (
-          <RecordingStatusRail
-            liveActive={snapshot.status.live_input_active}
-            latestText={latestTranscriptText}
-            dictationState={dictationState.state}
-            onCancelDictation={() => void cancelActiveDictation()}
-            onReturnToCapture={() => setActiveRoute("capture")}
-          />
-        )
-      }
+      className="contents"
     >
-      {error ? (
-        <Alert variant="destructive" className="mb-2.5">
-          <CircleAlertIcon />
-          <AlertTitle>WakeNote could not complete the last action</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
-      <AppPageRouter route={activeRoute} pages={pages} />
-    </AppFrame>
+      <AppFrame
+        sidebar={
+          route === "settings" ? (
+            <SettingsSidebar
+              section={settingsSection}
+              onBack={() => navigate(routeBeforeSettings.current)}
+              onJump={openSetting}
+            />
+          ) : (
+            <AppSidebar
+              activeRoute={route}
+              queueAttentionCount={attention.attention?.count ?? 0}
+              queueAttentionTone={attention.attention?.tone ?? "warning"}
+              onNavigate={navigate}
+              onOpenCommands={() => setCommandsOpen(true)}
+              capsule={
+                <LiveCapsule
+                  status={status}
+                  dictation={dictation.state}
+                  latestText={route === "capture" ? "" : latestText}
+                  busy={busy}
+                  startDisabledReason={startDisabledReason}
+                  onStart={() => void startCapture()}
+                  onStop={stopCapture}
+                  onCancelDictation={() => void cancelDictation()}
+                  onOpenCapture={() => navigate("capture")}
+                />
+              }
+            />
+          )
+        }
+      >
+        <AppPageRouter route={route} pages={pages} />
+      </AppFrame>
+      <CommandPalette
+        open={commandsOpen}
+        onOpenChange={setCommandsOpen}
+        actions={commandActions}
+        onNavigate={navigate}
+        onOpenSetting={openSetting}
+      />
+      <Toaster />
+    </Tabs.Root>
   );
 }

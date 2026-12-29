@@ -10,11 +10,13 @@ describe("AppSidebar", () => {
         queueAttentionCount={2}
         queueAttentionTone="danger"
         onNavigate={() => {}}
+        onOpenCommands={() => {}}
+        capsule={null}
       />,
     );
 
     expect(markup).toContain('aria-label="Primary navigation"');
-    expect(markup).toMatch(/data-route="meetings"[^>]*data-active="true"/);
+    expect(markup).toMatch(/data-active="true"[^>]*data-route="meetings"/);
     expect(markup).toContain(">Meetings</span>");
     expect(markup).toContain(">Transcripts</span>");
     expect(markup).not.toContain(">Library<");
@@ -37,6 +39,8 @@ describe("AppSidebar", () => {
           queueAttentionCount={count}
           queueAttentionTone={tone}
           onNavigate={() => {}}
+          onOpenCommands={() => {}}
+          capsule={null}
         />,
       );
 
@@ -45,10 +49,9 @@ describe("AppSidebar", () => {
           `data-route="activity"[\\s\\S]*?data-tone="${tone}"[\\s\\S]*?>${count}<\\/span>`,
         ),
       );
-      expect(
-        (markup.match(/data-tone="danger"/g) ?? []).length,
-        tone,
-      ).toBe(dangerCount);
+      expect((markup.match(/data-tone="danger"/g) ?? []).length, tone).toBe(
+        dangerCount,
+      );
     }
   });
 
@@ -59,6 +62,8 @@ describe("AppSidebar", () => {
         queueAttentionCount={120}
         queueAttentionTone="danger"
         onNavigate={() => {}}
+        onOpenCommands={() => {}}
+        capsule={null}
       />,
     );
 

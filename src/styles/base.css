@@ -1,0 +1,79 @@
+@utility overflow-wrap-anywhere {
+  overflow-wrap: anywhere;
+}
+
+/* Opens and closes to the content's own height: put it on a grid wrapper and
+   give the single child `min-h-0 overflow-hidden`. */
+@utility disclosure {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 240ms var(--ease-out-soft);
+  &[data-open="true"] {
+    grid-template-rows: 1fr;
+  }
+}
+
+/* Long prose and transcripts: Korean breaks between words, Latin still wraps. */
+@utility prose-text {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  html {
+    @apply font-sans;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-background text-sm text-foreground;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  /* A desktop app keeps the arrow cursor on controls. */
+  button,
+  [role="button"] {
+    cursor: default;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 28%, transparent);
+  }
+
+  mark {
+    border-radius: 3px;
+    background: color-mix(in oklch, var(--warning) 32%, transparent);
+    color: inherit;
+  }
+}
+
+/* Reduced motion removes movement and keeps short color and opacity changes.
+   Spinners keep turning because they are the only sign that work continues. */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.animate-spin),
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-property: color, background-color, border-color, opacity !important;
+  }
+}

@@ -1,0 +1,151 @@
+import { Command } from "cmdk";
+import {
+  ArrowLeftIcon,
+  AudioLinesIcon,
+  CaptionsIcon,
+  HardDriveIcon,
+  KeyboardIcon,
+  type LucideIcon,
+  MicIcon,
+  PlugIcon,
+  SearchIcon,
+  SlidersHorizontalIcon,
+  XIcon,
+} from "lucide-react";
+import { Tabs } from "radix-ui";
+import { useRef, useState } from "react";
+import {
+  NavHighlight,
+  NavItem,
+  Sidebar,
+  useNavHighlight,
+} from "@/components/shell/Sidebar";
+import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/navigation";
+import {
+  SETTINGS_SEARCH,
+  settingsSectionLabel,
+  type SettingsSearchEntry,
+} from "./search";
+
+const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
+  general: SlidersHorizontalIcon,
+  audio: MicIcon,
+  models: AudioLinesIcon,
+  dictation: KeyboardIcon,
+  subtitles: CaptionsIcon,
+  storage: HardDriveIcon,
+  integrations: PlugIcon,
+};
+
+/**
+ * Replaces the main sidebar while Settings is open. Must sit inside the
+ * settings `Tabs` root, whose panels are the settings pages.
+ */
+export function SettingsSidebar({
+  section,
+  onBack,
+  onJump,
+}: {
+  section: SettingsSection;
+  onBack: () => void;
+  onJump: (entry: SettingsSearchEntry) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const searching = query.trim() !== "";
+  const { listRef, pillRef } = useNavHighlight<HTMLDivElement>(
+    `${section}:${searching}`,
+  );
+  const clear = () => {
+    setQuery("");
+    inputRef.current?.focus();
+  };
+
+  return (
+    <Sidebar rail={false} label="Settings sidebar">
+      <button
+        type="button"
+        onClick={onBack}
+        className="mb-3 flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-sm font-semibold transition-colors outline-none hover:bg-foreground/5 focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        <ArrowLeftIcon
+          className="size-4 text-muted-foreground"
+          aria-hidden="true"
+        />
+        Settings
+      </button>
+      <Command label="Search settings" className="flex min-h-0 flex-1 flex-col">
+        <div className="relative mb-3 shrink-0">
+          <SearchIcon
+            aria-hidden="true"
+            className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground"
+          />
+          <Command.Input
+            ref={inputRef}
+            value={query}
+            onValueChange={setQuery}
+            placeholder="Search settings"
+            className="h-8 w-full rounded-md bg-foreground/5 pr-8 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && searching) {
+                event.stopPropagation();
+                clear();
+              }
+            }}
+          />
+          {searching ? (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={clear}
+              className="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-md text-muted-foreground hover:text-foreground"
+            >
+              <XIcon className="size-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+        {searching ? (
+          <Command.List className="min-h-0 flex-1 overflow-y-auto pb-3">
+            <Command.Empty className="px-2.5 py-6 text-center text-sm text-muted-foreground">
+              No matching setting
+            </Command.Empty>
+            {SETTINGS_SEARCH.map((entry) => (
+              <Command.Item
+                key={`${entry.section}:${entry.label}`}
+                value={`${entry.label} ${entry.section}`}
+                keywords={entry.keywords?.split(" ")}
+                onSelect={() => {
+                  setQuery("");
+                  onJump(entry);
+                }}
+                className="rounded-md px-2.5 py-1.5 data-[selected=true]:bg-foreground/8"
+              >
+                <span className="block text-sm font-medium">{entry.label}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {settingsSectionLabel(entry.section)}
+                </span>
+              </Command.Item>
+            ))}
+          </Command.List>
+        ) : (
+          <Tabs.List
+            ref={listRef}
+            aria-label="Settings sections"
+            className="relative flex flex-col gap-0.5"
+          >
+            <NavHighlight ref={pillRef} />
+            {SETTINGS_SECTIONS.map((item) => (
+              <Tabs.Trigger key={item.id} value={item.id} asChild>
+                <NavItem
+                  icon={SECTION_ICONS[item.id]}
+                  label={item.label}
+                  active={section === item.id}
+                />
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
+        )}
+      </Command>
+    </Sidebar>
+  );
+}

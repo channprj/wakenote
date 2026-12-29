@@ -22,6 +22,7 @@ import {
   SettingsGrid,
 } from "./settings-controls";
 import type { SettingsActions } from "./types";
+import { LiveWebhookSettings } from "./LiveWebhookSettings";
 import { SettingsTextEditor } from "./SettingsTextEditor";
 
 export function IntegrationsSettings({
@@ -168,7 +169,9 @@ export function IntegrationsSettings({
             description={`Leave blank to use the OpenRouter report model (${settings.openrouter_model}). A fast model reduces the wait before typing.`}
             value={settings.text_transform_model}
             defaultValue=""
-            onSave={(text_transform_model) => savePatch({ text_transform_model })}
+            onSave={(text_transform_model) =>
+              savePatch({ text_transform_model })
+            }
           />
         )}
       </SettingsCard>
@@ -220,6 +223,10 @@ export function IntegrationsSettings({
           }
         />
       </SettingsCard>
+      <LiveWebhookSettings
+        settings={settings.live_transcription_webhook}
+        onSave={savePatch}
+      />
     </SettingsGrid>
   );
 }

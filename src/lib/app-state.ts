@@ -11,6 +11,7 @@ import type {
   QueueSnapshot,
   TrayState,
 } from "./types";
+import { reconcile } from "./reconcile";
 import { RECORDING_DEFAULTS } from "./recording-settings";
 
 type ModeInput = Pick<
@@ -84,51 +85,66 @@ function hasProcessablePendingTranscription(
   );
 }
 
-export function shouldPollSnapshot(
+export interface PollPlan {
+  /** Interval of the light status call that feeds the level meters. */
+  liveMs: number | null;
+  /** Interval of the full snapshot. */
+  snapshotMs: number | null;
+}
+
+const LEVEL_POLL_MS = 100;
+const WORK_POLL_MS = 1_000;
+const CAPTURE_POLL_MS = 5_000;
+/** The status call also refreshes the menu bar, so a hidden window keeps it. */
+const HIDDEN_POLL_MS = 5_000;
+
+/**
+ * How often to ask the backend, given what can change without an event. An idle
+ * app does not poll at all.
+ */
+export function pollPlan(
   status: AppStatus,
   queue: QueueSnapshot,
   models: ModelDescriptor[] = [],
-  options: { launchAutoStartPending?: boolean } = {},
-) {
+  options: { launchAutoStartPending?: boolean; hidden?: boolean } = {},
+): PollPlan {
+  const capturing =
+    status.live_input_active ||
+    ["listening", "recording"].includes(status.tray_state);
   const canProcessPendingTranscription =
     status.mode === "recording_and_transcription" ||
     status.mode === "transcription_only";
-
-  return (
-    options.launchAutoStartPending ||
-    ["listening", "recording", "transcribing"].includes(status.tray_state) ||
-    status.live_input_active ||
-    status.runtime_warning?.startsWith("Live input stream error:") ||
+  const working =
+    Boolean(options.launchAutoStartPending) ||
+    status.tray_state === "transcribing" ||
+    Boolean(status.runtime_warning?.startsWith("Live input stream error:")) ||
     (canProcessPendingTranscription &&
       hasProcessablePendingTranscription(queue, models)) ||
     queue.running_count > 0 ||
     models.some((model) =>
       ["downloading", "verifying", "extracting"].includes(model.status),
-    )
-  );
+    );
+
+  if (options.hidden) {
+    return { liveMs: capturing || working ? HIDDEN_POLL_MS : null, snapshotMs: null };
+  }
+  return {
+    liveMs: capturing ? LEVEL_POLL_MS : null,
+    snapshotMs: working ? WORK_POLL_MS : capturing ? CAPTURE_POLL_MS : null,
+  };
 }
 
-export function pollSnapshotDependencyKey(
-  status: AppStatus,
-  queue: QueueSnapshot,
-  models: ModelDescriptor[] = [],
-  options: { launchAutoStartPending?: boolean } = {},
-) {
-  return JSON.stringify({
-    mode: status.mode,
-    trayState: status.tray_state,
-    liveInputActive: status.live_input_active,
-    runtimeWarning: status.runtime_warning ?? null,
-    launchAutoStartPending: Boolean(options.launchAutoStartPending),
-    pendingCount: queue.pending_count,
-    runningCount: queue.running_count,
-    pendingJobs: queue.jobs
-      .filter((job) => job.status === "pending")
-      .map((job) => ({ id: job.id, modelId: job.model_id })),
-    models: models.map((model) => ({
-      id: model.id,
-      status: model.status,
-      downloadProgress: model.download_progress ?? null,
+/**
+ * The next status with the current levels kept in place. Levels are published
+ * separately, so a status that differs only in level returns `current`.
+ */
+export function settleStatus(current: AppStatus, next: AppStatus): AppStatus {
+  return reconcile(current, {
+    ...next,
+    level: current.level,
+    microphone_captures: next.microphone_captures.map((capture, index) => ({
+      ...capture,
+      level: current.microphone_captures[index]?.level ?? capture.level,
     })),
   });
 }
@@ -156,18 +172,6 @@ export function coalescedRunner(load: () => Promise<void>): () => Promise<void> 
       running = false;
     }
   };
-}
-
-export function shouldRefreshSnapshotForTauriEvent(eventName: string) {
-  return (
-    eventName === "source-capture-started" ||
-    eventName === "source-capture-stopped" ||
-    eventName === "source-capture-error" ||
-    eventName === "dictionary-changed" ||
-    eventName === "dictionary-file-error" ||
-    eventName === "microphone-input-levels-changed" ||
-    eventName === "live-input-changed"
-  );
 }
 
 export function defaultSettings(): AppSettings {

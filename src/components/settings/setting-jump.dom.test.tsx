@@ -1,0 +1,50 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { revealSetting } from "./setting-id";
+import {
+  SettingRow,
+  SettingsDisclosure,
+  SettingsGroup,
+} from "./settings-controls";
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("jumping to a setting", () => {
+  it("opens the folded group, scrolls to the row, and focuses its control", () => {
+    vi.useFakeTimers();
+    const { container } = render(
+      <SettingsGroup title="Timing">
+        <SettingsDisclosure title="Advanced timing">
+          <SettingRow label="Silence end (ms)">
+            <button type="button">Change</button>
+          </SettingRow>
+        </SettingsDisclosure>
+      </SettingsGroup>,
+    );
+    const toggle = screen.getByRole("button", { name: /Advanced timing/ });
+    const row = container.querySelector<HTMLElement>(
+      '[data-setting="silence-end-ms"]',
+    )!;
+    row.scrollIntoView = vi.fn();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+    act(() => {
+      revealSetting(container, "Silence end (ms)");
+      vi.runAllTimers();
+    });
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(row.scrollIntoView).toHaveBeenCalled();
+    expect(document.activeElement?.textContent).toBe("Change");
+  });
+
+  it("does nothing for a setting that is not on the page", () => {
+    const { container } = render(<SettingRow label="Threshold" />);
+    expect(() => revealSetting(container, "Missing")()).not.toThrow();
+  });
+});

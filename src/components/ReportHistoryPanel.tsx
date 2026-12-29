@@ -1,10 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { Page } from "@/components/shell/Page";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLlmReportRuns } from "../hooks/use-llm-report-runs";
 import { useListVisibility } from "../hooks/use-list-visibility";
 import {
@@ -46,17 +41,13 @@ export function reportSelectionAfterRefresh(
   entries: readonly ReportListEntry[],
 ): ReportHistorySelection {
   let selectedKey = current.selectedKey;
-  if (
-    selectedKey &&
-    !entries.some((entry) => entry.key === selectedKey)
-  ) {
+  if (selectedKey && !entries.some((entry) => entry.key === selectedKey)) {
     const selectedRunId = selectedKey.startsWith("run:")
       ? selectedKey.slice("run:".length)
       : null;
     selectedKey = selectedRunId
-      ? entries.find(
-          (entry) => entry.sourceRun?.run_id === selectedRunId,
-        )?.key ?? null
+      ? (entries.find((entry) => entry.sourceRun?.run_id === selectedRunId)
+          ?.key ?? null)
       : null;
   }
   return {
@@ -92,21 +83,17 @@ export function ReportHistoryPanel({
     selectedKey: null,
     detailReloadRevision: 0,
   });
-  const [detail, setDetail] = useState<LlmReportHistoryDetail | null>(
-    null,
-  );
+  const [detail, setDetail] = useState<LlmReportHistoryDetail | null>(null);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [downloadingId, setDownloadingId] = useState<string | null>(
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [actionPendingRunId, setActionPendingRunId] = useState<string | null>(
     null,
   );
-  const [actionPendingRunId, setActionPendingRunId] = useState<
-    string | null
-  >(null);
   const [error, setError] = useState<string | null>(null);
-  const [visibilityMode, setVisibilityMode] = useState<
-    "visible" | "hidden"
-  >("visible");
+  const [visibilityMode, setVisibilityMode] = useState<"visible" | "hidden">(
+    "visible",
+  );
   const visibility = useListVisibility();
   const completedRevisions = useRef(new Map<string, number>());
 
@@ -171,10 +158,7 @@ export function ReportHistoryPanel({
         continue;
       }
       const handledRevision = completedRevisions.current.get(run.run_id);
-      if (
-        handledRevision === undefined ||
-        run.revision > handledRevision
-      ) {
+      if (handledRevision === undefined || run.revision > handledRevision) {
         completedRevisions.current.set(run.run_id, run.revision);
         shouldRefresh = true;
       }
@@ -184,10 +168,9 @@ export function ReportHistoryPanel({
     }
   }, [refreshHistory, runs]);
 
-  const selectedReportId =
-    selection.selectedKey?.startsWith("report:")
-      ? selection.selectedKey.slice("report:".length)
-      : null;
+  const selectedReportId = selection.selectedKey?.startsWith("report:")
+    ? selection.selectedKey.slice("report:".length)
+    : null;
 
   useEffect(() => {
     if (!selectedReportId) {
@@ -213,20 +196,17 @@ export function ReportHistoryPanel({
     };
   }, [selectedReportId, selection.detailReloadRevision]);
 
-  const download = useCallback(
-    async (reportId: string, fileName: string) => {
-      setDownloadingId(reportId);
-      setError(null);
-      try {
-        await downloadLlmReport(reportId, fileName);
-      } catch (caught) {
-        setError(errorMessage(caught));
-      } finally {
-        setDownloadingId(null);
-      }
-    },
-    [],
-  );
+  const download = useCallback(async (reportId: string, fileName: string) => {
+    setDownloadingId(reportId);
+    setError(null);
+    try {
+      await downloadLlmReport(reportId, fileName);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setDownloadingId(null);
+    }
+  }, []);
 
   const cancel = useCallback(async (runId: string) => {
     setActionPendingRunId(runId);
@@ -300,62 +280,58 @@ export function ReportHistoryPanel({
   }, []);
 
   return (
-    <>
-      <ReportComposer
-        days={days}
-        daysError={daysError}
-        daysLoading={daysLoading}
-        error={composerError}
-        hasActiveRun={Boolean(activeRun)}
-        maxIterations={maxIterations}
-        routes={routes}
-        onGenerate={(kind, selectedDays) =>
-          void generate(kind, selectedDays)
-        }
-        onOpenChange={setComposerOpen}
-        onOpenIntegrationSettings={onOpenIntegrationSettings}
-        open={composerOpen}
-        submitting={submitting}
-      />
-      <ReportHistoryView
-        actionPendingRunId={actionPendingRunId}
-        detail={detail}
-        detailLoading={detailLoading}
-        downloadingId={downloadingId}
-        entries={entries}
-        error={error ?? runsError ?? visibility.error}
-        loading={historyLoading || runsLoading}
-        selectedKey={selection.selectedKey}
-        visibilityMode={visibilityMode}
-        visibleCount={projectedEntries.visible.length}
-        hiddenCount={projectedEntries.hidden.length}
-        visibilityMutating={
-          visibility.loading || visibility.mutating
-        }
-        visibilityStatus={visibility.announcement}
-        onCancel={(runId) => void cancel(runId)}
-        onDownload={(reportId, fileName) =>
-          void download(reportId, fileName)
-        }
-        onRefresh={() => void refresh()}
-        onRetry={(runId) => void retry(runId)}
-        onNewReport={openComposer}
-        onVisibilityModeChange={setVisibilityMode}
-        onSetEntriesHidden={(selectedEntries, hidden) =>
-          visibility.setTargetsHidden(
-            selectedEntries.map(reportListVisibilityTarget),
-            hidden,
-          )
-        }
-        onSelect={(selectedKey) =>
-          setSelection((current) =>
-            current.selectedKey === selectedKey
-              ? current
-              : { ...current, selectedKey },
-          )
-        }
-      />
-    </>
+    <Page slot="reports" title="Reports">
+      <>
+        <ReportComposer
+          days={days}
+          daysError={daysError}
+          daysLoading={daysLoading}
+          error={composerError}
+          hasActiveRun={Boolean(activeRun)}
+          maxIterations={maxIterations}
+          routes={routes}
+          onGenerate={(kind, selectedDays) => void generate(kind, selectedDays)}
+          onOpenChange={setComposerOpen}
+          onOpenIntegrationSettings={onOpenIntegrationSettings}
+          open={composerOpen}
+          submitting={submitting}
+        />
+        <ReportHistoryView
+          actionPendingRunId={actionPendingRunId}
+          detail={detail}
+          detailLoading={detailLoading}
+          downloadingId={downloadingId}
+          entries={entries}
+          error={error ?? runsError ?? visibility.error}
+          loading={historyLoading || runsLoading}
+          selectedKey={selection.selectedKey}
+          visibilityMode={visibilityMode}
+          visibleCount={projectedEntries.visible.length}
+          hiddenCount={projectedEntries.hidden.length}
+          visibilityMutating={visibility.loading || visibility.mutating}
+          visibilityStatus={visibility.announcement}
+          onCancel={(runId) => void cancel(runId)}
+          onDownload={(reportId, fileName) => void download(reportId, fileName)}
+          onRefresh={() => void refresh()}
+          onRetry={(runId) => void retry(runId)}
+          onNewReport={openComposer}
+          onVisibilityModeChange={setVisibilityMode}
+          onSetEntriesHidden={(selectedEntries, hidden) =>
+            visibility.setTargetsHidden(
+              selectedEntries.map(reportListVisibilityTarget),
+              hidden,
+            )
+          }
+          onSelect={(selectedKey) =>
+            setSelection((current) =>
+              current.selectedKey === selectedKey
+                ? current
+                : { ...current, selectedKey },
+            )
+          }
+        />
+      </>
+    </Page>
   );
 }
 

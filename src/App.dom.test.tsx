@@ -11,10 +11,11 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "./lib/app-state";
-import type { AppSnapshot } from "./lib/types";
+import type { AppSnapshot, AppStatus } from "./lib/types";
 
 const mocks = vi.hoisted(() => ({
   loadSnapshot: vi.fn<() => Promise<AppSnapshot>>(),
+  loadLiveStatus: vi.fn<() => Promise<AppStatus>>(),
   loadRecentTranscripts: vi.fn().mockResolvedValue([]),
   loadRecentDictations: vi.fn().mockResolvedValue([]),
   loadTranscriptDays: vi.fn().mockResolvedValue([]),
@@ -39,6 +40,7 @@ vi.mock("./lib/tauri-client", async (importOriginal) => {
   return {
     ...actual,
     loadSnapshot: mocks.loadSnapshot,
+    loadLiveStatus: mocks.loadLiveStatus,
     loadRecentTranscripts: mocks.loadRecentTranscripts,
     loadRecentDictations: mocks.loadRecentDictations,
     loadTranscriptDays: mocks.loadTranscriptDays,
@@ -183,7 +185,7 @@ describe("settings persistence", () => {
     await act(async () => {
       render(<App />);
     });
-    await user.click(await screen.findByRole("button", { name: "Refresh" }));
+    fireEvent.focus(window);
     expect(mocks.loadSnapshot).toHaveBeenCalledTimes(2);
     await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("tab", { name: "Integrations" }));
@@ -260,6 +262,7 @@ beforeEach(() => {
   mocks.loadDictationState.mockResolvedValue({ state: "idle", error: null });
   mocks.listen.mockResolvedValue(() => {});
   mocks.loadSnapshot.mockReset();
+  mocks.loadLiveStatus.mockReset().mockImplementation(async () => mockSnapshot().status);
   mocks.loadPermissionSnapshot.mockReset();
   mocks.saveSettingsPatch.mockReset();
   mocks.startLiveCapture.mockReset();
@@ -328,8 +331,8 @@ describe("permission onboarding", () => {
     render(<App />);
 
     expect(await screen.findByText("save failed")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Capture" }));
-    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.focus(window);
     await waitFor(() => expect(mocks.loadSnapshot).toHaveBeenCalledTimes(2));
 
     expect(screen.getByText("Capture", { selector: "h1" })).toBeTruthy();
@@ -485,25 +488,57 @@ describe("transcript event privacy", () => {
   });
 });
 
-describe("snapshot polling", () => {
-  it("keeps one snapshot load in flight while the backend is busy", async () => {
-    const snapshot = mockSnapshot();
-    snapshot.settings.permission_onboarding_seen = true;
-    snapshot.settings.start_live_input_on_launch = false;
+describe("backend polling", () => {
+  const wait = (ms: number) =>
+    act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+
+  function capturingSnapshot() {
+    const snapshot = nativeSnapshot(true, null);
     snapshot.status.live_input_active = true;
     snapshot.status.tray_state = "listening";
-    let answered = 0;
-    // The first loads answer; every later one hangs like a backend holding its lock.
-    mocks.loadSnapshot.mockImplementation(() =>
-      answered++ < 2 ? Promise.resolve(snapshot) : new Promise<AppSnapshot>(() => {}),
-    );
+    return snapshot;
+  }
+
+  it("keeps one level reading in flight while the backend is busy", async () => {
+    mocks.loadSnapshot.mockResolvedValue(capturingSnapshot());
+    mocks.loadLiveStatus.mockReturnValue(new Promise(() => {}));
     render(<App />);
-    await waitFor(() => expect(mocks.loadSnapshot.mock.calls.length).toBeGreaterThanOrEqual(3));
 
-    const stalledAt = mocks.loadSnapshot.mock.calls.length;
-    // Ten 100 ms poll ticks pass while the backend stays busy.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 1_000)));
+    await waitFor(() => expect(mocks.loadLiveStatus).toHaveBeenCalledOnce());
+    // Several 100 ms ticks pass while the backend stays busy.
+    await wait(500);
 
-    expect(mocks.loadSnapshot.mock.calls.length).toBe(stalledAt);
+    expect(mocks.loadLiveStatus).toHaveBeenCalledOnce();
+    expect(mocks.loadSnapshot).toHaveBeenCalledOnce();
+  });
+
+  it("folds refresh requests during a slow snapshot load into one more load", async () => {
+    let finish!: (value: AppSnapshot) => void;
+    const snapshot = nativeSnapshot(true, null);
+    snapshot.settings.start_live_input_on_launch = false;
+    mocks.loadSnapshot.mockResolvedValue(snapshot);
+    render(<App />);
+    await waitFor(() => expect(mocks.loadSnapshot).toHaveBeenCalledOnce());
+    mocks.loadSnapshot.mockImplementationOnce(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+
+    for (let index = 0; index < 5; index += 1) fireEvent.focus(window);
+    expect(mocks.loadSnapshot).toHaveBeenCalledTimes(2);
+    await act(async () => finish(snapshot));
+
+    expect(mocks.loadSnapshot).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not poll while nothing is running", async () => {
+    const snapshot = nativeSnapshot(true, null);
+    snapshot.settings.start_live_input_on_launch = false;
+    mocks.loadSnapshot.mockResolvedValue(snapshot);
+    render(<App />);
+    await waitFor(() => expect(mocks.loadSnapshot).toHaveBeenCalledOnce());
+    await wait(400);
+
+    expect(mocks.loadLiveStatus).not.toHaveBeenCalled();
+    expect(mocks.loadSnapshot).toHaveBeenCalledOnce();
   });
 });

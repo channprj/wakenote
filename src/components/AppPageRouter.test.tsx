@@ -16,8 +16,8 @@ const routes: PrimaryRoute[] = [
 ];
 
 const pages = Object.fromEntries(
-  routes.map((route) => [route, <span key={route}>{route}-page</span>]),
-) as Record<PrimaryRoute, ReactNode>;
+  routes.map((route) => [route, () => <span>{route}-page</span>]),
+) as Record<PrimaryRoute, () => ReactNode>;
 
 describe("AppPageRouter", () => {
   it("renders only the active workspace for every route", () => {

@@ -2,10 +2,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/lib/app-state";
 import type { AppSnapshot } from "@/lib/types";
-import type { SettingsSection } from "@/lib/navigation";
+import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/navigation";
 import { dictationMicrophoneSummary } from "./DictationSettings";
-import { SettingsPage } from "./SettingsPage";
-import { SettingsGrid } from "./settings-controls";
+import { SettingsHarness as SettingsPage } from "@/test-fixtures/settings-harness";
 import type { SettingsActions } from "./types";
 
 const actions: SettingsActions = {
@@ -103,12 +102,16 @@ describe("SettingsPage ownership", () => {
     expect(markup).toContain("Microphone processing");
     expect(markup).toContain("Input monitoring uses Primary only.");
     expect(markup).toContain("Threshold");
-    expect(markup).toContain("Translate transcripts");
     expect(markup).not.toContain("OpenRouter API Key");
   });
 
-  it("keeps model files and storage paths separate", () => {
-    expect(renderSection("models")).toContain("Model Directory");
+  it("keeps language, translation, filtering, and model files in Transcription", () => {
+    const models = renderSection("models");
+
+    expect(models).toContain("Transcription language hints");
+    expect(models).toContain("Translate transcripts");
+    expect(models).toContain("Hide low-confidence transcripts");
+    expect(models).toContain("Model Directory");
     expect(renderSection("storage")).toContain("Save Root");
   });
 
@@ -145,10 +148,10 @@ describe("SettingsPage ownership", () => {
     expect(markup).toContain("Press once to record, then press again");
   });
 
-  it("separates integrations, subtitles, and advanced text output", () => {
+  it("separates integrations, subtitles, and auto-typing", () => {
     const integrations = renderSection("integrations");
     const subtitles = renderSection("subtitles");
-    const advanced = renderSection("advanced");
+    const dictation = renderSection("dictation");
 
     expect(integrations).toContain("OpenRouter");
     expect(integrations).toContain("External AI API keys");
@@ -160,90 +163,20 @@ describe("SettingsPage ownership", () => {
     expect(integrations).not.toContain("V5");
     expect(integrations).toContain("Detailed report provider");
     expect(integrations).not.toContain("Show subtitles");
-    expect(integrations).not.toContain("Text output");
+    expect(integrations).toContain("Webhook");
+    expect(integrations).not.toContain("Auto-type transcripts into cursor");
     expect(subtitles).toContain("Show subtitles");
     expect(subtitles).toContain("Minimum subtitle duration");
     expect(subtitles).toContain("Subtitle animation");
-    expect(advanced).toContain("Text output");
-    expect(advanced).toContain("Auto-type transcripts into cursor");
-    expect(advanced).toContain("VAD gate");
-    expect(advanced).not.toContain("OpenRouter");
+    expect(dictation).toContain("Auto-type transcripts into cursor");
   });
 
-  it("renders eight compact settings tabs without Library", () => {
+  it("lists every settings section as a tab", () => {
     const markup = renderSection("general");
 
-    for (const label of [
-      "General",
-      "Audio",
-      "Dictation",
-      "Subtitles",
-      "Models",
-      "Storage",
-      "Integrations",
-      "Advanced",
-    ]) {
+    expect(markup.match(/role="tab"/g)).toHaveLength(SETTINGS_SECTIONS.length);
+    for (const { label } of SETTINGS_SECTIONS) {
       expect(markup).toContain(label);
-    }
-    expect(markup).not.toContain("Library");
-  });
-});
-
-describe("SettingsPage balanced masonry", () => {
-  it("caps each settings section grid by its rendered card count", () => {
-    const cases = [
-      ["general", "2"],
-      ["advanced", "2"],
-      ["storage", "3"],
-      ["integrations", "2"],
-      ["subtitles", "2"],
-      ["audio", "3"],
-      ["dictation", "2"],
-    ] as const;
-
-    for (const [section, maxColumns] of cases) {
-      expect(renderSection(section), section).toContain(
-        `data-max-columns="${maxColumns}"`,
-      );
-    }
-  });
-
-  it("places Model files before a separate model-card grid", () => {
-    const markup = renderSection("models");
-    const files = markup.indexOf('data-slot="model-files-card"');
-    const models = markup.indexOf('data-slot="model-card-grid"');
-
-    expect(markup).toContain('class="models-settings"');
-    expect(files).toBeGreaterThan(-1);
-    expect(models).toBeGreaterThan(files);
-  });
-
-  it("caps SettingsGrid columns by child count", () => {
-    const cases = [
-      {
-        label: "three children capped at two columns",
-        maxColumns: 2,
-        children: ["One", "Two", "Three"],
-        expected: "2",
-      },
-      {
-        label: "one-column fallback for a single child",
-        maxColumns: 3,
-        children: ["Only"],
-        expected: "1",
-      },
-    ] as const;
-
-    for (const { label, maxColumns, children, expected } of cases) {
-      const markup = renderToStaticMarkup(
-        <SettingsGrid maxColumns={maxColumns}>
-          {children.map((child) => (
-            <div key={child}>{child}</div>
-          ))}
-        </SettingsGrid>,
-      );
-
-      expect(markup, label).toContain(`data-max-columns="${expected}"`);
     }
   });
 });

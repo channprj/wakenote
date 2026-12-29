@@ -847,11 +847,10 @@ const EVENT_LLM_REPORT_RUN_UPDATED: &str = "llm-report-run-updated";
 const SOURCE_WATCH_INTERVAL: Duration = Duration::from_secs(5);
 const SOURCE_WATCH_DIAGNOSTIC_INTERVAL: Duration = Duration::from_secs(60);
 const MAIN_WINDOW_LABEL: &str = "main";
-const MAIN_WINDOW_TITLE: &str = "WakeNote";
 const CLOSE_SETTINGS_WINDOW_MENU_ID: &str = "close-settings-window";
 const MAIN_WINDOW_WIDTH: f64 = 1040.0;
 const MAIN_WINDOW_HEIGHT: f64 = 922.0;
-const MAIN_WINDOW_MIN_WIDTH: f64 = 980.0;
+const MAIN_WINDOW_MIN_WIDTH: f64 = 760.0;
 const MAIN_WINDOW_MIN_HEIGHT: f64 = 640.0;
 /// How long we wait for cpal's `host.input_devices()` enumeration to
 /// finish before giving up with "audio device lookup did not finish
@@ -4245,6 +4244,19 @@ fn app_status(
         )
     };
     update_tray_presentation(&app, &settings, &status);
+    Ok(status)
+}
+
+/// `app_status` without the job list, which can hold thousands of entries. The
+/// level meter polls this many times a second.
+#[tauri::command]
+fn live_status(
+    app: AppHandle,
+    state: State<'_, BackendState>,
+    live_state: State<'_, LiveCaptureState>,
+) -> Result<AppStatus, String> {
+    let mut status = app_status(app, state, live_state)?;
+    status.queue.jobs.clear();
     Ok(status)
 }
 
@@ -8931,18 +8943,19 @@ fn ensure_main_window_visible(app: &AppHandle, show_dock_icon: bool) -> tauri::R
     let window = if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
         window
     } else {
-        tauri::WebviewWindowBuilder::new(
-            app,
-            MAIN_WINDOW_LABEL,
-            tauri::WebviewUrl::App("index.html".into()),
-        )
-        .title(MAIN_WINDOW_TITLE)
-        .inner_size(MAIN_WINDOW_WIDTH, MAIN_WINDOW_HEIGHT)
-        .min_inner_size(MAIN_WINDOW_MIN_WIDTH, MAIN_WINDOW_MIN_HEIGHT)
-        .resizable(true)
-        .visible(true)
-        .focused(true)
-        .build()?
+        // Reuse the configured window so a recreated one keeps its title bar.
+        let config = app
+            .config()
+            .app
+            .windows
+            .iter()
+            .find(|window| window.label == MAIN_WINDOW_LABEL)
+            .cloned()
+            .unwrap_or_default();
+        tauri::WebviewWindowBuilder::from_config(app, &config)?
+            .visible(true)
+            .focused(true)
+            .build()?
     };
 
     window.set_min_size(Some(LogicalSize::new(
@@ -9069,7 +9082,7 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     )
 }
 
-/// Read-only commands the UI polls (the snapshot loop runs every 100 ms);
+/// Read-only commands the UI polls (the level meter runs every 100 ms);
 /// logging each call would bury the events worth reading.
 fn is_polled_query_command(command: &str) -> bool {
     matches!(
@@ -9083,6 +9096,7 @@ fn is_polled_query_command(command: &str) -> bool {
             | "list_microphones"
             | "list_models"
             | "list_webhook_history"
+            | "live_status"
             | "log_frontend_error"
             | "manual_meeting_recording_status"
             | "microphone_input_levels"
@@ -9449,6 +9463,7 @@ fn main() {
             pressed_modifier_shortcut,
             update_settings,
             app_status,
+            live_status,
             list_microphones,
             microphone_input_levels,
             set_microphone_input_volume,

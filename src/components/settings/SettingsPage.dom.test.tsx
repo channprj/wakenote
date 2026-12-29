@@ -13,51 +13,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/lib/app-state";
 import type { AppSnapshot } from "@/lib/types";
-import { SettingsPage } from "./SettingsPage";
+import { SettingsHarness as SettingsPage } from "@/test-fixtures/settings-harness";
 import type { SettingsActions } from "./types";
 
 class TestResizeObserver {
   observe() {}
   unobserve() {}
   disconnect() {}
-}
-
-class ControlledResizeObserver implements ResizeObserver {
-  static instances: ControlledResizeObserver[] = [];
-
-  readonly observe = vi.fn();
-  readonly unobserve = vi.fn();
-  readonly disconnect = vi.fn();
-
-  constructor(_callback: ResizeObserverCallback) {
-    ControlledResizeObserver.instances.push(this);
-  }
-
-  takeRecords(): ResizeObserverEntry[] {
-    return [];
-  }
-}
-
-class ControlledAnimationFrames {
-  private nextId = 1;
-  readonly callbacks = new Map<number, FrameRequestCallback>();
-  readonly request = vi.fn((callback: FrameRequestCallback) => {
-    const id = this.nextId;
-    this.nextId += 1;
-    this.callbacks.set(id, callback);
-    return id;
-  });
-  readonly cancel = vi.fn((id: number) => {
-    this.callbacks.delete(id);
-  });
-
-  flush(): void {
-    const pending = [...this.callbacks.values()];
-    this.callbacks.clear();
-    for (const callback of pending) {
-      callback(0);
-    }
-  }
 }
 
 globalThis.ResizeObserver = TestResizeObserver as typeof ResizeObserver;
@@ -88,30 +50,8 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  ControlledResizeObserver.instances = [];
   Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
 });
-
-function rect(height: number): DOMRect {
-  return {
-    x: 0,
-    y: 0,
-    width: 0,
-    height,
-    top: 0,
-    right: 0,
-    bottom: height,
-    left: 0,
-    toJSON: () => ({}),
-  };
-}
-
-function directSettingsCards(grid: HTMLElement): HTMLElement[] {
-  return Array.from(grid.children).filter(
-    (child): child is HTMLElement =>
-      child instanceof HTMLElement && child.matches('[data-slot="card"]'),
-  );
-}
 
 function makeActions(): SettingsActions {
   return {
@@ -299,7 +239,7 @@ describe("SettingsPage interactions", () => {
       />,
     );
 
-    const tab = screen.getByRole("tab", { name: "Models" });
+    const tab = screen.getByRole("tab", { name: "Transcription" });
     const panelId = tab.getAttribute("aria-controls");
     expect(panelId).toBeTruthy();
     expect(document.getElementById(panelId!)).toBe(
@@ -746,28 +686,6 @@ describe("SettingsPage interactions", () => {
     expect(toggle.textContent).toBe("Control + Option + D");
   });
 
-  it("keeps a controlled active tab visible inside the compact tab scroller", () => {
-    const scrollIntoView = vi.fn();
-    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-      configurable: true,
-      value: scrollIntoView,
-    });
-
-    render(
-      <SettingsPage
-        section="advanced"
-        onSectionChange={() => {}}
-        snapshot={mockSnapshot()}
-        actions={makeActions()}
-      />,
-    );
-
-    expect(scrollIntoView).toHaveBeenCalledWith({
-      block: "nearest",
-      inline: "nearest",
-    });
-  });
-
   it("reports settings tab changes through the controlled section contract", async () => {
     const onSectionChange = vi.fn();
     render(
@@ -1005,11 +923,11 @@ describe("SettingsPage interactions", () => {
     });
   });
 
-  it("preserves the advanced auto-type patch key", async () => {
+  it("preserves the exact auto-type patch key", async () => {
     const actions = makeActions();
     render(
       <SettingsPage
-        section="advanced"
+        section="dictation"
         onSectionChange={() => {}}
         snapshot={mockSnapshot()}
         actions={actions}
@@ -1029,7 +947,7 @@ describe("SettingsPage interactions", () => {
     const actions = makeActions();
     const page = () => (
       <SettingsPage
-        section="advanced"
+        section="dictation"
         onSectionChange={() => {}}
         snapshot={snapshot}
         actions={actions}
@@ -1077,7 +995,7 @@ describe("SettingsPage interactions", () => {
     const actions = makeActions();
     render(
       <SettingsPage
-        section="advanced"
+        section="dictation"
         onSectionChange={() => {}}
         snapshot={snapshot}
         actions={actions}
@@ -1289,7 +1207,7 @@ describe("SettingsPage interactions", () => {
     snapshot.settings.dictation_enabled = true;
     const { rerender } = render(
       <SettingsPage
-        section="audio"
+        section="models"
         snapshot={snapshot}
         actions={actions}
         onSectionChange={() => {}}
@@ -1358,7 +1276,7 @@ describe("SettingsPage interactions", () => {
     const actions = makeActions();
     const { rerender } = render(
       <SettingsPage
-        section="audio"
+        section="models"
         snapshot={snapshot}
         actions={actions}
         onSectionChange={() => {}}
@@ -1380,7 +1298,7 @@ describe("SettingsPage interactions", () => {
     snapshot.settings.transcription_translation_language = "ja";
     rerender(
       <SettingsPage
-        section="audio"
+        section="models"
         snapshot={snapshot}
         actions={actions}
         onSectionChange={() => {}}
@@ -1394,7 +1312,7 @@ describe("SettingsPage interactions", () => {
     snapshot.settings.transcription_translation_enabled = true;
     rerender(
       <SettingsPage
-        section="audio"
+        section="models"
         snapshot={snapshot}
         actions={actions}
         onSectionChange={() => {}}
@@ -1491,7 +1409,7 @@ describe("SettingsPage interactions", () => {
 
     const credentialCard = screen
       .getByText("External AI API keys")
-      .closest('[data-slot="card"]');
+      .closest('[data-slot="settings-group"]');
     if (!(credentialCard instanceof HTMLElement)) {
       throw new Error("External AI API keys card not found");
     }
@@ -2101,102 +2019,20 @@ describe("SettingsPage interactions", () => {
   });
 
   it("keeps later Audio controls mounted when system sources are removed", () => {
-    ControlledResizeObserver.instances = [];
-    const frames = new ControlledAnimationFrames();
-    vi.stubGlobal("ResizeObserver", ControlledResizeObserver);
-    vi.stubGlobal("requestAnimationFrame", frames.request);
-    vi.stubGlobal("cancelAnimationFrame", frames.cancel);
-
     const actions = makeActions();
-    const enabled = mockSnapshot();
-    enabled.settings.system_audio_enabled = true;
-    const { container, rerender } = render(
-      <SettingsPage
-        section="audio"
-        onSectionChange={() => {}}
-        snapshot={enabled}
-        actions={actions}
-      />,
-    );
-
-    const grid = container.querySelector<HTMLElement>(
-      '[data-slot="settings-grid"]',
-    );
-    if (!grid) {
-      throw new Error("Audio settings grid not found");
-    }
-    grid.style.setProperty("--masonry-row-size", "1px");
-    grid.style.setProperty("--masonry-card-gap", "12px");
-    const enabledCards = directSettingsCards(grid);
-    for (const card of enabledCards) {
-      vi.spyOn(card, "getBoundingClientRect").mockReturnValue(rect(100));
-    }
-
-    expect(enabledCards).toHaveLength(5);
+    const page = (system_audio_enabled: boolean) => {
+      const snapshot = mockSnapshot();
+      snapshot.settings.system_audio_enabled = system_audio_enabled;
+      return (
+        <SettingsPage section="audio" snapshot={snapshot} actions={actions} />
+      );
+    };
+    const { rerender } = render(page(true));
+    const timing = screen.getByText("Chunk timing");
     expect(screen.getByText("Recognized system sources")).toBeTruthy();
-    expect(screen.getByText("Chunk timing")).toBeTruthy();
-    const initialInstances = new Set(ControlledResizeObserver.instances);
-    const initialGridObservers = ControlledResizeObserver.instances.filter(
-      (observer) =>
-        observer.observe.mock.calls.some(([target]) => target === grid),
-    );
-    expect(initialGridObservers).toHaveLength(1);
-    const initialObserver = initialGridObservers[0];
-    expect(initialObserver.observe).toHaveBeenCalledTimes(6);
-    expect(
-      new Set(initialObserver.observe.mock.calls.map(([target]) => target)),
-    ).toEqual(new Set([grid, ...enabledCards]));
-    expect(frames.callbacks.size).toBe(1);
-    expect(frames.request).toHaveBeenCalledOnce();
 
-    act(() => frames.flush());
-
-    expect(grid.dataset.masonryReady).toBe("true");
-    for (const card of enabledCards) {
-      expect(card.style.gridRowEnd).toBe("span 112");
-    }
-
-    const disabled = mockSnapshot();
-    disabled.settings.system_audio_enabled = false;
-    rerender(
-      <SettingsPage
-        section="audio"
-        onSectionChange={() => {}}
-        snapshot={disabled}
-        actions={actions}
-      />,
-    );
-
-    const currentGrid = container.querySelector<HTMLElement>(
-      '[data-slot="settings-grid"]',
-    );
-    expect(currentGrid).toBe(grid);
-    const remainingCards = directSettingsCards(grid);
-
-    expect(remainingCards).toHaveLength(4);
+    rerender(page(false));
     expect(screen.queryByText("Recognized system sources")).toBeNull();
-    expect(screen.getByText("Chunk timing")).toBeTruthy();
-    expect(initialObserver.disconnect).toHaveBeenCalledOnce();
-    const replacementGridObservers = ControlledResizeObserver.instances.filter(
-      (observer) =>
-        !initialInstances.has(observer) &&
-        observer.observe.mock.calls.some(([target]) => target === grid),
-    );
-    expect(replacementGridObservers).toHaveLength(1);
-    const replacementObserver = replacementGridObservers[0];
-    expect(replacementObserver.observe).toHaveBeenCalledTimes(5);
-    expect(
-      new Set(replacementObserver.observe.mock.calls.map(([target]) => target)),
-    ).toEqual(new Set([grid, ...remainingCards]));
-    expect(frames.callbacks.size).toBe(1);
-    expect(frames.request).toHaveBeenCalledTimes(2);
-    expect(grid.dataset.masonryReady).toBeUndefined();
-
-    act(() => frames.flush());
-
-    expect(grid.dataset.masonryReady).toBe("true");
-    for (const card of remainingCards) {
-      expect(card.style.gridRowEnd).toBe("span 112");
-    }
+    expect(screen.getByText("Chunk timing")).toBe(timing);
   });
 });

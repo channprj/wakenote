@@ -6,7 +6,6 @@ import {
   formatChunkDuration,
   removeMicrophonePriority,
   reorderMicrophonePriority,
-  vadGateDisabledReason,
 } from "./settings-helpers";
 
 describe("settings helpers", () => {
@@ -29,12 +28,11 @@ describe("settings helpers", () => {
     ]);
   });
 
-  it("keeps save-root and disabled VAD reasons exact", () => {
+  it("keeps the save-root reason exact", () => {
     expect(confirmSaveRootDisabledReason({ ...defaultSettings(), save_root: "" })).toBe(
       "Enter a save folder first",
     );
     expect(confirmSaveRootDisabledReason({ ...defaultSettings(), save_root: "/tmp" })).toBeNull();
-    expect(vadGateDisabledReason()).toContain("Planned for v1");
   });
 
   it("formats chunk durations compactly", () => {

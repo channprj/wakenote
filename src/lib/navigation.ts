@@ -15,13 +15,12 @@ export type SettingsSection =
   | "subtitles"
   | "models"
   | "storage"
-  | "integrations"
-  | "advanced";
+  | "integrations";
 
 export const PRIMARY_NAV = [
   { id: "capture", label: "Capture" },
-  { id: "meetings", label: "Meetings" },
   { id: "transcripts", label: "Transcripts" },
+  { id: "meetings", label: "Meetings" },
   { id: "reports", label: "Reports" },
   { id: "activity", label: "Activity" },
   { id: "webhooks", label: "Webhooks" },
@@ -33,10 +32,9 @@ export const PRIMARY_NAV = [
 export const SETTINGS_SECTIONS = [
   { id: "general", label: "General" },
   { id: "audio", label: "Audio" },
+  { id: "models", label: "Transcription" },
   { id: "dictation", label: "Dictation" },
   { id: "subtitles", label: "Subtitles" },
-  { id: "models", label: "Models" },
   { id: "storage", label: "Storage" },
   { id: "integrations", label: "Integrations" },
-  { id: "advanced", label: "Advanced" },
 ] as const satisfies ReadonlyArray<{ id: SettingsSection; label: string }>;

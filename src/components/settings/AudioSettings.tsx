@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { CircleAlertIcon } from "lucide-react";
 import { LevelMeter } from "@/components/LevelMeter";
+import { CustomSourceSettings } from "./CustomSourceSettings";
 import { SystemAudioSettings } from "@/components/SystemAudioSettings";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -44,9 +45,6 @@ import {
   SettingsGrid,
 } from "./settings-controls";
 import type { SettingsActions } from "./types";
-import { TranslationControls } from "./TranslationControls";
-import { LanguageHintsControl } from "@/components/LanguageHintsControl";
-import { modelSupportsMultipleLanguageHints } from "@/lib/models";
 
 const durationFields = [
   ["attack_ms", "Attack", 50, 2_000],
@@ -146,8 +144,15 @@ export function AudioSettings({
       ) : null}
 
       <SettingsCard
+        title="Custom system-audio sources"
+        description="Window-title patterns and automatic capture behavior."
+      >
+        <CustomSourceSettings settings={settings} onPatch={actions.onPatch} />
+      </SettingsCard>
+
+      <SettingsCard
         title="Microphone"
-        description="Selection, monitoring, and language."
+        description="Which microphones WakeNote records and how it combines them."
       >
         <MicrophoneSelectors
           value={settings.capture_microphones}
@@ -213,36 +218,6 @@ export function AudioSettings({
           onCheckedChange={(input_monitoring_enabled) =>
             actions.onPatch({ input_monitoring_enabled })
           }
-        />
-        {!modelSupportsMultipleLanguageHints(settings.selected_model) ? (
-          <SettingSelect
-            label="Transcription Language"
-            value={settings.transcription_language}
-            options={[
-              { value: "auto", label: "Auto-detect" },
-              { value: "ko", label: "Korean" },
-              { value: "en", label: "English" },
-              { value: "ja", label: "Japanese" },
-              { value: "zh", label: "Chinese" },
-              { value: "es", label: "Spanish" },
-              { value: "fr", label: "French" },
-              { value: "de", label: "German" },
-            ]}
-            onValueChange={(transcription_language) =>
-              actions.onPatch({ transcription_language })
-            }
-          />
-        ) : null}
-        <LanguageHintsControl
-          value={settings.transcription_language_hints}
-          onChange={(transcription_language_hints) =>
-            actions.onPatch({ transcription_language_hints })
-          }
-        />
-        <TranslationControls
-          scope="transcription"
-          snapshot={snapshot}
-          onPatch={actions.onPatch}
         />
       </SettingsCard>
 

@@ -322,6 +322,8 @@ impl Default for DictationOverlayStyle {
 pub enum ThemeMode {
     Light,
     Dark,
+    /// Follow the macOS appearance.
+    System,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

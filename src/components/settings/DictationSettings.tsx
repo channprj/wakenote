@@ -32,6 +32,7 @@ import {
   type SelectOption,
 } from "./settings-controls";
 import { DictionarySettingsCard } from "./DictionarySettingsCard";
+import { TextOutputSettings } from "./TextOutputSettings";
 import { RecentDictations } from "./RecentDictations";
 import { SettingsTextEditor } from "./SettingsTextEditor";
 import { TranslationControls } from "./TranslationControls";
@@ -793,6 +794,11 @@ export function DictationSettings({
           }
         />
       </SettingsCard>
+      <TextOutputSettings
+        settings={settings}
+        models={snapshot.models}
+        onPatch={actions.onPatch}
+      />
     </SettingsGrid>
   );
 }

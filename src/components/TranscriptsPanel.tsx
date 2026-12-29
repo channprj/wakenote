@@ -1,3 +1,5 @@
+import { Page } from "@/components/shell/Page";
+import type { SettingsSection } from "@/lib/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TranslationPreferences } from "@/lib/text-translation";
 import { useLlmReportRuns } from "../hooks/use-llm-report-runs";
@@ -50,6 +52,7 @@ export function TranscriptsPanel({
   autoPlayNext?: boolean;
   reportBlockers?: Readonly<Record<LlmReportKind, string | null>>;
   onOpenReports?: () => void;
+  onOpenSettings?: (section: SettingsSection, label?: string) => void;
   translation?: TranslationPreferences;
   initialSourceFilter?: string;
   initialActiveDay?: string | null;
@@ -388,57 +391,59 @@ export function TranscriptsPanel({
   }, [loadDay, refreshDays]);
 
   return (
-    <TranscriptsView
-      initialSourceFilter={initialSourceFilter}
-      initialActiveDay={initialActiveDay}
-      translation={translation}
-      days={days}
-      entriesByDay={
-        visibilityMode === "visible"
-          ? projectedEntries.visible
-          : projectedEntries.hidden
-      }
-      visibleCountByDay={visibilityCounts.visible}
-      hiddenCountByDay={visibilityCounts.hidden}
-      visibilityMode={visibilityMode}
-      visibilityMutating={visibility.loading || visibility.mutating}
-      visibilityStatus={visibility.announcement}
-      visibilityError={visibility.error}
-      trashMutating={trashMutating}
-      trashError={trashError}
-      loadingDay={loadingDay}
-      models={models}
-      selectedModelId={selectedModelId}
-      sourceLabels={sourceLabelsFromCustomSources(customSources)}
-      autoPlayNext={autoPlayNext}
-      reportBlockers={reportBlockers}
-      reportError={reportError}
-      reportRun={visibleRun}
-      audioMergeState={audioMergeState}
-      exportState={exportState}
-      onActiveDayChange={ensureDayLoaded}
-      onOpenFolder={openEntryFolder}
-      onGenerateReport={generateReport}
-      onMergeAudio={mergeAudioEntries}
-      onOpenMergedAudioFolder={openMergedAudioFolder}
-      onExportAllDays={exportAllDays}
-      onExportDay={exportDay}
-      onOpenExportFolder={openExportFolder}
-      onOpenReports={onOpenReports}
-      onRegenerate={regenerateEntries}
-      onReload={reloadDay}
-      onVisibilityModeChange={setVisibilityMode}
-      onSetTranscriptsHidden={(entries, hidden) =>
-        visibility.setTargetsHidden(
-          entries.map((entry) => ({
-            kind: "transcript",
-            id: entry.transcript_path,
-          })),
-          hidden,
-        )
-      }
-      onTrashTranscripts={trashEntries}
-    />
+    <Page slot="transcripts" title="Transcripts">
+      <TranscriptsView
+        initialSourceFilter={initialSourceFilter}
+        initialActiveDay={initialActiveDay}
+        translation={translation}
+        days={days}
+        entriesByDay={
+          visibilityMode === "visible"
+            ? projectedEntries.visible
+            : projectedEntries.hidden
+        }
+        visibleCountByDay={visibilityCounts.visible}
+        hiddenCountByDay={visibilityCounts.hidden}
+        visibilityMode={visibilityMode}
+        visibilityMutating={visibility.loading || visibility.mutating}
+        visibilityStatus={visibility.announcement}
+        visibilityError={visibility.error}
+        trashMutating={trashMutating}
+        trashError={trashError}
+        loadingDay={loadingDay}
+        models={models}
+        selectedModelId={selectedModelId}
+        sourceLabels={sourceLabelsFromCustomSources(customSources)}
+        autoPlayNext={autoPlayNext}
+        reportBlockers={reportBlockers}
+        reportError={reportError}
+        reportRun={visibleRun}
+        audioMergeState={audioMergeState}
+        exportState={exportState}
+        onActiveDayChange={ensureDayLoaded}
+        onOpenFolder={openEntryFolder}
+        onGenerateReport={generateReport}
+        onMergeAudio={mergeAudioEntries}
+        onOpenMergedAudioFolder={openMergedAudioFolder}
+        onExportAllDays={exportAllDays}
+        onExportDay={exportDay}
+        onOpenExportFolder={openExportFolder}
+        onOpenReports={onOpenReports}
+        onRegenerate={regenerateEntries}
+        onReload={reloadDay}
+        onVisibilityModeChange={setVisibilityMode}
+        onSetTranscriptsHidden={(entries, hidden) =>
+          visibility.setTargetsHidden(
+            entries.map((entry) => ({
+              kind: "transcript",
+              id: entry.transcript_path,
+            })),
+            hidden,
+          )
+        }
+        onTrashTranscripts={trashEntries}
+      />
+    </Page>
   );
 }
 

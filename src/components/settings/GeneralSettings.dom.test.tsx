@@ -15,6 +15,23 @@ function renderGeneral(overrides: Partial<AppSettings> = {}) {
 }
 
 describe("GeneralSettings", () => {
+  it("switches the theme and accent with one click each", async () => {
+    const user = userEvent.setup();
+    const onPatch = renderGeneral();
+
+    await user.click(screen.getByRole("radio", { name: "System" }));
+    expect(onPatch).toHaveBeenLastCalledWith({ theme_mode: "system" });
+    await user.click(screen.getByRole("radio", { name: "Violet" }));
+    expect(onPatch).toHaveBeenLastCalledWith({ theme_primary_color: "violet" });
+  });
+
+  it("keeps the current choice when it is pressed again", async () => {
+    const onPatch = renderGeneral({ theme_mode: "dark" });
+
+    await userEvent.setup().click(screen.getByRole("radio", { name: "Dark" }));
+    expect(onPatch).not.toHaveBeenCalled();
+  });
+
   it("offers the menu bar input level, off by default", async () => {
     const onPatch = renderGeneral();
     const toggle = screen.getByRole("switch", { name: "Show input level in menu bar" });

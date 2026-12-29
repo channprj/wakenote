@@ -1,9 +1,12 @@
+@layer theme, base, legacy, components, utilities;
+
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
-@import "./styles/tokens.css";
-@import "./styles/shell.css";
-@import "./styles/components.css";
-@import "./styles/pages.css";
-@import "./styles/costs.css";
+@import "@fontsource-variable/pretendard";
+@import "./styles/theme.css";
+@import "./styles/base.css";
+@import "./styles/legacy/tokens.css" layer(legacy);
+@import "./styles/legacy/components.css" layer(legacy);
+@import "./styles/legacy/pages.css" layer(legacy);
+@import "./styles/legacy/costs.css" layer(legacy);

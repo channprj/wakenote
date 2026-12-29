@@ -1919,7 +1919,7 @@ fn load_verified_whisper_model<T>(
         .metadata()
         .map_err(|error| TranscriptionError::Engine(format!("Cannot inspect Whisper model: {error}")))?;
     let untrusted = || TranscriptionError::Engine(
-        "Whisper model is not a verified supported model. Install it from Settings > Models. Custom or modified Whisper files cannot be loaded.".to_string(),
+        "Whisper model is not a verified supported model. Install it from Settings > Transcription. Custom or modified Whisper files cannot be loaded.".to_string(),
     );
     if !metadata.is_file() || metadata.len() == 0 || metadata.len() > MAX_MODEL_BYTES {
         return Err(untrusted());

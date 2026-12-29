@@ -1,0 +1,40 @@
+import type { ComponentProps, ReactNode } from "react";
+import { Button } from "./button";
+import { Kbd } from "./kbd";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
+
+/** A button with only an icon. Its name is read aloud and shown as a tooltip. */
+export function IconButton({
+  label,
+  shortcut,
+  side = "bottom",
+  size = "icon-sm",
+  variant = "ghost",
+  children,
+  ...props
+}: Omit<ComponentProps<typeof Button>, "aria-label" | "title" | "children"> & {
+  label: string;
+  shortcut?: string;
+  side?: ComponentProps<typeof TooltipContent>["side"];
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          size={size}
+          variant={variant}
+          aria-label={label}
+          {...props}
+        >
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side={side}>
+        {label}
+        {shortcut ? <Kbd>{shortcut}</Kbd> : null}
+      </TooltipContent>
+    </Tooltip>
+  );
+}

@@ -6,10 +6,14 @@ import {
   deriveTrayState,
   mockModels,
   mockSnapshot,
-  pollSnapshotDependencyKey,
-  shouldRefreshSnapshotForTauriEvent,
-  shouldPollSnapshot,
+  pollPlan,
+  settleStatus,
 } from "./app-state";
+
+function polls(...args: Parameters<typeof pollPlan>): boolean {
+  const { liveMs, snapshotMs } = pollPlan(...args);
+  return liveMs !== null || snapshotMs !== null;
+}
 
 describe("app state derivation", () => {
   it("maps independent recording/transcription toggles to PRD product modes", () => {
@@ -210,13 +214,11 @@ describe("app state derivation", () => {
         : model,
     );
 
-    expect(shouldPollSnapshot(idleStatus, pendingQueue, readyModels)).toBe(
+    expect(polls(idleStatus, pendingQueue, readyModels)).toBe(true);
+    expect(polls(idleStatus, { ...snapshot.queue, running_count: 1 })).toBe(
       true,
     );
-    expect(
-      shouldPollSnapshot(idleStatus, { ...snapshot.queue, running_count: 1 }),
-    ).toBe(true);
-    expect(shouldPollSnapshot(idleStatus, snapshot.queue)).toBe(false);
+    expect(polls(idleStatus, snapshot.queue)).toBe(false);
   });
 
   it("does not poll static pending queue work when every pending job model is unavailable", () => {
@@ -236,9 +238,7 @@ describe("app state derivation", () => {
       pending_count: 1,
     };
 
-    expect(shouldPollSnapshot(idleStatus, pendingQueue, snapshot.models)).toBe(
-      false,
-    );
+    expect(polls(idleStatus, pendingQueue, snapshot.models)).toBe(false);
   });
 
   it("does not keep polling for pending transcription work when transcription is disabled", () => {
@@ -255,14 +255,12 @@ describe("app state derivation", () => {
       tray_state: "paused" as const,
     };
 
+    expect(polls(recordingOnlyStatus, pendingQueue, snapshot.models)).toBe(
+      false,
+    );
+    expect(polls(pausedStatus, pendingQueue, snapshot.models)).toBe(false);
     expect(
-      shouldPollSnapshot(recordingOnlyStatus, pendingQueue, snapshot.models),
-    ).toBe(false);
-    expect(
-      shouldPollSnapshot(pausedStatus, pendingQueue, snapshot.models),
-    ).toBe(false);
-    expect(
-      shouldPollSnapshot(
+      polls(
         { ...recordingOnlyStatus, tray_state: "transcribing" as const },
         pendingQueue,
         snapshot.models,
@@ -284,20 +282,14 @@ describe("app state derivation", () => {
         : model,
     );
 
-    expect(
-      shouldPollSnapshot(idleStatus, snapshot.queue, downloadingModels),
-    ).toBe(true);
-    expect(
-      shouldPollSnapshot(idleStatus, snapshot.queue, verifyingModels),
-    ).toBe(true);
-    expect(
-      shouldPollSnapshot(idleStatus, snapshot.queue, snapshot.models),
-    ).toBe(false);
+    expect(polls(idleStatus, snapshot.queue, downloadingModels)).toBe(true);
+    expect(polls(idleStatus, snapshot.queue, verifyingModels)).toBe(true);
+    expect(polls(idleStatus, snapshot.queue, snapshot.models)).toBe(false);
   });
 
   it("keeps polling for every live runtime signal", () => {
     const snapshot = mockSnapshot();
-    const cases: Array<[string, Parameters<typeof shouldPollSnapshot>]> = [
+    const cases: Array<[string, Parameters<typeof pollPlan>]> = [
       [
         "live input stream error",
         [
@@ -335,104 +327,46 @@ describe("app state derivation", () => {
     ];
 
     for (const [label, args] of cases) {
-      expect(shouldPollSnapshot(...args), label).toBe(true);
+      expect(polls(...args), label).toBe(true);
     }
   });
 
-  it("refreshes snapshots when system-audio capture lifecycle events arrive", () => {
-    expect(shouldRefreshSnapshotForTauriEvent("source-capture-started")).toBe(
-      true,
+  it("reads levels fast and the full snapshot slowly while only capturing", () => {
+    const { status, queue, models } = mockSnapshot();
+    const capturing = { ...status, live_input_active: true };
+
+    expect(pollPlan(capturing, queue, models)).toEqual({
+      liveMs: 100,
+      snapshotMs: 5_000,
+    });
+    expect(pollPlan(capturing, { ...queue, running_count: 1 }, models)).toEqual(
+      { liveMs: 100, snapshotMs: 1_000 },
     );
-    expect(shouldRefreshSnapshotForTauriEvent("source-capture-stopped")).toBe(
-      true,
-    );
-    expect(shouldRefreshSnapshotForTauriEvent("source-capture-error")).toBe(
-      true,
-    );
-    expect(shouldRefreshSnapshotForTauriEvent("live-input-changed")).toBe(true);
-    expect(shouldRefreshSnapshotForTauriEvent("source-detected")).toBe(false);
-    expect(shouldRefreshSnapshotForTauriEvent("live-transcript-partial")).toBe(
-      false,
-    );
-    expect(
-      shouldRefreshSnapshotForTauriEvent("microphone-input-levels-changed"),
-    ).toBe(true);
   });
 
-  it("changes the polling dependency key when any polling input changes", () => {
-    const snapshot = mockSnapshot();
-    const baseKey = pollSnapshotDependencyKey(
-      snapshot.status,
-      snapshot.queue,
-      snapshot.models,
-    );
+  it("slows down while the window is hidden and stops when idle", () => {
+    const { status, queue, models } = mockSnapshot();
 
     expect(
-      pollSnapshotDependencyKey(
-        { ...snapshot.status, live_input_active: true },
-        snapshot.queue,
-        snapshot.models,
-      ),
-    ).not.toBe(baseKey);
-    expect(
-      pollSnapshotDependencyKey(
-        {
-          ...snapshot.status,
-          runtime_warning:
-            "Live input stream error: default input stream disconnected",
-        },
-        snapshot.queue,
-        snapshot.models,
-      ),
-    ).not.toBe(baseKey);
-    expect(
-      pollSnapshotDependencyKey(
-        { ...snapshot.status, mode: "recording_only" },
-        snapshot.queue,
-        snapshot.models,
-      ),
-    ).not.toBe(baseKey);
+      pollPlan({ ...status, live_input_active: true }, queue, models, {
+        hidden: true,
+      }),
+    ).toEqual({ liveMs: 5_000, snapshotMs: null });
+    expect(pollPlan(status, queue, models, { hidden: true })).toEqual({
+      liveMs: null,
+      snapshotMs: null,
+    });
+  });
 
-    // Pending job model targets are part of the key too.
-    const mediumPendingQueue = {
-      ...snapshot.queue,
-      jobs: [
-        {
-          id: 1,
-          audio_path: "/tmp/imported/medium.wav",
-          model_id: "whisper-medium",
-          status: "pending" as const,
-          error: null,
-        },
-      ],
-      pending_count: 1,
-    };
-    const tinyPendingQueue = {
-      ...mediumPendingQueue,
-      jobs: [
-        {
-          id: 2,
-          audio_path: "/tmp/imported/tiny.wav",
-          model_id: "whisper-small",
-          status: "pending" as const,
-          error: null,
-        },
-      ],
-    };
+  it("keeps the same status object when only audio levels changed", () => {
+    const { status } = mockSnapshot();
+    const louder = structuredClone(status);
+    louder.level.current_dbfs = -12;
 
+    expect(settleStatus(status, louder)).toBe(status);
     expect(
-      pollSnapshotDependencyKey(
-        snapshot.status,
-        tinyPendingQueue,
-        snapshot.models,
-      ),
-    ).not.toBe(
-      pollSnapshotDependencyKey(
-        snapshot.status,
-        mediumPendingQueue,
-        snapshot.models,
-      ),
-    );
+      settleStatus(status, { ...louder, tray_state: "recording" }),
+    ).not.toBe(status);
   });
 
   it("provides browser-safe default settings and mock data outside Tauri", () => {

@@ -1,10 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { Page } from "@/components/shell/Page";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   cancelMeeting,
   importMeetingRecording,
@@ -64,11 +59,15 @@ export function MeetingTranscriptionPanel({
   onMeetingModelChange: (modelId: string) => void;
 }) {
   const [meetings, setMeetings] = useState<MeetingSummary[]>([]);
-  const [progressById, setProgressById] = useState<Record<string, MeetingProgressPayload>>({});
+  const [progressById, setProgressById] = useState<
+    Record<string, MeetingProgressPayload>
+  >({});
   const [liveTextById, setLiveTextById] = useState<Record<string, string>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<MeetingDetail | null>(null);
-  const [configureOnOpenId, setConfigureOnOpenId] = useState<string | null>(null);
+  const [configureOnOpenId, setConfigureOnOpenId] = useState<string | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
   const [manualRecordingBusy, setManualRecordingBusy] = useState(false);
   const [transcriptionBusy, setTranscriptionBusy] = useState(false);
@@ -87,9 +86,9 @@ export function MeetingTranscriptionPanel({
   const [error, setError] = useState<string | null>(null);
   const [visibilityMode, setVisibilityMode] =
     useState<ListVisibilityMode>("visible");
-  const [selectedMeetingIds, setSelectedMeetingIds] = useState<
-    Set<string>
-  >(new Set());
+  const [selectedMeetingIds, setSelectedMeetingIds] = useState<Set<string>>(
+    new Set(),
+  );
   const visibility = useListVisibility();
 
   const selectedIdRef = useRef<string | null>(null);
@@ -146,7 +145,9 @@ export function MeetingTranscriptionPanel({
           onSegment: (payload) => {
             setLiveTextById((prev) => {
               const existing = prev[payload.id];
-              const text = existing ? `${existing}\n${payload.text}` : payload.text;
+              const text = existing
+                ? `${existing}\n${payload.text}`
+                : payload.text;
               return { ...prev, [payload.id]: text.trim() };
             });
           },
@@ -310,14 +311,17 @@ export function MeetingTranscriptionPanel({
     }
   }, [openDetail, refreshMeetings]);
 
-  const onCancel = useCallback(async (id: string) => {
-    try {
-      await cancelMeeting(id);
-      await refreshMeetings();
-    } catch (cause) {
-      setError(String(cause));
-    }
-  }, [refreshMeetings]);
+  const onCancel = useCallback(
+    async (id: string) => {
+      try {
+        await cancelMeeting(id);
+        await refreshMeetings();
+      } catch (cause) {
+        setError(String(cause));
+      }
+    },
+    [refreshMeetings],
+  );
 
   const onResume = useCallback(
     async (id: string) => {
@@ -341,12 +345,7 @@ export function MeetingTranscriptionPanel({
   }, []);
 
   const projectedMeetings = useMemo(
-    () =>
-      projectListItems(
-        meetings,
-        visibility.state,
-        meetingVisibilityTarget,
-      ),
+    () => projectListItems(meetings, visibility.state, meetingVisibilityTarget),
     [meetings, visibility.state],
   );
   const displayedMeetings =
@@ -413,22 +412,17 @@ export function MeetingTranscriptionPanel({
       displayedMeetings.map((meeting) => meeting.id),
     );
     setSelectedMeetingIds((current) => {
-      const next = new Set(
-        [...current].filter((id) => displayedIds.has(id)),
-      );
+      const next = new Set([...current].filter((id) => displayedIds.has(id)));
       return next.size === current.size ? current : next;
     });
   }, [displayedMeetings]);
 
-  const changeVisibilityMode = useCallback(
-    (mode: ListVisibilityMode) => {
-      setVisibilityMode(mode);
-      setSelectedMeetingIds(new Set());
-      setSelectedId(null);
-      setDetail(null);
-    },
-    [],
-  );
+  const changeVisibilityMode = useCallback((mode: ListVisibilityMode) => {
+    setVisibilityMode(mode);
+    setSelectedMeetingIds(new Set());
+    setSelectedId(null);
+    setDetail(null);
+  }, []);
 
   const changeMeetingSelection = useCallback(
     (id: string, selected: boolean) => {
@@ -458,10 +452,7 @@ export function MeetingTranscriptionPanel({
         return;
       }
       setSelectedMeetingIds(new Set());
-      if (
-        selectedIdRef.current &&
-        ids.includes(selectedIdRef.current)
-      ) {
+      if (selectedIdRef.current && ids.includes(selectedIdRef.current)) {
         setSelectedId(null);
         setDetail(null);
       }
@@ -470,67 +461,65 @@ export function MeetingTranscriptionPanel({
   );
 
   return (
-    <MeetingTranscriptionView
-      active={active}
-      past={past}
-      selected={selectedId ? detail : null}
-      progressById={progressById}
-      liveTextById={liveTextById}
-      busy={busy}
-      manualRecording={manualRecording}
-      manualRecordingBusy={manualRecordingBusy}
-      models={models}
-      meetingModelId={meetingModelId}
-      selectedModelId={selectedModelId}
-      transcriptionLanguageHints={transcriptionLanguageHints}
-      configurationInitiallyOpen={
-        selectedId !== null && selectedId === configureOnOpenId
-      }
-      transcriptionBusy={transcriptionBusy}
-      error={error ?? visibility.error}
-      visibilityMode={visibilityMode}
-      visibleCount={projectedMeetings.visible.length}
-      hiddenCount={projectedMeetings.hidden.length}
-      selectedMeetingIds={[...selectedMeetingIds]}
-      visibilityMutating={
-        visibility.loading || visibility.mutating
-      }
-      visibilityStatus={visibility.announcement}
-      onImport={() => void onImport()}
-      onMeetingModelChange={onMeetingModelChange}
-      onStartManualRecording={() => void onStartManualRecording()}
-      onStopManualRecording={() => void onStopManualRecording()}
-      onStartTranscription={onStartTranscription}
-      onStartBulkTranscription={onStartBulkTranscription}
-      onOpen={(id) => void openDetail(id)}
-      onBack={() => {
-        setConfigureOnOpenId(null);
-        setSelectedId(null);
-        setDetail(null);
-      }}
-      onCancel={(id) => void onCancel(id)}
-      onResume={(id) => void onResume(id)}
-      onCopy={(text) => void onCopy(text)}
-      onOpenFolder={(audioPath) => void openTranscriptFolder(audioPath)}
-      onVisibilityModeChange={changeVisibilityMode}
-      onMeetingSelectionChange={changeMeetingSelection}
-      onSelectAllMeetings={() =>
-        setSelectedMeetingIds(
-          new Set(displayedMeetings.map((meeting) => meeting.id)),
-        )
-      }
-      onClearMeetingSelection={() =>
-        setSelectedMeetingIds(new Set())
-      }
-      onApplyMeetingSelection={() =>
-        void applyMeetingVisibility(
-          [...selectedMeetingIds],
-          visibilityMode === "visible",
-        )
-      }
-      onSetMeetingHidden={(id, hidden) =>
-        void applyMeetingVisibility([id], hidden)
-      }
-    />
+    <Page slot="meetings" title="Meetings">
+      <MeetingTranscriptionView
+        active={active}
+        past={past}
+        selected={selectedId ? detail : null}
+        progressById={progressById}
+        liveTextById={liveTextById}
+        busy={busy}
+        manualRecording={manualRecording}
+        manualRecordingBusy={manualRecordingBusy}
+        models={models}
+        meetingModelId={meetingModelId}
+        selectedModelId={selectedModelId}
+        transcriptionLanguageHints={transcriptionLanguageHints}
+        configurationInitiallyOpen={
+          selectedId !== null && selectedId === configureOnOpenId
+        }
+        transcriptionBusy={transcriptionBusy}
+        error={error ?? visibility.error}
+        visibilityMode={visibilityMode}
+        visibleCount={projectedMeetings.visible.length}
+        hiddenCount={projectedMeetings.hidden.length}
+        selectedMeetingIds={[...selectedMeetingIds]}
+        visibilityMutating={visibility.loading || visibility.mutating}
+        visibilityStatus={visibility.announcement}
+        onImport={() => void onImport()}
+        onMeetingModelChange={onMeetingModelChange}
+        onStartManualRecording={() => void onStartManualRecording()}
+        onStopManualRecording={() => void onStopManualRecording()}
+        onStartTranscription={onStartTranscription}
+        onStartBulkTranscription={onStartBulkTranscription}
+        onOpen={(id) => void openDetail(id)}
+        onBack={() => {
+          setConfigureOnOpenId(null);
+          setSelectedId(null);
+          setDetail(null);
+        }}
+        onCancel={(id) => void onCancel(id)}
+        onResume={(id) => void onResume(id)}
+        onCopy={(text) => void onCopy(text)}
+        onOpenFolder={(audioPath) => void openTranscriptFolder(audioPath)}
+        onVisibilityModeChange={changeVisibilityMode}
+        onMeetingSelectionChange={changeMeetingSelection}
+        onSelectAllMeetings={() =>
+          setSelectedMeetingIds(
+            new Set(displayedMeetings.map((meeting) => meeting.id)),
+          )
+        }
+        onClearMeetingSelection={() => setSelectedMeetingIds(new Set())}
+        onApplyMeetingSelection={() =>
+          void applyMeetingVisibility(
+            [...selectedMeetingIds],
+            visibilityMode === "visible",
+          )
+        }
+        onSetMeetingHidden={(id, hidden) =>
+          void applyMeetingVisibility([id], hidden)
+        }
+      />
+    </Page>
   );
 }

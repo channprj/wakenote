@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { TooltipProvider } from "./components/ui/tooltip";
+import { applyAppearance, rememberedAppearance } from "./lib/appearance";
 import { devFixtures } from "./lib/dev-fixtures";
 import { installDiagnosticErrorLogging } from "./lib/diagnostic-log";
 import { isTauriRuntime, seedBrowserFixtures } from "./lib/tauri-client";
@@ -16,6 +17,8 @@ if (!isTauriRuntime()) {
 }
 
 installDiagnosticErrorLogging();
+// Before the first paint; the settings arrive later and follow macOS from there.
+applyAppearance(rememberedAppearance())();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -5,8 +5,8 @@ describe("navigation", () => {
   it("keeps Meetings and Transcripts as separate primary destinations", () => {
     expect(PRIMARY_NAV.map((item) => item.id)).toEqual([
       "capture",
-      "meetings",
       "transcripts",
+      "meetings",
       "reports",
       "activity",
       "webhooks",
@@ -19,12 +19,11 @@ describe("navigation", () => {
     expect(SETTINGS_SECTIONS.map((item) => item.id)).toEqual([
       "general",
       "audio",
+      "models",
       "dictation",
       "subtitles",
-      "models",
       "storage",
       "integrations",
-      "advanced",
     ]);
   });
 });

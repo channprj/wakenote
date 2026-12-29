@@ -22,7 +22,8 @@ function renderCapture(
       onStop={() => {}}
       onRefresh={() => {}}
       onPatch={() => {}}
-      onOpenAudioSettings={() => {}}
+      onOpenSettings={() => {}}
+      onNavigate={() => {}}
     />,
   );
 }
