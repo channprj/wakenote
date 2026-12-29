@@ -209,12 +209,12 @@ pub fn compute_source_transition_with_missing_grace_and_auto_preemption(
 /// [`crate::settings::resolve_auto_prompt`]; this only combines the gating flags
 /// so the policy is testable in one place.
 pub fn should_auto_capture_source(
-    system_audio_enabled: bool,
+    capture_allowed: bool,
     auto_capture: bool,
     already_capturing: bool,
     paused_this_session: bool,
 ) -> bool {
-    system_audio_enabled && auto_capture && !already_capturing && !paused_this_session
+    capture_allowed && auto_capture && !already_capturing && !paused_this_session
 }
 
 pub fn should_defer_source_end_for_recent_audio(

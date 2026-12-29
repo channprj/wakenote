@@ -3745,6 +3745,11 @@ fn input_monitor_runtime_action(
     }
 }
 
+/// "Pause all" and turning recording off cover app sound too.
+fn system_capture_allowed(settings: &AppSettings) -> bool {
+    settings.system_audio_enabled && settings.recording_enabled && !settings.pause_all
+}
+
 /// Pure decision for `apply_system_capture_settings_action`. The session must be
 /// stopped when the feature is disabled, recording is off, or pause-all is on
 /// (§7/§2 pause semantics); otherwise the live settings are synced so the
@@ -3756,10 +3761,10 @@ fn system_capture_settings_action(
     if !capturing {
         return SystemCaptureSettingsAction::None;
     }
-    if !settings.system_audio_enabled || !settings.recording_enabled || settings.pause_all {
-        SystemCaptureSettingsAction::Stop
-    } else {
+    if system_capture_allowed(settings) {
         SystemCaptureSettingsAction::Sync
+    } else {
+        SystemCaptureSettingsAction::Stop
     }
 }
 
@@ -6764,12 +6769,15 @@ fn start_source_capture_runtime(
     transcription_state: AutoTranscriptionState,
 ) -> Result<AppStatus, String> {
     let _update_activity = RESTART_GATE.source_capture_activity()?;
+    if !system_capture_allowed(&backend_state.lock().map_err(|e| e.to_string())?.settings()) {
+        return Err("Recording is paused or turned off in Settings.".to_string());
+    }
     let source = {
         let slot = detected_source_state.lock().map_err(|e| e.to_string())?;
         match slot.as_ref() {
             Some(source) if source.source_id == source_id => source.clone(),
             _ => {
-                let error = format!("source '{source_id}' is not currently detected");
+                let error = "The app to record is no longer open.".to_string();
                 emit_source_capture_error(app, source_id, &error);
                 return Err(error);
             }
@@ -6840,6 +6848,22 @@ fn start_source_capture_runtime(
             backend_state,
             transcription_state,
         );
+        // The stream and the microphone take a moment to open, and a pause or a
+        // stop in that time had nothing to end or has already ended it.
+        let settings = backend_state.lock().map_err(|e| e.to_string())?.settings();
+        if !system_capture_allowed(&settings) {
+            return stop_source_capture_runtime(
+                app,
+                backend_state,
+                system_capture_state,
+                source_capture_lifecycle_state,
+                detected_source_state,
+                app.state::<MeetingState>().inner(),
+            );
+        }
+        if !source_capture_stream_is_healthy(system_capture_state) {
+            return Ok(result.status);
+        }
         let _ = app.emit(
             EVENT_SOURCE_CAPTURE_STARTED,
             SourceCapturePayload {
@@ -6848,7 +6872,6 @@ fn start_source_capture_runtime(
             },
         );
 
-        let settings = backend_state.lock().map_err(|e| e.to_string())?.settings();
         update_tray_presentation(app, &settings, &result.status);
     }
     Ok(result.status)
@@ -7383,7 +7406,7 @@ fn spawn_source_watcher(
                         .map(|paused| paused.contains(&source.source_id))
                         .unwrap_or(false);
                     if should_auto_capture_source(
-                        settings.system_audio_enabled,
+                        system_capture_allowed(&settings),
                         auto_capture,
                         already_capturing,
                         paused_this_session,
@@ -7477,7 +7500,7 @@ fn spawn_source_watcher(
                         .map(|paused| paused.contains(&source.source_id))
                         .unwrap_or(false);
                     if should_auto_capture_source(
-                        settings.system_audio_enabled,
+                        system_capture_allowed(&settings),
                         auto_capture || recovery_pending,
                         already_capturing,
                         paused_this_session,
@@ -10932,6 +10955,17 @@ mod tests {
                 expected,
                 "{label}"
             );
+            if expected == SystemCaptureSettingsAction::Stop {
+                assert!(
+                    !should_auto_capture_source(
+                        system_capture_allowed(&settings),
+                        true,
+                        false,
+                        false
+                    ),
+                    "{label} must not start again by itself"
+                );
+            }
         }
     }
 
