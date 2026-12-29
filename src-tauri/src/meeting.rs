@@ -10,7 +10,7 @@
 //! incomplete segment instead of re-running the whole file.
 
 use std::fs;
-use std::io::BufWriter;
+use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::process::Command;
@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::Instant;
 
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, Local, NaiveDateTime, Utc};
 use hound::{WavReader, WavSpec, WavWriter};
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +47,8 @@ const MAX_SEGMENT_MS: u64 = 90_000;
 /// boundary isn't clipped. Cuts land in silence, so this overlap is silence and
 /// produces no duplicated text.
 const OVERLAP_MS: u64 = 800;
+/// Header size of the capture WAV: `RIFF`, a 16-byte `fmt ` chunk and `data`.
+const CAPTURE_WAV_HEADER_BYTES: u64 = 44;
 /// RMS below this is treated as silence for boundary detection. Slightly above
 /// the `MIN_TRANSCRIBABLE_RMS` floor in `transcription.rs`.
 const SILENCE_RMS_THRESHOLD: f32 = 0.005;
@@ -663,6 +665,45 @@ impl std::fmt::Debug for MeetingCaptureRecorder {
 }
 
 #[allow(clippy::too_many_arguments)]
+fn new_capture_record(
+    id: String,
+    title: &str,
+    source_filename: &str,
+    model_id: &str,
+    language: TranscriptionLanguage,
+    app_version: &str,
+    created_at: DateTime<Utc>,
+    status: MeetingStatus,
+) -> MeetingRecord {
+    MeetingRecord {
+        id,
+        title: title.to_string(),
+        source_filename: source_filename.to_string(),
+        audio_file: "audio.m4a".to_string(),
+        audio_format: "m4a".to_string(),
+        model_id: model_id.to_string(),
+        language,
+        app_version: app_version.to_string(),
+        created_at,
+        updated_at: created_at,
+        duration_ms: 0,
+        status,
+        progress: MeetingProgress::default(),
+        failed_phase: None,
+        failed_segments: 0,
+        segments: Vec::new(),
+        transcription_request: None,
+        speaker_turns: Vec::new(),
+        api_audio_duration_ms: 0,
+        api_cost_microusd: 0,
+        api_request_count: 0,
+        api_unpriced_request_count: 0,
+        error: None,
+        capture_warning: None,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn start_recorded_meeting_capture(
     save_root: &Path,
     title: &str,
@@ -682,7 +723,6 @@ pub fn start_recorded_meeting_capture(
         allocate_meeting_id(save_root, timestamp, slug.as_deref()).map_err(|e| e.to_string())?;
     let dir = meeting_dir(save_root, &id);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let audio_file = "audio.m4a".to_string();
     let writer = WavWriter::create(
         capture_wav_path(&dir),
         WavSpec {
@@ -694,33 +734,16 @@ pub fn start_recorded_meeting_capture(
     )
     .map_err(|e| e.to_string())?;
 
-    let now = timestamp.with_timezone(&Utc);
-    let record = MeetingRecord {
+    let record = new_capture_record(
         id,
-        title: title.to_string(),
-        source_filename: source_filename.to_string(),
-        audio_file,
-        audio_format: "m4a".to_string(),
-        model_id: model_id.to_string(),
+        title,
+        source_filename,
+        model_id,
         language,
-        app_version: app_version.to_string(),
-        created_at: now,
-        updated_at: now,
-        duration_ms: 0,
-        status: MeetingStatus::Pending,
-        progress: MeetingProgress::default(),
-        failed_phase: None,
-        failed_segments: 0,
-        segments: Vec::new(),
-        transcription_request: None,
-        speaker_turns: Vec::new(),
-        api_audio_duration_ms: 0,
-        api_cost_microusd: 0,
-        api_request_count: 0,
-        api_unpriced_request_count: 0,
-        error: None,
-        capture_warning: None,
-    };
+        app_version,
+        timestamp.with_timezone(&Utc),
+        MeetingStatus::Pending,
+    );
 
     Ok(MeetingCaptureRecorder {
         dir,
@@ -810,7 +833,7 @@ impl MeetingCaptureRecorder {
         let capture_size = fs::metadata(&capture_path)
             .map_err(|error| format!("meeting capture audio is unavailable: {error}"))?
             .len();
-        if self.samples_written == 0 || capture_size <= 44 {
+        if self.samples_written == 0 || capture_size <= CAPTURE_WAV_HEADER_BYTES {
             return Err("meeting capture audio is empty".to_string());
         }
         let partial_path = partial_m4a_path(&self.dir);
@@ -827,13 +850,14 @@ impl MeetingCaptureRecorder {
                 "Meeting audio finalization failed; saved recovery WAV instead: {error}"
             ));
         }
-        let _ = fs::remove_file(&capture_path);
         self.record.duration_ms =
             (self.samples_written as u128 * 1_000 / self.sample_rate as u128) as u64;
         self.record.updated_at = Utc::now();
         self.record
             .save_atomic(&record_path(&self.dir))
             .map_err(|e| e.to_string())?;
+        // Startup recovery needs this file until the record exists.
+        let _ = fs::remove_file(&capture_path);
         Ok(self.record)
     }
 
@@ -850,7 +874,7 @@ impl MeetingCaptureRecorder {
         let capture_size = fs::metadata(&capture_path)
             .map_err(|error| format!("meeting recovery audio is unavailable: {error}"))?
             .len();
-        if self.samples_written == 0 || capture_size <= 44 {
+        if self.samples_written == 0 || capture_size <= CAPTURE_WAV_HEADER_BYTES {
             return Err("meeting recovery audio is empty".to_string());
         }
         fs::rename(&capture_path, &recovery_path)
@@ -1082,6 +1106,113 @@ fn reconcile_interrupted_with_cutoff(
         }
     }
     reconciled
+}
+
+/// Turn capture audio that a crash left behind into a listed meeting.
+///
+/// `meeting.json` is written only when a recording ends, so a recording that
+/// was cut off has audio but never appears. `cutoff` is the launch time: a file
+/// written after it belongs to a recording that is still running.
+pub fn recover_interrupted_captures_before(
+    save_root: &Path,
+    cutoff: DateTime<Utc>,
+    model_id: &str,
+    language: TranscriptionLanguage,
+    app_version: &str,
+    audio_bitrate_kbps: u32,
+) -> Vec<Result<MeetingRecord, String>> {
+    let Ok(entries) = fs::read_dir(meetings_root(save_root)) else {
+        return Vec::new();
+    };
+    let mut recovered = Vec::new();
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        let Some(id) = entry
+            .file_name()
+            .to_str()
+            .filter(|id| is_valid_meeting_id(id))
+            .map(str::to_string)
+        else {
+            continue;
+        };
+        if record_path(&dir).exists() {
+            continue;
+        }
+        let Ok(metadata) = fs::metadata(capture_wav_path(&dir)) else {
+            continue;
+        };
+        let Ok(modified) = metadata.modified().map(DateTime::<Utc>::from) else {
+            continue;
+        };
+        if modified > cutoff || metadata.len() <= CAPTURE_WAV_HEADER_BYTES {
+            continue;
+        }
+        let created_at = NaiveDateTime::parse_and_remainder(&id, "%Y%m%d-%H%M%S")
+            .ok()
+            .and_then(|(started, _)| started.and_local_timezone(Local).earliest())
+            .map(|started| started.with_timezone(&Utc))
+            .unwrap_or(modified);
+        let title = format!(
+            "Recovered meeting {}",
+            created_at.with_timezone(&Local).format("%Y-%m-%d %H:%M")
+        );
+        let mut record = new_capture_record(
+            id.clone(),
+            &title,
+            "Microphone + System Audio",
+            model_id,
+            language,
+            app_version,
+            created_at,
+            MeetingStatus::Recorded,
+        );
+        record.capture_warning = Some(
+            "WakeNote closed during this recording. Everything up to that moment is here."
+                .to_string(),
+        );
+        recovered.push(
+            repair_capture_wav(&capture_wav_path(&dir))
+                .and_then(|(sample_rate, samples_written)| {
+                    MeetingCaptureRecorder {
+                        dir,
+                        record,
+                        writer: None,
+                        sample_rate,
+                        audio_bitrate_kbps,
+                        samples_written,
+                    }
+                    .finish()
+                })
+                .map_err(|error| format!("{id}: {error}")),
+        );
+    }
+    recovered
+}
+
+/// Write the sizes that a WAV header gets only when its writer closes. Returns
+/// the sample rate and the number of samples.
+fn repair_capture_wav(path: &Path) -> Result<(u32, u64), String> {
+    let mut file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .map_err(|error| error.to_string())?;
+    let mut header = [0u8; CAPTURE_WAV_HEADER_BYTES as usize];
+    file.read_exact(&mut header)
+        .map_err(|error| error.to_string())?;
+    let sample_rate = u32::from_le_bytes([header[24], header[25], header[26], header[27]]);
+    if &header[..4] != b"RIFF" || &header[36..40] != b"data" || sample_rate == 0 {
+        return Err("the capture audio has an unexpected header".to_string());
+    }
+    let length = file.metadata().map_err(|error| error.to_string())?.len();
+    let samples = (length - CAPTURE_WAV_HEADER_BYTES) / 2;
+    let data_bytes = u32::try_from(samples * 2).map_err(|error| error.to_string())?;
+    for (offset, value) in [(4, data_bytes.saturating_add(36)), (40, data_bytes)] {
+        file.seek(SeekFrom::Start(offset))
+            .and_then(|_| file.write_all(&value.to_le_bytes()))
+            .map_err(|error| error.to_string())?;
+    }
+    Ok((sample_rate, samples))
 }
 
 fn finish_failed(
@@ -1673,7 +1804,7 @@ pub fn run_meeting_job(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
+    use chrono::{TimeDelta, TimeZone};
 
     fn rms_with_silence(
         total_frames: usize,
@@ -1942,6 +2073,90 @@ mod tests {
         assert!(!partial_m4a_path(&dir).exists());
         assert!(!dir.join("audio.m4a").exists());
         assert!(record_path(&dir).is_file());
+    }
+
+    #[test]
+    fn interrupted_capture_becomes_a_playable_meeting_at_the_next_launch() {
+        let root = tempfile::tempdir().unwrap();
+        let started = Local.with_ymd_and_hms(2026, 8, 24, 10, 0, 17).unwrap();
+        let mut recorder = start_manual_recorded_meeting_capture(
+            root.path(),
+            "Google Meet",
+            "Microphone + System Audio",
+            "whisper-small",
+            TranscriptionLanguage::Auto,
+            "0.0.0",
+            16_000,
+            64,
+            started,
+        )
+        .unwrap();
+        let id = recorder.id().to_string();
+        recorder.write_samples(&vec![0.2; 32_000]).unwrap();
+        // A killed process never runs the writer's destructor, so the header
+        // keeps its zero sizes.
+        recorder.writer.as_mut().unwrap().flush().unwrap();
+        let capture = capture_wav_path(&meeting_dir(root.path(), &id));
+        let mut bytes = fs::read(&capture).unwrap();
+        drop(recorder);
+        bytes[4..8].fill(0);
+        bytes[40..44].fill(0);
+        bytes.push(7);
+        fs::write(&capture, bytes).unwrap();
+        assert!(list_meetings(root.path()).is_empty());
+
+        let recover = |cutoff| {
+            recover_interrupted_captures_before(
+                root.path(),
+                cutoff,
+                "whisper-small",
+                TranscriptionLanguage::Ko,
+                "1.0.0",
+                64,
+            )
+        };
+        assert!(
+            recover(Utc::now() - TimeDelta::hours(1)).is_empty(),
+            "a file written after launch belongs to a running recording"
+        );
+        assert!(capture.exists());
+
+        let recovered = recover(Utc::now());
+        let record = recovered[0].as_ref().unwrap();
+        assert_eq!(record.id, id);
+        assert_eq!(record.title, "Recovered meeting 2026-08-24 10:00");
+        assert_eq!(record.created_at, started.with_timezone(&Utc));
+        assert_eq!(record.status, MeetingStatus::Recorded);
+        assert_eq!(record.duration_ms, 2_000);
+        assert!(record.capture_warning.is_some());
+        let detail = meeting_detail(root.path(), &id).unwrap();
+        assert!(fs::metadata(&detail.audio_path).unwrap().len() > 1_000);
+        assert!(!capture.exists());
+        assert!(recover(Utc::now()).is_empty());
+    }
+
+    #[test]
+    fn recovery_leaves_empty_and_unreadable_captures_alone() {
+        let root = tempfile::tempdir().unwrap();
+        for (id, bytes) in [("20260824-100017", 44), ("20260824-100018", 400)] {
+            let dir = meeting_dir(root.path(), id);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(capture_wav_path(&dir), vec![0u8; bytes]).unwrap();
+        }
+        let recovered = recover_interrupted_captures_before(
+            root.path(),
+            Utc::now(),
+            "whisper-small",
+            TranscriptionLanguage::Auto,
+            "1.0.0",
+            64,
+        );
+        assert_eq!(recovered.len(), 1);
+        assert!(recovered[0].is_err());
+        assert!(list_meetings(root.path()).is_empty());
+        for id in ["20260824-100017", "20260824-100018"] {
+            assert!(capture_wav_path(&meeting_dir(root.path(), id)).exists());
+        }
     }
 
     #[test]

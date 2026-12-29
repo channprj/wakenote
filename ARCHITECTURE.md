@@ -117,7 +117,7 @@ The `recent_dictations` command scans daily transcript storage on a blocking wor
 
 ### Meetings
 
-`meeting.rs` keeps long-form work separate from short capture chunks. Imported `mp3`, `m4a`, or `wav` files are copied into `meetings/<id>/` without changing their durable codec, normalized for inference, split into bounded segments, and checkpointed to `meeting.json` after each segment. Manual Meeting capture streams PCM into a hidden WAV, finalizes `audio.m4a` through the same native encoder and configured bitrate as transcript recordings, and removes the temporary file after success. Encoding failure preserves recoverable audio. Interrupted transcription work can resume from persisted progress.
+`meeting.rs` keeps long-form work separate from short capture chunks. Imported `mp3`, `m4a`, or `wav` files are copied into `meetings/<id>/` without changing their durable codec, normalized for inference, split into bounded segments, and checkpointed to `meeting.json` after each segment. Manual Meeting capture streams PCM into a hidden WAV, finalizes `audio.m4a` through the same native encoder and configured bitrate as transcript recordings, and removes the temporary file after success. Encoding failure preserves recoverable audio. `RunEvent::Exit` finishes active recordings for every way the app can quit, and startup turns a hidden WAV without `meeting.json` into a listed meeting. Interrupted transcription work can resume from persisted progress.
 
 OpenAI GPT-4o Transcribe Diarize can persist speaker turns when **Speaker labels** is requested. Other compatible models use the standard segment transcript path.
 
@@ -300,7 +300,7 @@ Activity's issue views are the exception: they select on outcome rather than dat
 
 ### Atomic small-state writes
 
-Settings, queue state, meeting progress, report metadata, Dictionary synchronization, and visibility registries use temporary-file replacement patterns. Startup repair is bounded to known recoverable states such as `running` queue jobs and interrupted report/meeting work.
+Settings, queue state, meeting progress, report metadata, Dictionary synchronization, and visibility registries use temporary-file replacement patterns. Startup repair is bounded to known recoverable states such as `running` queue jobs, meeting audio cut off by a crash, and interrupted report/meeting work.
 
 ### Browser development is a UI simulator
 

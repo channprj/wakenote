@@ -7027,14 +7027,49 @@ where
     thread::spawn(move || apply(scan()))
 }
 
+fn recover_interrupted_meeting_captures(
+    settings: &AppSettings,
+    cutoff: chrono::DateTime<chrono::Utc>,
+    emit: &wakenote::meeting::MeetingEventCallback,
+) {
+    let Ok(_update_activity) = RESTART_GATE.long_activity() else {
+        return;
+    };
+    for result in wakenote::meeting::recover_interrupted_captures_before(
+        &expand_user_path(&settings.save_root),
+        cutoff,
+        settings.effective_meeting_model(),
+        settings.transcription_language,
+        env!("CARGO_PKG_VERSION"),
+        settings.audio_bitrate_kbps,
+    ) {
+        match result {
+            Ok(record) => {
+                debug_log::event(format!(
+                    "[meeting-capture] state=recovered id={} duration_ms={}",
+                    record.id, record.duration_ms
+                ));
+                emit(MeetingEvent::Finished(MeetingFinishedEvent {
+                    id: record.id,
+                    status: record.status,
+                    error: None,
+                }));
+            }
+            Err(error) => log_error!("[meeting-capture] state=recovery_failed {error}"),
+        }
+    }
+}
+
 fn spawn_startup_document_recovery(
     app: AppHandle,
     meeting_state: MeetingState,
     settings: AppSettings,
     cutoff: chrono::DateTime<chrono::Utc>,
 ) {
+    let scan_settings = settings.clone();
     let _ = spawn_startup_meeting_recovery_worker(
         move || {
+            let settings = scan_settings;
             let custom_sources = settings
                 .custom_sources
                 .iter()
@@ -7077,6 +7112,8 @@ fn spawn_startup_document_recovery(
                 emit_meeting(MeetingEvent::Finished(payload));
             }
             start_finished_system_meeting_jobs(&app, &meeting_state, recovery.meeting_actions);
+            // Encoding hours of audio takes a while, so it follows the quick work.
+            recover_interrupted_meeting_captures(&settings, cutoff, &emit_meeting);
         },
     );
 }
@@ -8862,10 +8899,39 @@ fn handle_app_menu_event(app: &AppHandle, menu_id: &str) {
         }
         AppMenuAction::IntentionalQuit => {
             mark_intentional_quit(app, "app menu");
-            finalize_manual_meeting_before_exit(app);
             app.exit(0);
         }
         AppMenuAction::Noop => {}
+    }
+}
+
+/// Save whatever is being recorded. Quit from the menu bar, ⌘Q, the Dock and
+/// logout share only `RunEvent::Exit`; ⌘Q and logout never ask first.
+fn finish_recordings_before_exit(app: &AppHandle) {
+    finalize_manual_meeting_before_exit(app);
+    if let Some(state) = app.try_state::<LiveCaptureState>()
+        && let Ok(mut live_capture) = state.lock()
+    {
+        live_capture.stop_all();
+    }
+    if let Some(state) = app.try_state::<SystemCaptureState>()
+        && let Ok(mut system_capture) = state.lock()
+    {
+        *system_capture = None;
+    }
+    let Some(state) = app.try_state::<BackendState>() else {
+        return;
+    };
+    let Ok(mut backend) = state.lock() else {
+        return;
+    };
+    for result in [
+        backend.stop_capture_session(),
+        backend.stop_system_capture_session(),
+    ] {
+        if let Err(error) = result {
+            log_error!("[wakenote] WARN could not save a recording before exit: {error}");
+        }
     }
 }
 
@@ -9566,10 +9632,11 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to build WakeNote")
         .run(|app, event| {
-            if matches!(event, tauri::RunEvent::Exit)
-                && let Some(service) = app.try_state::<Arc<WebhookService>>()
-            {
-                service.shutdown();
+            if matches!(event, tauri::RunEvent::Exit) {
+                finish_recordings_before_exit(app);
+                if let Some(service) = app.try_state::<Arc<WebhookService>>() {
+                    service.shutdown();
+                }
             }
             #[cfg(target_os = "macos")]
             match event {
@@ -9612,8 +9679,6 @@ fn main() {
                         ));
                     if matches!(decision, ExitRequestDecision::Prevent) {
                         api.prevent_exit();
-                    } else {
-                        finalize_manual_meeting_before_exit(app);
                     }
                 }
                 // whisper.cpp's GGML Metal backend aborts inside its
@@ -10126,7 +10191,6 @@ fn handle_tray_menu(app: &tauri::AppHandle, id: &str) {
         }
         "quit" => {
             mark_intentional_quit(app, "tray menu");
-            finalize_manual_meeting_before_exit(app);
             app.exit(0);
         }
         _ => {}
