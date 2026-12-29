@@ -11,7 +11,7 @@ import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "@/lib/tauri-client";
-import type { RecentTranscript } from "@/lib/types";
+import type { LlmReportRunSnapshot, RecentTranscript } from "@/lib/types";
 import { TranscriptsPanel } from "./TranscriptsPanel";
 import {
   DAY,
@@ -24,6 +24,7 @@ const events = vi.hoisted(() => ({
   handlers: new Map<string, Set<(event: { payload: unknown }) => void>>(),
   hold: null as Promise<void> | null,
 }));
+const reportRuns = vi.hoisted(() => ({ runs: [] as LlmReportRunSnapshot[] }));
 const visibility = vi.hoisted(() => ({
   state: { meetings: [], transcripts: [], report_runs: [], legacy_reports: [] },
 }));
@@ -50,7 +51,7 @@ vi.mock("@/hooks/use-list-visibility", () => ({
   }),
 }));
 vi.mock("@/hooks/use-llm-report-runs", () => ({
-  useLlmReportRuns: () => ({ activeRun: null, runs: [] }),
+  useLlmReportRuns: () => ({ activeRun: null, runs: reportRuns.runs }),
 }));
 vi.mock("@/lib/tauri-client", async (original) => ({
   ...(await original<typeof client>()),
@@ -79,6 +80,7 @@ beforeEach(() => {
   Object.assign(window, { __TAURI_INTERNALS__: {} });
   events.handlers.clear();
   events.hold = null;
+  reportRuns.runs = [];
   api.loadTranscriptDays.mockResolvedValue([{ day: DAY, count: 3 }]);
   api.loadTranscriptsForDay.mockResolvedValue(entries);
 });
@@ -264,7 +266,9 @@ describe("progress and results", () => {
     });
     await chooseFromDayMenu(user, "Select all");
     fireEvent.contextMenu(screen.getByText("entry 02"));
-    await user.click(screen.getByRole("menuitem", { name: "Regenerate with" }));
+    await user.click(
+      screen.getByRole("menuitem", { name: "Transcribe again with" }),
+    );
     fireEvent.click(
       await screen.findByRole("menuitem", { name: "Whisper Small" }),
     );
@@ -299,6 +303,33 @@ describe("progress and results", () => {
     });
     expect(await screen.findByText("Server is offline")).toBeTruthy();
   });
+
+  it.each([
+    ["summary", "completed", "Open summary", ["run-1"]],
+    ["detailed_report", "completed", "Open report", ["run-1"]],
+    ["summary", "failed", "Open Reports", []],
+  ] as const)(
+    "leads from a %s that %s to %s",
+    async (kind, status, label, args) => {
+      const onOpenReports = vi.fn();
+      const run = {
+        run_id: "run-1",
+        kind,
+        status,
+        error: null,
+        message: "",
+      } as LlmReportRunSnapshot;
+      reportRuns.runs = [run];
+      api.startLlmReport.mockResolvedValueOnce(run);
+      const { user } = await openPanel({
+        onOpenReports,
+        reportBlockers: { summary: null, detailed_report: null },
+      });
+      await chooseFromDayMenu(user, "Summarize");
+      await user.click(await screen.findByRole("button", { name: label }));
+      expect(onOpenReports.mock.calls).toEqual([args]);
+    },
+  );
 
   it("says why translation cannot run and opens its settings", async () => {
     const onOpenSettings = vi.fn();

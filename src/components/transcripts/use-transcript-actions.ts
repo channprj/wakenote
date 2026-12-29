@@ -61,7 +61,7 @@ const MERGE_STAGE_LABEL: Record<AudioMergeStage, string> = {
 /** Everything that acts on transcripts, with what to show about each action. */
 export function useTranscriptActions(
   { refreshDay, refreshDays, removeEntries }: TranscriptDays,
-  onOpenReports?: () => void,
+  onOpenReports?: (runId?: string) => void,
 ) {
   const { activeRun, runs } = useLlmReportRuns();
   const [exporting, setExporting] = useState<ExportState | null>(null);
@@ -383,21 +383,18 @@ function regenerationNotice(
 
 function reportNotice(
   run: LlmReportRunSnapshot,
-  onOpenReports: (() => void) | undefined,
+  onOpenReports: ((runId?: string) => void) | undefined,
   onDismiss: () => void,
 ): TranscriptNotice {
   const active = isActiveLlmReportRun(run);
+  const completed = run.status === "completed";
   const label = REPORT_LABEL[run.kind];
   return {
     id: "report",
-    tone: active
-      ? "progress"
-      : run.status === "completed"
-        ? "success"
-        : "error",
+    tone: active ? "progress" : completed ? "success" : "error",
     title: active
       ? `${label} in progress`
-      : run.status === "completed"
+      : completed
         ? `${label} is ready`
         : `${label} ${run.status === "cancelled" ? "was canceled" : "failed"}`,
     detail: active
@@ -410,9 +407,14 @@ function reportNotice(
       : run.status === "failed"
         ? (run.error ?? run.message)
         : undefined,
-    action: onOpenReports
-      ? { label: "Open Reports", onSelect: onOpenReports }
-      : undefined,
+    action:
+      onOpenReports &&
+      (completed
+        ? {
+            label: run.kind === "summary" ? "Open summary" : "Open report",
+            onSelect: () => onOpenReports(run.run_id),
+          }
+        : { label: "Open Reports", onSelect: () => onOpenReports() }),
     onDismiss: active ? undefined : onDismiss,
   };
 }

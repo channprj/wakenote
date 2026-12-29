@@ -226,6 +226,7 @@ export function TranscriptsPanel({
         )
       }
       onTrash={trash}
+      onOpenCapture={onOpenCapture}
     />
   );
 }

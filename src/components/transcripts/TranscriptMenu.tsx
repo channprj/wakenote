@@ -9,7 +9,7 @@ import {
   type LucideIcon,
   PauseIcon,
   PlayIcon,
-  RotateCwIcon,
+  RefreshCwIcon,
   ScrollTextIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -181,7 +181,7 @@ export function ProcessItems({
 }: {
   targets: Entries;
   parts: MenuParts;
-  /** The targets are everything shown, so regenerating them all is left out. */
+  /** The targets are everything shown; running them all again is left out. */
   dayWide?: boolean;
 }) {
   const commands = useContext(TranscriptCommandsContext);
@@ -191,14 +191,14 @@ export function ProcessItems({
     <>
       <MenuAction
         parts={parts}
-        icon={ScrollTextIcon}
+        icon={FileTextIcon}
         label="Summarize"
         blocker={commands.reportBlocker("summary")}
         onSelect={() => commands.onReport(targets, "summary")}
       />
       <MenuAction
         parts={parts}
-        icon={FileTextIcon}
+        icon={ScrollTextIcon}
         label="Create detailed report"
         blocker={commands.reportBlocker("detailed_report")}
         onSelect={() => commands.onReport(targets, "detailed_report")}
@@ -217,8 +217,8 @@ export function ProcessItems({
       targets.some((entry) => entry.audio_path) ? (
         <parts.Sub>
           <parts.SubTrigger>
-            <RotateCwIcon aria-hidden="true" />
-            Regenerate with
+            <RefreshCwIcon aria-hidden="true" />
+            Transcribe again with
           </parts.SubTrigger>
           <parts.SubContent className="max-w-72">
             {commands.models.map((model) => (

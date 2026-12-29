@@ -197,8 +197,16 @@ describe("days that show no text", () => {
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(props.onReloadDay).toHaveBeenCalledWith(DAY);
 
-    view.rerender(<TranscriptsView {...viewProps({ [DAY]: [] })} />);
+    const onOpenCapture = vi.fn();
+    view.rerender(
+      <TranscriptsView
+        {...viewProps({ [DAY]: [] })}
+        onOpenCapture={onOpenCapture}
+      />,
+    );
     expect(screen.getByText("No transcripts on this day")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Open Capture" }));
+    expect(onOpenCapture).toHaveBeenCalledOnce();
   });
 
   it("offers what iCloud still keeps, without counting hidden items", async () => {
@@ -268,7 +276,7 @@ describe("find in the day", () => {
     expect(current()).toContain("Needle 50");
 
     await user.keyboard("zzz");
-    expect(screen.getByText("No matches")).toBeTruthy();
+    expect(screen.getByText("Not on this day")).toBeTruthy();
     await user.keyboard("{Escape}");
     expect((field as HTMLInputElement).value).toBe("");
     expect(document.querySelector("mark")).toBeNull();
@@ -446,7 +454,9 @@ describe("menus", () => {
     await user.click(
       screen.getByRole("button", { name: "More actions for 18:00" }),
     );
-    await user.click(screen.getByRole("menuitem", { name: "Regenerate with" }));
+    await user.click(
+      screen.getByRole("menuitem", { name: "Transcribe again with" }),
+    );
     const small = await screen.findByRole("menuitem", {
       name: "Whisper Small",
     });
