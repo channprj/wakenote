@@ -586,6 +586,8 @@ struct ManualMeetingSession {
     microphone: LiveCaptureRuntime<CpalAudioInput>,
     system: LiveCaptureRuntime<SystemAudioInput>,
     writer: Option<ManualMeetingWriter>,
+    /// Dropping it ends the thread that waits for the maximum duration.
+    _deadline: mpsc::Sender<()>,
 }
 
 impl ManualMeetingRecordingRuntime {
@@ -5480,6 +5482,9 @@ fn start_manual_meeting_recording(
         .ok_or_else(|| "Voice-aware Auto Level policy is unavailable".to_string())?;
     let processor = VoiceAwareMicrophoneProcessor::new(microphone_rate, voice_leveling_policy);
 
+    let level_app = app.clone();
+    let level_throttle = Mutex::new(Instant::now() - OVERLAY_LEVEL_EMIT_INTERVAL);
+
     let mut microphone = LiveCaptureRuntime::new(CpalAudioInput);
     if let Err(error) = microphone.start_processed(
         AudioInputConfig {
@@ -5489,7 +5494,18 @@ fn start_manual_meeting_recording(
             core_audio_uid: resolved.core_audio_uid,
         },
         processor,
-        move |frame| microphone_sender.try_send(frame, microphone_rate),
+        move |frame| {
+            if overlay_level_emit_due(&level_throttle) {
+                overlay::emit_waveform_levels(
+                    &level_app,
+                    overlay::waveform_levels_from_samples(
+                        &frame.samples,
+                        overlay::OVERLAY_WAVEFORM_BAR_COUNT,
+                    ),
+                );
+            }
+            microphone_sender.try_send(frame, microphone_rate)
+        },
     ) {
         let _ = writer.abort();
         return Err(error.to_string());
@@ -5509,6 +5525,7 @@ fn start_manual_meeting_recording(
         return Err(error.to_string());
     }
 
+    let (deadline, recording_ended) = mpsc::channel::<()>();
     let status = {
         let mut runtime = state.lock().map_err(|error| error.to_string())?;
         runtime.session = Some(ManualMeetingSession {
@@ -5519,6 +5536,7 @@ fn start_manual_meeting_recording(
             microphone,
             system,
             writer: Some(writer),
+            _deadline: deadline,
         });
         runtime.status(Instant::now())
     };
@@ -5526,7 +5544,11 @@ fn start_manual_meeting_recording(
     let deadline_app = app.clone();
     let deadline_state = state.clone();
     thread::spawn(move || {
-        thread::sleep(MAX_MANUAL_MEETING_DURATION);
+        if recording_ended.recv_timeout(MAX_MANUAL_MEETING_DURATION)
+            != Err(mpsc::RecvTimeoutError::Timeout)
+        {
+            return;
+        }
         let _ = finalize_manual_meeting_recording(
             &deadline_app,
             &deadline_state,
