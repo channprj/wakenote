@@ -6276,11 +6276,12 @@ fn start_live_capture_slot_runtime(
         let (should_kick, handler, events, emit_waveform, tray_status) =
             if let Ok(mut backend) = callback_backend.lock() {
                 let status = backend.process_audio_frame_for_slot(slot, frame);
+                // Queue work can hold the tray at another state during a call.
                 let emit_waveform = slot == MicrophoneSlot::Primary
-                    && status
-                        .as_ref()
-                        .map(|status| matches!(status.tray_state, TrayState::Recording))
-                        .unwrap_or(false);
+                    && (backend.is_system_capturing()
+                        || status
+                            .as_ref()
+                            .is_ok_and(|status| status.tray_state == TrayState::Recording));
                 let should_kick = status
                     .map(|_| backend.should_process_transcriptions())
                     .unwrap_or(false);

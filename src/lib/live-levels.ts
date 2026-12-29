@@ -60,6 +60,7 @@ function listenToRecordingLevels(): () => void {
     return () => {};
   }
   let stopped = false;
+  let dictatedAt = -Infinity;
   const unlisteners: Array<() => void> = [];
   void import("@tauri-apps/api/event")
     .then(async ({ listen }) => {
@@ -67,6 +68,10 @@ function listenToRecordingLevels(): () => void {
         const unlisten = await listen<{ levels: number[] }>(
           event,
           ({ payload }) => {
+            const now = performance.now();
+            if (event === "dictation-overlay-level") dictatedAt = now;
+            // App sound must not make a silent dictation microphone look alive.
+            else if (now - dictatedAt < 500) return;
             const level = Math.min(
               1,
               Math.max(0, ...payload.levels.filter(Number.isFinite)),
