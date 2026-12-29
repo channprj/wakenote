@@ -244,7 +244,6 @@ pub fn show_overlay(
 
     window.show()?;
     let payload = OverlayStatePayload { state, position };
-    let _ = window.emit(OVERLAY_EVENT, payload.clone());
     let _ = app.emit(OVERLAY_EVENT, payload);
     Ok(())
 }
@@ -282,7 +281,6 @@ pub fn show_caption_overlay(
         state: OverlayState::Recording,
         position,
     };
-    let _ = window.emit(OVERLAY_EVENT, payload.clone());
     let _ = app.emit(OVERLAY_EVENT, payload);
     Ok(())
 }
@@ -302,9 +300,6 @@ pub fn resolve_caption_layout_context(
 
 pub fn emit_waveform_levels(app: &AppHandle, levels: Vec<f32>) {
     let payload = OverlayLevelPayload { levels };
-    if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
-        let _ = window.emit(OVERLAY_LEVEL_EVENT, payload.clone());
-    }
     let _ = app.emit(OVERLAY_LEVEL_EVENT, payload);
 }
 
@@ -334,16 +329,12 @@ pub fn show_dictation_overlay(
 
     window.show()?;
     let payload = dictation_overlay_payload(state, message, style);
-    let _ = window.emit(DICTATION_OVERLAY_EVENT, payload.clone());
     let _ = app.emit(DICTATION_OVERLAY_EVENT, payload);
     Ok(())
 }
 
 pub fn emit_dictation_waveform_levels(app: &AppHandle, levels: Vec<f32>) {
     let payload = OverlayLevelPayload { levels };
-    if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
-        let _ = window.emit(DICTATION_OVERLAY_LEVEL_EVENT, payload.clone());
-    }
     let _ = app.emit(DICTATION_OVERLAY_LEVEL_EVENT, payload);
 }
 
@@ -353,9 +344,6 @@ pub fn hide_dictation_overlay_state(app: &AppHandle) -> tauri::Result<()> {
         None,
         DictationOverlayStyle::default(),
     );
-    if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
-        let _ = window.emit(DICTATION_OVERLAY_EVENT, payload.clone());
-    }
     let _ = app.emit(DICTATION_OVERLAY_EVENT, payload);
     Ok(())
 }
@@ -380,7 +368,6 @@ pub fn hide_overlay(app: &AppHandle) -> tauri::Result<()> {
         position: FloatingOverlayPosition::Off,
     };
     if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
-        let _ = window.emit(OVERLAY_EVENT, payload.clone());
         window.hide()?;
     }
     let _ = app.emit(OVERLAY_EVENT, payload);

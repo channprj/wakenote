@@ -1211,9 +1211,6 @@ fn publish_overlay_caption_snapshot(
         } else {
             OVERLAY_CAPTION_HIDDEN_EVENT
         };
-        if let Some(window) = app_for_task.get_webview_window(overlay::OVERLAY_LABEL) {
-            let _ = window.emit(event_name, snapshot.clone());
-        }
         let _ = app_for_task.emit(event_name, snapshot.clone());
 
         let dictation_stage = app_for_task
