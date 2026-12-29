@@ -23,24 +23,6 @@ export const RECORDING_DEFAULTS: RecordingProfile = {
   max_chunk_ms: 180_000,
 };
 
-export const RECORDING_FIELD_HELP: Record<keyof RecordingProfile, string> = {
-  threshold_dbfs:
-    "Minimum input level treated as active sound. More negative values are more sensitive and may capture more background noise.",
-  attack_ms:
-    "Time the input must remain above Threshold before a chunk starts.",
-  release_ms:
-    "Time the input must remain below Threshold before chunk ending begins.",
-  pre_roll_ms:
-    "Real audio retained from immediately before activation and included at the start of the chunk.",
-  lead_in_padding_ms:
-    "Silence inserted at the beginning of each saved audio file before the captured audio.",
-  post_roll_ms:
-    "Additional audio retained after Release completes before the chunk is closed.",
-  min_chunk_ms: "Minimum chunk duration before silence is allowed to close it.",
-  max_chunk_ms:
-    "Maximum chunk duration before WakeNote splits the recording into another chunk.",
-};
-
 export function resetRecordingSettingsPatch(): SettingsPatch {
   return {
     ...RECORDING_DEFAULTS,

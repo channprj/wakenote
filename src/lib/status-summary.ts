@@ -3,7 +3,6 @@ import type {
   AppSnapshot,
   ModelStatus,
   QueueJobStatus,
-  TrayState,
 } from "./types";
 
 export type StatusTone = "neutral" | "success" | "warning" | "danger" | "primary";
@@ -12,19 +11,6 @@ export interface CaptureWarning {
   key: string;
   message: string;
   tone: "warning" | "danger";
-}
-
-const trayTone: Record<TrayState, StatusTone> = {
-  idle: "neutral",
-  listening: "primary",
-  recording: "success",
-  transcribing: "warning",
-  paused: "warning",
-  error: "danger",
-};
-
-export function trayStateBadgeTone(state: TrayState | string): StatusTone {
-  return (trayTone as Record<string, StatusTone | undefined>)[state] ?? "neutral";
 }
 
 // Canonical QueueJobStatus → Badge tone mapping for the QueuePanel per-row status Badge.

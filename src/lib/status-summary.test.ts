@@ -4,11 +4,9 @@ import {
   modelStatusBadgeTone,
   queueJobStatusBadgeTone,
   queueStatsCellTone,
-  trayStateBadgeTone,
   type StatusTone,
 } from "./status-summary";
 import { mockSnapshot } from "./app-state";
-import type { TrayState } from "./types";
 
 describe("captureWarning", () => {
   it("classifies runtime warnings by severity", () => {
@@ -161,26 +159,6 @@ describe("captureWarning", () => {
     });
 
     expect(warning).toBeNull();
-  });
-});
-
-describe("trayStateBadgeTone", () => {
-  it("maps every tray_state to its Badge tone", () => {
-    const cases: Array<[string, StatusTone]> = [
-      ["idle", "neutral"],
-      ["listening", "primary"],
-      ["recording", "success"],
-      ["transcribing", "warning"],
-      ["paused", "warning"],
-      ["error", "danger"],
-      // Unknown strings fall back to neutral so the Badge contract stays total.
-      ["unknown", "neutral"],
-      ["", "neutral"],
-    ];
-
-    for (const [state, tone] of cases) {
-      expect(trayStateBadgeTone(state), state).toBe(tone);
-    }
   });
 });
 

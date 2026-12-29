@@ -13,7 +13,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { Tabs } from "radix-ui";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import {
   NavHighlight,
   NavItem,
@@ -45,10 +45,12 @@ export function SettingsSidebar({
   section,
   onBack,
   onJump,
+  capsule,
 }: {
   section: SettingsSection;
   onBack: () => void;
   onJump: (entry: SettingsSearchEntry) => void;
+  capsule?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -62,7 +64,7 @@ export function SettingsSidebar({
   };
 
   return (
-    <Sidebar rail={false} label="Settings sidebar">
+    <Sidebar rail={false} label="Settings sidebar" footer={capsule}>
       <button
         type="button"
         onClick={onBack}

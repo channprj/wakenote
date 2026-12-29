@@ -575,6 +575,20 @@ export default function App() {
     ),
   };
 
+  const capsule = (
+    <LiveCapsule
+      status={status}
+      dictation={dictation.state}
+      latestText={route === "capture" ? "" : latestText}
+      busy={busy}
+      startDisabledReason={startDisabledReason}
+      onStart={() => void startCapture()}
+      onStop={stopCapture}
+      onCancelDictation={() => void cancelDictation()}
+      onOpenCapture={() => navigate("capture")}
+    />
+  );
+
   return (
     <Tabs.Root
       orientation="vertical"
@@ -592,6 +606,7 @@ export default function App() {
               section={settingsSection}
               onBack={() => navigate(routeBeforeSettings.current)}
               onJump={openSetting}
+              capsule={capsule}
             />
           ) : (
             <AppSidebar
@@ -600,19 +615,7 @@ export default function App() {
               queueAttentionTone={attention.attention?.tone ?? "warning"}
               onNavigate={navigate}
               onOpenCommands={() => setCommandsOpen(true)}
-              capsule={
-                <LiveCapsule
-                  status={status}
-                  dictation={dictation.state}
-                  latestText={route === "capture" ? "" : latestText}
-                  busy={busy}
-                  startDisabledReason={startDisabledReason}
-                  onStart={() => void startCapture()}
-                  onStop={stopCapture}
-                  onCancelDictation={() => void cancelDictation()}
-                  onOpenCapture={() => navigate("capture")}
-                />
-              }
+              capsule={capsule}
             />
           )
         }

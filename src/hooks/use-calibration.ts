@@ -1,56 +1,90 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  calibrationProgress,
-  suggestedThresholdValue,
-} from "@/lib/calibration";
+import { calibrationProgress, suggestedThresholdValue } from "@/lib/calibration";
 import { liveLevels } from "@/lib/live-levels";
 import type { AppStatus } from "@/lib/types";
 
-export const CALIBRATION_MS = 10_000;
+const CALIBRATION_MS = 10_000;
+/** The backend reports this level until it has heard the microphone. */
+const SILENCE_DBFS = -120;
 
-export type CalibrationPhase = "idle" | "measuring" | "applied" | "interrupted";
+export type Calibration =
+  | { step: "idle" | "stopped" | "silent" }
+  | { step: "running"; percent: number }
+  | { step: "applied"; threshold: number };
 
 /**
  * Measures room noise for ten seconds, then applies the suggested threshold.
- * If input stops first there is nothing to measure, so nothing is applied.
+ * Without a sound to measure, the threshold stays as it is.
  */
 export function useCalibration(
   status: Pick<AppStatus, "live_input_active" | "level">,
-  onApplyThreshold: (thresholdDbfs: number) => void,
+  onApply: (thresholdDbfs: number) => void,
 ) {
-  const [phase, setPhase] = useState<CalibrationPhase>("idle");
-  const [percent, setPercent] = useState(0);
-  const latest = useRef({ status, onApplyThreshold });
+  const [calibration, setCalibration] = useState<Calibration>({ step: "idle" });
+  const active = status.live_input_active;
+  const running = calibration.step === "running";
+  const finish = useRef<() => void>(() => {});
   useEffect(() => {
-    latest.current = { status, onApplyThreshold };
+    finish.current = () => {
+      const { level } = liveLevels() ?? status;
+      if (level.noise_floor_dbfs <= SILENCE_DBFS) {
+        setCalibration({ step: "silent" });
+        return;
+      }
+      const threshold = suggestedThresholdValue(level.suggested_threshold_dbfs);
+      onApply(threshold);
+      setCalibration({ step: "applied", threshold });
+    };
   });
 
-  const active = status.live_input_active;
-  const measuring = phase === "measuring";
   useEffect(() => {
-    if (!measuring) return;
+    if (!running) return;
+    // Without input the level falls to silence, which is not the room's noise.
     if (!active) {
-      setPhase("interrupted");
+      setCalibration({ step: "stopped" });
       return;
     }
     const startedAt = Date.now();
     const timer = window.setInterval(() => {
-      const next = calibrationProgress(startedAt, Date.now(), CALIBRATION_MS);
-      setPercent(next);
-      if (next < 100) return;
-      window.clearInterval(timer);
-      const { level } = liveLevels() ?? latest.current.status;
-      latest.current.onApplyThreshold(
-        suggestedThresholdValue(level.suggested_threshold_dbfs),
+      const percent = calibrationProgress(
+        startedAt,
+        Date.now(),
+        CALIBRATION_MS,
       );
-      setPhase("applied");
+      if (percent < 100) {
+        setCalibration({ step: "running", percent });
+        return;
+      }
+      window.clearInterval(timer);
+      finish.current();
     }, 250);
     return () => window.clearInterval(timer);
-  }, [active, measuring]);
+  }, [active, running]);
 
-  const start = () => {
-    setPercent(0);
-    setPhase("measuring");
+  return {
+    calibration,
+    start: () => setCalibration({ step: "running", percent: 0 }),
+    cancel: () => setCalibration({ step: "idle" }),
   };
-  return { phase, percent, start };
+}
+
+/** What the run is doing or how it ended; null when there is nothing to say. */
+export function calibrationMessage(
+  calibration: Calibration,
+  thresholdDbfs: number,
+): string | null {
+  switch (calibration.step) {
+    case "running":
+      return "Stay quiet while WakeNote measures the room.";
+    case "stopped":
+      return "Input stopped, so the threshold did not change.";
+    case "silent":
+      return "No sound came from the microphone, so the threshold did not change.";
+    case "applied":
+      return calibration.threshold === thresholdDbfs
+        ? "Done. The threshold fits this room."
+        : null;
+    case "idle":
+      return null;
+  }
 }

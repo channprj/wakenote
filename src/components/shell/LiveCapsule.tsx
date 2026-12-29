@@ -82,7 +82,7 @@ export function LiveCapsule({
       aria-label="Recording status"
       className="mb-2 overflow-hidden rounded-xl bg-card shadow-raised ring-1 ring-border"
     >
-      <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-3 max-[900px]:justify-center max-[900px]:p-1.5">
+      <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-3 max-[900px]:group-data-[rail=true]/sidebar:justify-center max-[900px]:group-data-[rail=true]/sidebar:p-1.5">
         <button
           type="button"
           aria-label={`${state.label}. Open Capture`}

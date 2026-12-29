@@ -237,7 +237,7 @@ describe("calibration", () => {
     show(listening(false));
     act(() => vi.advanceTimersByTime(20_000));
     expect(onPatch).not.toHaveBeenCalled();
-    screen.getByText(/Nothing changed/);
+    screen.getByText(/the threshold did not change/);
   });
 
   it("needs live input", () => {
