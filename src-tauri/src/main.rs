@@ -3994,6 +3994,24 @@ fn overlay_level_emit_due(last_emit: &Mutex<Instant>) -> bool {
     true
 }
 
+/// Sends one audio source's loudness to the live waveform. Each source reports
+/// on its own, and the waveform draws the loudest one.
+fn waveform_level_emitter(app: &AppHandle) -> impl Fn(&AudioFrame) + Send + Sync + 'static {
+    let app = app.clone();
+    let throttle = Mutex::new(Instant::now() - OVERLAY_LEVEL_EMIT_INTERVAL);
+    move |frame| {
+        if overlay_level_emit_due(&throttle) {
+            overlay::emit_waveform_levels(
+                &app,
+                overlay::waveform_levels_from_samples(
+                    &frame.samples,
+                    overlay::OVERLAY_WAVEFORM_BAR_COUNT,
+                ),
+            );
+        }
+    }
+}
+
 /// The UI polls microphones every 100 ms while input runs. A recent scan is
 /// reused, and only one scan thread runs at a time, so a stalled Core Audio
 /// call cannot pile up threads.
@@ -5489,8 +5507,8 @@ fn start_manual_meeting_recording(
         .ok_or_else(|| "Voice-aware Auto Level policy is unavailable".to_string())?;
     let processor = VoiceAwareMicrophoneProcessor::new(microphone_rate, voice_leveling_policy);
 
-    let level_app = app.clone();
-    let level_throttle = Mutex::new(Instant::now() - OVERLAY_LEVEL_EMIT_INTERVAL);
+    let emit_microphone_level = waveform_level_emitter(&app);
+    let emit_system_level = waveform_level_emitter(&app);
 
     let mut microphone = LiveCaptureRuntime::new(CpalAudioInput);
     if let Err(error) = microphone.start_processed(
@@ -5502,15 +5520,7 @@ fn start_manual_meeting_recording(
         },
         processor,
         move |frame| {
-            if overlay_level_emit_due(&level_throttle) {
-                overlay::emit_waveform_levels(
-                    &level_app,
-                    overlay::waveform_levels_from_samples(
-                        &frame.samples,
-                        overlay::OVERLAY_WAVEFORM_BAR_COUNT,
-                    ),
-                );
-            }
+            emit_microphone_level(&frame);
             microphone_sender.try_send(frame, microphone_rate)
         },
     ) {
@@ -5525,7 +5535,10 @@ fn start_manual_meeting_recording(
             label_hint: None,
             core_audio_uid: None,
         },
-        move |frame| system_sender.try_send(frame, MANUAL_MEETING_SAMPLE_RATE),
+        move |frame| {
+            emit_system_level(&frame);
+            system_sender.try_send(frame, MANUAL_MEETING_SAMPLE_RATE)
+        },
     ) {
         microphone.stop();
         let _ = writer.abort();
