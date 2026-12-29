@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::Instant;
 
-use chrono::{DateTime, Local, NaiveDateTime, Utc};
+use chrono::{DateTime, Local, Utc};
 use hound::{WavReader, WavSpec, WavWriter};
 use serde::{Deserialize, Serialize};
 
@@ -723,8 +723,12 @@ pub fn start_recorded_meeting_capture(
         allocate_meeting_id(save_root, timestamp, slug.as_deref()).map_err(|e| e.to_string())?;
     let dir = meeting_dir(save_root, &id);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let writer = WavWriter::create(
-        capture_wav_path(&dir),
+    let file = fs::File::create(capture_wav_path(&dir)).map_err(|e| e.to_string())?;
+    // Tells recovery that this audio is still being written. The lock ends with
+    // the process, however it ends.
+    let _ = file.try_lock();
+    let writer = WavWriter::new(
+        BufWriter::new(file),
         WavSpec {
             channels: 1,
             sample_rate,
@@ -885,9 +889,11 @@ impl MeetingCaptureRecorder {
         self.record.duration_ms =
             (self.samples_written as u128 * 1_000 / self.sample_rate as u128) as u64;
         self.record.updated_at = Utc::now();
-        self.record
-            .save_atomic(&record_path(&self.dir))
-            .map_err(|error| error.to_string())?;
+        if let Err(error) = self.record.save_atomic(&record_path(&self.dir)) {
+            // Without a record, only this name lets startup recovery find it.
+            let _ = fs::rename(&recovery_path, &capture_path);
+            return Err(error.to_string());
+        }
         Ok(self.record)
     }
 }
@@ -1111,8 +1117,8 @@ fn reconcile_interrupted_with_cutoff(
 /// Turn capture audio that a crash left behind into a listed meeting.
 ///
 /// `meeting.json` is written only when a recording ends, so a recording that
-/// was cut off has audio but never appears. `cutoff` is the launch time: a file
-/// written after it belongs to a recording that is still running.
+/// was cut off has audio but never appears. `cutoff` is the launch time. A file
+/// that was written after it, or is locked, belongs to a running recording.
 pub fn recover_interrupted_captures_before(
     save_root: &Path,
     cutoff: DateTime<Utc>,
@@ -1147,11 +1153,7 @@ pub fn recover_interrupted_captures_before(
         if modified > cutoff || metadata.len() <= CAPTURE_WAV_HEADER_BYTES {
             continue;
         }
-        let created_at = NaiveDateTime::parse_and_remainder(&id, "%Y%m%d-%H%M%S")
-            .ok()
-            .and_then(|(started, _)| started.and_local_timezone(Local).earliest())
-            .map(|started| started.with_timezone(&Utc))
-            .unwrap_or(modified);
+        let created_at = metadata.created().map_or(modified, DateTime::<Utc>::from);
         let title = format!(
             "Recovered meeting {}",
             created_at.with_timezone(&Local).format("%Y-%m-%d %H:%M")
@@ -1197,6 +1199,9 @@ fn repair_capture_wav(path: &Path) -> Result<(u32, u64), String> {
         .write(true)
         .open(path)
         .map_err(|error| error.to_string())?;
+    if matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock)) {
+        return Err("the capture audio is still being recorded".to_string());
+    }
     let mut header = [0u8; CAPTURE_WAV_HEADER_BYTES as usize];
     file.read_exact(&mut header)
         .map_err(|error| error.to_string())?;
@@ -2078,7 +2083,6 @@ mod tests {
     #[test]
     fn interrupted_capture_becomes_a_playable_meeting_at_the_next_launch() {
         let root = tempfile::tempdir().unwrap();
-        let started = Local.with_ymd_and_hms(2026, 8, 24, 10, 0, 17).unwrap();
         let mut recorder = start_manual_recorded_meeting_capture(
             root.path(),
             "Google Meet",
@@ -2088,7 +2092,7 @@ mod tests {
             "0.0.0",
             16_000,
             64,
-            started,
+            Local::now(),
         )
         .unwrap();
         let id = recorder.id().to_string();
@@ -2098,6 +2102,16 @@ mod tests {
         recorder.writer.as_mut().unwrap().flush().unwrap();
         let capture = capture_wav_path(&meeting_dir(root.path(), &id));
         let mut bytes = fs::read(&capture).unwrap();
+        let running = recover_interrupted_captures_before(
+            root.path(),
+            Utc::now() + TimeDelta::hours(1),
+            "whisper-small",
+            TranscriptionLanguage::Ko,
+            "1.0.0",
+            64,
+        );
+        assert!(running[0].is_err(), "a locked file is still being recorded");
+        assert!(list_meetings(root.path()).is_empty());
         drop(recorder);
         bytes[4..8].fill(0);
         bytes[40..44].fill(0);
@@ -2124,8 +2138,8 @@ mod tests {
         let recovered = recover(Utc::now());
         let record = recovered[0].as_ref().unwrap();
         assert_eq!(record.id, id);
-        assert_eq!(record.title, "Recovered meeting 2026-08-24 10:00");
-        assert_eq!(record.created_at, started.with_timezone(&Utc));
+        assert!(record.title.starts_with("Recovered meeting 20"));
+        assert!(Utc::now() - record.created_at < TimeDelta::minutes(1));
         assert_eq!(record.status, MeetingStatus::Recorded);
         assert_eq!(record.duration_ms, 2_000);
         assert!(record.capture_warning.is_some());

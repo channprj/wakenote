@@ -650,6 +650,14 @@ pub struct StartedTranscriptionJob {
     pub credentials: Result<TranscriptionCredentials, String>,
 }
 
+impl StartedTranscriptionJob {
+    /// A realtime model leaves its result in memory, and only for speech
+    /// captured since launch. Every other job sends the saved audio again.
+    pub fn replays_recorded_audio(&self) -> bool {
+        self.job.replay_recorded_audio || self.live_metadata.is_none()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct PreparedModelDownload {
     pub model_directory: std::path::PathBuf,
@@ -2899,13 +2907,13 @@ impl AppBackend {
         let Some(started) = self.start_next_transcription_job() else {
             return Ok(self.queue.snapshot());
         };
+        let replays_recorded_audio = started.replays_recorded_audio();
         let runtime = match started.credentials.and_then(|credentials| {
-            let replay = started.job.replay_recorded_audio.then(|| {
-                crate::recorded_realtime::RecordedRealtimeOptions {
+            let replay =
+                replays_recorded_audio.then(|| crate::recorded_realtime::RecordedRealtimeOptions {
                     credentials: credentials.clone(),
                     is_cancelled: std::sync::Arc::new(|| false),
-                }
-            });
+                });
             RuntimeTranscriber::for_archival_with_credentials(&started.model_directory, credentials)
                 .map(|runtime| runtime.with_recorded_realtime(replay))
                 .map_err(|error| error.to_string())
@@ -3054,9 +3062,9 @@ impl AppBackend {
         self.start_transcription_jobs_matching(max_running, false)
     }
 
-    /// Jobs an update must finish before exit because they cannot resume after
-    /// a relaunch: live chunks captured in this session whose realtime result
-    /// exists only in memory, or whose live-webhook metadata is not persisted.
+    /// Jobs an update must finish before exit because a relaunch loses part of
+    /// them: live chunks captured in this session whose realtime result exists
+    /// only in memory, or whose live-webhook metadata is not persisted.
     fn unresumable_job_filter(
         &self,
         models: &[ModelDescriptor],
@@ -4915,6 +4923,7 @@ mod tests {
         assert_eq!(backend.pending_live_metadata.len(), 1);
         let started = backend.start_next_transcription_job().unwrap();
         assert!(started.live_metadata.is_some());
+        assert!(!started.replays_recorded_audio());
         assert!(!chunk.metadata_path.exists());
         assert!(backend.pending_live_metadata.is_empty());
         backend
@@ -4933,6 +4942,7 @@ mod tests {
         let imported_jobs = backend.start_transcription_jobs_up_to(3);
         assert_eq!(imported_jobs.len(), 1);
         assert!(imported_jobs[0].live_metadata.is_none());
+        assert!(imported_jobs[0].replays_recorded_audio());
     }
 
     fn write_test_registry(model_directory: &std::path::Path, model_id: &str) {

@@ -8184,8 +8184,9 @@ fn spawn_transcription_job(
                 .map(|backend| backend.transcription_job_was_cancelled(job_id))
                 .unwrap_or(true)
         });
+        let replays_recorded_audio = started.replays_recorded_audio();
         let transcriber = match started.credentials.and_then(|credentials| {
-            let replay = started.job.replay_recorded_audio.then(|| {
+            let replay = replays_recorded_audio.then(|| {
                 wakenote::recorded_realtime::RecordedRealtimeOptions {
                     credentials: credentials.clone(),
                     is_cancelled: is_cancelled.clone(),
@@ -8924,6 +8925,9 @@ fn handle_app_menu_event(app: &AppHandle, menu_id: &str) {
 /// logout share only `RunEvent::Exit`; ⌘Q and logout never ask first.
 fn finish_recordings_before_exit(app: &AppHandle) {
     finalize_manual_meeting_before_exit(app);
+    if let Err(error) = save_dictation_before_exit(app) {
+        log_error!("[dictation] could not save the recording before exit: {error}");
+    }
     if let Some(state) = app.try_state::<LiveCaptureState>()
         && let Ok(mut live_capture) = state.lock()
     {
@@ -8948,6 +8952,40 @@ fn finish_recordings_before_exit(app: &AppHandle) {
             log_error!("[wakenote] WARN could not save a recording before exit: {error}");
         }
     }
+}
+
+/// Keeps a dictation that quitting cuts off. Its text appears in Transcripts
+/// after the next launch and is never typed.
+fn save_dictation_before_exit(app: &AppHandle) -> Result<(), String> {
+    let (Some(dictation), Some(backend)) = (
+        app.try_state::<DictationState>(),
+        app.try_state::<BackendState>(),
+    ) else {
+        return Ok(());
+    };
+    let capture = {
+        let mut dictation = dictation.lock().map_err(|error| error.to_string())?;
+        dictation
+            .current_operation_id()
+            .and_then(|operation_id| dictation.stop_if_recording(operation_id))
+    };
+    let Some(capture) = capture.transpose()? else {
+        return Ok(());
+    };
+    let recording = &capture.recording;
+    if prepare_dictation_audio(&recording.samples, recording.sample_rate)?.is_none() {
+        return Ok(());
+    }
+    let chunk =
+        archive_dictation_recording(recording, &capture.settings, env!("CARGO_PKG_VERSION"))?;
+    backend
+        .lock()
+        .map_err(|error| error.to_string())?
+        .enqueue_audio_file(
+            chunk.audio_path,
+            Some(capture.settings.effective_dictation_model().to_string()),
+        );
+    Ok(())
 }
 
 fn finalize_manual_meeting_before_exit(app: &AppHandle) {

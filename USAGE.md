@@ -678,7 +678,7 @@ Progress is checkpointed to `meeting.json` after each segment so **Resume** can 
 
 Open a finished meeting to read it. The transcript follows playback, and clicking a line plays from there. If you scroll away, **Back to now** returns to the spoken line. **Find in transcript** (**Command+F**) searches the text.
 
-Manual Meeting recording is streamed through a hidden temporary WAV and finalized as `audio.m4a` with the configured compressed bitrate. The temporary file is removed after successful encoding. If finalization fails, WakeNote keeps recoverable audio instead of discarding the recording. Quitting WakeNote during a recording saves it first. After a crash or a forced quit, the next launch lists the audio up to that moment as **Recovered meeting**. Imported meeting files keep their original `mp3`, `m4a`, or `wav` codec.
+Manual Meeting recording is streamed through a hidden temporary WAV and finalized as `audio.m4a` with the configured compressed bitrate. The temporary file is removed after successful encoding. If finalization fails, WakeNote keeps recoverable audio instead of discarding the recording. Quitting WakeNote saves a meeting, call or dictation that is still being recorded. After a crash or a forced quit, the next launch lists the audio up to that moment as **Recovered meeting**. Imported meeting files keep their original `mp3`, `m4a`, or `wav` codec.
 
 ### Add an external-command model
 
