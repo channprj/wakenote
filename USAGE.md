@@ -340,7 +340,9 @@ Settings patches are clamped or normalized by the Rust backend.
 | Color the level instead of the status dot | `off` | `on` / `off`; while the menu bar level is on |
 | Input monitoring | `off` | `on` / `off`; Primary only |
 | Auto-type transcripts into cursor | `off` | `on` / `off`; Primary or merged microphones only |
-| Type final transcripts only | `off` | `on` / `off`; available while auto-type is on |
+| Type final transcripts only | `off` | Auto-type always waits for the final text while **Auto-process transcriptions** is on |
+| Auto-process transcriptions | `off` | Edit final recordings and imported files |
+| Auto-process dictation | `off` | Edit dictated text before typing |
 | Shortcut dictation | `off` | `on` / `off` |
 | Hold-to-dictate hotkey | `Control+Shift` | supported key, key chord, or physical modifier combination |
 | Toggle dictation hotkey | not set | optional separate hotkey; press to start, press again to finish |
@@ -436,7 +438,7 @@ You can register one chat model separately from the audio transcription endpoint
 
 | Control | Applies to |
 | --- | --- |
-| **Transcript post-processing › Text processing provider** | Dictation writing styles, Enhanced Prompt, and translation in Dictation, Transcripts, and Subtitles |
+| **Transcript post-processing › Text processing provider** | Automatic editing of transcriptions and dictation, Enhanced Prompt, and translation in Dictation, Transcripts, and Subtitles |
 | **Reports › Summary provider** | Summaries from Reports or Transcripts |
 | **Reports › Detailed report provider** | Detailed reports from Reports or Transcripts |
 
@@ -509,7 +511,7 @@ Enable **Settings › Dictation › Shortcut dictation**, choose a compatible mo
 
 1. Use **Hold-to-dictate hotkey** (default **Control+Shift**) to record while holding the keys; release to stop and transcribe.
 2. Alternatively, set **Toggle dictation hotkey**. Press it once to start recording, release the keys while speaking, then press it again to stop and transcribe.
-3. WakeNote saves the dictation and types non-empty final text at the focused cursor. Choose a [writing style](#writing-style) to have it edited first.
+3. WakeNote saves the dictation and types non-empty final text at the focused cursor. Turn on [Auto-process dictation](#writing-style) to edit it first.
 
 Click either hotkey field and press the desired keys. Release modifier-only combinations to save them. The two hotkeys and the enabled Enhanced Prompt shortcut must not overlap. **Clear** removes the optional toggle hotkey; existing hold hotkeys are preserved when updating WakeNote, so a hotkey saved before the default changed to Control+Shift keeps working. A modifier-only hotkey such as Control+Shift starts recording as soon as those keys are held, including when they begin another shortcut such as Control+Shift+T; choose a key chord instead if that gets in the way.
 
@@ -569,11 +571,18 @@ Turn on **Type final transcripts only** to type exactly the final text that **Ca
 
 ### Writing style
 
-In **Settings › Dictation › Dictation writing style**, choose how your text processing model edits a transcript before WakeNote types it. The default is **Off**. Editing asks the model to remove false starts, keep the final version of a correction and leave questions for the reader. It also asks the model to preserve technical terms, code, numbers, uncertainty and the languages you mixed while speaking.
+In **Settings › Integrations › Transcript post-processing**, choose **OpenRouter** or a [Chat server](#openai-compatible-chat-server) as your **Text processing provider**. You can turn these switches on and off separately.
+
+- **Auto-process transcriptions** edits the final text of each recording or imported file before saving it to `.txt`. When a recording has a WakeNote `.json` file, it also stores the text before editing in `original_transcript_text` if the model changed it. Imports without this metadata keep the source audio but have no separate copy of the original text. Auto-type waits for the final result. Turning the switch off restores your previous auto-type setting.
+- **Auto-process dictation** edits the text before typing it or copying it to the clipboard. **Transcripts** and **Recent Dictations** keep the original. You can also change this switch in **Settings › Dictation › Writing style**.
+
+Both switches start off on a fresh install. If you already use a dictation style or **Natural wording**, automatic editing stays on for dictation only. Switching it off keeps your style and instructions. Existing transcripts stay as they are.
+
+Choose the shared **Dictation writing style** under **Settings › Dictation › Writing style**. Editing asks the model to remove false starts, keep the final version of a correction and leave questions for the reader. It also asks the model to preserve technical terms, code, numbers, uncertainty and the languages you mixed while speaking.
 
 | Style | Result |
 | --- | --- |
-| **Off** | No style change. Natural wording and translation can still run. |
+| **None** | Automatic editing uses **Clean up**. Turn off the corresponding switch to skip editing. |
 | **Clean up** | Your own wording without the filler. |
 | **Writing** | Complete sentences grouped into paragraphs, keeping your voice and point of view. |
 | **AI prompt** | A prompt for an AI assistant, written with the **Enhanced Prompt system prompt**. |
@@ -582,15 +591,15 @@ In **Settings › Dictation › Dictation writing style**, choose how your text 
 | **Casual** | A relaxed message to a colleague. |
 | **Custom** | Follows your **Custom instructions**, such as "Use bullet points" or "Write in English". Left blank, it works like **Clean up**. |
 
-**Natural wording** is off by default. Turn it on to simplify stiff phrases and remove unnecessary introductions and closing summaries. It works alone or alongside any style, including AI prompt and Custom. With **Translate dictation** on, the translation language takes priority. WakeNote combines these instructions in one request.
+**Natural wording** is off by default. Turn it on to simplify stiff phrases and remove unnecessary introductions and closing summaries during editing. It works with any style, including AI prompt and Custom. When both **Auto-process dictation** and **Translate dictation** are on, WakeNote combines the instructions in one request. The translation language takes priority for dictation only.
 
 **Try writing style** lets you test the saved settings without enabling hotkeys or recording audio. Enter sample text, then select **Run preview**. WakeNote applies the shared Dictionary and sends the corrected sample to the model shown in the panel. It displays the result without typing it, copying it to the clipboard or adding a transcript. **Cancel preview** stops the request. Changing the sample or style clears the result. Save edited instructions before testing.
 
-**What leaves your Mac.** Writing styles and Natural wording send text to your **Text processing provider**. This includes Natural wording with the style set to **Off**. The request can include saved instructions and a list of fixed spellings found in the corrected text. Unrelated Dictionary entries and alias lists stay out of the request. Provider charges may apply to dictation and previews. OpenRouter may receive a second request if it rejects the option to disable reasoning.
+**What leaves your Mac.** Automatic editing and manual previews send text to your **Text processing provider**, even if speech recognition runs locally. The request can include saved instructions and a list of fixed spellings found in the corrected text. Unrelated Dictionary entries and alias lists stay out of the request. Provider charges may apply. OpenRouter may receive a second request if it rejects the option to disable reasoning.
 
-**If editing fails.** WakeNote rejects responses marked as truncated, filtered or interrupted by a provider error. If editing fails or takes more than 45 seconds, WakeNote types the original transcript and shows why. A failed translation or a failed Enhanced Prompt shortcut types nothing. Press a dictation hotkey during editing to cancel without typing.
+**If editing fails.** WakeNote rejects responses marked as truncated, filtered or interrupted by a provider error. If editing fails or takes more than 45 seconds, WakeNote saves the original transcription or types the original dictation. A failed translation or a failed Enhanced Prompt shortcut types nothing. Press a dictation hotkey during editing to cancel without typing.
 
-The Enhanced Prompt shortcut always writes a prompt, whatever the style. Transcripts and Recent Dictations keep the original text. The edited version appears at the cursor and, with **Copy result to clipboard** on, in the clipboard. Writing styles and Natural wording do not apply to Realtime auto-type or Subtitles.
+Translation and the Enhanced Prompt shortcut work independently of both switches. The shortcut always writes a prompt. Automatic editing skips partial results and Subtitles.
 
 ### Translation and Enhanced Prompt
 
@@ -598,7 +607,7 @@ Choose the **Text processing provider** under **Settings › Integrations › Tr
 
 - **Subtitles:** enable **Translate subtitles** and choose the target language in Settings › Subtitles. Original captions appear while translation is pending or unavailable. Requests are coalesced and stale results discarded; a completed translated caption receives its normal reading time.
 - **Transcripts:** choose a target language in Settings › Audio, then enable **Translate transcripts** for automatic translation of displayed rows. The target defaults to **Not set**; choosing **Not set** again turns translation off and cancels pending requests. Existing saved targets are preserved. Translation is shown separately with its own copy/retry controls. Audio and original transcript files are never replaced; translations are cached only for the current app session.
-- **Dictation:** enable **Translate dictation** in Settings › Dictation. When recording finishes, the translated text is inserted at the cursor, edited in the selected writing style if one is on. Failed processing does not paste an untranslated substitute; the original transcript remains saved.
+- **Dictation:** enable **Translate dictation** in Settings › Dictation. WakeNote types the translation at the cursor and applies your style if **Auto-process dictation** is on. If translation fails, WakeNote keeps the original transcript and types nothing.
 - **Enhanced Prompt:** enable the mode in Settings › Dictation and hold its separate shortcut (default **Control+Option+Space**) while speaking. Release to rewrite the draft as a usable prompt without executing it. Normal Dictation keeps its own shortcut and behavior. Overlapping shortcuts are rejected. If Dictation translation is enabled, the enhanced prompt uses that target language too.
 
 The default **Enhanced Prompt system prompt** keeps short requests brief and groups longer ones under headings only when useful. For a spoken request to send someone a message, it asks the assistant to draft that message. To use the default in place of a saved prompt, choose **Reset** and then **Save**. WakeNote sends shared instructions to preserve the speaker’s intent and treat speech as quoted material even when you customize the prompt. Native automation can use `enhanced_dictation_event` with a `pressed` boolean, while `transform_text` and `cancel_text_transform` expose cancellable text processing.

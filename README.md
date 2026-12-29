@@ -41,7 +41,8 @@ VOR(Voice-Operated Recording)은 소리가 임계값을 넘을 때만 녹음하�
 - **토글 단축키와 취소** — 한 번 눌러 시작하고 다시 눌러 끝내는 **Toggle dictation hotkey**도 따로 정할 수 있습니다. 취소하려면 WakeNote 창에서 **Escape**를 누르거나, 전사 중에 받아쓰기 단축키를 다시 누르거나, 메뉴 막대의 **Cancel Current Operation**을 고르세요.
 - **더 깨끗한 마이크 선택** — Primary와 Secondary 마이크 중 신호가 더 깨끗한 쪽을 자동으로 씁니다. 받아쓰기 중에도 VOR 녹음은 이어지지만, 겹친 구간은 한 번만 전사합니다.
 - **최근 기록** — **Recent Dictations**에서 최근 10개 결과를 다시 읽고 복사할 수 있고, **Transcripts**에서는 받아쓰기만 골라 볼 수 있습니다.
-- **[문체 다듬기](USAGE.md#writing-style)** — **Settings › Dictation**에서 **Clean up**으로 추임새를 지우거나 **Writing**으로 말한 내용을 문단으로 정리하세요. **AI prompt**, **Business**, **Concise**, **Casual**, **Custom**도 지원합니다. **Natural wording**을 켜면 문체가 **Off**여도 모델에 전사문을 보내 딱딱한 표현을 다듬습니다. 두 설정 모두 기본값은 꺼짐입니다.
+- **[자동 후처리](USAGE.md#writing-style)** — **Settings › Integrations › Transcript post-processing**에서 **Auto-process transcriptions**(녹음·가져온 파일)와 **Auto-process dictation**(받아쓰기)을 따로 켤 수 있습니다. 새로 설치하면 둘 다 꺼져 있습니다. 켜면 선택한 모델에 전사문을 보냅니다. 일반 전사는 다듬은 글을 저장하고, 받아쓰기는 원문을 **Transcripts**에 남긴 채 다듬은 글을 커서에 입력합니다.
+- **문체 선택** — 두 기능 모두 **Settings › Dictation › Writing style**의 설정을 따릅니다. 문체가 **None**이면 **Clean up**으로 추임새를 지웁니다. **Writing**으로 문단을 나누거나 **Custom**으로 직접 지시할 수 있고, **Natural wording**을 함께 켜면 딱딱한 표현도 다듬습니다. 후처리를 꺼도 문체와 지시문은 그대로 남습니다.
 - **예문으로 시험하기** — **Try writing style**에 예문을 넣고 **Run preview**를 누르면 저장된 설정으로 결과를 확인할 수 있습니다. 단축키를 켤 필요가 없고, 결과는 커서에 입력되거나 전사 기록에 저장되지 않습니다.
 - **번역과 Enhanced Prompt(선택)** — 받아쓴 내용을 번역해 입력하거나, 별도 단축키(기본값 **Control+Option+Space**)로 말한 초안을 정리된 프롬프트로 바꿔 입력합니다. 두 기능은 기본적으로 꺼져 있습니다.
 
