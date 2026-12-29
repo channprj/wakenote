@@ -43,7 +43,7 @@ VOR(Voice-Operated Recording)은 소리가 임계값을 넘을 때만 녹음하�
 - **최근 기록** — **Recent dictations**에서 최근 5개 결과를 다시 읽고 복사할 수 있습니다. 나머지는 **View all**로 열고, **Transcripts**에서는 받아쓰기만 골라 볼 수 있습니다.
 - **[자동 후처리](USAGE.md#writing-style)** — 녹음과 가져온 파일은 **Settings › Transcription**의 **Auto-process transcriptions**로, 받아쓰기는 **Settings › Dictation**의 **Auto-process dictation**으로 따로 켤 수 있습니다. 새로 설치하면 둘 다 꺼져 있습니다. 켜면 선택한 모델에 전사문을 보냅니다. 일반 전사는 다듬은 글을 저장하고, 받아쓰기는 원문을 **Transcripts**에 남긴 채 다듬은 글을 커서에 입력합니다.
 - **문체 선택** — 두 기능 모두 **Settings › Dictation › Writing style**의 설정을 따릅니다. 기본값인 **Clean up**은 추임새를 지웁니다. **Writing**으로 문단을 나누거나 **Custom**으로 직접 지시할 수 있고, **Natural wording**을 함께 켜면 딱딱한 표현도 다듬습니다. 후처리를 꺼도 문체와 지시문은 그대로 남습니다.
-- **예문으로 시험하기** — **Try writing style**에 예문을 넣고 **Run preview**를 누르면 저장된 설정으로 결과를 확인할 수 있습니다. 단축키를 켤 필요가 없고, 결과는 커서에 입력되거나 전사 기록에 저장되지 않습니다.
+- **예문으로 시험하기** — 문체를 고른 뒤 **Try writing style**에 예문을 넣고 **Run preview**를 누르면 저장된 설정으로 결과를 확인할 수 있습니다. 단축키를 켤 필요가 없고, 결과는 커서에 입력되거나 전사 기록에 저장되지 않습니다.
 - **번역과 Enhanced Prompt(선택)** — 받아쓴 내용을 번역해 입력하거나, 별도 단축키(기본값 **Control+Option+Space**)로 말한 초안을 정리된 프롬프트로 바꿔 입력합니다. 두 기능은 기본적으로 꺼져 있습니다.
 
 받아쓰기는 **Settings › Dictation**에서 **Dictate with a shortcut**을 켜야 동작하고, 커서 위치에 글을 입력하려면 손쉬운 사용(Accessibility) 권한이 필요합니다. Control+Shift는 수정 키만으로 된 단축키라 Control+Shift+T 같은 다른 단축키를 누를 때도 녹음이 시작됩니다. 불편하면 일반 키가 들어간 조합으로 바꾸세요. 글자, 숫자, **Space**를 쓰려면 Control, Option, Command 중 하나를 함께 눌러야 합니다.
@@ -116,7 +116,7 @@ pnpm release:publish
 ## 빠른 시작
 
 1. **Settings › Audio**에서 Microphone 접근을 허용하고 Primary 입력을 선택하세요. 필요할 때만 서로 다른 Secondary 입력을 추가하세요.
-2. **Settings › Storage**에서 **Save folder**를 고르고 **Use this folder**를 누르세요.
+2. **Settings › Storage**의 **Save folder**에서 **Use this folder**를 눌러 표시된 폴더를 그대로 쓰거나, **Change…**로 다른 폴더를 고르세요.
 3. **Settings › Transcription**에서 모델을 내려받거나 선택하세요. 클라우드 key는 **Settings › Integrations**에서만 추가하세요.
 4. **Capture**로 돌아가 입력을 시작하고, 말할 때 live level이 설정한 threshold를 넘는지 확인하세요.
 5. 완료된 결과는 **Transcripts**, queue 결과는 **Activity**에서 검토하세요.

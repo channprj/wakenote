@@ -40,7 +40,7 @@ Hold a hotkey in any app, speak, and the transcript is typed wherever your curso
 - **Recent results** — **Recent dictations** shows the five latest results to reread or copy, **View all** opens the rest, and **Transcripts** can filter to dictations only.
 - **[Automatic editing](USAGE.md#writing-style)** — Turn on **Auto-process transcriptions** (recordings and imported files) in **Settings › Transcription** and **Auto-process dictation** in **Settings › Dictation** separately. Both are off on a fresh install. When on, they send the text to the model you chose. Transcriptions are saved as edited text; dictation keeps the original in **Transcripts** and types the edited text at the cursor.
 - **Writing style** — Both follow **Settings › Dictation › Writing style**. The default, **Clean up**, removes filler words. Choose **Writing** to split speech into paragraphs or **Custom** to give your own instructions, and add **Natural wording** to smooth stiff phrasing. Turning automatic editing off keeps your style and instructions.
-- **Try writing style** — Enter a sample and select **Run preview** to try your saved settings without enabling hotkeys. WakeNote displays the result without typing it or saving it to Transcripts.
+- **Try writing style** — Choose a style, enter a sample, and select **Run preview** to try your saved settings without enabling hotkeys. WakeNote displays the result without typing it or saving it to Transcripts.
 - **Translation and Enhanced Prompt (optional)** — Have WakeNote type a translation instead of the original transcript, or use the separate Enhanced Prompt shortcut (default **Control+Option+Space**) to turn a spoken draft into a structured prompt. Both are off by default.
 
 Turn on **Dictate with a shortcut** in **Settings › Dictation**. Typing at the cursor requires the Accessibility permission. Because Control+Shift uses modifier keys only, it also starts recording when you begin another shortcut such as Control+Shift+T; choose a combination with a regular key if that gets in the way. A letter, digit, or **Space** needs Control, Option, or Command with it.
@@ -112,7 +112,7 @@ Commit synchronized versions and push the branch and annotated version tag befor
 ## Quick start
 
 1. Open **Settings › Audio**, allow Microphone access, and select the Primary input. Add a distinct Secondary input only when needed.
-2. Open **Settings › Storage**, choose the **Save folder**, and click **Use this folder**.
+2. Open **Settings › Storage** and keep the shown **Save folder** with **Use this folder**, or pick another one with **Change…**.
 3. Open **Settings › Transcription**, download or choose a model. Add cloud keys only under **Settings › Integrations**.
 4. Return to **Capture**, start input, and confirm that the live level crosses the configured threshold while speaking.
 5. Review completed work in **Transcripts** and queue outcomes in **Activity**.

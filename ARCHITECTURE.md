@@ -261,7 +261,7 @@ wakenote/
 │   ├── lib/                    State rules, Tauri adapter, fixtures, and domain helpers
 │   ├── overlay/                Separate caption/dictation window
 │   ├── styles/                 Design tokens (theme.css) and base rules (base.css)
-│   └── test-fixtures/          Test data
+│   └── test-fixtures/          Shared test data and the settings test harness
 └── src-tauri/
     ├── Cargo.toml              Rust dependencies and optional asr-sherpa feature
     ├── tauri.conf.json         Window, bundle, resources, and macOS minimum version

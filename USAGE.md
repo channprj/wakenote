@@ -154,7 +154,7 @@ It should return `false`. The setting is managed under **Settings → Actions �
 1. Open **Settings › Audio** and grant the requested Microphone permission.
 2. Select one Primary microphone. `System Default` can be combined with a distinct Secondary device. WakeNote prevents capturing the same physical device twice, including when the default input resolves to it. Speaker/app audio is configured separately under **System audio**.
 3. With input running, stay quiet and choose **Calibrate** beside **Auto calibration**. WakeNote measures the room for 10 seconds and sets **Threshold** just above its noise. Then speak and check that the level crosses the threshold.
-4. Open **Settings › Storage**, choose a **Save folder**, and click **Use this folder**.
+4. Open **Settings › Storage**. Under **Save folder**, keep the folder shown with **Use this folder**, or pick another one with **Change…**.
 5. Open **Settings › Transcription**. Under **Choose a model**, download a model in **On this Mac** or choose a configured one in **Cloud**.
 6. Return to **Capture**. With Recording and Transcription enabled, crossing the threshold creates a recording and queues it for transcription.
 
@@ -180,7 +180,7 @@ The shelf follows System Settings and closes when the permission is granted, Sys
 
 **Search** at the top of the sidebar (**Command+K**) opens the command palette. It opens any page or setting and runs actions such as **New report**, **Record meeting**, and **Start input** or **Stop input**. Inside Settings, **Search settings** finds an option by name, in English or Korean, and jumps to it.
 
-The status at the bottom of the sidebar shows the recording state and the latest text on every screen, with a button to start or stop input. **Settings › General › Theme** offers **Light**, **Dark**, and **System**, which follows macOS.
+The status at the bottom of the sidebar shows the recording state on every screen, with a button to start or stop input. Outside Capture it also shows the latest text. **Settings › General › Theme** offers **Light**, **Dark**, and **System**, which follows macOS.
 
 ### Capture lifecycle
 
@@ -559,11 +559,12 @@ results. The tabs **All**, **Failed**, **In progress**, **Delivered**, and
 **Canceled** show their counts, with 50 requests per page. Each request shows its
 time, a one-line transcription preview, and the result. Click a row for the full
 text with its original line breaks, the response, attempts, creation time,
-destination, format, and event ID. JSON requests also offer an expandable
-**Request body** section with the saved request.
+destination, format, and event ID. JSON requests also show the saved
+**Request body**, with a copy button.
 
-**Retry** sends one failed request again, and **Retry all** sends every failed one.
-You can also select several requests on the current page and retry them together.
+**Retry** sends one failed request again. In the **Failed** tab, **Retry all** sends
+every failed request on the current page. You can also select several requests on
+the page and retry them together.
 Retries preserve the original request content and event ID; enable the webhook with
 the original endpoint and format before retrying.
 
@@ -604,7 +605,7 @@ Choose the style for both under **Settings › Dictation › Writing style**. Un
 
 **Natural wording** is off by default. Turn it on to simplify stiff phrases and remove unnecessary introductions and closing summaries during editing. It works with any style, including AI prompt and Custom. When both **Auto-process dictation** and **Translate dictation** are on, WakeNote combines the instructions in one request. The translation language takes priority for dictation only.
 
-**Try writing style** lets you test the saved settings without enabling hotkeys or recording audio. Enter **Sample text**, then select **Run preview**. WakeNote applies the shared Dictionary and sends the corrected sample to the model shown in the panel. It displays the result without typing it, copying it to the clipboard or adding a transcript. **Cancel preview** stops the request. Changing the sample or style clears the result. Save edited instructions before testing.
+**Try writing style** lets you test the saved settings without enabling hotkeys or recording audio. Choose a writing style first, or turn on **Auto-process dictation**, **Natural wording**, or **Translate dictation**. Enter **Sample text**, then select **Run preview**. WakeNote applies the shared Dictionary and sends the corrected sample to the model shown in the panel. It displays the result without typing it, copying it to the clipboard or adding a transcript. **Cancel preview** stops the request. Changing the sample or style clears the result. Save edited instructions before testing.
 
 **What leaves your Mac.** Automatic editing and manual previews send text to your **Text processing provider**, even if speech recognition runs locally. The request can include saved instructions and a list of fixed spellings found in the corrected text. Unrelated Dictionary entries and alias lists stay out of the request. Provider charges may apply. OpenRouter may receive a second request if it rejects the option to disable reasoning.
 
@@ -738,7 +739,7 @@ Use the actual path if WakeNote is installed somewhere other than `/Applications
 - In **Settings › General**, confirm **Transcription** is on and **Pause all** is off.
 - Open **Settings › Transcription**. Local jobs wait when their selected model is not installed or verified.
 - Open **Settings › Integrations**. Cloud jobs require the matching provider key, or a saved speech server for **Custom endpoint · OpenAI-compatible**.
-- Activity jobs retain the model chosen when they were queued; selecting a different global model does not rewrite existing jobs. To use another model, choose **Transcribe again with** in the job's menu.
+- Activity jobs retain the model chosen when they were queued; selecting a different global model does not rewrite existing jobs. To use another model for a waiting job, choose **Skip** on it, then **Transcribe again with** in its menu.
 
 ### Activity shows a warning instead of an error
 
