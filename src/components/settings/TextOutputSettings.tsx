@@ -15,6 +15,7 @@ export function TextOutputSettings({
   onPatch: (patch: Partial<AppSettings>) => void;
   models?: ModelDescriptor[];
 }) {
+  const off = !settings.auto_transcript_input_enabled;
   const editing = settings.transcription_post_processing_enabled;
   const finalOnly = editing || settings.auto_transcript_input_final_only;
   const compatibleModels = models.filter(
@@ -44,12 +45,13 @@ export function TextOutputSettings({
   return (
     <SettingsGroup
       title="Auto-type from Capture"
-      description="Type what Capture hears into the app you are using."
+      description="Types what Capture hears into the app you are using, without pressing keys."
     >
       <SettingSwitch
         label="Auto-type transcripts into cursor"
         checked={settings.auto_transcript_input_enabled}
-        description="Uses Primary or merged microphones, never app audio or imported files. Requires running input, transcription, and Accessibility permission."
+        description="Works while input and transcription run. Needs Accessibility access."
+        help="Uses Primary or merged microphones, never app audio or imported files."
         onCheckedChange={(auto_transcript_input_enabled) =>
           onPatch({ auto_transcript_input_enabled })
         }
@@ -58,30 +60,25 @@ export function TextOutputSettings({
         label="Type final transcripts only"
         description={
           editing
-            ? "Auto-process transcriptions is on. Auto-type waits for the edited text before typing."
-            : "Types each phrase once Capture shows it as final, with Capture's usual chunk length and transcription model. Partial text is not typed."
+            ? "On, because Auto-process transcriptions edits the text before it is typed."
+            : "Waits until Capture shows a phrase as final. Uses the transcription model."
         }
         checked={finalOnly}
-        disabled={!settings.auto_transcript_input_enabled || editing}
-        title={
-          settings.auto_transcript_input_enabled
-            ? undefined
-            : "Enable auto-type before choosing final-only typing."
-        }
+        disabled={off || editing}
         onCheckedChange={(auto_transcript_input_final_only) =>
           onPatch({ auto_transcript_input_final_only })
         }
       />
       <SettingSelect
         label="Auto-type model"
-        description="Choose an installed Whisper model or a configured cloud realtime model. Smaller local models usually respond faster. Final corrections stay in Activity; WakeNote never erases text you have edited."
-        value={settings.auto_transcript_input_model || "__default__"}
-        disabled={finalOnly}
-        title={
+        description={
           finalOnly
-            ? "Final-only typing uses the transcription model, so this model is not used."
-            : undefined
+            ? "Not used. Final-only typing uses the transcription model."
+            : "Smaller local models usually respond faster."
         }
+        help="Works with an installed Whisper model or a cloud realtime model you set up. Later corrections appear in Activity. WakeNote never erases text you have edited."
+        value={settings.auto_transcript_input_model || "__default__"}
+        disabled={off || finalOnly}
         options={modelOptions}
         onValueChange={(model) =>
           onPatch({
@@ -92,12 +89,7 @@ export function TextOutputSettings({
       <SettingSwitch
         label="Add trailing space after auto-type"
         checked={settings.auto_transcript_input_trailing_space}
-        disabled={!settings.auto_transcript_input_enabled}
-        title={
-          settings.auto_transcript_input_enabled
-            ? "Append one space after each transcript."
-            : "Enable auto-type before adding a trailing space."
-        }
+        disabled={off}
         onCheckedChange={(auto_transcript_input_trailing_space) =>
           onPatch({ auto_transcript_input_trailing_space })
         }

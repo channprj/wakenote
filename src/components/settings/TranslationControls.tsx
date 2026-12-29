@@ -1,10 +1,10 @@
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { textRoute } from "@/lib/text-route";
 import type {
   AppSettings,
   AppSnapshot,
   TranscriptionLanguage,
 } from "@/lib/types";
+import { ProviderNotice } from "./SettingNotice";
 import {
   SettingSelect,
   SettingSwitch,
@@ -21,13 +21,16 @@ export const TRANSLATION_LANGUAGES = [
   { value: "de", label: "German" },
 ] as const satisfies ReadonlyArray<SelectOption<TranscriptionLanguage>>;
 
+/** Target language, then the switch that uses it. */
 export function TranslationControls({
   scope,
   snapshot,
+  disabled = false,
   onPatch,
 }: {
   scope: "subtitle" | "transcription" | "dictation";
   snapshot: AppSnapshot;
+  disabled?: boolean;
   onPatch: (patch: Partial<AppSettings>) => void;
 }) {
   const { settings } = snapshot;
@@ -43,27 +46,10 @@ export function TranslationControls({
   const hasTarget = target !== null && target !== "auto";
   return (
     <>
-      <SettingSwitch
-        label={`Translate ${label}`}
-        checked={settings[enabled] && hasTarget}
-        disabled={!hasTarget}
-        description={
-          hasTarget
-            ? `Sends text to your ${route.provider === "custom" ? "chat server" : "OpenRouter model"}. Provider charges may apply. Original transcripts are preserved.`
-            : "Choose a translation language to enable translation. Original transcripts are preserved."
-        }
-        onCheckedChange={(value) => onPatch({ [enabled]: value })}
-      />
-      {settings[enabled] && hasTarget && route.blockedReason ? (
-        <Alert variant="destructive">
-          <AlertDescription>
-            Translation is on but cannot run. {route.blockedReason}.
-          </AlertDescription>
-        </Alert>
-      ) : null}
       <SettingSelect
         label={`${label[0].toUpperCase()}${label.slice(1)} translation language`}
         value={hasTarget ? target : "none"}
+        disabled={disabled}
         options={
           scope === "transcription"
             ? [{ value: "none", label: "Not set" }, ...TRANSLATION_LANGUAGES]
@@ -80,6 +66,20 @@ export function TranslationControls({
           }
         }}
       />
+      <SettingSwitch
+        label={`Translate ${label}`}
+        checked={settings[enabled] && hasTarget}
+        disabled={disabled || !hasTarget}
+        description={
+          hasTarget
+            ? `Sends text to your ${route.provider === "custom" ? "chat server" : "OpenRouter model"}. Provider charges may apply. Original transcripts are preserved.`
+            : "Choose a translation language first. Original transcripts are preserved."
+        }
+        onCheckedChange={(value) => onPatch({ [enabled]: value })}
+      />
+      {settings[enabled] && hasTarget && !disabled && route.blockedReason ? (
+        <ProviderNotice feature="Translation" reason={route.blockedReason} />
+      ) : null}
     </>
   );
 }

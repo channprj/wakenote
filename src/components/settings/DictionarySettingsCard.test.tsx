@@ -7,6 +7,11 @@ import { defaultSettings } from "@/lib/app-state";
 import type { DictionaryFileStatus } from "@/lib/types";
 import { DictionarySettingsCard } from "./DictionarySettingsCard";
 
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as typeof ResizeObserver;
 afterEach(cleanup);
 
 const syncedStatus: DictionaryFileStatus = {
@@ -70,7 +75,7 @@ describe("DictionarySettingsCard", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("renders compact canonical chips and saves dialog edits as one patch", async () => {
+  it("lists terms with their aliases and saves dialog edits as one patch", async () => {
     const user = userEvent.setup();
     const onPatch = vi.fn();
     render(
@@ -89,7 +94,8 @@ describe("DictionarySettingsCard", () => {
     expect(
       screen.getByRole("button", { name: "Edit Dictionary entry Qwen3 ASR" }),
     ).toBeTruthy();
-    expect(screen.queryByDisplayValue("wake note, wake-note")).toBeNull();
+    expect(screen.getByText("wake note, wake-note")).toBeTruthy();
+    expect(screen.getByText("Off")).toBeTruthy();
 
     await user.click(
       screen.getByRole("button", { name: "Edit Dictionary entry WakeNote" }),
@@ -127,7 +133,7 @@ describe("DictionarySettingsCard", () => {
     });
   });
 
-  it("deletes immediately and adds a new entry through an empty dialog", async () => {
+  it("names the entry before deleting it, and adds a new one through an empty dialog", async () => {
     const user = userEvent.setup();
     const onPatch = vi.fn();
     render(
@@ -143,6 +149,11 @@ describe("DictionarySettingsCard", () => {
     await user.click(
       screen.getByRole("button", { name: "Delete Dictionary entry WakeNote" }),
     );
+    expect(
+      screen.getByRole("alertdialog", { name: "Delete “WakeNote”?" }),
+    ).toBeTruthy();
+    expect(onPatch).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Delete entry" }));
     expect(onPatch).toHaveBeenCalledWith({
       dictionary: [dictionarySettings().dictionary[1]],
     });
@@ -213,5 +224,54 @@ describe("DictionarySettingsCard", () => {
     );
     expect(onOpenFile).toHaveBeenCalledOnce();
     expect(onReloadFile).toHaveBeenCalledOnce();
+  });
+
+  it("saves with Enter and refuses a term that is already listed", async () => {
+    const user = userEvent.setup();
+    const onPatch = vi.fn();
+    render(
+      <DictionarySettingsCard
+        settings={dictionarySettings()}
+        status={syncedStatus}
+        onPatch={onPatch}
+        onOpenFile={vi.fn()}
+        onReloadFile={vi.fn()}
+      />,
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Add Dictionary entry" }),
+    );
+    const term = screen.getByLabelText("Canonical term");
+    await user.type(term, "wakenote{Enter}");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "This term is already in the dictionary.",
+    );
+    expect(onPatch).not.toHaveBeenCalled();
+    await user.type(term, " Pro{Enter}");
+    expect(onPatch).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows a long dictionary on request", async () => {
+    const user = userEvent.setup();
+    const settings = dictionarySettings();
+    settings.dictionary = Array.from({ length: 9 }, (_, index) => ({
+      id: `dictionary-${index}`,
+      term: `Term ${index}`,
+      aliases: [],
+      enabled: true,
+    }));
+    render(
+      <DictionarySettingsCard
+        settings={settings}
+        status={syncedStatus}
+        onPatch={vi.fn()}
+        onOpenFile={vi.fn()}
+        onReloadFile={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText("Term 8")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Show all 9" }));
+    expect(screen.getByText("Term 8")).toBeTruthy();
   });
 });

@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 
+/** Text that is saved on purpose. Save appears once the draft differs. */
 export function SettingsTextEditor({
   label,
   description,
@@ -33,6 +34,7 @@ export function SettingsTextEditor({
   const [error, setError] = useState<string | null>(null);
   const savingRef = useRef(false);
   const dirty = draft !== baseline;
+  const resettable = defaultValue !== undefined && draft !== defaultValue;
 
   // Only a change from the persisted source may synchronize a clean editor.
   // Draft keystrokes and incoming snapshots must never overwrite one another.
@@ -76,61 +78,79 @@ export function SettingsTextEditor({
   };
 
   return (
-    <Field
-      orientation="vertical"
-      className="settings-row"
-      data-invalid={Boolean(error)}
-    >
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      {description ? (
-        <FieldDescription id={`${id}-description`}>
-          {description}
-        </FieldDescription>
-      ) : null}
+    <div className="flex min-w-0 flex-col gap-2.5 px-4 py-3">
+      <div>
+        <Label htmlFor={id}>{label}</Label>
+        {description ? (
+          <p
+            id={`${id}-description`}
+            className="mt-0.5 text-xs text-muted-foreground prose-text"
+          >
+            {description}
+          </p>
+        ) : null}
+      </div>
       {multiline ? (
         <Textarea {...inputProps} rows={rows} className="max-h-96 resize-y" />
       ) : (
-        <Input {...inputProps} />
+        <Input
+          {...inputProps}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              void save();
+            }
+          }}
+        />
       )}
       {dirty && value !== baseline ? (
-        <FieldDescription>
+        <p className="text-xs text-muted-foreground">
           The saved value changed elsewhere. Your draft is preserved.
-        </FieldDescription>
+        </p>
       ) : null}
       {error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
       ) : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          size="sm"
-          disabled={saving || !dirty || (!allowEmpty && !draft.trim())}
-          aria-label={`Save ${label}`}
-          onClick={() => void save()}
-        >
-          {saving ? <Spinner data-icon="inline-start" /> : null}
-          {saving ? "Saving…" : "Save"}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={saving || !dirty}
-          aria-label={`Cancel ${label} changes`}
-          onClick={() => {
-            setDraft(value);
-            setBaseline(value);
-            setError(null);
-            setSaved(false);
-          }}
-        >
-          Cancel
-        </Button>
-        {defaultValue !== undefined ? (
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-2",
+          !dirty && !saved && !resettable && "sr-only",
+        )}
+      >
+        {dirty ? (
+          <>
+            <Button
+              size="sm"
+              disabled={saving || (!allowEmpty && !draft.trim())}
+              aria-label={`Save ${label}`}
+              onClick={() => void save()}
+            >
+              {saving ? <Spinner data-icon="inline-start" /> : null}
+              {saving ? "Saving…" : "Save"}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={saving}
+              aria-label={`Cancel ${label} changes`}
+              onClick={() => {
+                setDraft(value);
+                setBaseline(value);
+                setError(null);
+                setSaved(false);
+              }}
+            >
+              Cancel
+            </Button>
+          </>
+        ) : null}
+        {resettable ? (
           <Button
             size="sm"
             variant="ghost"
-            disabled={saving || draft === defaultValue}
+            className={cn(!dirty && "-ml-2.5")}
+            disabled={saving}
             aria-label={`Reset ${label} to default`}
             onClick={() => {
               setDraft(defaultValue);
@@ -141,10 +161,10 @@ export function SettingsTextEditor({
             Reset to default
           </Button>
         ) : null}
-        <FieldDescription role="status">
+        <p role="status" className="text-xs text-muted-foreground">
           {dirty ? "Unsaved changes" : saved ? "Saved" : ""}
-        </FieldDescription>
+        </p>
       </div>
-    </Field>
+    </div>
   );
 }

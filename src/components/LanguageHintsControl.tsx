@@ -9,9 +9,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "./ui/field";
 import { TRANSCRIPTION_LANGUAGE_OPTIONS } from "@/lib/transcription-languages";
 import type { TranscriptionLanguage } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 export function LanguageHintsControl({
   value,
@@ -43,30 +43,33 @@ export function LanguageHintsControl({
     }
   };
   return (
-    <Field orientation="responsive" className="settings-row">
-      <FieldContent>
-        <FieldLabel>{label}</FieldLabel>
-        <FieldDescription>{description}</FieldDescription>
+    // Looks like the setting rows around it inside a settings group, and like a
+    // plain form field elsewhere.
+    <div className="flex min-w-0 flex-col items-start gap-x-6 gap-y-2 in-data-[slot=settings-group]:min-h-12 in-data-[slot=settings-group]:flex-row in-data-[slot=settings-group]:items-center in-data-[slot=settings-group]:px-4 in-data-[slot=settings-group]:py-2.5">
+      <div className={cn("min-w-0 flex-1", disabled && "opacity-55")}>
+        <div className="text-sm font-medium">{label}</div>
+        <p className="mt-0.5 text-xs text-muted-foreground prose-text">
+          {description}
+        </p>
         {error ? (
           <p role="alert" className="text-xs text-destructive">
             {error}
           </p>
         ) : null}
-      </FieldContent>
+      </div>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
             variant="outline"
-            size="sm"
             aria-label={label}
             disabled={disabled || saving}
-            className="max-w-full min-w-0"
+            className="max-w-full min-w-40 justify-between in-data-[slot=settings-group]:max-w-[60%]"
           >
             <span className="truncate">
               {selected.map((option) => option.label).join(", ") ||
                 "Auto-detect"}
             </span>
-            <ChevronDown className="shrink-0" />
+            <ChevronDown className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" aria-label={label}>
@@ -96,6 +99,6 @@ export function LanguageHintsControl({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-    </Field>
+    </div>
   );
 }

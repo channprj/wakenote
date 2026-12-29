@@ -307,13 +307,21 @@ function transcriptFromSeed(now: Date, seed: CaptureSeed): RecentTranscript {
 
 /** Marks the models a demo user would plausibly have on disk. */
 function fixtureModels(): ModelDescriptor[] {
-  const installed = new Set(["whisper-medium", "whisper-turbo", "sensevoice-small"]);
+  const installed = new Set([
+    "whisper-medium",
+    "whisper-turbo",
+    "sensevoice-small",
+  ]);
   return mockModels().map((model) =>
     installed.has(model.id) ? { ...model, status: "installed" } : model,
   );
 }
 
-function usage(promptTokens: number, completionTokens: number, requests: number) {
+function usage(
+  promptTokens: number,
+  completionTokens: number,
+  requests: number,
+) {
   return {
     request_count: requests,
     prompt_tokens: promptTokens,
@@ -433,11 +441,24 @@ function fixtureRuns(
     iteration: 2,
     max_iterations: 3,
     message: "근거 표와 본문의 시각 표기를 맞추는 중",
-    detail: "1회차 평가에서 Chronological Details의 시각이 본문과 어긋난다는 지적이 있었습니다.",
+    detail:
+      "1회차 평가에서 Chronological Details의 시각이 본문과 어긋난다는 지적이 있었습니다.",
     error: null,
     progress: [
-      progressEvent(inFlightRunId, "preparing", "선택한 트랜스크립트를 정리했습니다", 0, 3),
-      progressEvent(inFlightRunId, "generating", "1회차 초안을 작성했습니다", 1, 3),
+      progressEvent(
+        inFlightRunId,
+        "preparing",
+        "선택한 트랜스크립트를 정리했습니다",
+        0,
+        3,
+      ),
+      progressEvent(
+        inFlightRunId,
+        "generating",
+        "1회차 초안을 작성했습니다",
+        1,
+        3,
+      ),
       progressEvent(
         inFlightRunId,
         "evaluating",
@@ -446,7 +467,13 @@ function fixtureRuns(
         3,
         "근거 표의 시각이 본문과 어긋납니다. 두 곳을 맞춰야 합니다.",
       ),
-      progressEvent(inFlightRunId, "refining", "지적된 부분을 수정하고 있습니다", 2, 3),
+      progressEvent(
+        inFlightRunId,
+        "refining",
+        "지적된 부분을 수정하고 있습니다",
+        2,
+        3,
+      ),
     ],
     model: fixtureModel,
     selected_count: 5,
@@ -476,9 +503,27 @@ function fixtureRuns(
     detail: null,
     error: "OpenRouter returned 429 Too Many Requests. Retry after 32s.",
     progress: [
-      progressEvent(failedRunId, "preparing", "선택한 트랜스크립트를 정리했습니다", 0, 3),
-      progressEvent(failedRunId, "generating", "1회차 초안을 요청했습니다", 1, 3),
-      progressEvent(failedRunId, "failed", "OpenRouter 요청이 실패했습니다", 1, 3),
+      progressEvent(
+        failedRunId,
+        "preparing",
+        "선택한 트랜스크립트를 정리했습니다",
+        0,
+        3,
+      ),
+      progressEvent(
+        failedRunId,
+        "generating",
+        "1회차 초안을 요청했습니다",
+        1,
+        3,
+      ),
+      progressEvent(
+        failedRunId,
+        "failed",
+        "OpenRouter 요청이 실패했습니다",
+        1,
+        3,
+      ),
     ],
     model: fixtureModel,
     selected_count: 2,
@@ -637,6 +682,22 @@ export function devFixtures(now: Date = new Date()): DevFixtures {
       floating_overlay_background_opacity: 82,
       dictation_bubble_background_color: "#000000",
       dictation_bubble_background_opacity: 88,
+      dictation_enabled: true,
+      dictionary: [
+        ["WakeNote", "wake note, wake-note, 웨이크노트"],
+        ["Qwen3 ASR", "qwen 3 asr, 큐원 ASR"],
+        ["Soniox", "sonyox, sonic's"],
+        ["Pretendard", "pretend art"],
+        ["OpenRouter", "open router"],
+        ["Tauri", "tori, tower e"],
+        ["조은별", "조은 별"],
+        ["Kubernetes", "cuber netes, 쿠버네티스"],
+      ].map(([term, aliases], index) => ({
+        id: `dictionary-${index + 1}`,
+        term,
+        aliases: aliases.split(", "),
+        enabled: term !== "Tauri",
+      })),
       openrouter_model: fixtureModel,
       threshold_dbfs: -44,
     },

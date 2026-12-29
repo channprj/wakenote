@@ -1,12 +1,15 @@
+import { PlusIcon, Trash2Icon } from "lucide-react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import {
-  AlertCircleIcon,
-  FilePenLineIcon,
-  PlusIcon,
-  RefreshCwIcon,
-  XIcon,
-} from "lucide-react";
-import { useRef, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,27 +19,32 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldLabel,
-} from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type {
   AppSettings,
   DictionaryEntry,
   DictionaryFileStatus,
 } from "@/lib/types";
-import { SettingSwitch, SettingsCard } from "./settings-controls";
+import { cn } from "@/lib/utils";
+import { SettingNotice } from "./SettingNotice";
+import {
+  SettingsDisclosure,
+  SettingsGroup,
+  SettingSwitch,
+} from "./settings-controls";
 
-interface DictionaryDraft {
-  id: string | null;
-  term: string;
-  aliases: string;
-  enabled: boolean;
-}
+const SHORT_LIST = 6;
+const FILE_EXAMPLE = `# Canonical term = aliases
+WakeNote = wake note, wake-note
+Qwen3 ASR = qwen 3 asr, 큐원 ASR`;
+
+type SavePatch = (patch: Partial<AppSettings>) => void | Promise<void>;
+
+const errorText = (caught: unknown) =>
+  caught instanceof Error ? caught.message : String(caught);
 
 export function DictionarySettingsCard({
   settings,
@@ -47,297 +55,375 @@ export function DictionarySettingsCard({
 }: {
   settings: AppSettings;
   status: DictionaryFileStatus;
-  onPatch: (patch: Partial<AppSettings>) => void | Promise<void>;
+  onPatch: SavePatch;
   onOpenFile: () => void | Promise<void>;
   onReloadFile: () => void | Promise<void>;
 }) {
-  const [draft, setDraft] = useState<DictionaryDraft | null>(null);
-  const [pending, setPending] = useState(false);
+  const { dictionary } = settings;
+  const [editing, setEditing] = useState<DictionaryEntry | "new" | null>(null);
+  const [deleting, setDeleting] = useState<DictionaryEntry | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const saving = useRef(false);
-  const editing = draft?.id !== null;
+  const addRef = useRef<HTMLButtonElement>(null);
+  const deleted = useRef(false);
 
   async function perform(action: () => void | Promise<void>) {
     setError(null);
     try {
       await action();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
+      setError(errorText(caught));
     }
   }
 
-  function editEntry(entry: DictionaryEntry) {
-    setError(null);
-    setDraft({
-      id: entry.id,
-      term: entry.term,
-      aliases: entry.aliases.join(", "),
-      enabled: entry.enabled,
-    });
-  }
-
-  async function saveDraft() {
-    if (!draft || saving.current) return;
-    const term = draft.term.trim();
-    if (!term) return;
-    const nextEntry: DictionaryEntry = {
-      id: draft.id ?? nextDictionaryEntryId(settings.dictionary),
-      term,
-      aliases: parseDictionaryAliases(draft.aliases, term),
-      enabled: draft.enabled,
-    };
-    const dictionary = draft.id
-      ? settings.dictionary.map((entry) =>
-          entry.id === draft.id ? nextEntry : entry,
-        )
-      : [...settings.dictionary, nextEntry];
-    saving.current = true;
-    setPending(true);
-    await perform(async () => {
-      await onPatch({ dictionary });
-      setDraft(null);
-    });
-    saving.current = false;
-    setPending(false);
-  }
+  const visible = showAll ? dictionary : dictionary.slice(0, SHORT_LIST);
+  const openFile = (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() => void perform(onOpenFile)}
+    >
+      Open dictionary.txt
+    </Button>
+  );
 
   return (
-    <>
-      <SettingsCard
-        title="Dictionary"
-        description="Keep canonical terms compact here, or edit many entries together in dictionary.txt."
-      >
-        <SettingSwitch
-          label="Enable shared Dictionary"
-          checked={settings.dictionary_enabled}
-          description="Use provider hints when supported and deterministic alias correction everywhere."
-          onCheckedChange={(dictionary_enabled) =>
-            void perform(() => onPatch({ dictionary_enabled }))
-          }
-        />
-
-        <div className="dictionary-toolbar">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            aria-label="Add Dictionary entry"
-            onClick={() => {
-              setError(null);
-              setDraft({ id: null, term: "", aliases: "", enabled: true });
-            }}
-          >
-            <PlusIcon data-icon="inline-start" />
-            Add entry
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            aria-label="Open dictionary.txt"
-            onClick={() => void perform(onOpenFile)}
-          >
-            <FilePenLineIcon data-icon="inline-start" />
-            Open dictionary.txt
-          </Button>
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Reload dictionary.txt"
-            onClick={() => void perform(onReloadFile)}
-          >
-            <RefreshCwIcon data-icon="solo" />
-          </Button>
-        </div>
-
-        {settings.dictionary.length > 0 ? (
-          <div
-            className="dictionary-chip-cloud"
-            aria-label="Dictionary entries"
-          >
-            {settings.dictionary.map((entry) => (
-              <div
-                key={entry.id}
-                className="dictionary-chip"
-                data-disabled={!entry.enabled || undefined}
+    <SettingsGroup
+      title="Dictionary"
+      description="Names and terms WakeNote should spell your way, in dictation and transcripts."
+      action={
+        <Button
+          ref={addRef}
+          size="sm"
+          variant="outline"
+          aria-label="Add Dictionary entry"
+          onClick={() => setEditing("new")}
+        >
+          <PlusIcon data-icon="inline-start" />
+          Add entry
+        </Button>
+      }
+    >
+      <SettingSwitch
+        label="Enable shared Dictionary"
+        checked={settings.dictionary_enabled}
+        help="Models that accept hints get these terms in advance. Afterwards the listed aliases are replaced, whichever model you use."
+        onCheckedChange={(dictionary_enabled) =>
+          void perform(() => onPatch({ dictionary_enabled }))
+        }
+      />
+      {status.error ? (
+        <SettingNotice role="alert" action={openFile}>
+          dictionary.txt was not loaded: {status.error}
+        </SettingNotice>
+      ) : null}
+      {error ? <SettingNotice role="alert">{error}</SettingNotice> : null}
+      {dictionary.length > 0 ? (
+        <ul
+          aria-label="Dictionary entries"
+          className={cn("py-1.5", !settings.dictionary_enabled && "opacity-55")}
+        >
+          {visible.map((entry) => (
+            <li
+              key={entry.id}
+              className="group/row flex min-h-9 items-center pr-3 transition-colors hover:bg-accent"
+            >
+              <button
+                type="button"
+                aria-label={`Edit Dictionary entry ${entry.term}`}
+                onClick={() => setEditing(entry)}
+                className="flex min-w-0 flex-1 items-baseline gap-3 self-stretch py-2 pl-4 text-left outline-none focus-visible:bg-accent"
               >
-                <button
-                  type="button"
-                  className="dictionary-chip__label"
-                  aria-label={`Edit Dictionary entry ${entry.term}`}
-                  onClick={() => editEntry(entry)}
+                <span
+                  className={cn(
+                    "w-2/5 max-w-44 shrink-0 truncate text-sm font-medium",
+                    !entry.enabled && "text-muted-foreground",
+                  )}
                 >
                   {entry.term}
-                </button>
-                <button
-                  type="button"
-                  className="dictionary-chip__delete"
-                  aria-label={`Delete Dictionary entry ${entry.term}`}
-                  onClick={() =>
-                    void perform(() =>
-                      onPatch({
-                        dictionary: settings.dictionary.filter(
-                          (candidate) => candidate.id !== entry.id,
-                        ),
-                      }),
-                    )
-                  }
-                >
-                  <XIcon aria-hidden="true" />
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="dictionary-empty">No Dictionary entries yet.</p>
-        )}
-
-        <div className="dictionary-example">
-          <span>Input example</span>
+                </span>
+                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                  {entry.aliases.join(", ")}
+                </span>
+                {entry.enabled ? null : (
+                  <span className="text-xs text-muted-foreground">Off</span>
+                )}
+              </button>
+              <IconButton
+                label={`Delete Dictionary entry ${entry.term}`}
+                className="opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
+                onClick={() => {
+                  deleted.current = false;
+                  setDeleting(entry);
+                  setConfirming(true);
+                }}
+              >
+                <Trash2Icon />
+              </IconButton>
+            </li>
+          ))}
+          {dictionary.length > SHORT_LIST ? (
+            <li className="px-1.5 pt-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-expanded={showAll}
+                className="aria-expanded:bg-transparent"
+                onClick={() => setShowAll((current) => !current)}
+              >
+                {showAll ? "Show fewer" : `Show all ${dictionary.length}`}
+              </Button>
+            </li>
+          ) : null}
+        </ul>
+      ) : (
+        <p className="px-4 py-3 text-sm text-muted-foreground">
+          No entries yet. Add a name or term that comes out misspelled.
+        </p>
+      )}
+      <SettingsDisclosure
+        title="Edit as a text file"
+        description={
+          status.error
+            ? "dictionary.txt has a mistake. The entries above stay in use."
+            : "Changes you save in dictionary.txt load by themselves."
+        }
+      >
+        <div className="flex flex-col gap-2.5 px-4 py-3">
           <pre
             role="region"
             aria-label="Dictionary file format example"
             tabIndex={0}
+            className="overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs leading-5 text-muted-foreground"
           >
-            <code>{`# Canonical term = aliases
-WakeNote = wake note, wake-note
-Qwen3 ASR = qwen 3 asr, 큐원 ASR`}</code>
+            <code>{FILE_EXAMPLE}</code>
           </pre>
-        </div>
-
-        {error && !draft ? (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
+          <p className="text-xs break-all text-muted-foreground">
+            {status.path}
           </p>
-        ) : null}
-        {status.error ? (
-          <Alert variant="destructive">
-            <AlertCircleIcon />
-            <AlertDescription>{status.error}</AlertDescription>
-          </Alert>
-        ) : null}
-      </SettingsCard>
+          <div className="flex gap-2">
+            {status.error ? null : openFile}
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="Reload dictionary.txt"
+              onClick={() => void perform(onReloadFile)}
+            >
+              Reload
+            </Button>
+          </div>
+        </div>
+      </SettingsDisclosure>
 
       <Dialog
-        open={Boolean(draft)}
-        onOpenChange={(open) => !open && !saving.current && setDraft(null)}
+        open={editing !== null}
+        onOpenChange={(open) => !open && setEditing(null)}
       >
-        {draft ? (
-          <DialogContent
-            aria-label={
-              editing ? "Edit Dictionary entry" : "Add Dictionary entry"
-            }
-            className="dictionary-dialog"
-          >
-            <DialogHeader>
-              <DialogTitle>
-                {editing ? "Edit Dictionary entry" : "Add Dictionary entry"}
-              </DialogTitle>
-              <DialogDescription>
-                Aliases are optional and comma-separated. WakeNote only replaces
-                aliases you enter.
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="dictionary-dialog__fields">
-              <Field orientation="vertical">
-                <FieldContent>
-                  <FieldLabel htmlFor="dictionary-term">
-                    Canonical term
-                  </FieldLabel>
-                  <FieldDescription>
-                    The compact chip label and final spelling.
-                  </FieldDescription>
-                </FieldContent>
-                <Input
-                  id="dictionary-term"
-                  aria-label="Canonical term"
-                  value={draft.term}
-                  disabled={pending}
-                  placeholder="WakeNote"
-                  autoFocus
-                  onChange={(event) => {
-                    const term = event.currentTarget.value;
-                    setDraft((current) =>
-                      current ? { ...current, term } : current,
-                    );
-                  }}
-                />
-              </Field>
-              <Field orientation="vertical">
-                <FieldContent>
-                  <FieldLabel htmlFor="dictionary-aliases">Aliases</FieldLabel>
-                  <FieldDescription>
-                    Separate alternate spellings with commas.
-                  </FieldDescription>
-                </FieldContent>
-                <Input
-                  id="dictionary-aliases"
-                  aria-label="Aliases"
-                  value={draft.aliases}
-                  disabled={pending}
-                  placeholder="wake note, wake-note"
-                  onChange={(event) => {
-                    const aliases = event.currentTarget.value;
-                    setDraft((current) =>
-                      current ? { ...current, aliases } : current,
-                    );
-                  }}
-                />
-              </Field>
-              <Field
-                orientation="horizontal"
-                className="dictionary-dialog__enabled"
-              >
-                <FieldContent>
-                  <FieldLabel htmlFor="dictionary-enabled">Enabled</FieldLabel>
-                  <FieldDescription>
-                    Keep the entry without applying it to new transcripts when
-                    off.
-                  </FieldDescription>
-                </FieldContent>
-                <Switch
-                  id="dictionary-enabled"
-                  aria-label="Enable Dictionary entry"
-                  checked={draft.enabled}
-                  disabled={pending}
-                  onCheckedChange={(enabled) =>
-                    setDraft((current) =>
-                      current ? { ...current, enabled } : current,
-                    )
-                  }
-                />
-              </Field>
-            </div>
-
-            {error ? (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            ) : null}
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={pending}
-                onClick={() => setDraft(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                aria-label="Save Dictionary entry"
-                disabled={pending || !draft.term.trim()}
-                onClick={saveDraft}
-              >
-                Save
-              </Button>
-            </DialogFooter>
-          </DialogContent>
+        {editing ? (
+          <DictionaryEntryDialog
+            key={editing === "new" ? "new" : editing.id}
+            entry={editing === "new" ? null : editing}
+            dictionary={dictionary}
+            onPatch={onPatch}
+            onClose={() => setEditing(null)}
+          />
         ) : null}
       </Dialog>
-    </>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            // The button that opened this dialog leaves with its row.
+            if (!deleted.current) return;
+            event.preventDefault();
+            addRef.current?.focus();
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete “{deleting?.term}”?</AlertDialogTitle>
+            <AlertDialogDescription>
+              WakeNote stops correcting this term in new text. This cannot be
+              undone. To keep the entry without using it, turn it off instead.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                deleted.current = true;
+                void perform(() =>
+                  onPatch({
+                    dictionary: dictionary.filter(
+                      ({ id }) => id !== deleting?.id,
+                    ),
+                  }),
+                );
+              }}
+            >
+              Delete entry
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </SettingsGroup>
+  );
+}
+
+function DictionaryEntryDialog({
+  entry,
+  dictionary,
+  onPatch,
+  onClose,
+}: {
+  /** Null adds a new entry. */
+  entry: DictionaryEntry | null;
+  dictionary: DictionaryEntry[];
+  onPatch: SavePatch;
+  onClose: () => void;
+}) {
+  const id = useId();
+  const [term, setTerm] = useState(entry?.term ?? "");
+  const [aliases, setAliases] = useState(entry?.aliases.join(", ") ?? "");
+  const [enabled, setEnabled] = useState(entry?.enabled ?? true);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const saving = useRef(false);
+  const title = entry ? "Edit Dictionary entry" : "Add Dictionary entry";
+  const spelling = term.trim();
+  // The same term twice makes dictionary.txt unreadable.
+  const duplicate = dictionary.some(
+    (other) =>
+      other.id !== entry?.id &&
+      dictionaryComparisonKey(other.term) === dictionaryComparisonKey(spelling),
+  );
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (saving.current || !spelling || duplicate) return;
+    const next: DictionaryEntry = {
+      id: entry?.id ?? nextDictionaryEntryId(dictionary),
+      term: spelling,
+      aliases: parseDictionaryAliases(aliases, spelling),
+      enabled,
+    };
+    saving.current = true;
+    setPending(true);
+    setError(null);
+    try {
+      await onPatch({
+        dictionary: entry
+          ? dictionary.map((other) => (other.id === entry.id ? next : other))
+          : [...dictionary, next],
+      });
+      onClose();
+    } catch (caught) {
+      setError(errorText(caught));
+      setPending(false);
+      saving.current = false;
+    }
+  }
+
+  const keepOpenWhileSaving = (event: Event) => {
+    if (saving.current) event.preventDefault();
+  };
+
+  return (
+    <DialogContent
+      aria-label={title}
+      onEscapeKeyDown={keepOpenWhileSaving}
+      onInteractOutside={keepOpenWhileSaving}
+    >
+      <form onSubmit={(event) => void save(event)} className="contents">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>
+            WakeNote replaces each alias with your spelling.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor={`${id}-term`}>Canonical term</Label>
+            <Input
+              id={`${id}-term`}
+              value={term}
+              disabled={pending}
+              placeholder="WakeNote"
+              aria-invalid={duplicate || undefined}
+              aria-describedby={`${id}-term-help`}
+              autoFocus
+              onChange={(event) => setTerm(event.currentTarget.value)}
+            />
+            <p
+              id={`${id}-term-help`}
+              role={duplicate ? "alert" : undefined}
+              className={cn(
+                "text-xs",
+                duplicate ? "text-destructive" : "text-muted-foreground",
+              )}
+            >
+              {duplicate
+                ? "This term is already in the dictionary."
+                : "The spelling you want."}
+            </p>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor={`${id}-aliases`}>Aliases</Label>
+            <Input
+              id={`${id}-aliases`}
+              value={aliases}
+              disabled={pending}
+              placeholder="wake note, wake-note"
+              aria-describedby={`${id}-aliases-help`}
+              onChange={(event) => setAliases(event.currentTarget.value)}
+            />
+            <p
+              id={`${id}-aliases-help`}
+              className="text-xs text-muted-foreground"
+            >
+              What gets written instead, separated by commas. Optional.
+            </p>
+          </div>
+          <div className="flex items-center gap-4">
+            <div className="flex-1">
+              <Label htmlFor={`${id}-enabled`}>Enabled</Label>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Turn off to keep the entry without using it.
+              </p>
+            </div>
+            <Switch
+              id={`${id}-enabled`}
+              aria-label="Enable Dictionary entry"
+              checked={enabled}
+              disabled={pending}
+              onCheckedChange={setEnabled}
+            />
+          </div>
+          {error ? (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
+        </div>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={onClose}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            aria-label="Save Dictionary entry"
+            disabled={pending || !spelling || duplicate}
+          >
+            Save
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
   );
 }
 
