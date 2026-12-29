@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type NativePermissionGuidancePayload,
   PERMISSION_GUIDANCE_EVENT,
@@ -155,5 +155,23 @@ export function useBackendEvents(handlers: BackendEventHandlers) {
     };
   }, []);
 
-  return { transcriptLog, dictation, setDictation, meetingRecording };
+  /** Drops recordings that no longer exist from the session's log. */
+  const forgetRecordings = useCallback(
+    (audioPaths: readonly (string | null)[]) => {
+      setTranscriptLog((entries) =>
+        entries.filter(
+          ({ audio_path }) => !audio_path || !audioPaths.includes(audio_path),
+        ),
+      );
+    },
+    [],
+  );
+
+  return {
+    transcriptLog,
+    forgetRecordings,
+    dictation,
+    setDictation,
+    meetingRecording,
+  };
 }

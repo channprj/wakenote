@@ -43,6 +43,30 @@ describe("jumping to a setting", () => {
     expect(document.activeElement?.textContent).toBe("Change");
   });
 
+  it("focuses the setting's own control, not a button in its label", () => {
+    vi.useFakeTimers();
+    const { container } = render(
+      <SettingRow label="Threshold" help="How loud speech has to be">
+        <input aria-label="Threshold" />
+      </SettingRow>,
+    );
+    revealSetting(container, "Threshold");
+    act(() => void vi.runAllTimers());
+    expect(document.activeElement?.tagName).toBe("INPUT");
+  });
+
+  it("goes to the deciding setting when the one searched for is hidden", () => {
+    vi.useFakeTimers();
+    const { container } = render(
+      <SettingRow label="Provider">
+        <button type="button">Chat server</button>
+      </SettingRow>,
+    );
+    revealSetting(container, "OpenRouter model", "Provider");
+    act(() => void vi.runAllTimers());
+    expect(document.activeElement?.textContent).toBe("Chat server");
+  });
+
   it("does nothing for a setting that is not on the page", () => {
     const { container } = render(<SettingRow label="Threshold" />);
     expect(() => revealSetting(container, "Missing")()).not.toThrow();

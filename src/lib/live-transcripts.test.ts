@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TranscriptEntry } from "./transcript-log";
 import {
+  inRecordingOrder,
   latestTranscriptText,
   newestLiveTranscriptEntries,
   livePreviewPresentation,
@@ -31,6 +32,34 @@ describe("latestTranscriptText", () => {
       ]),
     ).toBe("second");
     expect(latestTranscriptText([])).toBe("");
+  });
+});
+
+describe("inRecordingOrder", () => {
+  it("ranks by recording time, and what is being heard last", () => {
+    const ordered = inRecordingOrder([
+      entry({
+        status: "final",
+        text: "dictated",
+        recorded_at: "2026-07-15T10:00:00+09:00",
+      }),
+      entry({
+        status: "partial",
+        text: "speaking",
+        recorded_at: "2026-07-15T00:30:00Z",
+      }),
+      entry({
+        status: "final",
+        text: "older",
+        recorded_at: "2026-07-15T00:10:00Z",
+      }),
+    ]);
+    expect(ordered.map(({ text }) => text)).toEqual([
+      "older",
+      "dictated",
+      "speaking",
+    ]);
+    expect(latestTranscriptText(ordered.slice(0, 2))).toBe("dictated");
   });
 });
 

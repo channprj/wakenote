@@ -293,6 +293,8 @@ function ConnectionRow({
           ref={formRef}
           id={id}
           aria-label={name}
+          // Problems with an address are shown in the form, not in a bubble.
+          noValidate
           className="flex animate-row-in flex-col gap-3 px-4 pb-4"
           onSubmit={(event) => {
             event.preventDefault();

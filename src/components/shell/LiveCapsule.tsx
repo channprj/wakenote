@@ -171,12 +171,14 @@ export function LiveCapsule({
             />
           ) : null}
           {text ? (
-            <p
-              title={text}
-              className="line-clamp-2 px-3 pt-0.5 pb-2.5 text-xs text-muted-foreground prose-text"
-            >
-              {text}
-            </p>
+            <div className="px-3 pt-0.5 pb-2.5">
+              <p
+                title={text}
+                className="line-clamp-2 text-xs text-muted-foreground prose-text"
+              >
+                {text}
+              </p>
+            </div>
           ) : (
             <div className="h-2" />
           )}

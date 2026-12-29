@@ -122,6 +122,12 @@ export function WritingStylePreview({ snapshot }: { snapshot: AppSnapshot }) {
             Run preview
           </Button>
         </div>
+        {active && !settings.dictation_post_processing_enabled ? (
+          <p className="text-xs text-muted-foreground prose-text">
+            Auto-process dictation is off, so dictation is typed{" "}
+            {translating ? "translated but without" : "without"} this editing.
+          </p>
+        ) : null}
         {error ? (
           <p role="alert" className="text-sm text-destructive">
             {error}

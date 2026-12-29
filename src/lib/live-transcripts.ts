@@ -4,6 +4,17 @@ import type { ModelDescriptor } from "./types";
 
 const RECENT_TRANSCRIPT_LIMIT = 5;
 
+/** Oldest first, with whatever is still being heard at the end. */
+export function inRecordingOrder(
+  entries: readonly TranscriptEntry[],
+): TranscriptEntry[] {
+  const time = ({ status, recorded_at }: TranscriptEntry) =>
+    status === "listening" || status === "partial"
+      ? Number.MAX_VALUE
+      : Date.parse(recorded_at) || 0;
+  return [...entries].sort((left, right) => time(left) - time(right));
+}
+
 /** The newest words heard, or an empty string. */
 export function latestTranscriptText(
   entries: readonly TranscriptEntry[],

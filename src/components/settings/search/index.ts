@@ -12,6 +12,8 @@ export interface SettingEntry {
   label: string;
   /** Words people may type instead, separated by spaces. Korean is welcome. */
   keywords?: string;
+  /** The setting that decides whether this one is shown, when one does. */
+  fallback?: string;
 }
 
 export interface SettingsSearchEntry extends SettingEntry {

@@ -31,7 +31,9 @@ export function TranscriptsPanel({
   autoPlayNext,
   reportBlockers,
   onOpenReports,
+  onOpenCapture,
   onOpenSettings,
+  onTrashed,
   translation,
   initialSourceFilter,
   initialActiveDay,
@@ -41,8 +43,12 @@ export function TranscriptsPanel({
   selectedModelId?: string;
   autoPlayNext?: boolean;
   reportBlockers?: Readonly<Record<LlmReportKind, string | null>>;
-  onOpenReports?: () => void;
+  /** Opens the page, on the report of a run when one is given. */
+  onOpenReports?: (runId?: string) => void;
+  onOpenCapture?: () => void;
   onOpenSettings?: (section: SettingsSection, label?: string) => void;
+  /** These transcripts are in the Trash now. */
+  onTrashed?: (entries: readonly RecentTranscript[]) => void;
   translation?: TranslationPreferences;
   /** A source to open with; "all" or nothing keeps the last one. */
   initialSourceFilter?: string;

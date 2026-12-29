@@ -331,6 +331,7 @@ function DictionaryEntryDialog({
   return (
     <DialogContent
       aria-label={title}
+      showCloseButton={!pending}
       onEscapeKeyDown={keepOpenWhileSaving}
       onInteractOutside={keepOpenWhileSaving}
     >

@@ -1,6 +1,8 @@
 import {
   CopyIcon,
+  FileTextIcon,
   FolderOpenIcon,
+  MessagesSquareIcon,
   MicIcon,
   MonitorIcon,
   MoonIcon,
@@ -52,7 +54,7 @@ import {
   isInputRunning,
   startLiveCaptureDisabledReason,
 } from "./lib/capture-controls";
-import { latestTranscriptText } from "./lib/live-transcripts";
+import { inRecordingOrder, latestTranscriptText } from "./lib/live-transcripts";
 import { isUsableModel } from "./lib/models";
 import type { PrimaryRoute, SettingsSection } from "./lib/navigation";
 import {
@@ -71,6 +73,13 @@ import { shouldHandleFrontendHideShortcut } from "./lib/window-shortcuts";
 const TranscriptionCostsPage = lazy(
   () => import("./components/TranscriptionCostsPage"),
 );
+
+interface ReportsLink {
+  runId?: string;
+  compose?: boolean;
+  /** A new link opens the page again, even from the page itself. */
+  key: number;
+}
 
 const LAUNCH_AUTO_START_WINDOW_MS = 130_000;
 
@@ -101,6 +110,7 @@ export default function App() {
     source: "all" | "dictation";
     day: string | null;
   } | null>(null);
+  const [reportsLink, setReportsLink] = useState<ReportsLink | null>(null);
   const routeBeforeSettings = useRef<PrimaryRoute>("capture");
   const onboardingHandled = useRef(false);
   const [awaitingAutoStart, setAwaitingAutoStart] = useState(true);
@@ -122,6 +132,7 @@ export default function App() {
 
   const navigate = useCallback((next: PrimaryRoute) => {
     setTranscriptsLink(null);
+    setReportsLink(null);
     setSettingsTarget(null);
     setRoute((current) => {
       if (
@@ -136,15 +147,24 @@ export default function App() {
   }, []);
 
   const openSettings = useCallback(
-    (section: SettingsSection, label?: string) => {
+    (section: SettingsSection, label?: string, fallback?: string) => {
       navigate("settings");
       setSettingsSection(section);
-      if (label) setSettingsTarget({ label, key: Date.now() });
+      if (label) setSettingsTarget({ label, fallback, key: Date.now() });
+    },
+    [navigate],
+  );
+  /** Opens Reports on one report, or with the form for a new one. */
+  const openReports = useCallback(
+    (link: Omit<ReportsLink, "key">) => {
+      navigate("reports");
+      setReportsLink({ ...link, key: Date.now() });
     },
     [navigate],
   );
   const openSetting = useCallback(
-    (entry: SettingsSearchEntry) => openSettings(entry.section, entry.label),
+    (entry: SettingsSearchEntry) =>
+      openSettings(entry.section, entry.label, entry.fallback),
     [openSettings],
   );
 
@@ -153,21 +173,26 @@ export default function App() {
     onToggleCommands: () => setCommandsOpen((open) => !open),
   });
 
-  const { transcriptLog, dictation, setDictation, meetingRecording } =
-    useBackendEvents({
-      onSnapshotStale: () => void refreshQuietly(),
-      onTranscriptSaved: () => void refreshTranscripts(),
-      onError: reportError,
-      onPermissionRequired: () => {
-        openSettings("audio");
-        void (async () => {
-          const { getCurrentWindow } = await import("@tauri-apps/api/window");
-          const current = getCurrentWindow();
-          await current.show();
-          await current.setFocus();
-        })().catch(reportError);
-      },
-    });
+  const {
+    transcriptLog,
+    forgetRecordings,
+    dictation,
+    setDictation,
+    meetingRecording,
+  } = useBackendEvents({
+    onSnapshotStale: () => void refreshQuietly(),
+    onTranscriptSaved: () => void refreshTranscripts(),
+    onError: reportError,
+    onPermissionRequired: () => {
+      openSettings("audio");
+      void (async () => {
+        const { getCurrentWindow } = await import("@tauri-apps/api/window");
+        const current = getCurrentWindow();
+        await current.show();
+        await current.setFocus();
+      })().catch(reportError);
+    },
+  });
 
   async function refresh() {
     await perform(async () => {
@@ -231,7 +256,9 @@ export default function App() {
   useEffect(() => {
     if (!dictating) return;
     const cancelOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.repeat) return;
+      if (event.key !== "Escape" || event.repeat || event.isComposing) return;
+      // A menu or dialog in front takes the first Escape.
+      if (event.defaultPrevented) return;
       event.preventDefault();
       void cancelDictation();
     };
@@ -264,12 +291,37 @@ export default function App() {
     [runAction],
   );
 
+  /** Text of a deleted recording must not stay on screen or in Copy latest. */
+  const recordingsTrashed = useCallback(
+    (audioPaths: readonly (string | null)[]) => {
+      forgetRecordings(audioPaths);
+      void refreshTranscripts();
+    },
+    [forgetRecordings, refreshTranscripts],
+  );
+
+  async function toggleMeetingRecording() {
+    try {
+      if (meetingRecording) await backend.stopManualMeetingRecording();
+      else if (await ensurePermission("manual_meeting"))
+        await backend.startManualMeetingRecording();
+    } catch (cause) {
+      reportError(cause);
+    }
+  }
+
   const trashJobs = useCallback(
     async (ids: number[]): Promise<number[]> => {
       const result = await perform(async () => {
         const commit = trackSnapshot();
         const outcome = await backend.trashActivityJobs(ids);
         commit(outcome.snapshot);
+        const removed = new Set(outcome.removed_ids);
+        recordingsTrashed(
+          queue.jobs
+            .filter((job) => removed.has(job.id))
+            .map((job) => job.audio_path),
+        );
         if (outcome.failures.length > 0) {
           const count = outcome.failures.length;
           const detail = outcome.failures
@@ -284,14 +336,15 @@ export default function App() {
       });
       return result.ok ? result.value : [];
     },
-    [perform, trackSnapshot],
+    [perform, queue.jobs, recordingsTrashed, trackSnapshot],
   );
 
   const transcriptEntries = useMemo(
-    () => [
-      ...transcriptEntriesFromRecent(snapshot.recent_transcripts),
-      ...transcriptLog,
-    ],
+    () =>
+      inRecordingOrder([
+        ...transcriptEntriesFromRecent(snapshot.recent_transcripts),
+        ...transcriptLog,
+      ]),
     [snapshot.recent_transcripts, transcriptLog],
   );
   const latestText = useMemo(
@@ -425,6 +478,23 @@ export default function App() {
           ),
     },
     {
+      id: "new-report",
+      label: "New report",
+      icon: FileTextIcon,
+      keywords: "summarize summary detailed report 요약 보고서",
+      run: () => openReports({ compose: true }),
+    },
+    {
+      id: "record-meeting",
+      label: meetingRecording ? "Stop meeting recording" : "Record meeting",
+      icon: meetingRecording ? SquareIcon : MessagesSquareIcon,
+      keywords: "start call system audio 회의 녹음",
+      run: () => {
+        navigate("meetings");
+        void toggleMeetingRecording();
+      },
+    },
+    {
       id: "import",
       label: "Import audio files",
       icon: UploadIcon,
@@ -516,12 +586,19 @@ export default function App() {
           summary: reportRoutes.summary.blockedReason,
           detailed_report: reportRoutes.detailed_report.blockedReason,
         }}
-        onOpenReports={() => navigate("reports")}
+        onOpenCapture={() => navigate("capture")}
+        onOpenReports={(runId) => openReports({ runId })}
+        onTrashed={(entries) =>
+          recordingsTrashed(entries.map((entry) => entry.audio_path))
+        }
         onOpenSettings={openSettings}
       />
     ),
     reports: () => (
       <ReportHistoryPanel
+        key={reportsLink?.key}
+        initialRunId={reportsLink?.runId}
+        initiallyComposing={reportsLink?.compose}
         routes={reportRoutes}
         maxIterations={settings.llm_max_iterations}
         onOpenIntegrationSettings={() => openSettings("integrations")}
@@ -555,6 +632,7 @@ export default function App() {
         onOpenFolder={(path) =>
           void runAction(() => backend.openTranscriptFolder(path))
         }
+        onOpenSettings={openSettings}
         onTrash={trashJobs}
         onReprocess={(ids, modelId) =>
           runAction(() => backend.reprocessJobs(ids, modelId))
@@ -564,7 +642,7 @@ export default function App() {
     webhooks: () => (
       <WebhooksPanel
         settings={settings.live_transcription_webhook}
-        onOpenSettings={() => openSettings("integrations")}
+        onOpenSettings={() => openSettings("integrations", "Enable webhook")}
       />
     ),
     costs: () => (

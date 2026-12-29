@@ -60,6 +60,7 @@ import {
 } from "@/lib/activity-queue";
 import { dayLabel } from "@/lib/day-label";
 import { formatModelLabel } from "@/lib/models";
+import type { SettingsSection } from "@/lib/navigation";
 import {
   audioPathBasename,
   transcriptSourceLabel,
@@ -106,6 +107,7 @@ interface QueuePanelProps {
   onRetry: (id: number) => void;
   onSkip: (id: number) => void;
   onOpenFolder?: (path: string) => void;
+  onOpenSettings?: (section: SettingsSection, label?: string) => void;
   onTrash?: (ids: number[]) => Promise<number[]>;
   onReprocess: (ids: number[], modelId: string) => Promise<boolean>;
 }

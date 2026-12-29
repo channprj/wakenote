@@ -11,14 +11,23 @@ export function settingId(label: string): string {
 
 const REVEAL_MS = 260;
 
+/** The row's own control, before a help or link button in its label. */
+const CONTROL =
+  "input, textarea, [role=slider], [role=switch], [role=combobox], [role=radio]";
+
 /**
- * Scrolls to a setting and flashes it. Returns a function that cancels a jump
- * still waiting for its folded group to open.
+ * Scrolls to a setting and flashes it. `fallback` names the setting that decides
+ * whether this one is shown. Returns a function that cancels a jump still
+ * waiting for its folded group to open.
  */
-export function revealSetting(root: ParentNode, label: string): () => void {
-  const row = root.querySelector<HTMLElement>(
-    `[data-setting="${settingId(label)}"]`,
-  );
+export function revealSetting(
+  root: ParentNode,
+  label: string,
+  fallback?: string,
+): () => void {
+  const find = (name: string) =>
+    root.querySelector<HTMLElement>(`[data-setting="${settingId(name)}"]`);
+  const row = find(label) ?? (fallback ? find(fallback) : null);
   if (!row) return () => {};
   const folded = row.closest("[inert]") !== null;
   row.dispatchEvent(new CustomEvent(SETTING_REVEAL_EVENT, { bubbles: true }));
@@ -29,9 +38,9 @@ export function revealSetting(root: ParentNode, label: string): () => void {
       row.addEventListener("animationend", () => delete row.dataset.flash, {
         once: true,
       });
-      row
-        .querySelector<HTMLElement>("button, input, textarea, [role=slider]")
-        ?.focus({ preventScroll: true });
+      const control =
+        row.querySelector<HTMLElement>(CONTROL) ?? row.querySelector("button");
+      control?.focus({ preventScroll: true });
     },
     folded ? REVEAL_MS : 0,
   );

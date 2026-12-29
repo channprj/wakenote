@@ -117,13 +117,27 @@ const TITLES: Record<CostGranularity, string> = {
 };
 
 /** Exact numbers behind the chart. Give it a new `key` to go back to page 1. */
-export function CostsByPeriod({
-  buckets,
-  granularity,
-}: {
+interface PeriodProps {
   buckets: ReturnType<typeof aggregateCosts>["buckets"];
   granularity: CostGranularity;
-}) {
+}
+
+/** A new `resetKey` returns to the newest page without folding the table. */
+export function CostsByPeriod({
+  resetKey,
+  ...props
+}: PeriodProps & { resetKey: string }) {
+  return (
+    <SettingsDisclosure
+      title={TITLES[props.granularity]}
+      description={`${plural(props.buckets.length, "period")}, newest first`}
+    >
+      <PeriodTable key={resetKey} {...props} />
+    </SettingsDisclosure>
+  );
+}
+
+function PeriodTable({ buckets, granularity }: PeriodProps) {
   const [chosenPage, setPage] = useState(1);
   const pages = Math.max(1, Math.ceil(buckets.length / PAGE_SIZE));
   const page = Math.min(chosenPage, pages);
@@ -131,64 +145,59 @@ export function CostsByPeriod({
     .reverse()
     .slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   return (
-    <SettingsDisclosure
-      title={TITLES[granularity]}
-      description={`${plural(buckets.length, "period")}, newest first`}
-    >
-      <div>
-        <Table tabIndex={0} aria-label={TITLES[granularity]}>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="pl-4">Period</TableHead>
-              <TableHead className="text-right">Requests</TableHead>
-              <TableHead className="text-right">Audio</TableHead>
-              <TableHead className="pr-4 text-right">Estimated cost</TableHead>
+    <div>
+      <Table tabIndex={0} aria-label={TITLES[granularity]}>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="pl-4">Period</TableHead>
+            <TableHead className="text-right">Requests</TableHead>
+            <TableHead className="text-right">Audio</TableHead>
+            <TableHead className="pr-4 text-right">Estimated cost</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {visible.map((bucket) => (
+            <TableRow key={bucket.date}>
+              <TableCell className="pl-4 tabular-nums">
+                {formatCostRange(bucket.date, bucket.end)}
+              </TableCell>
+              <TableCell className={NUMBER}>
+                {bucket.requests.toLocaleString()}
+              </TableCell>
+              <TableCell className={NUMBER}>
+                {formatCostDuration(bucket.duration)}
+              </TableCell>
+              <TableCell className={`${NUMBER} pr-4`}>
+                <Cost total={bucket} />
+              </TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {visible.map((bucket) => (
-              <TableRow key={bucket.date}>
-                <TableCell className="pl-4 tabular-nums">
-                  {formatCostRange(bucket.date, bucket.end)}
-                </TableCell>
-                <TableCell className={NUMBER}>
-                  {bucket.requests.toLocaleString()}
-                </TableCell>
-                <TableCell className={NUMBER}>
-                  {formatCostDuration(bucket.duration)}
-                </TableCell>
-                <TableCell className={`${NUMBER} pr-4`}>
-                  <Cost total={bucket} />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        {pages > 1 ? (
-          <div className="flex items-center justify-end gap-1 border-t px-4 py-2">
-            <p
-              role="status"
-              className="mr-2 text-xs text-muted-foreground tabular-nums"
-            >
-              Page {page} of {pages}
-            </p>
-            <IconButton
-              label="Newer periods"
-              disabled={page === 1}
-              onClick={() => setPage(page - 1)}
-            >
-              <ChevronLeftIcon />
-            </IconButton>
-            <IconButton
-              label="Older periods"
-              disabled={page >= pages}
-              onClick={() => setPage(page + 1)}
-            >
-              <ChevronRightIcon />
-            </IconButton>
-          </div>
-        ) : null}
-      </div>
-    </SettingsDisclosure>
+          ))}
+        </TableBody>
+      </Table>
+      {pages > 1 ? (
+        <div className="flex items-center justify-end gap-1 border-t px-4 py-2">
+          <p
+            role="status"
+            className="mr-2 text-xs text-muted-foreground tabular-nums"
+          >
+            Page {page} of {pages}
+          </p>
+          <IconButton
+            label="Newer periods"
+            disabled={page === 1}
+            onClick={() => setPage(page - 1)}
+          >
+            <ChevronLeftIcon />
+          </IconButton>
+          <IconButton
+            label="Older periods"
+            disabled={page >= pages}
+            onClick={() => setPage(page + 1)}
+          >
+            <ChevronRightIcon />
+          </IconButton>
+        </div>
+      ) : null}
+    </div>
   );
 }

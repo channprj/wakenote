@@ -18,6 +18,8 @@ import type { SettingsActions } from "./types";
 /** A setting to scroll to; `key` changes even when the same one is reopened. */
 export interface SettingsTarget {
   label: string;
+  /** Shown instead when the current settings hide `label`. */
+  fallback?: string;
   key: number;
 }
 
@@ -37,7 +39,7 @@ export function SettingsPage({
 
   useEffect(() => {
     if (!target || !bodyRef.current) return;
-    return revealSetting(bodyRef.current, target.label);
+    return revealSetting(bodyRef.current, target.label, target.fallback);
   }, [target?.key]);
 
   return (

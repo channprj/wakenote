@@ -61,12 +61,17 @@ export function ReportHistoryPanel({
   maxIterations,
   onOpenIntegrationSettings,
   onOpenSourceDay,
+  initialRunId,
+  initiallyComposing,
 }: {
   routes: Record<LlmReportKind, TextRoute>;
   maxIterations: number;
   onOpenIntegrationSettings: () => void;
   /** Shows the transcripts a report was written from. */
   onOpenSourceDay?: (day: string) => void;
+  /** A run to open with: its report once it is written. */
+  initialRunId?: string;
+  initiallyComposing?: boolean;
 }) {
   const {
     runs,

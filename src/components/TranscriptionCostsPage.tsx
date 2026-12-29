@@ -112,6 +112,7 @@ export function TranscriptionCostsView({
     [result],
   );
   const rangeError = costDateError(filters.start, filters.end);
+  const missingBefore = details && retentionGap(details, filters.start);
 
   return (
     <Page
@@ -184,18 +185,22 @@ export function TranscriptionCostsView({
                 icon={ChartColumnIcon}
                 title="No cloud usage in this period"
                 description={
-                  details.entries.length > 0
-                    ? "Choose a longer period or all models."
-                    : "Transcriptions made by a cloud model appear here. Models on this Mac cost nothing."
+                  missingBefore
+                    ? retentionText(missingBefore, details.entry_limit)
+                    : details.entries.length > 0
+                      ? "Choose a longer period or all models."
+                      : "Transcriptions made by a cloud model appear here. Models on this Mac cost nothing."
                 }
                 action={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => onQueryChange(defaultCostQuery())}
-                  >
-                    Reset filters
-                  </Button>
+                  details.entries.length > 0 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => onQueryChange(defaultCostQuery())}
+                    >
+                      Reset filters
+                    </Button>
+                  ) : null
                 }
               />
             ) : (
@@ -203,7 +208,7 @@ export function TranscriptionCostsView({
                 <Overview
                   total={result.total}
                   period={formatCostRange(filters.start, filters.end)}
-                  missingBefore={retentionGap(details, filters.start)}
+                  missingBefore={missingBefore}
                   entryLimit={details.entry_limit}
                 />
                 <TranscriptionCostCharts
@@ -215,7 +220,7 @@ export function TranscriptionCostsView({
                   modelLabel={(id) => formatModelLabel(id, models)}
                 />
                 <CostsByPeriod
-                  key={JSON.stringify(filters)}
+                  resetKey={JSON.stringify(filters)}
                   buckets={result.buckets}
                   granularity={filters.granularity}
                 />
@@ -250,6 +255,10 @@ function retentionGap(
     start <= oldest
     ? oldest
     : null;
+}
+
+function retentionText(missingBefore: string, entryLimit: number): string {
+  return `This Mac keeps the latest ${entryLimit.toLocaleString()} records. Usage before ${formatCostRange(missingBefore, missingBefore)} may be missing.`;
 }
 
 function Overview({
@@ -295,11 +304,7 @@ function Overview({
           </Warning>
         ) : null}
         {missingBefore ? (
-          <Warning>
-            This Mac keeps the latest {entryLimit.toLocaleString()} records.
-            Usage before {formatCostRange(missingBefore, missingBefore)} may be
-            missing.
-          </Warning>
+          <Warning>{retentionText(missingBefore, entryLimit)}</Warning>
         ) : null}
       </ul>
     </section>

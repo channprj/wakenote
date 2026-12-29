@@ -28,6 +28,7 @@ export const integrationsEntries: readonly SettingEntry[] = [
   {
     label: "Text processing model",
     keywords: "translation prompt openrouter llm 번역 모델",
+    fallback: "Text processing provider",
   },
   {
     label: "Summary provider",
@@ -40,6 +41,7 @@ export const integrationsEntries: readonly SettingEntry[] = [
   {
     label: "OpenRouter report model",
     keywords: "llm summary 요약 보고서 모델",
+    fallback: "Summary provider",
   },
   {
     label: "Maximum report rounds",
