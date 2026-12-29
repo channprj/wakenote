@@ -1,0 +1,509 @@
+import {
+  AudioLinesIcon,
+  EyeIcon,
+  EyeOffIcon,
+  MessagesSquareIcon,
+  MicIcon,
+  SearchIcon,
+  Settings2Icon,
+  UploadIcon,
+} from "lucide-react";
+import {
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { HiddenToggle } from "@/components/HiddenToggle";
+import type { ListVisibilityMode } from "@/components/ListVisibilityToolbar";
+import { Page } from "@/components/shell/Page";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconButton } from "@/components/ui/icon-button";
+import { Input } from "@/components/ui/input";
+import { SelectionBar } from "@/components/ui/selection-bar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import { groupMeetingsByDay, searchMeetings } from "@/lib/meeting-days";
+import {
+  canStartMeetingTranscription,
+  isMeetingActive,
+} from "@/lib/meeting-progress";
+import {
+  formatModelLabel,
+  groupModelsByLocation,
+  meetingTranscriptionModels,
+  resolveMeetingModelId,
+} from "@/lib/models";
+import { localDateKey } from "@/lib/transcription-costs";
+import type { MeetingSummary, ModelDescriptor } from "@/lib/types";
+import {
+  ActiveMeetingRow,
+  type MeetingActions,
+  MeetingRow,
+} from "./MeetingRow";
+import { RecordingNoticeBar, RecordingPanel } from "./RecordingPanel";
+import type { useManualRecording } from "./use-manual-recording";
+import type { LiveMeeting } from "./use-meetings";
+
+/** A list shorter than this is faster to read than to search. */
+const SEARCHABLE_FROM = 12;
+
+export interface MeetingListProps extends Omit<MeetingActions, "onSelect"> {
+  /** Meetings in the current mode, or null while they load. */
+  meetings: MeetingSummary[] | null;
+  loadFailed: boolean;
+  liveById: Record<string, LiveMeeting>;
+  canceling: ReadonlySet<string>;
+  mode: ListVisibilityMode;
+  hiddenCount: number;
+  selection: ReadonlySet<string>;
+  models: ModelDescriptor[];
+  meetingModelId: string;
+  selectedModelId: string;
+  recorder: ReturnType<typeof useManualRecording>;
+  importing: boolean;
+  query: string;
+  /** Where the list was scrolled to, kept while a meeting is open. */
+  scrollTop: RefObject<number>;
+  onReload: () => void;
+  onImport: () => void;
+  onQueryChange: (query: string) => void;
+  onModeChange: (mode: ListVisibilityMode) => void;
+  onSelectionChange: (selection: ReadonlySet<string>) => void;
+  onTranscribeSelected: (meetings: MeetingSummary[]) => void;
+  onMeetingModelChange: (modelId: string) => void;
+}
+
+export function MeetingList({
+  meetings,
+  loadFailed,
+  liveById,
+  canceling,
+  mode,
+  hiddenCount,
+  selection,
+  models,
+  meetingModelId,
+  selectedModelId,
+  recorder,
+  importing,
+  query,
+  scrollTop,
+  onReload,
+  onImport,
+  onQueryChange,
+  onModeChange,
+  onSelectionChange,
+  onTranscribeSelected,
+  onMeetingModelChange,
+  ...actions
+}: MeetingListProps) {
+  const today = localDateKey(new Date());
+  const hidden = mode === "hidden";
+  const searchable = (meetings?.length ?? 0) >= SEARCHABLE_FROM;
+  const shown = useMemo(
+    () => searchMeetings(meetings ?? [], searchable ? query : "", today),
+    [meetings, query, searchable, today],
+  );
+  const active = shown.filter((meeting) => isMeetingActive(meeting.status));
+  const days = useMemo(
+    () =>
+      groupMeetingsByDay(
+        shown.filter((meeting) => !isMeetingActive(meeting.status)),
+        today,
+      ),
+    [shown, today],
+  );
+  const order = useMemo(
+    () => [
+      ...shown.filter((meeting) => isMeetingActive(meeting.status)),
+      ...days.flatMap((day) => day.meetings),
+    ],
+    [days, shown],
+  );
+
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    body.scrollTop = scrollTop.current;
+    return () => {
+      scrollTop.current = body.scrollTop;
+    };
+  }, [scrollTop]);
+
+  // Rows are memoized, so the handler they get must not change with the
+  // selection it reads.
+  const select = useSelection(order, selection, onSelectionChange);
+  const selecting = selection.size > 0;
+  useEffect(() => {
+    if (!selecting) return;
+    const clear = (event: KeyboardEvent) => {
+      // Menus and dialogs prevent the default when they close on Escape.
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        onSelectionChange(new Set());
+      }
+    };
+    window.addEventListener("keydown", clear);
+    return () => window.removeEventListener("keydown", clear);
+  }, [onSelectionChange, selecting]);
+
+  const selectedMeetings = order.filter((meeting) => selection.has(meeting.id));
+  const ready = selectedMeetings.filter((meeting) =>
+    canStartMeetingTranscription(meeting.status),
+  );
+  const { recording, busy: recorderBusy } = recorder;
+
+  return (
+    <Page
+      slot="meetings"
+      title="Meetings"
+      bodyRef={bodyRef}
+      actions={
+        <>
+          <HiddenToggle
+            mode={mode}
+            hiddenCount={hiddenCount}
+            onModeChange={onModeChange}
+          />
+          <DefaultModelMenu
+            models={models}
+            value={resolveMeetingModelId(
+              meetingModelId,
+              selectedModelId,
+              models,
+            )}
+            onChange={onMeetingModelChange}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            disabled={importing}
+            title="Import an MP3, M4A, or WAV file"
+            onClick={onImport}
+          >
+            {importing ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <UploadIcon data-icon="inline-start" />
+            )}
+            Import audio
+          </Button>
+          {recording ? null : (
+            <Button
+              type="button"
+              disabled={recorderBusy}
+              title="Record the microphone and system audio for up to 5 hours"
+              onClick={() => void recorder.start()}
+            >
+              {recorderBusy ? (
+                <Spinner data-icon="inline-start" />
+              ) : (
+                <MicIcon data-icon="inline-start" />
+              )}
+              Record meeting
+            </Button>
+          )}
+        </>
+      }
+      toolbar={
+        searchable ? (
+          <div className="relative">
+            <SearchIcon
+              aria-hidden="true"
+              className="absolute top-2 left-2.5 size-4 text-muted-foreground"
+            />
+            <Input
+              type="search"
+              aria-label="Search meetings"
+              placeholder="Search by title, file, or date"
+              value={query}
+              className="pl-8"
+              onChange={(event) => onQueryChange(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape" || !query) return;
+                event.preventDefault();
+                onQueryChange("");
+              }}
+            />
+          </div>
+        ) : undefined
+      }
+      floating={
+        selecting ? (
+          <SelectionBar
+            count={selection.size}
+            onClear={() => onSelectionChange(new Set())}
+          >
+            {selection.size < order.length ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  onSelectionChange(new Set(order.map(({ id }) => id)))
+                }
+              >
+                Select all
+              </Button>
+            ) : null}
+            {ready.length > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => onTranscribeSelected(ready)}
+              >
+                <AudioLinesIcon data-icon="inline-start" />
+                Transcribe{" "}
+                {ready.length === 1 ? "1 meeting" : `${ready.length} meetings`}
+              </Button>
+            ) : (
+              <span className="px-2 text-xs text-muted-foreground">
+                Already transcribed or running
+              </span>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => actions.onSetHidden([...selection], !hidden)}
+            >
+              {hidden ? (
+                <EyeIcon data-icon="inline-start" />
+              ) : (
+                <EyeOffIcon data-icon="inline-start" />
+              )}
+              {hidden ? "Restore" : "Hide"}
+            </Button>
+          </SelectionBar>
+        ) : undefined
+      }
+    >
+      {recording ? (
+        <RecordingPanel
+          status={recorder.status}
+          busy={recorderBusy}
+          onStop={() => void recorder.stop()}
+        />
+      ) : recorder.notice ? (
+        <RecordingNoticeBar
+          notice={recorder.notice}
+          onOpen={actions.onOpen}
+          onDismiss={recorder.dismissNotice}
+        />
+      ) : null}
+
+      {meetings === null ? (
+        loadFailed ? (
+          <EmptyState
+            title="Meetings could not be loaded"
+            description="The save folder may be unavailable."
+            action={
+              <Button type="button" variant="outline" onClick={onReload}>
+                Try again
+              </Button>
+            }
+          />
+        ) : (
+          <LoadingRows />
+        )
+      ) : meetings.length === 0 ? (
+        hidden ? (
+          <EmptyState
+            icon={EyeOffIcon}
+            title="No hidden meetings"
+            description="Meetings you hide from the list appear here. Their files stay on disk."
+          />
+        ) : (
+          <EmptyState
+            icon={MessagesSquareIcon}
+            title={
+              hiddenCount > 0 ? "Every meeting is hidden" : "No meetings yet"
+            }
+            description="Record the microphone and system audio together, or import a recording you already have. Meetings and their transcripts appear here."
+          />
+        )
+      ) : order.length === 0 ? (
+        <EmptyState
+          icon={SearchIcon}
+          title="No meetings match"
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onQueryChange("")}
+            >
+              Clear search
+            </Button>
+          }
+        />
+      ) : (
+        <div className="flex flex-col gap-7">
+          {active.length > 0 ? (
+            <Section title="In progress">
+              {active.map((meeting) => (
+                <ActiveMeetingRow
+                  key={meeting.id}
+                  meeting={meeting}
+                  live={liveById[meeting.id]}
+                  canceling={canceling.has(meeting.id)}
+                  hidden={hidden}
+                  selected={selection.has(meeting.id)}
+                  selecting={selecting}
+                  onSelect={select}
+                  {...actions}
+                />
+              ))}
+            </Section>
+          ) : null}
+          {days.map((day) => (
+            <Section
+              key={day.day}
+              title={day.heading.title}
+              detail={day.heading.detail}
+            >
+              {day.meetings.map((meeting) => (
+                <MeetingRow
+                  key={meeting.id}
+                  meeting={meeting}
+                  modelLabel={formatModelLabel(meeting.model_id, models)}
+                  hidden={hidden}
+                  selected={selection.has(meeting.id)}
+                  selecting={selecting}
+                  onSelect={select}
+                  {...actions}
+                />
+              ))}
+            </Section>
+          ))}
+        </div>
+      )}
+    </Page>
+  );
+}
+
+/** Toggles one row, or everything between it and the last one with Shift. */
+function useSelection(
+  order: readonly MeetingSummary[],
+  selection: ReadonlySet<string>,
+  onChange: (selection: ReadonlySet<string>) => void,
+): MeetingActions["onSelect"] {
+  const latest = useRef({ order, selection, onChange });
+  latest.current = { order, selection, onChange };
+  const anchor = useRef<string | null>(null);
+  const [select] = useState(() => (id: string, extend: boolean) => {
+    const { order, selection, onChange } = latest.current;
+    const next = new Set(selection);
+    const position = (target: string | null) =>
+      order.findIndex((meeting) => meeting.id === target);
+    const from = position(anchor.current);
+    if (extend && selection.size > 0 && from >= 0) {
+      const to = position(id);
+      for (const meeting of order.slice(
+        Math.min(from, to),
+        Math.max(from, to) + 1,
+      )) {
+        next.add(meeting.id);
+      }
+    } else if (!next.delete(id)) {
+      next.add(id);
+    }
+    anchor.current = id;
+    onChange(next);
+  });
+  return select;
+}
+
+function Section({
+  title,
+  detail,
+  children,
+}: {
+  title: string;
+  detail?: string | null;
+  children: React.ReactNode;
+}) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId}>
+      <h2 id={headingId} className="mb-1.5 text-sm font-semibold">
+        {title}
+        {detail ? (
+          <span className="ml-2 font-normal text-muted-foreground">
+            {detail}
+          </span>
+        ) : null}
+      </h2>
+      <ul>{children}</ul>
+    </section>
+  );
+}
+
+function LoadingRows() {
+  return (
+    <div role="status" aria-label="Loading meetings">
+      <Skeleton className="mb-3 h-5 w-32" />
+      {["w-64", "w-48", "w-72"].map((width) => (
+        <div key={width} className="flex h-14 items-center gap-3">
+          <Skeleton className="size-4" />
+          <div className="flex flex-col gap-1.5">
+            <Skeleton className={`h-3.5 ${width}`} />
+            <Skeleton className="h-3 w-40" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function DefaultModelMenu({
+  models,
+  value,
+  onChange,
+}: {
+  models: ModelDescriptor[];
+  value: string;
+  onChange: (modelId: string) => void;
+}) {
+  const groups = groupModelsByLocation(meetingTranscriptionModels(models));
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton label="Default model for meetings" size="icon">
+          <Settings2Icon />
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-auto min-w-60">
+        <DropdownMenuLabel>Default model for meetings</DropdownMenuLabel>
+        {groups.length === 0 ? (
+          <p className="max-w-60 px-2 pb-2 text-xs text-muted-foreground">
+            No model can transcribe meetings yet. Download one or add an API key
+            in Settings.
+          </p>
+        ) : (
+          <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
+            {groups.flatMap((group) =>
+              group.models.map((model) => (
+                <DropdownMenuRadioItem key={model.id} value={model.id}>
+                  {model.display_name}
+                </DropdownMenuRadioItem>
+              )),
+            )}
+          </DropdownMenuRadioGroup>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

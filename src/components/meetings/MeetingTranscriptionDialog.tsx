@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2Icon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import { ModelSelectGroups } from "@/components/ModelSelectGroups";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,24 +12,36 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import {
   meetingTranscriptionModels,
   modelSupportsMultipleLanguageHints,
 } from "@/lib/models";
-import { LanguageHintsControl } from "@/components/LanguageHintsControl";
-import { DEFAULT_TRANSCRIPTION_LANGUAGE_HINTS } from "@/lib/transcription-languages";
+import {
+  DEFAULT_TRANSCRIPTION_LANGUAGE_HINTS,
+  TRANSCRIPTION_LANGUAGE_OPTIONS,
+} from "@/lib/transcription-languages";
 import type {
   MeetingTranscriptionRequest,
   ModelDescriptor,
   TranscriptionLanguage,
 } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 export interface MeetingTranscriptionDialogProps {
   open: boolean;
@@ -39,282 +51,400 @@ export interface MeetingTranscriptionDialogProps {
   initialLanguage: TranscriptionLanguage;
   initialLanguageHints?: TranscriptionLanguage[];
   targetCount: number;
-  busy: boolean;
+  /** Title of the meeting when there is only one. */
+  targetTitle?: string;
+  /** Finished parts that a new transcription throws away. */
+  savedParts?: number;
   error?: string | null;
-  onSubmit(request: MeetingTranscriptionRequest): Promise<boolean> | boolean;
-}
-
-function resolveInitialModelId(
-  initialModelId: string,
-  models: ModelDescriptor[],
-): string {
-  return models.some((model) => model.id === initialModelId)
-    ? initialModelId
-    : (models[0]?.id ?? "");
+  onSubmit(request: MeetingTranscriptionRequest): Promise<boolean>;
 }
 
 export function MeetingTranscriptionDialog({
   open,
   onOpenChange,
+  ...form
+}: MeetingTranscriptionDialogProps) {
+  const [submitting, setSubmitting] = useState(false);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!submitting) onOpenChange(next);
+      }}
+    >
+      <DialogContent className="max-w-md">
+        <TranscriptionForm
+          {...form}
+          submitting={submitting}
+          onCancel={() => onOpenChange(false)}
+          onSubmit={async (request) => {
+            setSubmitting(true);
+            try {
+              const started = await form.onSubmit(request);
+              if (started) onOpenChange(false);
+              return started;
+            } finally {
+              setSubmitting(false);
+            }
+          }}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Mounted only while the dialog is open, so every opening starts fresh. */
+function TranscriptionForm({
   models,
   initialModelId,
   initialLanguage,
   initialLanguageHints = DEFAULT_TRANSCRIPTION_LANGUAGE_HINTS,
   targetCount,
-  busy,
-  error = null,
+  targetTitle,
+  savedParts = 0,
+  error,
+  submitting,
+  onCancel,
   onSubmit,
-}: MeetingTranscriptionDialogProps) {
+}: Omit<MeetingTranscriptionDialogProps, "open" | "onOpenChange"> & {
+  submitting: boolean;
+  onCancel: () => void;
+}) {
   const meetingModels = useMemo(
     () => meetingTranscriptionModels(models),
     [models],
   );
-  const resolvedInitialModelId = resolveInitialModelId(
-    initialModelId,
-    meetingModels,
-  );
-  const [modelId, setModelId] = useState(resolvedInitialModelId);
-  const [language, setLanguage] =
-    useState<TranscriptionLanguage>(initialLanguage);
+  const [modelId, setModelId] = useState(initialModelId);
+  const [language, setLanguage] = useState(initialLanguage);
   const [languageHints, setLanguageHints] = useState(initialLanguageHints);
-  const [streamingEnabled, setStreamingEnabled] = useState(false);
-  const [speakerSeparationEnabled, setSpeakerSeparationEnabled] =
-    useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const wasOpenRef = useRef(false);
+  const [streaming, setStreaming] = useState(false);
+  const [speakerLabels, setSpeakerLabels] = useState(false);
+  const modelFieldId = useId();
+  const languageFieldId = useId();
 
-  useEffect(() => {
-    if (!open) {
-      wasOpenRef.current = false;
-      return;
-    }
-    if (wasOpenRef.current) {
-      return;
-    }
-    wasOpenRef.current = true;
-    const initialModel = meetingModels.find(
-      (model) => model.id === resolvedInitialModelId,
-    );
-    setModelId(resolvedInitialModelId);
-    setLanguage(initialLanguage);
-    setLanguageHints(initialLanguageHints);
-    setStreamingEnabled(initialModel?.capabilities.streaming === "required");
-    setSpeakerSeparationEnabled(false);
-  }, [
-    initialLanguage,
-    initialLanguageHints,
-    meetingModels,
-    open,
-    resolvedInitialModelId,
-  ]);
-
-  const selectedModel = meetingModels.find((model) => model.id === modelId);
-  const streamingRequired =
-    selectedModel?.capabilities.streaming === "required";
-  const streamingAvailable =
-    selectedModel?.capabilities.streaming === "optional" || streamingRequired;
-  const speakerSeparationAvailable =
-    selectedModel?.capabilities.diarization ?? false;
-  const active = busy || submitting;
-
-  useEffect(() => {
-    if (!open || selectedModel || meetingModels.length === 0) {
-      return;
-    }
-    const fallbackModel =
-      meetingModels.find((model) => model.id === resolvedInitialModelId) ??
-      meetingModels[0];
-    setModelId(fallbackModel.id);
-    setStreamingEnabled(fallbackModel.capabilities.streaming === "required");
-    setSpeakerSeparationEnabled(false);
-  }, [meetingModels, open, resolvedInitialModelId, selectedModel]);
-
-  const changeModel = (nextModelId: string) => {
-    setModelId(nextModelId);
-    const next = meetingModels.find((model) => model.id === nextModelId);
-    if (next?.capabilities.streaming === "required") {
-      setStreamingEnabled(true);
-    } else if (next?.capabilities.streaming === "unsupported") {
-      setStreamingEnabled(false);
-    }
-    if (!next?.capabilities.diarization) {
-      setSpeakerSeparationEnabled(false);
-    }
-  };
-
-  const submit = async () => {
-    if (!selectedModel || active) {
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const succeeded = await onSubmit({
-        model_id: selectedModel.id,
-        language,
-        ...(modelSupportsMultipleLanguageHints(selectedModel.id)
-          ? { language_hints: languageHints }
-          : {}),
-        streaming_enabled: streamingRequired || streamingEnabled,
-        speaker_separation_enabled:
-          speakerSeparationAvailable && speakerSeparationEnabled,
-      });
-      if (succeeded) {
-        onOpenChange(false);
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const plural = targetCount !== 1;
+  // A model can disappear while the dialog is open. Its options go with it.
+  const chosen = meetingModels.find((model) => model.id === modelId);
+  const model =
+    chosen ??
+    meetingModels.find((candidate) => candidate.id === initialModelId) ??
+    meetingModels[0];
+  const capabilities = model?.capabilities;
+  const streamingOn =
+    capabilities?.streaming === "required" ||
+    (capabilities?.streaming === "optional" && Boolean(chosen) && streaming);
+  const speakerLabelsOn =
+    Boolean(capabilities?.diarization) && Boolean(chosen) && speakerLabels;
+  const speakerModel = meetingModels.find(
+    (candidate) => candidate.capabilities.diarization,
+  );
+  const severalLanguages =
+    model !== undefined && modelSupportsMultipleLanguageHints(model.id);
+  const many = targetCount !== 1;
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (!active || nextOpen) {
-          onOpenChange(nextOpen);
-        }
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {plural
-              ? `Transcribe ${targetCount} meetings`
-              : "Transcribe saved meeting"}
-          </DialogTitle>
-          <DialogDescription>
-            {plural
-              ? "These settings apply to every ready meeting in this selection. Each meeting keeps its own progress and transcript."
-              : "Choose a meeting-capable model. Processing starts only after you confirm."}
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <DialogHeader className="pr-8">
+        <DialogTitle>
+          {many ? `Transcribe ${targetCount} meetings` : "Transcribe meeting"}
+        </DialogTitle>
+        <DialogDescription className="line-clamp-2 overflow-wrap-anywhere">
+          {many
+            ? "They run one after another with the same settings."
+            : targetTitle}
+        </DialogDescription>
+      </DialogHeader>
+      <div className="-mx-1 flex min-w-0 flex-col gap-4 overflow-y-auto px-1 pb-1">
         {error ? (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}
-        <div className="meeting-transcription-options">
-          <label>
-            <span>Model</span>
-            <Select
-              value={modelId}
-              onValueChange={changeModel}
-              disabled={active}
+        {model ? (
+          <>
+            <Field
+              id={modelFieldId}
+              label="Model"
+              hint={
+                model.offline
+                  ? "Runs on this Mac."
+                  : `Sends the audio to ${providerName(model)}.`
+              }
             >
-              <SelectTrigger
-                size="sm"
-                className="w-full"
-                aria-label="Meeting transcription model"
-              >
-                <SelectValue placeholder="Choose a model" />
-              </SelectTrigger>
-              <SelectContent>
-                <ModelSelectGroups models={meetingModels} />
-              </SelectContent>
-            </Select>
-          </label>
-          {modelSupportsMultipleLanguageHints(modelId) ? (
-            <LanguageHintsControl
-              label="Meeting transcription language hints"
-              description="Start with your shared Soniox hints, or choose different languages for this transcription."
-              value={languageHints}
-              onChange={setLanguageHints}
-              disabled={active}
-            />
-          ) : (
-            <label>
-              <span>Language</span>
               <Select
-                value={language}
-                onValueChange={(value) =>
-                  setLanguage(value as TranscriptionLanguage)
-                }
-                disabled={active}
+                value={model.id}
+                onValueChange={setModelId}
+                disabled={submitting}
               >
-                <SelectTrigger
-                  size="sm"
-                  className="w-full"
-                  aria-label="Meeting transcription language"
-                >
+                <SelectTrigger id={modelFieldId} className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="auto">Auto detect</SelectItem>
-                  <SelectItem value="ko">Korean</SelectItem>
-                  <SelectItem value="en">English</SelectItem>
-                  <SelectItem value="ja">Japanese</SelectItem>
-                  <SelectItem value="zh">Chinese</SelectItem>
-                  <SelectItem value="es">Spanish</SelectItem>
-                  <SelectItem value="fr">French</SelectItem>
-                  <SelectItem value="de">German</SelectItem>
+                  <ModelSelectGroups models={meetingModels} />
                 </SelectContent>
               </Select>
-            </label>
-          )}
-          <label className="meeting-transcription-option">
-            <span>
-              <strong>Streaming</strong>
-              <small>
-                {streamingRequired
-                  ? "Required by this model"
-                  : streamingAvailable
-                    ? "Receive partial results while each part is processed"
-                    : "Not supported by this model"}
-              </small>
-            </span>
-            <Switch
-              size="sm"
-              aria-label="Streaming"
-              checked={streamingRequired || streamingEnabled}
-              disabled={active || !streamingAvailable || streamingRequired}
-              onCheckedChange={setStreamingEnabled}
-            />
-          </label>
-          <label className="meeting-transcription-option">
-            <span>
-              <strong>Speaker separation</strong>
-              <small>
-                {speakerSeparationAvailable
-                  ? selectedModel?.offline
-                    ? "Available on this on-device model"
-                    : "Label speaker turns within each processed part"
-                  : "Not supported by this model"}
-              </small>
-            </span>
-            <Switch
-              size="sm"
-              aria-label="Speaker separation"
-              checked={speakerSeparationAvailable && speakerSeparationEnabled}
-              disabled={active || !speakerSeparationAvailable}
-              onCheckedChange={setSpeakerSeparationEnabled}
-            />
-          </label>
-        </div>
-        <DialogFooter>
+            </Field>
+            <Field
+              id={languageFieldId}
+              label={severalLanguages ? "Expected languages" : "Language"}
+              hint={
+                severalLanguages
+                  ? "Other languages are still recognized."
+                  : undefined
+              }
+            >
+              {severalLanguages ? (
+                <ExpectedLanguages
+                  id={languageFieldId}
+                  value={languageHints}
+                  disabled={submitting}
+                  onChange={setLanguageHints}
+                />
+              ) : (
+                <Select
+                  value={language}
+                  onValueChange={(value) =>
+                    setLanguage(value as TranscriptionLanguage)
+                  }
+                  disabled={submitting}
+                >
+                  <SelectTrigger id={languageFieldId} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">Detect automatically</SelectItem>
+                    {TRANSCRIPTION_LANGUAGE_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
+            <MoreOptions>
+              <Option
+                label="Speaker labels"
+                description="Marks who is speaking with a letter. Letters start over in each part of the recording."
+                checked={speakerLabelsOn}
+                disabled={submitting}
+                fixed={
+                  capabilities?.diarization
+                    ? null
+                    : speakerModel
+                      ? `Needs ${speakerModel.display_name}`
+                      : "Not available with this model"
+                }
+                onCheckedChange={setSpeakerLabels}
+              />
+              <Option
+                label="Streaming"
+                description="The model sends text while it works instead of after each part."
+                checked={streamingOn}
+                disabled={submitting}
+                fixed={
+                  capabilities?.streaming === "required"
+                    ? "Always on with this model"
+                    : capabilities?.streaming === "optional"
+                      ? null
+                      : "Not available with this model"
+                }
+                onCheckedChange={setStreaming}
+              />
+            </MoreOptions>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground prose-text">
+            No model can transcribe meetings yet. Download one or add an API key
+            in Settings, then come back.
+          </p>
+        )}
+        {savedParts > 0 ? (
+          <p className="text-xs text-warning prose-text">
+            {savedParts === 1
+              ? "This replaces the part that is already transcribed."
+              : `This replaces the ${savedParts} parts that are already transcribed.`}
+          </p>
+        ) : null}
+      </div>
+      <DialogFooter>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={submitting}
+          onClick={onCancel}
+        >
+          Cancel
+        </Button>
+        {model ? (
           <Button
             type="button"
-            variant="outline"
-            disabled={active}
-            onClick={() => onOpenChange(false)}
+            disabled={submitting}
+            onClick={() =>
+              void onSubmit({
+                model_id: model.id,
+                language,
+                ...(severalLanguages ? { language_hints: languageHints } : {}),
+                streaming_enabled: streamingOn,
+                speaker_separation_enabled: speakerLabelsOn,
+              })
+            }
           >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            disabled={!selectedModel || active || targetCount === 0}
-            onClick={() => void submit()}
-          >
-            {active ? (
-              <Loader2Icon data-icon="inline-start" className="meeting-spin" />
-            ) : null}
-            {plural
+            {submitting ? <Spinner data-icon="inline-start" /> : null}
+            {many
               ? `Start ${targetCount} transcriptions`
               : "Start transcription"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        ) : null}
+      </DialogFooter>
+    </>
+  );
+}
+
+function providerName(model: ModelDescriptor): string {
+  const [provider, rest] = model.display_name.split(" · ");
+  return rest ? provider : "its provider";
+}
+
+function Field({
+  id,
+  label,
+  hint,
+  children,
+}: {
+  id: string;
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </label>
+      {children}
+      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+    </div>
+  );
+}
+
+function ExpectedLanguages({
+  id,
+  value,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  value: TranscriptionLanguage[];
+  disabled: boolean;
+  onChange: (languages: TranscriptionLanguage[]) => void;
+}) {
+  const names = TRANSCRIPTION_LANGUAGE_OPTIONS.filter((option) =>
+    value.includes(option.value),
+  ).map((option) => option.label);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          id={id}
+          type="button"
+          variant="outline"
+          disabled={disabled}
+          className="w-full min-w-0 justify-between font-normal"
+        >
+          <span className="truncate">
+            {names.join(", ") || "Detect automatically"}
+          </span>
+          <ChevronDownIcon className="text-muted-foreground" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent>
+        {TRANSCRIPTION_LANGUAGE_OPTIONS.map((option) => (
+          <DropdownMenuCheckboxItem
+            key={option.value}
+            checked={value.includes(option.value)}
+            onSelect={(event) => event.preventDefault()}
+            onCheckedChange={(checked) =>
+              onChange(
+                checked
+                  ? [...value, option.value]
+                  : value.filter((language) => language !== option.value),
+              )
+            }
+          >
+            {option.label}
+          </DropdownMenuCheckboxItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => onChange([])}>
+          Detect automatically
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function MoreOptions({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const contentId = useId();
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={contentId}
+        onClick={() => setOpen((current) => !current)}
+        className="-ml-1 flex h-7 items-center gap-1 rounded-md pr-2 pl-0.5 text-sm font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        <ChevronRightIcon
+          aria-hidden="true"
+          className={cn(
+            "size-4 transition-transform duration-180 ease-out-soft",
+            open && "rotate-90",
+          )}
+        />
+        More options
+      </button>
+      <div id={contentId} data-open={open} className="disclosure">
+        <div inert={!open} className="min-h-0 overflow-hidden">
+          <div className="divide-y pt-1">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Option({
+  label,
+  description,
+  checked,
+  disabled,
+  fixed,
+  onCheckedChange,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  disabled: boolean;
+  /** Why the choice cannot be changed. It takes the place of the switch. */
+  fixed: string | null;
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex min-h-12 items-center gap-6 py-2.5">
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium">{label}</div>
+        <p className="text-xs text-muted-foreground prose-text">
+          {fixed ?? description}
+        </p>
+      </div>
+      {fixed ? null : (
+        <Switch
+          aria-label={label}
+          checked={checked}
+          disabled={disabled}
+          onCheckedChange={onCheckedChange}
+        />
+      )}
+    </div>
   );
 }

@@ -5,11 +5,18 @@
  * clock formatting, status presentation) is unit-testable in isolation.
  */
 
-import type { StatusTone } from "./status-summary";
-import type { MeetingPhase, MeetingStatus } from "./types";
+import type {
+  MeetingPhase,
+  MeetingProgressPayload,
+  MeetingStatus,
+  MeetingSummary,
+} from "./types";
 
 /** Overall progress as an integer 0..100, by audio time processed. */
-export function progressPercent(processedMs: number, durationMs: number): number {
+export function progressPercent(
+  processedMs: number,
+  durationMs: number,
+): number {
   if (durationMs <= 0) {
     return 0;
   }
@@ -33,22 +40,27 @@ export function formatClock(ms: number): string {
   return `${minutes}:${pad(seconds)}`;
 }
 
-/** Human ETA like `about 11m 20s` / `about 45s`, or `—` when unknown. */
-export function formatEta(etaMs: number): string {
+/** Length in words, such as `1 hr 8 min`, `58 min`, or `42 sec`. */
+export function formatDuration(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 60_000) {
+    return `${Math.max(0, Math.round((ms || 0) / 1000))} sec`;
+  }
+  const minutes = Math.round(ms / 60_000);
+  const hours = Math.floor(minutes / 60);
+  if (hours === 0) {
+    return `${minutes} min`;
+  }
+  return minutes % 60 === 0 ? `${hours} hr` : `${hours} hr ${minutes % 60} min`;
+}
+
+/** Remaining time such as `about 11 min left`, or null when unknown. */
+export function formatEta(etaMs: number): string | null {
   if (!Number.isFinite(etaMs) || etaMs <= 0) {
-    return "—";
+    return null;
   }
-  const totalSeconds = Math.round(etaMs / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  if (hours > 0) {
-    return `about ${hours}h ${minutes}m`;
-  }
-  if (minutes > 0) {
-    return `about ${minutes}m ${seconds}s`;
-  }
-  return `about ${seconds}s`;
+  return etaMs < 60_000
+    ? "less than a minute left"
+    : `about ${formatDuration(etaMs)} left`;
 }
 
 const PHASE_LABELS: Record<MeetingPhase, string> = {
@@ -63,7 +75,7 @@ export function meetingPhaseLabel(phase: MeetingPhase | null | undefined) {
 }
 
 const STATUS_LABELS: Record<MeetingStatus, string> = {
-  recorded: "Recorded",
+  recorded: "Not transcribed",
   pending: "Queued",
   processing: "Transcribing",
   completed: "Completed",
@@ -75,29 +87,69 @@ export function meetingStatusLabel(status: MeetingStatus): string {
   return STATUS_LABELS[status] ?? status;
 }
 
-const STATUS_TONES: Record<MeetingStatus, StatusTone> = {
-  recorded: "neutral",
-  pending: "warning",
-  processing: "primary",
-  completed: "success",
-  failed: "danger",
-  canceled: "warning",
-};
-
-export function meetingStatusTone(status: MeetingStatus): StatusTone {
-  return STATUS_TONES[status] ?? "neutral";
-}
-
 export function isMeetingActive(status: MeetingStatus): boolean {
   return status === "pending" || status === "processing";
 }
 
-/** A saved meeting can start a new immutable transcription request. */
+/** A saved meeting can start a new transcription, which replaces its saved text. */
 export function canStartMeetingTranscription(status: MeetingStatus): boolean {
   return status === "recorded" || status === "failed" || status === "canceled";
 }
 
 /** A meeting can be resumed when it stopped before finishing all segments. */
 export function canResumeMeeting(status: MeetingStatus): boolean {
-  return status === "pending" || status === "failed" || status === "canceled";
+  return status === "failed" || status === "canceled";
+}
+
+/** Newest progress of a running meeting and when it arrived. */
+export interface LiveMeetingProgress {
+  payload: MeetingProgressPayload;
+  receivedAtMs: number;
+}
+
+export interface MeetingRunState {
+  queued: boolean;
+  stage: string;
+  percent: number;
+  /** Such as `part 5 of 12`; null before the recording is split. */
+  part: string | null;
+  /** Remaining time when known, otherwise how long the work has run. */
+  time: string | null;
+}
+
+/** What a queued or running transcription shows at `nowMs`. */
+export function meetingRunState(
+  meeting: MeetingSummary,
+  live: LiveMeetingProgress | undefined,
+  nowMs: number,
+): MeetingRunState {
+  const progress = live?.payload ?? meeting.progress;
+  if (!live && meeting.status === "pending") {
+    return {
+      queued: true,
+      stage: "Queued",
+      percent: 0,
+      part: null,
+      time: null,
+    };
+  }
+  const reportedAtMs = live?.receivedAtMs ?? Date.parse(meeting.updated_at);
+  const sinceReport = Math.max(0, nowMs - reportedAtMs) || 0;
+  const total = progress.segments_total;
+  const eta = (live?.payload.eta_ms ?? 0) - sinceReport;
+  return {
+    queued: false,
+    stage: meetingPhaseLabel(progress.phase),
+    percent: progressPercent(
+      progress.processed_ms,
+      live?.payload.duration_ms ?? meeting.duration_ms,
+    ),
+    part:
+      total > 0
+        ? `part ${Math.min(total, progress.segments_done + 1)} of ${total}`
+        : null,
+    time:
+      formatEta(eta) ??
+      `${formatClock(progress.elapsed_ms + sinceReport)} elapsed`,
+  };
 }
