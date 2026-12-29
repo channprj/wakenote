@@ -136,7 +136,7 @@ export const ReportRow = memo(
               disabled={cancelling || run.status === "stopping"}
               onClick={() => actions.cancel(run.run_id)}
             >
-              {run.status === "stopping" ? "Cancelling" : "Cancel"}
+              {run.status === "stopping" ? "Canceling" : "Cancel"}
             </Button>
             <ReportMenu
               entry={entry}
@@ -192,7 +192,7 @@ export function writingLabel(kind: ReportListEntry["kind"]): string {
 }
 
 export function stageLabel(run: LlmReportRunSnapshot): string {
-  if (run.status === "stopping") return "Cancelling";
+  if (run.status === "stopping") return "Canceling";
   if (run.status === "queued" || !run.stage) return "Waiting to start";
   return REPORT_STAGE_LABELS[run.stage];
 }
@@ -234,5 +234,5 @@ function RunOutcome({ run }: { run: LlmReportRunSnapshot }) {
       </>
     );
   }
-  return run.status === "cancelled" ? "Cancelled" : "Finished";
+  return run.status === "cancelled" ? "Canceled" : "Finished";
 }

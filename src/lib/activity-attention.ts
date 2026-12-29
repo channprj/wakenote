@@ -41,11 +41,7 @@ export function activityIssue(job: QueueJob): QueueJobIssue | null {
   }
 
   if (job.status === "cancelled") {
-    return legacyIssue(
-      "cancelled",
-      job.error?.trim() || "Cancelled",
-      "warning",
-    );
+    return legacyIssue("cancelled", job.error?.trim() || "Canceled", "warning");
   }
   if (job.status === "skipped") {
     return legacyIssue("skipped", job.error?.trim() || "Skipped", "warning");
@@ -135,7 +131,7 @@ const reasons: Record<QueueIssueCode, ActivityReason> = {
     title: "A file could not be read or saved",
     fix: "Check the save folder and free disk space, then retry.",
   },
-  cancelled: { title: "Cancelled", fix: null },
+  cancelled: { title: "Canceled", fix: null },
   skipped: { title: "Skipped", fix: null },
   unknown: {
     title: "The transcription failed",

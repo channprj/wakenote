@@ -47,7 +47,7 @@ export const ACTIVITY_STATUS_LABELS: Record<ActivityStatusFilter, string> = {
   running: "Running",
   completed: "Completed",
   failed: "Failed",
-  cancelled: "Cancelled",
+  cancelled: "Canceled",
   skipped: "Skipped",
   issues: "Warnings and errors",
   resolved: "Resolved",

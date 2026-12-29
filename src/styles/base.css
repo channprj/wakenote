@@ -74,6 +74,16 @@
     scroll-behavior: auto !important;
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
-    transition-property: color, background-color, border-color, opacity !important;
+    transition-property:
+      color, background-color, border-color, opacity !important;
   }
+}
+
+/* Toasts rise above the player or selection bar instead of covering it. The
+   toaster sets its offset inline, hence the priority. */
+[data-sonner-toaster] {
+  transition: bottom 240ms var(--ease-out-soft);
+}
+:root:has([data-slot="page-floating"]) [data-sonner-toaster] {
+  --offset-bottom: 88px !important;
 }

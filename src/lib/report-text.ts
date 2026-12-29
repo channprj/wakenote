@@ -121,7 +121,7 @@ export function formatPeriodExact(period: ReportPeriod): string {
   const timed = period.start && period.end;
   return new Intl.DateTimeFormat("en-US", {
     dateStyle: "medium",
-    ...(timed ? { timeStyle: "short" } : {}),
+    ...(timed ? { timeStyle: "short", hourCycle: "h23" } : {}),
   }).formatRange(
     period.start ?? new Date(`${period.startDay}T12:00:00`),
     period.end ?? new Date(`${period.endDay}T12:00:00`),
@@ -148,7 +148,10 @@ export function formatTimeOfDay(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? ""
-    : new Intl.DateTimeFormat("en-US", { timeStyle: "short" }).format(date);
+    : new Intl.DateTimeFormat("en-US", {
+        timeStyle: "short",
+        hourCycle: "h23",
+      }).format(date);
 }
 
 export const REPORT_STAGE_LABELS: Record<LlmProgressStage, string> = {
@@ -160,7 +163,7 @@ export const REPORT_STAGE_LABELS: Record<LlmProgressStage, string> = {
   completed: "Finished",
   max_iterations_reached: "Stopped at the pass limit",
   failed: "Failed",
-  cancelled: "Cancelled",
+  cancelled: "Canceled",
 };
 
 export interface ReportFailure {

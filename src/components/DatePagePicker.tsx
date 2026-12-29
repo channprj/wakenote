@@ -120,7 +120,7 @@ export function DatePagePicker({
               disabled={!selectable}
               onClick={() => onSelectDay(day)}
               type="button"
-              className="group/day flex h-11 w-10 flex-col items-center justify-center rounded-lg transition-colors outline-none not-disabled:hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-40 aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground"
+              className="group/day flex h-11 w-10 flex-col items-center justify-center rounded-lg transition-colors outline-none not-disabled:not-aria-[current=page]:hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-40 aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground"
             >
               <span className="text-2xs text-muted-foreground group-aria-[current=page]/day:text-primary-foreground">
                 {DAY_LABELS[dayOfWeek]}

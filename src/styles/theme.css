@@ -109,10 +109,12 @@
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
-  --chart-1: var(--primary);
-  --chart-2: var(--info);
-  --chart-3: var(--warning);
-  --chart-4: var(--success);
+  /* Series colors stay the same for every accent, so they can tell series
+     apart. They pass the color-blindness and 3:1 checks on both card colors. */
+  --chart-1: #3987e5;
+  --chart-2: #199e70;
+  --chart-3: #c98500;
+  --chart-4: #d55181;
   --chart-5: var(--muted-foreground);
 }
 

@@ -70,7 +70,7 @@ describe("report periods", () => {
       endDay: "2026-07-27",
     });
     expect(plain(formatPeriodExact(recorded!))).toBe(
-      "Jul 26, 2026, 9:05 AM – Jul 27, 2026, 10:00 AM",
+      "Jul 26, 2026, 09:05 – Jul 27, 2026, 10:00",
     );
     expect(parseReportPeriod("2026-07-26")).toMatchObject({
       startDay: "2026-07-26",

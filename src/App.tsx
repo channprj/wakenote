@@ -62,10 +62,8 @@ import {
 } from "./lib/permission-guidance";
 import * as backend from "./lib/tauri-client";
 import { textRoute } from "./lib/text-route";
-import {
-  formatLocalTimestamp,
-  transcriptSourceLabel,
-} from "./lib/transcript-history";
+import { formatLocalTimestamp } from "./lib/transcript-history";
+import { transcriptSource } from "./lib/transcript-reading";
 import type { TranscriptEntry } from "./lib/transcript-log";
 import type { AppSnapshot } from "./lib/types";
 import { shouldHandleFrontendHideShortcut } from "./lib/window-shortcuts";
@@ -83,7 +81,7 @@ function transcriptEntriesFromRecent(
     chunk_id: -1 - index,
     status: "final",
     text: transcript.text,
-    source_label: transcriptSourceLabel(transcript),
+    source_label: transcriptSource(transcript).label,
     started_at: transcript.recorded_at,
     recorded_at: transcript.recorded_at,
     audio_path: transcript.audio_path,

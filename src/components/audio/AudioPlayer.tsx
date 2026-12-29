@@ -222,44 +222,44 @@ export function AudioPlayer({
       </div>
       <div className="w-44 min-w-0 shrink max-[900px]:w-32">
         <div className="truncate text-sm font-medium">{title}</div>
-        {error ? (
-          <div
-            role="alert"
-            className="truncate text-xs text-destructive"
-            title={error}
-          >
-            {error}
-          </div>
-        ) : detail ? (
+        {detail ? (
           <div className="truncate text-xs text-muted-foreground">{detail}</div>
         ) : null}
       </div>
-      <WaveformSeek
-        audio={audio}
-        peaks={peaks}
-        duration={duration}
-        seconds={seconds}
-        playing={!paused}
-        onSeek={seekTo}
-      />
-      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-        {formatClock(seconds * 1000)} /{" "}
-        {duration > 0 ? formatClock(duration * 1000) : "–:––"}
-      </span>
-      <Button
-        type="button"
-        size="xs"
-        variant="ghost"
-        className="w-11 shrink-0 tabular-nums"
-        aria-label={`Playback speed ${rate}×`}
-        title="Change playback speed"
-        onClick={() => {
-          rememberedRate = RATES[(RATES.indexOf(rate) + 1) % RATES.length];
-          setRate(rememberedRate);
-        }}
-      >
-        {rate}×
-      </Button>
+      {error ? (
+        <p role="alert" className="min-w-0 flex-1 text-sm text-destructive">
+          {error}
+        </p>
+      ) : (
+        <>
+          <WaveformSeek
+            audio={audio}
+            peaks={peaks}
+            duration={duration}
+            seconds={seconds}
+            playing={!paused}
+            onSeek={seekTo}
+          />
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+            {formatClock(seconds * 1000)} /{" "}
+            {duration > 0 ? formatClock(duration * 1000) : "–:––"}
+          </span>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="w-11 shrink-0 tabular-nums"
+            aria-label={`Playback speed ${rate}×`}
+            title="Change playback speed"
+            onClick={() => {
+              rememberedRate = RATES[(RATES.indexOf(rate) + 1) % RATES.length];
+              setRate(rememberedRate);
+            }}
+          >
+            {rate}×
+          </Button>
+        </>
+      )}
       {actions}
       {onClose ? (
         <Button

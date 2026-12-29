@@ -325,6 +325,7 @@ export function seedBrowserFixtures(fixtures: DevFixtures) {
     ...browserSnapshot,
     settings: { ...browserSnapshot.settings, ...fixtures.settings },
     models: fixtures.models,
+    queue: fixtures.queue ?? browserSnapshot.queue,
     recent_transcripts: [...fixtures.transcripts].sort((left, right) =>
       right.recorded_at.localeCompare(left.recorded_at),
     ),
@@ -2217,11 +2218,6 @@ export async function trashActivityJobs(
     if (selectedJobs.length !== selectedIds.size) {
       throw new Error("One or more selected Activity items no longer exist.");
     }
-    const running = selectedJobs.find((job) => job.status === "running");
-    if (running) {
-      throw new Error(`Job ${running.id} is currently running.`);
-    }
-
     const settings = browserSnapshot.settings ?? defaultSettings();
     const queue = queueFromJobs(
       browserSnapshot.queue.jobs.filter((job) => !selectedIds.has(job.id)),
@@ -2793,6 +2789,10 @@ export async function startManualMeetingRecording(): Promise<ManualMeetingRecord
 export async function stopManualMeetingRecording(): Promise<ManualMeetingRecordingStatus> {
   if (!isTauriRuntime()) {
     browserManualMeetingStartedAt = null;
+    if (!browserMeetingDetails.has(browserManualMeetingId ?? "")) {
+      browserManualMeetingId =
+        browserMeetingDetails.keys().next().value ?? null;
+    }
     return browserManualMeetingRecordingStatus();
   }
   return invoke<ManualMeetingRecordingStatus>("stop_manual_meeting_recording");

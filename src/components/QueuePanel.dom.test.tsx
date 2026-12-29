@@ -520,7 +520,7 @@ describe("Trash", () => {
     const dialog = within(
       screen.getByRole("alertdialog", { name: "Move 3 recordings to Trash?" }),
     );
-    expect(dialog.getByText(/is cancelled first/)).toBeTruthy();
+    expect(dialog.getByText(/is canceled first/)).toBeTruthy();
     expect(onTrash).not.toHaveBeenCalled();
     await user.click(dialog.getByRole("button", { name: "Move to Trash" }));
     expect(onTrash).toHaveBeenCalledExactlyOnceWith([2, 3, 1]);

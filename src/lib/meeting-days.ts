@@ -51,7 +51,8 @@ export function searchMeetings(
 
 export function meetingTime(iso: string): string {
   return new Date(iso).toLocaleTimeString("en-US", {
-    hour: "numeric",
+    hour: "2-digit",
     minute: "2-digit",
+    hourCycle: "h23",
   });
 }

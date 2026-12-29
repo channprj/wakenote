@@ -877,7 +877,7 @@ function TrashDialog({
             {asked.length === 1 ? "it" : "them"} move to the macOS Trash
             together. You can put them back until you empty it.
             {running
-              ? " The running recording is cancelled first, and moves after its worker stops."
+              ? " The running recording is canceled first, and moves after its worker stops."
               : null}
           </AlertDialogDescription>
         </AlertDialogHeader>

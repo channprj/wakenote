@@ -111,7 +111,7 @@ const STATUS_WORDS: Record<WebhookStatus, string> = {
   succeeded: "Delivered",
   failed: "Failed",
   dropped: "Queue full",
-  cancelled: "Cancelled",
+  cancelled: "Canceled",
 };
 
 /** What came of a request, in words. The HTTP code follows when it matters. */

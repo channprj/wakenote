@@ -66,7 +66,7 @@ export function ReportRunView({
               disabled={pending || run.status === "stopping"}
               onClick={() => actions.cancel(run.run_id)}
             >
-              {run.status === "stopping" ? "Cancelling" : "Cancel"}
+              {run.status === "stopping" ? "Canceling" : "Cancel"}
             </Button>
           ) : null}
           <ReportMenu
@@ -140,7 +140,7 @@ function Unfinished({
     ? explainReportFailure(run.error)
     : run.status === "cancelled"
       ? {
-          reason: "You cancelled this report",
+          reason: "You canceled this report",
           advice: "Nothing was saved. Run it again to start over.",
         }
       : {

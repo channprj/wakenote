@@ -788,7 +788,7 @@ describe("writing a report", () => {
       screen.getByRole("button", { name: "Summary of today" }),
     );
 
-    expect(screen.getByText("You cancelled this report")).toBeTruthy();
+    expect(screen.getByText("You canceled this report")).toBeTruthy();
     expect(screen.getByText(/Another report is being written/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Run again" })).toBeNull();
 

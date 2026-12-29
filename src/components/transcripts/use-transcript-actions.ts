@@ -399,11 +399,11 @@ function reportNotice(
       ? `${label} in progress`
       : run.status === "completed"
         ? `${label} is ready`
-        : `${label} ${run.status === "cancelled" ? "was cancelled" : "failed"}`,
+        : `${label} ${run.status === "cancelled" ? "was canceled" : "failed"}`,
     detail: active
       ? [
           run.iteration > 0
-            ? `Iteration ${run.iteration} of ${run.max_iterations}`
+            ? `Pass ${run.iteration} of ${run.max_iterations}`
             : "Preparing",
           run.message,
         ].join(" · ")

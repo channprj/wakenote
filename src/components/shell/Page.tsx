@@ -75,7 +75,10 @@ export function Page({
         </div>
       </div>
       {floating ? (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 px-6 pb-5 *:pointer-events-auto">
+        <div
+          data-slot="page-floating"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-30 px-6 pb-5 *:pointer-events-auto"
+        >
           {floating}
         </div>
       ) : null}

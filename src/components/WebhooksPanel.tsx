@@ -41,7 +41,7 @@ const FILTERS: Array<{ id: WebhookFilter; label: string }> = [
   { id: "needs_retry", label: "Failed" },
   { id: "in_progress", label: "In progress" },
   { id: "succeeded", label: "Delivered" },
-  { id: "cancelled", label: "Cancelled" },
+  { id: "cancelled", label: "Canceled" },
 ];
 
 /** Keeps the screen still while the app renders for other reasons. */
@@ -397,7 +397,7 @@ const EMPTY_TITLES: Record<WebhookFilter, string> = {
   needs_retry: "No failed deliveries",
   in_progress: "Nothing is being sent right now",
   succeeded: "Nothing was delivered in the last 24 hours",
-  cancelled: "No cancelled deliveries",
+  cancelled: "No canceled deliveries",
 };
 
 function endpointHost(url: string): string {

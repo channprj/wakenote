@@ -206,7 +206,7 @@ export function ReportHistoryPanel({
     return {
       open,
       cancel: (runId) =>
-        void withRun(runId, "The report could not be cancelled", async () => {
+        void withRun(runId, "The report could not be canceled", async () => {
           await cancelLlmReport(runId);
         }),
       runAgain: (runId) =>

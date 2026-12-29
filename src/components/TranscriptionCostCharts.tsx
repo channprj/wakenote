@@ -26,15 +26,13 @@ import {
 } from "@/lib/transcription-costs";
 import { Segmented } from "./Segmented";
 
-// One color per provider, whatever is filtered. The theme's chart tokens follow
-// the accent and the status colors, so they cannot tell providers apart. These
-// four pass the color-blindness and 3:1 contrast checks on both card colors.
+// One color per provider, whatever is filtered.
 const PROVIDER_COLORS: Record<string, string> = {
-  OpenAI: "#3987e5",
-  Soniox: "#199e70",
-  OpenRouter: "#c98500",
+  OpenAI: "var(--chart-1)",
+  Soniox: "var(--chart-2)",
+  OpenRouter: "var(--chart-3)",
 };
-const OTHER_COLOR = "#d55181";
+const OTHER_COLOR = "var(--chart-4)";
 
 export function providerColor(provider: string): string {
   return Object.hasOwn(PROVIDER_COLORS, provider)
