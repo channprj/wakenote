@@ -1,5 +1,7 @@
 :root {
   color-scheme: dark;
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-soft: cubic-bezier(0.4, 0, 1, 1);
 }
 
 html,
@@ -32,14 +34,8 @@ body {
   align-items: center;
   justify-content: center;
   width: fit-content;
-  max-width: min(
-    var(--overlay-caption-max-width, 720px),
-    calc(100vw - 24px)
-  );
-  min-height: min(
-    var(--overlay-caption-min-height, 58px),
-    calc(100vh - 16px)
-  );
+  max-width: min(var(--overlay-caption-max-width, 720px), calc(100vw - 24px));
+  min-height: min(var(--overlay-caption-min-height, 58px), calc(100vh - 16px));
   max-height: min(
     var(--overlay-caption-max-height, 1000px),
     calc(100vh - 16px)
@@ -53,7 +49,9 @@ body {
     var(--overlay-caption-background-rgb, 0 0 0) /
       var(--overlay-caption-background-alpha, 0.82)
   );
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.34);
+  /* The window ends 8px above and below the caption. */
+  box-shadow: 0 2px 6px
+    rgb(0 0 0 / calc(0.34 * var(--overlay-caption-background-alpha, 0.82)));
   box-sizing: border-box;
 }
 
@@ -85,97 +83,221 @@ body {
   max-height: calc(1.25em * 3);
   overflow: hidden;
   text-align: center;
-  text-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.9),
-    0 0 18px rgba(0, 0, 0, 0.55);
+  /* Unlike text-shadow, the filter is not cut off at the clipped box. */
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.8))
+    drop-shadow(0 0 9px rgb(0 0 0 / 0.5));
 }
 
+/* The dictation window is 248x76. The capsule leaves 20px above and below, so
+   the shadow must end within that. */
 .overlay-dictation {
-  --dictation-accent: #34d399;
+  --capsule-radius: 18px;
+  --foreground-rgb: 255 255 255;
+  --recording: oklch(0.82 var(--accent-chroma, 0.1) var(--accent-hue, 188));
+  --alert: #f97770;
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  width: fit-content;
-  min-width: 190px;
-  max-width: calc(100vw - 24px);
-  height: 44px;
-  padding: 0 12px;
-  border: 1px solid rgb(var(--dictation-foreground-rgb, 255 255 255) / 0.15);
-  border-radius: 999px;
+  width: 100%;
+  min-height: 36px;
+  color: rgb(var(--foreground-rgb));
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+  /* Outlines the text when the background is set to be nearly transparent. */
+  text-shadow:
+    0 0 1px rgb(var(--dictation-background-rgb)),
+    0 0 4px rgb(var(--dictation-background-rgb));
+  animation: dictation-in 220ms var(--ease-out-soft) backwards;
+  transition:
+    opacity 140ms var(--ease-in-soft),
+    transform 140ms var(--ease-in-soft);
+}
+
+.overlay-dictation[data-tone="light"] {
+  --foreground-rgb: 0 0 0;
+  --recording: oklch(0.51 var(--accent-chroma, 0.1) var(--accent-hue, 188));
+  --alert: #c92324;
+}
+
+.overlay-dictation[data-leaving] {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
+/* The accents of src/styles/theme.css. */
+[data-accent="blue"] {
+  --accent-hue: 255;
+  --accent-chroma: 0.14;
+}
+[data-accent="violet"] {
+  --accent-hue: 295;
+  --accent-chroma: 0.14;
+}
+[data-accent="pink"] {
+  --accent-hue: 355;
+  --accent-chroma: 0.15;
+}
+[data-accent="orange"] {
+  --accent-hue: 55;
+  --accent-chroma: 0.12;
+}
+[data-accent="graphite"] {
+  --accent-hue: 240;
+  --accent-chroma: 0.008;
+}
+
+/* Each half clips a pill that reaches past the middle, so moving the pills
+   changes the width without stretching the round ends. */
+.overlay-dictation__half {
+  position: absolute;
+  top: -20px;
+  bottom: -20px;
+  width: 50%;
+  overflow: hidden;
+}
+
+.overlay-dictation__half[data-side="left"] {
+  left: 0;
+}
+
+.overlay-dictation__half[data-side="right"] {
+  right: 0;
+}
+
+.overlay-dictation__half::before {
+  content: "";
+  position: absolute;
+  top: 20px;
+  bottom: 20px;
+  width: 160px;
+  border: 1px solid rgb(var(--foreground-rgb) / 0.16);
+  border-radius: var(--capsule-radius);
   background: rgb(
-    var(--dictation-background-rgb, 0 0 0) /
-      var(--dictation-background-opacity, 0.88)
+    var(--dictation-background-rgb) / var(--dictation-background-opacity)
   );
-  color: rgb(var(--dictation-foreground-rgb, 255 255 255));
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
+  background-clip: padding-box;
+  box-shadow: 0 3px 12px
+    rgb(0 0 0 / calc(0.28 * var(--dictation-background-opacity)));
   box-sizing: border-box;
-  animation: dictation-capsule-in 160ms ease-out both;
 }
 
-.overlay-dictation[data-dictation-state="transcribing"] {
-  --dictation-accent: #f59e0b;
+.overlay-dictation__half[data-side="left"]::before {
+  left: 100%;
+  transform: translateX(calc(var(--capsule-width, 0px) / -2));
 }
 
-.overlay-dictation[data-dictation-state="error"] {
-  --dictation-accent: #ef4444;
+.overlay-dictation__half[data-side="right"]::before {
+  right: 100%;
+  transform: translateX(calc(var(--capsule-width, 0px) / 2));
 }
 
-.overlay-dictation__dot {
-  width: 8px;
-  height: 8px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--dictation-accent);
-  box-shadow: 0 0 12px
-    color-mix(in srgb, var(--dictation-accent) 72%, transparent);
+.overlay-dictation__content {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  max-width: 232px;
+  margin-left: 50%;
+  padding: 8px 14px;
+  box-sizing: border-box;
+  transform: translateX(calc(var(--capsule-width, 0px) / -2));
 }
 
-.overlay-dictation__waveform {
+.overlay-dictation[data-morph] .overlay-dictation__half::before,
+.overlay-dictation[data-morph] .overlay-dictation__content {
+  transition: transform 220ms var(--ease-out-soft);
+}
+
+.overlay-dictation__meter {
+  flex: none;
+  color: var(--recording);
+  filter: drop-shadow(0 0 1px rgb(var(--dictation-background-rgb)));
+  transition: opacity 180ms var(--ease-out-soft);
+}
+
+.overlay-dictation[data-state="recording"]
+  .overlay-dictation__meter:not([data-hearing]) {
+  opacity: 0.45;
+}
+
+.overlay-dictation__labels {
+  position: relative;
+  min-width: 0;
+}
+
+.overlay-dictation__label {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 3px;
-  height: 26px;
+  gap: 8px;
+  white-space: nowrap;
+  animation: label-in 180ms 40ms var(--ease-out-soft) backwards;
 }
 
-.overlay-dictation__waveform i {
-  display: block;
-  width: 3px;
-  height: calc(4px + var(--level) * 20px);
-  min-height: 4px;
-  max-height: 24px;
-  border-radius: 999px;
-  background: rgb(var(--dictation-foreground-rgb, 255 255 255) / 0.92);
-  transition: height 70ms linear;
+.overlay-dictation__label[data-previous] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  transition: opacity 90ms linear;
+}
+
+/* An error drops the bars, which moves the labels to the left edge. What fades
+   out stays where it was. */
+.overlay-dictation[data-state="error"] .overlay-dictation__meter {
+  position: absolute;
+  margin-left: 3px;
+  opacity: 0;
+}
+
+.overlay-dictation[data-state="error"]
+  .overlay-dictation__label[data-previous] {
+  left: 65px;
 }
 
 .overlay-dictation__elapsed {
-  min-width: 36px;
-  color: rgb(var(--dictation-foreground-rgb, 255 255 255) / 0.78);
-  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
-  font-size: 12px;
+  color: rgb(var(--foreground-rgb) / 0.86);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  text-align: right;
 }
 
-.overlay-dictation__message {
-  color: rgb(var(--dictation-foreground-rgb, 255 255 255) / 0.9);
-  font-size: 13px;
-  font-weight: 590;
-  letter-spacing: -0.01em;
+.overlay-dictation__hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.overlay-dictation[data-state="error"] .overlay-dictation__content {
+  padding-left: 11px;
+}
+
+.overlay-dictation__alert {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-right: -1px;
+  color: var(--alert);
+}
+
+/* The padding keeps the outline of the text inside the clipped box. */
+.overlay-dictation__alert + .overlay-dictation__message {
+  display: -webkit-box;
+  min-width: 0;
+  margin: -2px;
+  padding: 2px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.overlay-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
-}
-
-.overlay-dictation__spinner {
-  width: 12px;
-  height: 12px;
-  flex: 0 0 auto;
-  border: 2px solid rgba(245, 158, 11, 0.28);
-  border-top-color: var(--dictation-accent);
-  border-radius: 50%;
-  animation: dictation-spinner 700ms linear infinite;
 }
 
 @keyframes subtitle-fade-in {
@@ -222,31 +344,23 @@ body {
   }
 }
 
-@keyframes dictation-capsule-in {
+@keyframes dictation-in {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(-2px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: scale(0.92);
   }
 }
 
-@keyframes dictation-spinner {
-  to {
-    transform: rotate(360deg);
+@keyframes label-in {
+  from {
+    opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .overlay-caption,
-  .overlay-dictation,
-  .overlay-dictation__spinner {
-    animation: none;
-  }
-
-  .overlay-dictation__waveform i {
-    transition: none;
+  *,
+  *::before {
+    animation: none !important;
+    transition: none !important;
   }
 }

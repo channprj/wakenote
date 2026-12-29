@@ -1,0 +1,220 @@
+import { CircleAlertIcon } from "lucide-react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from "react";
+import { rememberedAppearance } from "@/lib/appearance";
+import {
+  type LevelMeter,
+  METER_HEIGHT,
+  METER_WIDTH,
+  type MeterMode,
+} from "./level-meter";
+import type { DictationView } from "./overlay-state";
+
+/** A microphone usually opens sooner, so most recordings never say it. */
+const SLOW_START_MS = 400;
+
+function formatElapsed(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function Elapsed({
+  startedAt,
+  running,
+}: {
+  startedAt: number;
+  running: boolean;
+}) {
+  const elapsedMs = () => Math.max(0, performance.now() - startedAt);
+  const [seconds, setSeconds] = useState(() => Math.floor(elapsedMs() / 1_000));
+  useEffect(() => {
+    if (!running) return;
+    let timer = 0;
+    const tick = () => {
+      const elapsed = elapsedMs();
+      setSeconds(Math.floor(elapsed / 1_000));
+      timer = window.setTimeout(tick, 1_000 - (elapsed % 1_000));
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [startedAt, running]);
+  return (
+    <span className="overlay-dictation__elapsed">{formatElapsed(seconds)}</span>
+  );
+}
+
+/** What the moving bars do not already say, such as a missing microphone. */
+function recordingHint(message: string | null): string | null {
+  if (!message || message === "Listening…" || message === "Starting…") {
+    return null;
+  }
+  return message.replace(/^Listening · /, "");
+}
+
+function useSlowStart({ state, message }: DictationView): boolean {
+  const starting = state === "recording" && message === "Starting…";
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!starting) return;
+    const timer = window.setTimeout(() => setSlow(true), SLOW_START_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [starting]);
+  return starting && slow;
+}
+
+interface Label {
+  id: string;
+  render: (current: boolean) => ReactNode;
+}
+
+function labelFor(dictation: DictationView, slowStart: boolean): Label {
+  const { state, message, startedAt, leaving } = dictation;
+  if (state === "error") {
+    const text = message ?? "Dictation failed";
+    return {
+      id: `error ${text}`,
+      render: () => (
+        <>
+          <CircleAlertIcon
+            className="overlay-dictation__alert"
+            aria-hidden="true"
+          />
+          <span className="overlay-dictation__message">{text}</span>
+        </>
+      ),
+    };
+  }
+  if (state === "transcribing" || slowStart) {
+    const text = message ?? "Transcribing…";
+    return {
+      id: `${state} ${text}`,
+      render: () => <span className="overlay-dictation__message">{text}</span>,
+    };
+  }
+  const hint = recordingHint(message);
+  return {
+    id: `recording ${hint ?? ""}`,
+    render: (current) => (
+      <>
+        <span className="overlay-sr-only">{message ?? "Listening…"}</span>
+        {hint ? (
+          <span className="overlay-dictation__hint" aria-hidden="true">
+            {hint}
+          </span>
+        ) : null}
+        <span aria-hidden="true">
+          <Elapsed startedAt={startedAt} running={current && !leaving} />
+        </span>
+      </>
+    ),
+  };
+}
+
+/**
+ * The capsule is drawn as two halves that slide apart, so its width can follow
+ * the content with transforms alone.
+ */
+function followContentWidth(content: HTMLElement | null) {
+  if (!content) return;
+  const observer = new ResizeObserver(() => {
+    const capsule = content.parentElement;
+    if (!capsule) return;
+    const width = 2 * Math.ceil(content.offsetWidth / 2);
+    if (capsule.style.getPropertyValue("--capsule-width")) {
+      capsule.dataset.morph = "";
+    }
+    capsule.style.setProperty("--capsule-width", `${width}px`);
+  });
+  observer.observe(content);
+  return () => observer.disconnect();
+}
+
+function capsuleVariables(style: DictationView["style"]): CSSProperties {
+  const light = style.background_color === "#ffffff";
+  const opacity = Math.max(
+    0,
+    Math.min(100, Math.round(style.background_opacity)),
+  );
+  return {
+    "--dictation-background-rgb": light ? "255 255 255" : "0 0 0",
+    "--dictation-background-opacity": `${opacity / 100}`,
+  } as CSSProperties;
+}
+
+function meterMode({ state, leaving }: DictationView): MeterMode {
+  if (leaving || state === "error") return "still";
+  return state === "recording" ? "live" : "busy";
+}
+
+export function DictationCapsule({
+  dictation,
+  meter,
+}: {
+  dictation: DictationView;
+  meter: LevelMeter;
+}) {
+  const { state, style, leaving } = dictation;
+  const [accent] = useState(() => rememberedAppearance().accent);
+  const label = labelFor(dictation, useSlowStart(dictation));
+
+  // The label before this one stays mounted, transparent, until the next
+  // change, so it can fade out without a timer.
+  const [labels, setLabels] = useState({
+    current: label,
+    previous: null as Label | null,
+  });
+  if (labels.current.id !== label.id) {
+    setLabels({ current: label, previous: labels.current });
+  }
+  const { previous } = labels;
+
+  const mode = meterMode(dictation);
+  const tone = style.background_color === "#ffffff" ? "light" : "dark";
+  useLayoutEffect(() => meter.show(mode), [meter, mode, tone]);
+
+  return (
+    <div
+      className="overlay-dictation"
+      data-state={state}
+      data-tone={tone}
+      data-accent={accent}
+      data-leaving={leaving || undefined}
+      role="status"
+      aria-live={state === "error" ? "assertive" : "polite"}
+      style={capsuleVariables(style)}
+    >
+      <span className="overlay-dictation__half" data-side="left" />
+      <span className="overlay-dictation__half" data-side="right" />
+      <div className="overlay-dictation__content" ref={followContentWidth}>
+        <canvas
+          ref={meter.attach}
+          className="overlay-dictation__meter"
+          style={{ width: METER_WIDTH, height: METER_HEIGHT }}
+          aria-hidden="true"
+        />
+        <span className="overlay-dictation__labels">
+          {previous ? (
+            <span
+              key={previous.id}
+              className="overlay-dictation__label"
+              data-previous=""
+              aria-hidden="true"
+            >
+              {previous.render(false)}
+            </span>
+          ) : null}
+          <span key={label.id} className="overlay-dictation__label">
+            {label.render(true)}
+          </span>
+        </span>
+      </div>
+    </div>
+  );
+}
