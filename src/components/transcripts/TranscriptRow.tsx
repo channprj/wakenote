@@ -97,10 +97,10 @@ export const TranscriptRow = memo(function TranscriptRow({
         startsPassage && "not-first:mt-7",
         "hover:bg-accent has-[[aria-expanded=true]]:bg-accent",
         menuOpen && "bg-accent",
-        playback && "bg-primary/10 hover:bg-primary/12",
+        playback && "bg-foreground/6 hover:bg-foreground/8",
         selected &&
           // Neighbouring selected rows of a passage read as one block.
-          "bg-foreground/6 hover:bg-foreground/8 has-[+[data-selected=true][data-passage=false]]:rounded-b-none [[data-selected=true]+&[data-passage=false]]:rounded-t-none",
+          "bg-primary/10 hover:bg-primary/14 has-[[aria-expanded=true]]:bg-primary/14 has-[+[data-selected=true][data-passage=false]]:rounded-b-none [[data-selected=true]+&[data-passage=false]]:rounded-t-none",
       )}
     >
       <div

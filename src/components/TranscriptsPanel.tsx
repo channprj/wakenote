@@ -59,6 +59,16 @@ export function TranscriptsPanel({
   const visibility = useListVisibility();
   const { days, entriesByDay, refreshDay, refreshDays } = archive;
 
+  const trash = async (entries: readonly RecentTranscript[]) => {
+    const removed = await actions.moveToTrash(entries);
+    if (removed.size > 0) {
+      onTrashed?.(
+        entries.filter((entry) => removed.has(entry.transcript_path)),
+      );
+    }
+    return removed;
+  };
+
   useTranscriptEvents({
     onSaved: (recordedAt, audioPath) => {
       const day = transcriptDayFromRecordingReference(recordedAt, audioPath);
@@ -215,7 +225,8 @@ export function TranscriptsPanel({
           hidden,
         )
       }
-      onTrash={actions.moveToTrash}
+      onTrash={trash}
+      onOpenCapture={onOpenCapture}
     />
   );
 }

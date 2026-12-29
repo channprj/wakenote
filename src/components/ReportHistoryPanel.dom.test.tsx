@@ -164,7 +164,7 @@ async function renderPanel(
 const row = (title: string | RegExp) =>
   screen.getByRole("button", { name: title }).closest("li")!;
 const openMenu = async (scope = within(document.body)) => {
-  await userEvent.click(scope.getByRole("button", { name: "More actions" }));
+  await userEvent.click(scope.getByRole("button", { name: /^More actions/ }));
 };
 
 beforeEach(() => {
@@ -329,6 +329,61 @@ describe("report list", () => {
     expect(screen.getByRole("button", { name: "Standup notes" })).toBeTruthy();
   });
 
+  it("finds what a row and its heading show, and nothing else", async () => {
+    reports = [
+      report("a", "# Standup notes", {
+        created_at: new Date(2026, 6, 25, 9).toISOString(),
+        date_range: "2026-06-12",
+      }),
+    ];
+    runs = [
+      run("live"),
+      run("stopped", {
+        kind: "summary",
+        status: "cancelled",
+        stage: "cancelled",
+        message: "Stopped",
+        created_at: new Date(2026, 6, 26, 8).toISOString(),
+      }),
+    ];
+    await renderPanel();
+    await screen.findByRole("button", { name: "Standup notes" });
+    const find = screen.getByRole("searchbox", { name: "Find reports" });
+    const found = async (query: string) => {
+      await userEvent.clear(find);
+      await userEvent.type(find, query);
+      return [...document.querySelectorAll<HTMLElement>("[data-key]")].map(
+        (item) => item.dataset.key,
+      );
+    };
+
+    expect(await found("summary of jun 12")).toEqual(["report:a"]);
+    expect(await found("saturday july 25")).toEqual(["report:a"]);
+    expect(await found("yesterday")).toEqual(["run:stopped"]);
+    expect(await found("sunday")).toEqual(["run:stopped"]);
+    expect(await found("canceled")).toEqual(["run:stopped"]);
+    expect(await found("in progress")).toEqual(["run:live"]);
+    expect(await found("monday")).toEqual([]);
+  });
+
+  it("names the list its filter tabs control, also when nothing matches", async () => {
+    reports = [report("a", "# Standup notes")];
+    await renderPanel();
+
+    const list = screen.getByRole("tabpanel", { name: "Reports" });
+    for (const tab of screen.getAllByRole("tab")) {
+      expect(tab.getAttribute("aria-controls")).toBe(list.id);
+    }
+    await userEvent.click(
+      screen.getByRole("tab", { name: "Detailed reports" }),
+    );
+    expect(
+      within(screen.getByRole("tabpanel", { name: "Reports" })).getByText(
+        "No detailed reports here",
+      ),
+    ).toBeTruthy();
+  });
+
   it("offers the first report when there is none", async () => {
     await renderPanel();
 
@@ -380,7 +435,9 @@ describe("hiding reports", () => {
     await screen.findByRole("button", { name: "Roadmap" });
 
     await userEvent.click(
-      within(row("Roadmap")).getByRole("button", { name: "Hide from list" }),
+      within(row("Roadmap")).getByRole("button", {
+        name: "Hide Roadmap from the list",
+      }),
     );
     expect(await screen.findByText("Report hidden")).toBeTruthy();
     expect(screen.getByText("The file stays on disk.")).toBeTruthy();
@@ -683,6 +740,46 @@ describe("reading a report", () => {
 
     expect(await screen.findByText("Every report is hidden")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+  });
+});
+
+describe("opening with a link", () => {
+  it("shows the report a run wrote, and its row after going back", async () => {
+    reports = [report("a", "# Standup notes\n\nWe ship Friday.")];
+    runs = [run("made-a", { status: "completed", report_id: "a" })];
+    await renderPanel({ initialRunId: "made-a" });
+
+    expect(await screen.findByText("We ship Friday.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Reports" }));
+    expect(document.activeElement?.textContent).toBe("Standup notes");
+  });
+
+  it("follows a run that is still writing", async () => {
+    runs = [run("live")];
+    await renderPanel({ initialRunId: "live" });
+
+    expect(
+      await screen.findByRole("heading", { name: "Writing a detailed report" }),
+    ).toBeTruthy();
+  });
+
+  it("shows the list when the run is unknown", async () => {
+    reports = [report("a", "# Standup notes")];
+    await renderPanel({ initialRunId: "gone" });
+
+    expect(
+      await screen.findByRole("button", { name: "Standup notes" }),
+    ).toBeTruthy();
+  });
+
+  it("starts with the form for a new report", async () => {
+    await renderPanel({ initiallyComposing: true });
+
+    expect(
+      await screen.findByRole("button", { name: "Write summary" }),
+    ).toBeTruthy();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 

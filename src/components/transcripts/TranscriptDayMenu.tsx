@@ -64,7 +64,7 @@ export function TranscriptDayMenu({
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
-          size="icon-sm"
+          size="icon"
           variant="ghost"
           aria-label="More day actions"
         >

@@ -106,6 +106,7 @@ import { Skeleton } from "./ui/skeleton";
 type Entries = readonly RecentTranscript[];
 type EntriesByDay = ReadonlyMap<string, RecentTranscript[]>;
 
+const HIDDEN_TOAST = "transcripts-hidden";
 const NO_ENTRIES: RecentTranscript[] = [];
 const NO_LABELS: Readonly<Record<string, string>> = {};
 const TYPING_TARGETS =
@@ -154,6 +155,7 @@ export interface TranscriptsViewProps {
   onSetHidden: (entries: Entries, hidden: boolean) => Promise<boolean>;
   /** Resolves to the transcript paths that were moved. */
   onTrash: (entries: Entries) => Promise<ReadonlySet<string>>;
+  onOpenCapture?: () => void;
 }
 
 /** One day of transcripts, set for reading. */
@@ -188,6 +190,7 @@ export function TranscriptsView({
   onOpenFolder,
   onSetHidden,
   onTrash,
+  onOpenCapture,
 }: TranscriptsViewProps) {
   const todayDay = formatLocalDay(today);
   const [chosenDay, setChosenDay] = useState(() => {
@@ -235,6 +238,9 @@ export function TranscriptsView({
   useEffect(() => {
     onOpenDay?.(day);
   }, [onOpenDay, day]);
+
+  // Undo acts on this page's list, so the offer ends with the page.
+  useEffect(() => () => void toast.dismiss(HIDDEN_TOAST), []);
 
   const availableDays = useMemo(
     () =>
@@ -383,6 +389,7 @@ export function TranscriptsView({
         ? "Transcript hidden"
         : `${targets.length} transcripts hidden`,
       {
+        id: HIDDEN_TOAST,
         description: "The files stay on your Mac.",
         action: {
           label: "Undo",
@@ -552,6 +559,7 @@ export function TranscriptsView({
         onShowHidden={() => setMode("hidden")}
         onShowAllSources={() => chooseSource(ALL_SOURCES)}
         onShowToday={() => chooseDay(todayDay)}
+        onOpenCapture={onOpenCapture}
       />
     );
   }
@@ -575,6 +583,7 @@ export function TranscriptsView({
           <>
             {entries.length > 0 ? (
               <CopyButton
+                size="default"
                 label={filtered || hiddenList ? "Copy shown" : "Copy day"}
                 text={() => formatTranscriptsForCopy(entries, sourceLabels)}
               />
@@ -613,7 +622,7 @@ export function TranscriptsView({
         }
         toolbar={
           <>
-            <div className="flex items-center gap-x-5 gap-y-2 max-[900px]:flex-wrap">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               <div className="-ml-1.5 shrink-0">
                 <DatePagePicker
                   activeDay={day}
@@ -627,7 +636,7 @@ export function TranscriptsView({
                   onNextWeek={() => setViewWeekStart(addDays(weekStart, 7))}
                 />
               </div>
-              <div className="flex min-w-0 flex-1 items-center justify-end gap-2 max-[900px]:basis-full">
+              <div className="flex min-w-0 flex-auto items-center justify-end gap-2">
                 <FindField
                   inputRef={findRef}
                   query={query}
@@ -832,10 +841,12 @@ export function TranscriptsView({
                 aria-label="Transcripts"
                 data-selecting={selectedCount > 0}
                 className="group/list [overflow-anchor:none]"
-                onPointerDownCapture={() => {
+                onPointerDownCapture={(event) => {
                   // Opening a menu makes macOS select the word under the pointer,
                   // so only text that was selected before counts.
-                  textWasSelected.current = hasSelectedText();
+                  const row = (event.target as Element).closest("[data-path]");
+                  textWasSelected.current =
+                    row !== null && hasSelectedText(row);
                 }}
                 onContextMenuCapture={(event) => {
                   const row = (event.target as Element).closest<HTMLElement>(
@@ -926,8 +937,11 @@ export function TranscriptsView({
   );
 }
 
-function hasSelectedText(): boolean {
-  return window.getSelection()?.isCollapsed === false;
+/** Text is selected, at least partly inside `node` when one is given. */
+function hasSelectedText(node?: Element): boolean {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed) return false;
+  return !node || selection.getRangeAt(0).intersectsNode(node);
 }
 
 function playerTitle(
@@ -969,6 +983,7 @@ function EmptyDay({
   onShowHidden,
   onShowAllSources,
   onShowToday,
+  onOpenCapture,
 }: {
   dictations: boolean;
   hiddenList: boolean;
@@ -978,6 +993,7 @@ function EmptyDay({
   onShowHidden: () => void;
   onShowAllSources: () => void;
   onShowToday: () => void;
+  onOpenCapture?: () => void;
 }) {
   const action = (label: string, onClick: () => void) => (
     <Button variant="outline" onClick={onClick}>
@@ -1026,7 +1042,11 @@ function EmptyDay({
           ? "Start input on Capture. What you say appears here as text."
           : "Nothing was recorded, or its files were removed."
       }
-      action={isToday ? undefined : action("Go to today", onShowToday)}
+      action={
+        isToday
+          ? onOpenCapture && action("Open Capture", onOpenCapture)
+          : action("Go to today", onShowToday)
+      }
     />
   );
 }

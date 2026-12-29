@@ -27,7 +27,7 @@ export function FindField({
 }) {
   const active = query.trim() !== "";
   return (
-    <search className="flex h-7 min-w-28 flex-1 items-center rounded-md border border-input bg-card pr-0.5 pl-2 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 min-[900px]:max-w-72">
+    <search className="flex h-7 min-w-52 flex-1 items-center rounded-md border border-input bg-card pr-0.5 pl-2 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 min-[1200px]:max-w-72">
       <SearchIcon
         aria-hidden="true"
         className="size-3.5 shrink-0 text-muted-foreground"
@@ -37,7 +37,7 @@ export function FindField({
         type="text"
         value={query}
         aria-label="Find in this day"
-        placeholder="Find"
+        placeholder="Find in this day"
         autoComplete="off"
         spellCheck={false}
         onChange={(event) => onQueryChange(event.target.value)}
@@ -65,7 +65,7 @@ export function FindField({
             {!active
               ? ""
               : total === 0
-                ? "No matches"
+                ? "Not on this day"
                 : `${position} of ${total}`}
           </span>
           {total > 0 ? (

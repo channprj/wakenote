@@ -7,7 +7,7 @@ import {
   RefreshCwIcon,
   SearchIcon,
 } from "lucide-react";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useId, useMemo, useRef } from "react";
 import { HiddenToggle } from "@/components/HiddenToggle";
 import { Page } from "@/components/shell/Page";
 import {
@@ -29,10 +29,14 @@ import {
   isActiveLlmReportRun,
   type ReportListEntry,
 } from "@/lib/llm-report-runs";
-import { localDay } from "@/lib/report-text";
+import { describeReport, localDay, parseReportPeriod } from "@/lib/report-text";
 import type { LlmReportKind } from "@/lib/types";
 import type { ReportActions, RunBlockers } from "./reports/actions";
-import { ReportRow, type ReportRowProps } from "./reports/ReportRow";
+import {
+  ReportRow,
+  type ReportRowProps,
+  writingLabel,
+} from "./reports/ReportRow";
 import { useEscape } from "./reports/use-escape";
 import type { ReportTitles } from "./reports/use-report-titles";
 
@@ -57,13 +61,39 @@ const KINDS = [
   { value: "detailed_report", label: "Detailed reports" },
 ] as const;
 
-/** Matches the title as well, which only the report's own text holds. */
-function matches(entry: ReportListEntry, title: string, query: string) {
-  const lower = title.toLowerCase();
+const ACTIVE_GROUP = "In progress";
+
+/** Words a row and its heading show, which the entry itself does not hold. */
+function shownWords(
+  { kind, run, report, createdAt }: ReportListEntry,
+  title: string | null,
+  today: string,
+) {
+  const active = run && isActiveLlmReportRun(run);
+  const day = dayLabel(localDay(new Date(createdAt)), today);
+  return [
+    active ? writingLabel(kind) : title,
+    describeReport(kind, parseReportPeriod((report ?? run)?.date_range), today),
+    ...(active ? [ACTIVE_GROUP] : [day.title, day.detail]),
+    run?.status === "cancelled" ? "Canceled" : null,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+}
+
+function matches(
+  entry: ReportListEntry,
+  title: string | null,
+  today: string,
+  query: string,
+) {
+  if (!query.trim()) return true;
+  const shown = shownWords(entry, title, today);
   const rest = query
     .trim()
     .split(/\s+/)
-    .filter((term) => !lower.includes(term.toLowerCase()));
+    .filter((term) => !shown.includes(term.toLowerCase()));
   return filterReportEntries([entry], rest.join(" ")).length > 0;
 }
 
@@ -101,6 +131,7 @@ export function ReportHistoryView({
   onRefresh: () => void;
   onNewReport: () => void;
 }) {
+  const listId = useId();
   const { mode, kind, query, selectedKeys } = state;
   const hidden = mode === "hidden";
   const entries = hidden ? hiddenEntries : visibleEntries;
@@ -111,9 +142,9 @@ export function ReportHistoryView({
       entries.filter(
         (entry) =>
           (kind === "all" || entry.kind === kind) &&
-          matches(entry, ownTitle(entry, titles) ?? "", query),
+          matches(entry, ownTitle(entry, titles), today, query),
       ),
-    [entries, kind, query, titles],
+    [entries, kind, query, titles, today],
   );
   const { active, days } = useMemo(() => groupEntries(shown), [shown]);
   const selected = useMemo(
@@ -177,13 +208,18 @@ export function ReportHistoryView({
       bodyRef={bodyRef}
       actions={
         <>
-          <IconButton label="Refresh" disabled={refreshing} onClick={onRefresh}>
+          <IconButton
+            label="Refresh"
+            size="icon"
+            disabled={refreshing}
+            onClick={onRefresh}
+          >
             <RefreshCwIcon
               className={refreshing ? "animate-spin" : undefined}
             />
           </IconButton>
           {empty ? null : (
-            <Button type="button" size="sm" onClick={onNewReport}>
+            <Button type="button" onClick={onNewReport}>
               <PlusIcon data-icon="inline-start" />
               New report
             </Button>
@@ -201,7 +237,7 @@ export function ReportHistoryView({
             >
               <TabsList aria-label="Report type">
                 {KINDS.map(({ value, label }) => (
-                  <TabsTrigger key={value} value={value}>
+                  <TabsTrigger key={value} value={value} aria-controls={listId}>
                     {label}
                   </TabsTrigger>
                 ))}
@@ -291,34 +327,40 @@ export function ReportHistoryView({
         </Alert>
       ) : null}
 
-      {loading ? (
-        <ListSkeleton />
-      ) : shown.length === 0 ? (
-        error && empty ? null : (
-          <EmptyList
-            state={state}
-            onShowAll={() => patch({ query: "", kind: "all" })}
-            onNewReport={empty ? onNewReport : null}
-          />
-        )
-      ) : (
-        <div className="flex flex-col gap-6">
-          {active.length > 0 ? (
-            <ReportGroup title="In progress" detail={null}>
-              {active.map((entry) => (
-                <ReportRow key={entry.key} {...rowProps(entry)} />
-              ))}
-            </ReportGroup>
-          ) : null}
-          {days.map((day) => (
-            <ReportGroup key={day.day} {...dayLabel(day.day, today)}>
-              {day.entries.map((entry) => (
-                <ReportRow key={entry.key} {...rowProps(entry)} />
-              ))}
-            </ReportGroup>
-          ))}
-        </div>
-      )}
+      <div
+        id={listId}
+        role={empty ? undefined : "tabpanel"}
+        aria-label={empty ? undefined : "Reports"}
+      >
+        {loading ? (
+          <ListSkeleton />
+        ) : shown.length === 0 ? (
+          error && empty ? null : (
+            <EmptyList
+              state={state}
+              onShowAll={() => patch({ query: "", kind: "all" })}
+              onNewReport={empty ? onNewReport : null}
+            />
+          )
+        ) : (
+          <div className="flex flex-col gap-6">
+            {active.length > 0 ? (
+              <ReportGroup title={ACTIVE_GROUP} detail={null}>
+                {active.map((entry) => (
+                  <ReportRow key={entry.key} {...rowProps(entry)} />
+                ))}
+              </ReportGroup>
+            ) : null}
+            {days.map((day) => (
+              <ReportGroup key={day.day} {...dayLabel(day.day, today)}>
+                {day.entries.map((entry) => (
+                  <ReportRow key={entry.key} {...rowProps(entry)} />
+                ))}
+              </ReportGroup>
+            ))}
+          </div>
+        )}
+      </div>
     </Page>
   );
 }

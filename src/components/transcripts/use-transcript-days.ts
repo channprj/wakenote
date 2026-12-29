@@ -39,6 +39,8 @@ export function useTranscriptDays() {
   const [reloadingDay, setReloadingDay] = useState<string | null>(null);
   const reads = useRef(new Map<string, DayReads>());
   const disposed = useRef(false);
+  const latestEntries = useRef(entriesByDay);
+  latestEntries.current = entriesByDay;
 
   useEffect(() => {
     disposed.current = false;
@@ -132,12 +134,23 @@ export function useTranscriptDays() {
   );
 
   const removeEntries = useCallback((paths: ReadonlySet<string>) => {
+    const isRemoved = (entry: RecentTranscript) =>
+      paths.has(entry.transcript_path);
+    const known = latestEntries.current;
+    // A count above what is listed reads as files that are still in iCloud.
+    setDays((previous) =>
+      previous.map((item) => ({
+        ...item,
+        count:
+          item.count - (known.get(item.day)?.filter(isRemoved).length ?? 0),
+      })),
+    );
     setEntriesByDay(
       (previous) =>
         new Map(
           [...previous].map(([day, entries]) => [
             day,
-            entries.filter((entry) => !paths.has(entry.transcript_path)),
+            entries.filter((entry) => !isRemoved(entry)),
           ]),
         ),
     );

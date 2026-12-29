@@ -107,6 +107,20 @@ it("keeps unchanged entries, and what was read when a refresh fails", async () =
   expect(result.current.entriesByDay.get(DAY)).toHaveLength(2);
 });
 
+it("lowers the count of a day with the entries that are removed", async () => {
+  const other = { day: "2026-05-09", count: 2 };
+  vi.mocked(loadTranscriptDays).mockResolvedValue([
+    { day: DAY, count: 3 },
+    other,
+  ]);
+  const { result } = await openedDays();
+  const [one, two] = ["one", "two"].map((text) => transcript({ text }));
+  await act(async () => answers[0].resolve([one, two]));
+  act(() => result.current.removeEntries(new Set([one.transcript_path])));
+  expect(texts(result.current.entriesByDay.get(DAY))).toEqual(["two"]);
+  expect(result.current.days).toEqual([{ day: DAY, count: 2 }, other]);
+});
+
 it("starts no waiting read after it is closed", async () => {
   const { result, unmount } = await openedDays();
   await act(async () => void result.current.refreshDay(DAY));

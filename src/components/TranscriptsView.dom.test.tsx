@@ -20,7 +20,11 @@ import {
 } from "./transcripts/test-helpers";
 
 const { toast } = vi.hoisted(() => ({
-  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
+  toast: Object.assign(vi.fn(), {
+    success: vi.fn(),
+    error: vi.fn(),
+    dismiss: vi.fn(),
+  }),
 }));
 vi.mock("sonner", () => ({ toast }));
 
@@ -193,8 +197,16 @@ describe("days that show no text", () => {
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(props.onReloadDay).toHaveBeenCalledWith(DAY);
 
-    view.rerender(<TranscriptsView {...viewProps({ [DAY]: [] })} />);
+    const onOpenCapture = vi.fn();
+    view.rerender(
+      <TranscriptsView
+        {...viewProps({ [DAY]: [] })}
+        onOpenCapture={onOpenCapture}
+      />,
+    );
     expect(screen.getByText("No transcripts on this day")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Open Capture" }));
+    expect(onOpenCapture).toHaveBeenCalledOnce();
   });
 
   it("offers what iCloud still keeps, without counting hidden items", async () => {
@@ -264,7 +276,7 @@ describe("find in the day", () => {
     expect(current()).toContain("Needle 50");
 
     await user.keyboard("zzz");
-    expect(screen.getByText("No matches")).toBeTruthy();
+    expect(screen.getByText("Not on this day")).toBeTruthy();
     await user.keyboard("{Escape}");
     expect((field as HTMLInputElement).value).toBe("");
     expect(document.querySelector("mark")).toBeNull();
@@ -384,6 +396,19 @@ describe("hiding", () => {
     );
   });
 
+  it("takes the Undo offer away with the page", async () => {
+    const user = userEvent.setup();
+    const view = render(
+      <TranscriptsView {...viewProps({ [DAY]: threeEntries })} />,
+    );
+    await user.click(checkbox("18:00"));
+    await user.click(screen.getByRole("button", { name: "Hide selected" }));
+    const { id } = toast.mock.calls[0][1];
+    expect(toast.dismiss).not.toHaveBeenCalled();
+    view.unmount();
+    expect(toast.dismiss).toHaveBeenCalledWith(id);
+  });
+
   it("keeps the selection when hiding fails", async () => {
     const user = userEvent.setup();
     const props = viewProps({ [DAY]: threeEntries });
@@ -429,7 +454,9 @@ describe("menus", () => {
     await user.click(
       screen.getByRole("button", { name: "More actions for 18:00" }),
     );
-    await user.click(screen.getByRole("menuitem", { name: "Regenerate with" }));
+    await user.click(
+      screen.getByRole("menuitem", { name: "Transcribe again with" }),
+    );
     const small = await screen.findByRole("menuitem", {
       name: "Whisper Small",
     });
@@ -464,6 +491,22 @@ describe("menus", () => {
     ).toBeTruthy();
     await user.click(screen.getByRole("menuitem", { name: "Hide from list" }));
     expect(props.onSetHidden).toHaveBeenLastCalledWith([evening, noon], true);
+  });
+
+  it("leaves the menu to the system only over the selected text", () => {
+    render(<TranscriptsView {...viewProps({ [DAY]: threeEntries })} />);
+    const selected = screen.getByText("noon notes");
+    window.getSelection()?.selectAllChildren(selected);
+    const rightClick = (target: HTMLElement) => {
+      fireEvent.pointerDown(target, { button: 2 });
+      fireEvent.contextMenu(target);
+    };
+
+    rightClick(selected);
+    expect(screen.queryByRole("menu")).toBeNull();
+    rightClick(screen.getByText("evening notes"));
+    expect(screen.getByRole("menuitem", { name: "Copy text" })).toBeTruthy();
+    expect(window.getSelection()?.isCollapsed).toBe(true);
   });
 
   it("offers the day's exports, reload, and reports with reasons", async () => {
