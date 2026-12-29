@@ -407,7 +407,7 @@ function MoreOptions({ children }: { children: ReactNode }) {
         aria-expanded={open}
         aria-controls={contentId}
         onClick={() => setOpen((current) => !current)}
-        className="-ml-1 flex h-7 items-center gap-1 rounded-md pr-2 pl-0.5 text-sm font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="-ml-1 flex h-7 items-center gap-1 rounded-md pr-2 pl-0.5 text-sm font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus"
       >
         <ChevronRightIcon
           aria-hidden="true"

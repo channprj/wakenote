@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
 /** A button with only an icon. Its name is read aloud and shown as a tooltip. */
 export function IconButton({
   label,
+  tooltip = label,
   shortcut,
   side = "bottom",
   size = "icon-sm",
@@ -15,6 +16,8 @@ export function IconButton({
   ...props
 }: Omit<ComponentProps<typeof Button>, "aria-label" | "title" | "children"> & {
   label: string;
+  /** Shorter than the name, where the row already shows what the name adds. */
+  tooltip?: string;
   shortcut?: string;
   side?: ComponentProps<typeof TooltipContent>["side"];
   /** Escape closes the tooltip and goes no further, so a tooltip that offers
@@ -36,7 +39,7 @@ export function IconButton({
         </Button>
       </TooltipTrigger>
       <TooltipContent side={side} onEscapeKeyDown={onEscape}>
-        {label}
+        {tooltip}
         {shortcut ? <Kbd>{shortcut}</Kbd> : null}
       </TooltipContent>
     </Tooltip>

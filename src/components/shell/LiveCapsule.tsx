@@ -102,7 +102,7 @@ export function LiveCapsule({
           aria-label={`${state.label}. Open ${meetingRecording ? "Meetings" : "Capture"}`}
           title={state.label}
           onClick={meetingRecording ? onOpenMeetings : onOpenCapture}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-[900px]:group-data-[rail=true]/sidebar:size-6 max-[900px]:group-data-[rail=true]/sidebar:flex-none max-[900px]:group-data-[rail=true]/sidebar:justify-center"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-focus max-[900px]:group-data-[rail=true]/sidebar:size-6 max-[900px]:group-data-[rail=true]/sidebar:flex-none max-[900px]:group-data-[rail=true]/sidebar:justify-center"
         >
           <span
             aria-hidden="true"

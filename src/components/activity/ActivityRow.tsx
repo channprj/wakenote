@@ -140,7 +140,7 @@ export const ActivityRow = memo(function ActivityRow(props: ActivityRowProps) {
           data-row-toggle=""
           title={job.audio_path}
           onClick={() => actions.toggleOpen(job.id)}
-          className="-mx-1.5 -my-1 min-w-0 flex-1 self-stretch rounded-md px-1.5 py-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="-mx-1.5 -my-1 min-w-0 flex-1 self-stretch rounded-md px-1.5 py-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-focus"
         >
           {attention ? <AttentionText {...props} /> : <LineText {...props} />}
         </button>
@@ -348,6 +348,7 @@ function RowControls({
       {playable && quiet ? (
         <IconButton
           label={`${playing ? "Pause" : "Play"} ${file}`}
+          tooltip={playing ? "Pause" : "Play"}
           side="top"
           onClick={() => actions.play(job.id)}
           className={cn(

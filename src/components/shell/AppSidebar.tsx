@@ -76,7 +76,7 @@ export function AppSidebar({
         type="button"
         aria-label="Search and commands"
         onClick={onOpenCommands}
-        className="mb-3 flex h-8 shrink-0 items-center gap-2.5 rounded-md bg-foreground/5 px-2.5 text-sm text-muted-foreground transition-colors outline-none select-none hover:bg-foreground/8 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-[900px]:justify-center max-[900px]:px-0"
+        className="mb-3 flex h-8 shrink-0 items-center gap-2.5 rounded-md bg-foreground/5 px-2.5 text-sm text-muted-foreground transition-colors outline-none select-none hover:bg-foreground/8 hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus max-[900px]:justify-center max-[900px]:px-0"
       >
         <SearchIcon className="size-4 shrink-0" aria-hidden="true" />
         <span className={cn("flex-1 text-left", railHiddenClass)}>Search</span>

@@ -279,7 +279,7 @@ function Title({
       title={meeting.title}
       data-meeting-open={meeting.id}
       onClick={() => onOpen(meeting.id)}
-      className="block max-w-full truncate text-left text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+      className="block max-w-full truncate text-left text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-focus"
     >
       {meeting.title}
     </button>
@@ -295,7 +295,10 @@ function MeetingMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <IconButton label={`More actions for ${meeting.title}`}>
+        <IconButton
+          label={`More actions for ${meeting.title}`}
+          tooltip="More actions"
+        >
           <EllipsisIcon />
         </IconButton>
       </DropdownMenuTrigger>

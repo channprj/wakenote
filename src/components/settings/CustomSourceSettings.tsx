@@ -146,7 +146,11 @@ function CustomSourceRow({
           onCheckedChange={(auto_prompt) => onChange({ auto_prompt })}
         />
       </span>
-      <IconButton label={`Remove ${source.label}`} onClick={onRemove}>
+      <IconButton
+        label={`Remove ${source.label}`}
+        tooltip="Remove"
+        onClick={onRemove}
+      >
         <Trash2Icon />
       </IconButton>
     </li>

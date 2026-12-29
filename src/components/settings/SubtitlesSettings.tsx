@@ -295,7 +295,7 @@ function PositionRow({
             value={position}
             aria-label={POSITION_LABEL[position]}
             title={POSITION_LABEL[position]}
-            className="group flex h-7 w-11 rounded-md px-1.5 py-1.5 transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-[position^=bottom]:items-end"
+            className="group flex h-7 w-11 rounded-md px-1.5 py-1.5 transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-focus data-[position^=bottom]:items-end"
             data-position={position}
           >
             <span className="h-1.5 w-full rounded-full bg-foreground/22 transition-colors group-data-[state=on]:bg-primary" />
@@ -401,7 +401,7 @@ function ColorRow({
         type="color"
         aria-label={label}
         value={value}
-        className="h-7 w-10 rounded-md border border-input bg-card p-0.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-color-swatch]:rounded-[5px] [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
+        className="h-7 w-10 rounded-md border border-input bg-card p-0.5 outline-none focus-visible:ring-3 focus-visible:ring-focus [&::-webkit-color-swatch]:rounded-[5px] [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
         onChange={(event) => {
           const color = event.currentTarget.value;
           onDraft(color);

@@ -70,7 +70,7 @@ export function NavHighlight({ ref }: { ref: React.Ref<HTMLSpanElement> }) {
 }
 
 const itemClass =
-  "group/nav relative flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium text-muted-foreground transition-colors outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[active=true]:text-foreground max-[900px]:group-data-[rail=true]/sidebar:justify-center max-[900px]:group-data-[rail=true]/sidebar:px-0";
+  "group/nav relative flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium text-muted-foreground transition-colors outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus data-[active=true]:text-foreground max-[900px]:group-data-[rail=true]/sidebar:justify-center max-[900px]:group-data-[rail=true]/sidebar:px-0";
 
 /** Hidden in the icon rail; the button keeps its name through `aria-label`. */
 export const railHiddenClass =

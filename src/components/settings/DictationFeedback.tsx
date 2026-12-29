@@ -88,7 +88,7 @@ export function DictationSounds({ settings, onPatch }: FeedbackProps) {
                 value={sound}
                 // Clicking the chosen sound changes nothing but plays it again.
                 onClick={() => play(cue, sound, volume)}
-                className="min-w-20 rounded-md px-3 text-sm font-medium text-muted-foreground transition-[color,background-color,box-shadow] duration-120 outline-none not-disabled:hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-45 data-[state=checked]:bg-segment data-[state=checked]:text-foreground data-[state=checked]:shadow-raised"
+                className="min-w-20 rounded-md px-3 text-sm font-medium text-muted-foreground transition-[color,background-color,box-shadow] duration-120 outline-none not-disabled:hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-45 data-[state=checked]:bg-segment data-[state=checked]:text-foreground data-[state=checked]:shadow-raised"
               >
                 {sound === "alternative" ? alternative : "Beep"}
               </RadioGroup.Item>
@@ -177,7 +177,7 @@ export function DictationBubble({ settings, onPatch }: FeedbackProps) {
               aria-label={label}
               title={label}
               className={cn(
-                "group grid h-9 w-14 place-items-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                "group grid h-9 w-14 place-items-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-focus",
                 place,
               )}
             >

@@ -46,7 +46,7 @@ export function ReportMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <IconButton label={label} size={size}>
+        <IconButton label={label} tooltip="More actions" size={size}>
           <EllipsisIcon />
         </IconButton>
       </DropdownMenuTrigger>

@@ -75,7 +75,7 @@ export function StorageSettings({
         <SettingSwitch
           label="Don't keep audio files"
           description="Deletes a recording's audio once its transcript is saved. You cannot play it back or transcribe it again."
-          help="Recordings that fail, need review, or are reprocessed keep their audio. So do files you import."
+          help="Recordings that fail, need review, or are transcribed again keep their audio. So do files you import."
           checked={settings.discard_transcript_audio}
           onCheckedChange={(discard_transcript_audio) =>
             void actions.onPatch({ discard_transcript_audio })

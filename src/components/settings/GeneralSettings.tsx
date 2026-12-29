@@ -49,7 +49,7 @@ export function GeneralSettings({
                 aria-label={accent.label}
                 title={accent.label}
                 data-accent={accent.id}
-                className="group grid size-7 place-items-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="group grid size-7 place-items-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-focus"
               >
                 <span className="size-4.5 rounded-full bg-swatch ring-2 ring-transparent ring-offset-2 ring-offset-card transition-[box-shadow,scale] duration-120 group-hover:scale-110 group-data-[state=on]:ring-swatch" />
               </ToggleGroup.Item>

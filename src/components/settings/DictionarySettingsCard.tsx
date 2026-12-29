@@ -152,6 +152,7 @@ export function DictionarySettingsCard({
               </button>
               <IconButton
                 label={`Delete Dictionary entry ${entry.term}`}
+                tooltip="Delete"
                 className="opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
                 onClick={() => {
                   deleted.current = false;

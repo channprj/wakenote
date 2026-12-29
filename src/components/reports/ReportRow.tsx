@@ -165,6 +165,7 @@ export const ReportRow = memo(
                     ? `Restore ${title} to the list`
                     : `Hide ${title} from the list`
                 }
+                tooltip={hidden ? "Restore to list" : "Hide from list"}
                 onClick={() => void actions.setHidden([entry], !hidden)}
               >
                 {hidden ? <EyeIcon /> : <EyeOffIcon />}

@@ -373,7 +373,7 @@ export function SettingSegmented<T extends string>({
           <ToggleGroup.Item
             key={option.value}
             value={option.value}
-            className="rounded-md px-3 text-sm font-medium text-muted-foreground transition-[color,background-color,box-shadow] duration-120 outline-none not-disabled:hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-45 data-[state=on]:bg-segment data-[state=on]:text-foreground data-[state=on]:shadow-raised"
+            className="rounded-md px-3 text-sm font-medium text-muted-foreground transition-[color,background-color,box-shadow] duration-120 outline-none not-disabled:hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-45 data-[state=on]:bg-segment data-[state=on]:text-foreground data-[state=on]:shadow-raised"
           >
             {option.label}
           </ToggleGroup.Item>

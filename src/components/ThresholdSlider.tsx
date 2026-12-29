@@ -35,7 +35,7 @@ export function ThresholdSlider({
         <Slider.Thumb
           aria-label="Threshold"
           aria-valuetext={`${draft} dBFS`}
-          className="relative block h-10 w-1 rounded-full bg-foreground ring-2 ring-card transition-shadow outline-none after:absolute after:-inset-x-3 after:inset-y-0 hover:shadow-[0_0_0_5px_var(--accent)] focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="relative block h-10 w-1 rounded-full bg-foreground ring-2 ring-card transition-shadow outline-none after:absolute after:-inset-x-3 after:inset-y-0 hover:shadow-[0_0_0_5px_var(--accent)] focus-visible:ring-3 focus-visible:ring-focus"
         />
       </Slider.Root>
       <div className="relative mt-1.5 flex justify-between text-xs text-muted-foreground">

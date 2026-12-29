@@ -137,7 +137,7 @@ export function ReportComposer({
                 {REPORT_KINDS.map((entry) => (
                   <label
                     key={entry.kind}
-                    className="relative rounded-lg border p-3 transition-[background-color,border-color] hover:bg-accent has-checked:border-primary has-checked:bg-primary/8 has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+                    className="relative rounded-lg border p-3 transition-[background-color,border-color] hover:bg-accent has-checked:border-primary has-checked:bg-primary/8 has-focus-visible:ring-3 has-focus-visible:ring-focus"
                   >
                     <span className="flex items-center justify-between gap-2">
                       <span className="text-sm font-medium">{entry.label}</span>
@@ -199,7 +199,7 @@ export function ReportComposer({
                             preset.days.every((day) => selectedDays.has(day))
                           }
                           onClick={() => select(new Set(preset.days))}
-                          className="h-7 rounded-full border px-3 text-sm transition-[color,background-color,border-color] outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:bg-primary/8 aria-pressed:text-primary"
+                          className="h-7 rounded-full border px-3 text-sm transition-[color,background-color,border-color] outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-focus aria-pressed:border-primary aria-pressed:bg-primary/8 aria-pressed:text-primary"
                         >
                           {preset.label}
                         </button>

@@ -120,7 +120,7 @@ const Block = memo(function Block({
           data-start={start}
           aria-label={`Play from ${formatClock(start)}`}
           className={cn(
-            "-ml-1.5 h-[26px] self-start justify-self-start rounded-md px-1.5 text-xs text-muted-foreground tabular-nums transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+            "-ml-1.5 h-[26px] self-start justify-self-start rounded-md px-1.5 text-xs text-muted-foreground tabular-nums transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus",
             playingLine >= 0 && "text-primary",
           )}
         >

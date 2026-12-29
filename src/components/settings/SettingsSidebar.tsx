@@ -69,7 +69,7 @@ export function SettingsSidebar({
       <button
         type="button"
         onClick={onBack}
-        className="mb-3 flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-sm font-semibold transition-colors outline-none hover:bg-foreground/5 focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="mb-3 flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-sm font-semibold transition-colors outline-none hover:bg-foreground/5 focus-visible:ring-3 focus-visible:ring-focus"
       >
         <ArrowLeftIcon
           className="size-4 text-muted-foreground"
@@ -92,7 +92,7 @@ export function SettingsSidebar({
             value={query}
             onValueChange={setQuery}
             placeholder="Search settings"
-            className="h-8 w-full rounded-md bg-foreground/5 pr-8 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="h-8 w-full rounded-md bg-foreground/5 pr-8 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-focus"
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;
               if (event.key === "Escape" && searching) {

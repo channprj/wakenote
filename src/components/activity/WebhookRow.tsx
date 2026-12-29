@@ -102,7 +102,7 @@ export const WebhookRow = memo(function WebhookRow({
           aria-expanded={open}
           aria-controls={open ? detailsId : undefined}
           onClick={() => onToggleOpen(id)}
-          className="-mx-1.5 flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-md px-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="-mx-1.5 flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-md px-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-focus"
         >
           <time
             dateTime={new Date(entry.created_at_ms).toISOString()}

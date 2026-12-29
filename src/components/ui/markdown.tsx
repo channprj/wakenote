@@ -31,7 +31,7 @@ const TYPOGRAPHY = [
 ];
 
 const TABLE = cn(
-  "my-5 overflow-x-auto wrap-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+  "my-5 overflow-x-auto wrap-normal outline-none focus-visible:ring-2 focus-visible:ring-focus",
   "[&_:is(th,td)]:border-b [&_:is(th,td)]:pr-6 [&_:is(th,td)]:pl-0 [&_:is(th,td):last-child]:pr-0",
   "[&_th]:border-foreground/20 [&_th]:bg-transparent [&_th]:py-2 [&_th]:align-bottom [&_th]:text-xs [&_th]:font-medium [&_th]:whitespace-nowrap [&_th]:text-muted-foreground [&_th:not([style])]:text-left",
   "[&_td]:border-border [&_td]:py-2.5 [&_td]:align-top",
