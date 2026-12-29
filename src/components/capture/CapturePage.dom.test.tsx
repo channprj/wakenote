@@ -87,6 +87,19 @@ describe("recording", () => {
     expect(onStop).toHaveBeenCalledOnce();
   });
 
+  it("shows a call being recorded and stops it", () => {
+    const onStopSource = vi.fn();
+    const zoom = { source_id: "zoom", label: "Zoom", app_name: "zoom.us" };
+    capture({ source: zoom, onStopSource });
+
+    const call = screen.getByRole("region", { name: "Zoom recording" });
+    within(call).getByText(/your microphone is included/i);
+    fireEvent.click(
+      within(call).getByRole("button", { name: "Stop recording" }),
+    );
+    expect(onStopSource).toHaveBeenCalledOnce();
+  });
+
   it("offers a restart when the input stream broke", () => {
     const snapshot = listening(true);
     snapshot.status.runtime_warning =

@@ -4,6 +4,7 @@ import { liveCapsuleState } from "@/components/shell/LiveCapsule";
 import { Page } from "@/components/shell/Page";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { isCallSource } from "@/hooks/use-source-capture";
 import type { ActivityAttention } from "@/lib/activity-attention";
 import {
   inputAvailability,
@@ -14,7 +15,7 @@ import { captureNotices } from "@/lib/capture-notices";
 import { livePreviewPresentation } from "@/lib/live-transcripts";
 import type { PrimaryRoute, SettingsSection } from "@/lib/navigation";
 import type { TranscriptEntry } from "@/lib/transcript-log";
-import type { AppSettings, AppSnapshot } from "@/lib/types";
+import type { AppSettings, AppSnapshot, SourcePayload } from "@/lib/types";
 import { CaptureNotices } from "./CaptureNotices";
 import { LiveTranscriptList } from "./LiveTranscriptList";
 import { SensitivityPopover } from "./SensitivityPopover";
@@ -24,9 +25,12 @@ export interface CapturePageProps {
   snapshot: AppSnapshot;
   activityAttention: ActivityAttention | null;
   transcriptEntries: TranscriptEntry[];
+  /** The app whose sound is being recorded. */
+  source?: SourcePayload | null;
   busy: boolean;
   onStart: () => void;
   onStop: () => void;
+  onStopSource?: () => void;
   onPatch: (patch: Partial<AppSettings>) => void;
   onListMicrophones: () => void;
   onOpenSettings: (section: SettingsSection, label?: string) => void;
@@ -37,9 +41,11 @@ export function CapturePage({
   snapshot,
   activityAttention,
   transcriptEntries,
+  source = null,
   busy,
   onStart,
   onStop,
+  onStopSource,
   onPatch,
   onListMicrophones,
   onOpenSettings,
@@ -67,6 +73,36 @@ export function CapturePage({
           target === "activity" ? onNavigate(target) : onOpenSettings(target)
         }
       />
+
+      {source ? (
+        <section
+          aria-label={`${source.label} recording`}
+          className="mb-8 flex animate-page-in items-center gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border"
+        >
+          <span
+            aria-hidden="true"
+            className="mx-1 size-2 shrink-0 animate-pulse-dot rounded-full bg-primary"
+          />
+          <div className="min-w-0 flex-1">
+            <p role="status" className="truncate font-medium">
+              Recording {source.label}
+            </p>
+            <p className="text-muted-foreground">
+              {isCallSource(source.source_id)
+                ? "Your microphone is included. The call is saved in Meetings."
+                : `The sound of ${source.app_name} is saved in Transcripts.`}
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onStopSource}
+          >
+            Stop recording
+          </Button>
+        </section>
+      ) : null}
 
       <section aria-label="Recorder" className="pt-3">
         <div className="flex items-start gap-4">

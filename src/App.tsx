@@ -50,6 +50,7 @@ import { reportError, useAppSnapshot } from "./hooks/use-app-snapshot";
 import { useAppShortcuts } from "./hooks/use-app-shortcuts";
 import { useBackendEvents } from "./hooks/use-backend-events";
 import { useFocusKeeper } from "./hooks/use-focus-keeper";
+import { isCallSource, useSourceCapture } from "./hooks/use-source-capture";
 import { appearanceFromSettings, applyAppearance } from "./lib/appearance";
 import {
   inputAvailability,
@@ -328,6 +329,28 @@ export default function App() {
     [forgetRecordings, refreshTranscripts],
   );
 
+  const { detected, capturing } = useSourceCapture();
+  const source = capturing ? detected : null;
+  /** The backend starts again by itself only for the next call or video. */
+  async function stopSource() {
+    if (!source) return;
+    try {
+      await backend.stopSourceCapture();
+    } catch (cause) {
+      reportError(cause);
+      return;
+    }
+    toast(`Stopped recording ${source.label}`, {
+      description: `What was recorded so far is in ${isCallSource(source.source_id) ? "Meetings" : "Transcripts"}.`,
+      duration: 10_000,
+      action: {
+        label: "Resume",
+        onClick: () =>
+          void backend.startSourceCapture(source.source_id).catch(reportError),
+      },
+    });
+  }
+
   async function toggleMeetingRecording() {
     try {
       if (meetingRecording) await backend.stopManualMeetingRecording();
@@ -570,9 +593,11 @@ export default function App() {
         snapshot={{ ...snapshot, models }}
         activityAttention={attention.attention}
         transcriptEntries={transcriptEntries}
+        source={source}
         busy={busy}
         onStart={() => void startCapture()}
         onStop={stopCapture}
+        onStopSource={() => void stopSource()}
         onPatch={(patch) => void patchSettings(patch)}
         onListMicrophones={() => void refreshQuietly()}
         onOpenSettings={openSettings}
@@ -699,6 +724,7 @@ export default function App() {
       status={status}
       dictation={dictation.state}
       meetingRecording={meetingRecording}
+      sourceLabel={source?.label}
       latestText={route === "capture" ? "" : latestText}
       busy={busy}
       startDisabledReason={startDisabledReason}
@@ -707,6 +733,7 @@ export default function App() {
       onStopMeeting={() =>
         void backend.stopManualMeetingRecording().catch(reportError)
       }
+      onStopSource={() => void stopSource()}
       onCancelDictation={() => void cancelDictation()}
       onOpenCapture={() => navigate("capture")}
       onOpenMeetings={() => navigate("meetings")}

@@ -6781,7 +6781,9 @@ fn start_source_capture_runtime(
     let callback_transcription = transcription_state.clone();
     let frame_generation = Arc::new(AtomicU64::new(0));
     let callback_generation = frame_generation.clone();
+    let emit_level = waveform_level_emitter(app);
     let on_frame = move |frame: AudioFrame| {
+        emit_level(&frame);
         let (should_kick, handler, events, tray_status) =
             if let Ok(mut backend) = callback_backend.lock() {
                 let generation = callback_generation.load(Ordering::Acquire);

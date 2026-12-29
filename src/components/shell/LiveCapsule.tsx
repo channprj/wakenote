@@ -25,6 +25,7 @@ export function liveCapsuleState(
   >,
   dictation: DictationStage,
   meetingRecording = false,
+  sourceLabel: string | null = null,
 ): { label: string; tone: StatusTone; waveform: LiveWaveformState } {
   if (dictation === "recording") {
     return { label: "Dictating", tone: "primary", waveform: "recording" };
@@ -35,6 +36,13 @@ export function liveCapsuleState(
   if (meetingRecording) {
     return {
       label: "Recording meeting",
+      tone: "primary",
+      waveform: "recording",
+    };
+  }
+  if (sourceLabel) {
+    return {
+      label: `Recording ${sourceLabel}`,
       tone: "primary",
       waveform: "recording",
     };
@@ -61,12 +69,14 @@ export function LiveCapsule({
   status,
   dictation,
   meetingRecording = false,
+  sourceLabel = null,
   latestText,
   busy,
   startDisabledReason,
   onStart,
   onStop,
   onStopMeeting,
+  onStopSource,
   onCancelDictation,
   onOpenCapture,
   onOpenMeetings,
@@ -74,19 +84,33 @@ export function LiveCapsule({
   status: Parameters<typeof liveCapsuleState>[0];
   dictation: DictationStage;
   meetingRecording?: boolean;
+  /** The app whose sound is being recorded, such as Zoom. */
+  sourceLabel?: string | null;
   latestText: string;
   busy: boolean;
   startDisabledReason: string | null;
   onStart: () => void;
   onStop: () => void;
   onStopMeeting?: () => void;
+  onStopSource?: () => void;
   onCancelDictation: () => void;
   onOpenCapture: () => void;
   onOpenMeetings?: () => void;
 }) {
-  const state = liveCapsuleState(status, dictation, meetingRecording);
+  const state = liveCapsuleState(
+    status,
+    dictation,
+    meetingRecording,
+    sourceLabel,
+  );
   const dictating = dictation === "recording" || dictation === "transcribing";
-  const live = meetingRecording || isInputRunning(status);
+  const live =
+    meetingRecording || sourceLabel !== null || isInputRunning(status);
+  const stop = meetingRecording
+    ? { label: "Stop and save meeting", run: onStopMeeting }
+    : sourceLabel
+      ? { label: `Stop recording ${sourceLabel}`, run: onStopSource }
+      : { label: "Stop microphone", run: onStop };
   const text = latestText.trim();
   return (
     <section
@@ -135,12 +159,10 @@ export function LiveCapsule({
             type="button"
             size="icon-sm"
             variant="secondary"
-            aria-label={
-              meetingRecording ? "Stop and save meeting" : "Stop microphone"
-            }
-            title={meetingRecording ? "Stop and save meeting" : "Stop input"}
+            aria-label={stop.label}
+            title={stop.label}
             disabled={busy}
-            onClick={meetingRecording ? onStopMeeting : onStop}
+            onClick={stop.run}
           >
             <SquareIcon className="size-3! fill-current" />
           </Button>

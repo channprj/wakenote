@@ -126,6 +126,24 @@ describe("LiveCapsule", () => {
     expect(handlers.onStop).not.toHaveBeenCalled();
   });
 
+  it("names the app being recorded and stops only that recording", () => {
+    const onStopSource = vi.fn();
+    const handlers = mount({ live_input_active: true }, "idle", null, {
+      sourceLabel: "Zoom",
+      onStopSource,
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Recording Zoom. Open Capture" }),
+    );
+    expect(handlers.onOpenCapture).toHaveBeenCalledOnce();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Stop recording Zoom" }),
+    );
+    expect(onStopSource).toHaveBeenCalledOnce();
+    expect(handlers.onStop).not.toHaveBeenCalled();
+  });
+
   it("explains why input cannot start", () => {
     mount({ live_input_active: false }, "idle", "Pick a microphone first.");
     const start = screen.getByRole("button", { name: "Start microphone" });
