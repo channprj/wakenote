@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/lib/app-state";
@@ -75,10 +81,7 @@ describe("Subtitles settings", () => {
       />,
     );
 
-    await user.click(
-      screen.getByRole("combobox", { name: "Subtitle background" }),
-    );
-    await user.click(await screen.findByRole("option", { name: "White" }));
+    await user.click(screen.getByRole("radio", { name: "White" }));
     expect(actions.onPatch).toHaveBeenCalledWith({
       floating_overlay_background_color: "#ffffff",
       floating_overlay_text_color: "#000000",
@@ -93,10 +96,7 @@ describe("Subtitles settings", () => {
         actions={actions}
       />,
     );
-    await user.click(
-      screen.getByRole("combobox", { name: "Subtitle background" }),
-    );
-    await user.click(await screen.findByRole("option", { name: "Black" }));
+    await user.click(screen.getByRole("radio", { name: "Black" }));
     expect(actions.onPatch).toHaveBeenCalledWith({
       floating_overlay_background_color: "#000000",
       floating_overlay_text_color: "#ffffff",
@@ -148,9 +148,6 @@ describe("Subtitles settings", () => {
       }),
     );
 
-    await user.click(
-      screen.getByRole("combobox", { name: "Subtitle position" }),
-    );
     for (const option of [
       "Top left",
       "Top center",
@@ -159,9 +156,9 @@ describe("Subtitles settings", () => {
       "Bottom center",
       "Bottom right",
     ]) {
-      expect(await screen.findByRole("option", { name: option })).toBeTruthy();
+      expect(screen.getByRole("radio", { name: option })).toBeTruthy();
     }
-    await user.click(screen.getByRole("option", { name: "Bottom right" }));
+    await user.click(screen.getByRole("radio", { name: "Bottom right" }));
     await waitFor(() =>
       expect(actions.onPreviewSubtitle).toHaveBeenCalledWith({
         floating_overlay_position: "bottom_right",
@@ -173,7 +170,7 @@ describe("Subtitles settings", () => {
     });
     expect(
       screen.getByText(
-        "Short subtitles use this duration. Longer subtitles stay visible for their estimated reading time, up to 30 seconds.",
+        "Longer text stays until it can be read, up to 30 seconds.",
       ),
     ).toBeTruthy();
     fireEvent.keyDown(duration, { key: "Home" });
@@ -190,10 +187,7 @@ describe("Subtitles settings", () => {
       }),
     );
 
-    await user.click(
-      screen.getByRole("combobox", { name: "Subtitle animation" }),
-    );
-    await user.click(screen.getByRole("option", { name: "Dissolve" }));
+    await user.click(screen.getByRole("radio", { name: "Dissolve" }));
     await waitFor(() =>
       expect(actions.onPreviewSubtitle).toHaveBeenCalledWith({
         subtitle_animation: "dissolve",
@@ -216,11 +210,10 @@ describe("Subtitles settings", () => {
       />,
     );
 
-    await user.click(screen.getByRole("combobox", { name: "Subtitle source" }));
     for (const option of ["Live transcription", "Dictation", "Both"]) {
-      expect(await screen.findByRole("option", { name: option })).toBeTruthy();
+      expect(screen.getByRole("radio", { name: option })).toBeTruthy();
     }
-    await user.click(screen.getByRole("option", { name: "Dictation" }));
+    await user.click(screen.getByRole("radio", { name: "Dictation" }));
 
     expect(actions.onPatch).toHaveBeenCalledWith({
       subtitle_source_mode: "dictation",
@@ -241,6 +234,7 @@ describe("Subtitles settings", () => {
       />,
     );
 
+    await user.click(screen.getByRole("button", { name: /Layout and border/ }));
     for (const name of [
       "Subtitle horizontal padding",
       "Subtitle vertical padding",
@@ -274,9 +268,6 @@ describe("Subtitles settings", () => {
     fireEvent.change(screen.getByLabelText("Subtitle border color"), {
       target: { value: "#12abef" },
     });
-    expect(actions.onPatch).toHaveBeenCalledWith({
-      subtitle_border_color: "#12abef",
-    });
     await waitFor(() =>
       expect(actions.onPreviewSubtitle).toHaveBeenCalledWith({
         subtitle_border_color: "#12abef",
@@ -284,26 +275,92 @@ describe("Subtitles settings", () => {
     );
   });
 
-  it("disables the subtitle source and position when subtitles are hidden", () => {
+  it("turns subtitles on in a visible place when the saved position is off", async () => {
+    const actions = makeActions();
     const snapshot = mockSnapshot();
-    snapshot.settings.show_floating_overlay = false;
-
+    snapshot.settings.show_floating_overlay = true;
+    snapshot.settings.floating_overlay_position = "off";
     render(
       <SettingsPage
         section="subtitles"
-        onSectionChange={() => {}}
         snapshot={snapshot}
-        actions={makeActions()}
+        actions={actions}
       />,
     );
+    const toggle = screen.getByRole("switch", { name: "Show subtitles" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    await userEvent.click(toggle);
+    expect(actions.onPatch).toHaveBeenCalledWith({
+      show_floating_overlay: true,
+      floating_overlay_position: "top",
+    });
+    expect(actions.onPreviewSubtitle).not.toHaveBeenCalled();
+  });
 
-    const position = screen.getByRole("combobox", {
-      name: "Subtitle position",
+  it("shows the example on the screen on request", async () => {
+    const actions = makeActions();
+    actions.onPreviewSubtitle = vi
+      .fn()
+      .mockRejectedValue(new Error("No screen"));
+    render(
+      <SettingsPage
+        section="subtitles"
+        snapshot={mockSnapshot()}
+        actions={actions}
+      />,
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Show on screen" }),
+    );
+    expect(actions.onPreviewSubtitle).toHaveBeenCalledWith({});
+    expect((await screen.findByRole("alert")).textContent).toBe("No screen");
+  });
+
+  it("shows a picked color at once and saves only where it rests", async () => {
+    vi.useFakeTimers();
+    const actions = makeActions();
+    const { unmount } = render(
+      <SettingsPage
+        section="subtitles"
+        snapshot={mockSnapshot()}
+        actions={actions}
+      />,
+    );
+    const color = screen.getByLabelText("Subtitle text color");
+    for (const value of ["#110000", "#220000", "#330000"]) {
+      fireEvent.change(color, { target: { value } });
+    }
+    expect(
+      screen.getByText("Subtitle preview · 자막 미리보기").style.color,
+    ).toBe("rgb(51, 0, 0)");
+    expect(actions.onPatch).not.toHaveBeenCalled();
+    await act(async () => void vi.advanceTimersByTime(300));
+    expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith({
+      floating_overlay_text_color: "#330000",
     });
-    const source = screen.getByRole("combobox", {
-      name: "Subtitle source",
+
+    fireEvent.change(color, { target: { value: "#440000" } });
+    unmount();
+    expect(actions.onPatch).toHaveBeenLastCalledWith({
+      floating_overlay_text_color: "#440000",
     });
-    expect((position as HTMLButtonElement).disabled).toBe(true);
-    expect((source as HTMLButtonElement).disabled).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("returns to the saved look when saving fails", async () => {
+    const actions = makeActions();
+    actions.onSavePatch = vi.fn().mockRejectedValue(new Error("Disk full"));
+    render(
+      <SettingsPage
+        section="subtitles"
+        snapshot={mockSnapshot()}
+        actions={actions}
+      />,
+    );
+    await userEvent.click(screen.getByRole("radio", { name: "White" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Disk full");
+    expect(
+      screen.getByRole("radio", { name: "Black" }).getAttribute("aria-checked"),
+    ).toBe("true");
   });
 });
