@@ -273,15 +273,19 @@ describe("dictation capsule", () => {
     expect(status()?.textContent).toMatch(/0:00$/);
   });
 
-  it("names a missing microphone next to the time", async () => {
-    await open();
-    dictation("recording", "Listening · Primary mic only");
-    expect(screen.getByText("Primary mic only")).toBeTruthy();
-    expect(screen.getByText("0:00")).toBeTruthy();
-    expect(screen.getByText("Listening · Primary mic only").className).toBe(
-      "overlay-sr-only",
-    );
-  });
+  it.each(["Primary", "Secondary"])(
+    "names the only microphone left, %s, briefly next to the time",
+    async (slot) => {
+      await open();
+      dictation("recording", `Listening · ${slot} mic only`);
+      expect(screen.getByText(`${slot} only`)).toBeTruthy();
+      expect(screen.getByText("0:00")).toBeTruthy();
+      // A screen reader hears the whole message.
+      expect(screen.getByText(`Listening · ${slot} mic only`).className).toBe(
+        "overlay-sr-only",
+      );
+    },
+  );
 
   it("stays one capsule from recording to the result", async () => {
     await open();

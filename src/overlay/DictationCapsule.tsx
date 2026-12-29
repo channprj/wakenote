@@ -47,12 +47,15 @@ function Elapsed({
   );
 }
 
-/** What the moving bars do not already say, such as a missing microphone. */
+/**
+ * What the moving bars do not already say, such as a missing microphone. The
+ * capsule stays small, so it is shorter than what screen readers get.
+ */
 function recordingHint(message: string | null): string | null {
   if (!message || message === "Listening…" || message === "Starting…") {
     return null;
   }
-  return message.replace(/^Listening · /, "");
+  return message.replace(/^Listening · /, "").replace(/ mic only$/, " only");
 }
 
 function useSlowStart({ state, message }: DictationView): boolean {
