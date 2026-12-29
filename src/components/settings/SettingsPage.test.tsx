@@ -154,12 +154,10 @@ describe("SettingsPage ownership", () => {
     const dictation = renderSection("dictation");
 
     expect(integrations).toContain("OpenRouter");
-    expect(integrations).toContain("External AI API keys");
+    expect(integrations).toContain("AI providers");
     expect(integrations).toContain("OpenAI");
     expect(integrations).toContain("Soniox");
-    expect(integrations).toContain(
-      "Async V6 and Real-time V6 speech recognition.",
-    );
+    expect(integrations).toContain("Async V6 and Real-time V6");
     expect(integrations).not.toContain("V5");
     expect(integrations).toContain("Detailed report provider");
     expect(integrations).not.toContain("Show subtitles");

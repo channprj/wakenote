@@ -1,0 +1,255 @@
+import type {
+  AppSettings,
+  AppSnapshot,
+  ModelDescriptor,
+  ModelStatus,
+} from "./types";
+
+export type ModelLocation = "local" | "cloud";
+
+export function modelLocation(
+  model: Pick<ModelDescriptor, "offline">,
+): ModelLocation {
+  return model.offline ? "local" : "cloud";
+}
+
+/** Most accurate first, then fastest: an order that using a model never changes. */
+export function modelsByQuality<T extends ModelDescriptor>(
+  models: readonly T[],
+): T[] {
+  return [...models].sort(
+    (a, b) =>
+      b.accuracy_score - a.accuracy_score ||
+      b.speed_score - a.speed_score ||
+      a.display_name.localeCompare(b.display_name),
+  );
+}
+
+export function speedWord(score: number): string {
+  if (score >= 9) return "Very fast";
+  if (score >= 7) return "Fast";
+  return score >= 5 ? "Medium" : "Slow";
+}
+
+export function accuracyWord(score: number): string {
+  if (score >= 9) return "Very high";
+  if (score >= 8) return "High";
+  return score >= 7 ? "Good" : "Fair";
+}
+
+export function formatModelSize(sizeMb: number): string {
+  if (!Number.isFinite(sizeMb) || sizeMb < 0) return "—";
+  return sizeMb >= 1024 ? `${(sizeMb / 1024).toFixed(1)} GB` : `${sizeMb} MB`;
+}
+
+const LANGUAGE_NAMES: Record<string, string> = {
+  ko: "Korean",
+  en: "English",
+  ja: "Japanese",
+  zh: "Chinese",
+  es: "Spanish",
+  fr: "French",
+  de: "German",
+};
+
+const list = new Intl.ListFormat("en", { type: "conjunction" });
+
+export function joinWords(words: readonly string[]): string {
+  return list.format(words);
+}
+
+/** "Korean, English, and more"; `limit` names at most that many languages. */
+export function languageSummary(
+  codes: readonly string[],
+  limit = Number.POSITIVE_INFINITY,
+): string {
+  const named = [
+    ...new Set(
+      codes
+        .filter((code) => code !== "multi")
+        .map((code) => LANGUAGE_NAMES[code] ?? code),
+    ),
+  ];
+  const more = named.length > limit || codes.includes("multi");
+  if (named.length === 0) return more ? "Many languages" : "";
+  return joinWords([...named.slice(0, limit), ...(more ? ["more"] : [])]);
+}
+
+/** What a model can do beyond turning a finished recording into text. */
+export function modelExtras({ capabilities }: ModelDescriptor): string[] {
+  return [
+    ...(capabilities.realtime ? ["Live"] : []),
+    ...(capabilities.streaming === "optional" ? ["Streaming"] : []),
+    ...(capabilities.streaming === "required" ? ["Always streams"] : []),
+    ...(capabilities.diarization ? ["Speaker separation"] : []),
+  ];
+}
+
+export function isModelBusy(status: ModelStatus): boolean {
+  return ["downloading", "verifying", "extracting"].includes(status);
+}
+
+export function isModelUsable(status: ModelStatus): boolean {
+  return ["ready", "installed", "unloaded"].includes(status);
+}
+
+export type ModelAction =
+  "in_use" | "use" | "download" | "retry" | "cancel" | "connect" | "none";
+
+/** The one thing a model needs next from the person choosing it. */
+export function modelAction(
+  model: Pick<ModelDescriptor, "status" | "download_url" | "provider_runtime">,
+  { selected, connected }: { selected: boolean; connected: boolean },
+): ModelAction {
+  if (isModelBusy(model.status)) return "cancel";
+  if (isModelUsable(model.status)) {
+    if (!connected) return "connect";
+    return selected ? "in_use" : "use";
+  }
+  // Qwen3-ASR downloads its own files, so it has no single URL.
+  if (!model.download_url && model.provider_runtime !== "qwen3-asr") {
+    return "none";
+  }
+  return model.status === "error" ? "retry" : "download";
+}
+
+const BUSY_LABELS: Partial<Record<ModelStatus, string>> = {
+  downloading: "Downloading",
+  verifying: "Checking files",
+  extracting: "Unpacking",
+};
+
+export function modelProgressLabel(
+  model: Pick<ModelDescriptor, "status" | "download_progress">,
+): string {
+  const label = BUSY_LABELS[model.status] ?? "";
+  return typeof model.download_progress === "number"
+    ? `${label} ${Math.round(model.download_progress)}%`
+    : `${label}…`;
+}
+
+/** The backend reports a canceled download as this error. */
+const CANCELED = "cancelled by user";
+
+export function modelProblem(
+  model: Pick<ModelDescriptor, "status" | "download_error" | "display_name">,
+): { text: string; failed: boolean } | null {
+  if (model.download_error === CANCELED) {
+    return { text: "Download canceled.", failed: false };
+  }
+  if (model.download_error) return { text: model.download_error, failed: true };
+  return model.status === "error"
+    ? { text: `${model.display_name} could not be prepared.`, failed: true }
+    : null;
+}
+
+export type ProviderCredentials = Pick<
+  AppSnapshot,
+  | "openrouter_key_configured"
+  | "openai_key_configured"
+  | "soniox_key_configured"
+  | "custom_endpoint"
+>;
+
+export const SPEECH_SERVER = "OpenAI-compatible speech server";
+export const CHAT_SERVER = "OpenAI-compatible chat server";
+
+export interface ModelProvider {
+  /** Also the label of its row in Settings › Integrations. */
+  name: string;
+  /** Completes "Needs …" while it is not connected. */
+  needs: string;
+  isConnected: (credentials: ProviderCredentials) => boolean;
+}
+
+// Runtime ids start with the provider: openai-stt, openai-realtime, soniox-…
+const PROVIDERS = new Map<string, ModelProvider>([
+  [
+    "openrouter",
+    {
+      name: "OpenRouter",
+      needs: "an OpenRouter API key",
+      isConnected: (saved) => saved.openrouter_key_configured,
+    },
+  ],
+  [
+    "openai",
+    {
+      name: "OpenAI",
+      needs: "an OpenAI API key",
+      isConnected: (saved) => saved.openai_key_configured,
+    },
+  ],
+  [
+    "soniox",
+    {
+      name: "Soniox",
+      needs: "a Soniox API key",
+      isConnected: (saved) => saved.soniox_key_configured,
+    },
+  ],
+  [
+    "custom",
+    {
+      name: SPEECH_SERVER,
+      needs: "a speech server",
+      isConnected: (saved) => saved.custom_endpoint !== null,
+    },
+  ],
+]);
+
+/** The cloud account a model needs, or null for a model on this Mac. */
+export function modelProvider(
+  model: Pick<ModelDescriptor, "provider_runtime">,
+): ModelProvider | null {
+  return PROVIDERS.get(model.provider_runtime.split("-")[0]) ?? null;
+}
+
+type ModelSettings = Pick<
+  AppSettings,
+  "selected_model" | "dictation_model" | "meeting_model"
+>;
+
+/** Features set to use this model. */
+export function modelUses(
+  settings: ModelSettings,
+  matches: (modelId: string) => boolean,
+): string[] {
+  return (
+    [
+      ["Transcription", settings.selected_model],
+      ["Dictation", settings.dictation_model],
+      ["Meetings", settings.meeting_model],
+    ] as const
+  )
+    .filter(([, id]) => id.trim() !== "" && matches(id.trim()))
+    .map(([feature]) => feature);
+}
+
+/** Features that stop working without this provider. */
+export function providerUses(
+  { settings, models }: Pick<AppSnapshot, "settings" | "models">,
+  provider: string,
+): { models: string[]; text: string[] } {
+  const textProvider =
+    provider === "OpenRouter"
+      ? "openrouter"
+      : provider === CHAT_SERVER
+        ? "custom"
+        : null;
+  return {
+    models: modelUses(settings, (id) => {
+      const model = models.find((candidate) => candidate.id === id);
+      return model ? modelProvider(model)?.name === provider : false;
+    }),
+    text: (
+      [
+        ["Text processing", settings.text_transform_provider],
+        ["Summaries", settings.summary_provider],
+        ["Detailed reports", settings.detailed_report_provider],
+      ] as const
+    )
+      .filter(([, choice]) => choice === textProvider)
+      .map(([feature]) => feature),
+  };
+}

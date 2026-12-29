@@ -84,16 +84,16 @@ describe("settings persistence", () => {
     await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("tab", { name: "Integrations" }));
     const input = screen.getByRole("textbox", {
-      name: "Summary Prompt Template",
+      name: "Summary prompt",
     });
     fireEvent.change(input, { target: { value: "Keep my draft" } });
     await user.click(
-      screen.getByRole("button", { name: "Save Summary Prompt Template" }),
+      screen.getByRole("button", { name: "Save Summary prompt" }),
     );
     expect(await screen.findByText("Cannot write settings")).toBeTruthy();
     expect((input as HTMLTextAreaElement).value).toBe("Keep my draft");
     await user.click(
-      screen.getByRole("button", { name: "Save Summary Prompt Template" }),
+      screen.getByRole("button", { name: "Save Summary prompt" }),
     );
     await waitFor(() =>
       expect(mocks.saveSettingsPatch).toHaveBeenCalledTimes(2),
@@ -122,19 +122,19 @@ describe("settings persistence", () => {
     await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("tab", { name: "Integrations" }));
     fireEvent.change(
-      screen.getByRole("textbox", { name: "Summary Prompt Template" }),
+      screen.getByRole("textbox", { name: "Summary prompt" }),
       { target: { value: "New summary" } },
     );
     await user.click(
-      screen.getByRole("button", { name: "Save Summary Prompt Template" }),
+      screen.getByRole("button", { name: "Save Summary prompt" }),
     );
     fireEvent.change(
-      screen.getByRole("textbox", { name: "Detailed Report Prompt Template" }),
+      screen.getByRole("textbox", { name: "Detailed report prompt" }),
       { target: { value: "New report" } },
     );
     await user.click(
       screen.getByRole("button", {
-        name: "Save Detailed Report Prompt Template",
+        name: "Save Detailed report prompt",
       }),
     );
     expect(mocks.saveSettingsPatch).toHaveBeenCalledTimes(1);
@@ -153,7 +153,7 @@ describe("settings persistence", () => {
     expect(
       (
         screen.getByRole("textbox", {
-          name: "Detailed Report Prompt Template",
+          name: "Detailed report prompt",
         }) as HTMLTextAreaElement
       ).value,
     ).toBe("New report");
@@ -190,17 +190,17 @@ describe("settings persistence", () => {
     await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("tab", { name: "Integrations" }));
     fireEvent.change(
-      screen.getByRole("textbox", { name: "Summary Prompt Template" }),
+      screen.getByRole("textbox", { name: "Summary prompt" }),
       { target: { value: "Saved prompt" } },
     );
     await user.click(
-      screen.getByRole("button", { name: "Save Summary Prompt Template" }),
+      screen.getByRole("button", { name: "Save Summary prompt" }),
     );
     await act(async () => finishRefresh(snapshot));
     expect(
       (
         screen.getByRole("textbox", {
-          name: "Summary Prompt Template",
+          name: "Summary prompt",
         }) as HTMLTextAreaElement
       ).value,
     ).toBe("Saved prompt");

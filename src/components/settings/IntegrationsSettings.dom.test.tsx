@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/lib/app-state";
+import { CHAT_SERVER, SPEECH_SERVER } from "@/lib/model-choice";
 import type { AppSnapshot } from "@/lib/types";
 import {
   installSettingsDom,
@@ -13,139 +14,140 @@ import {
 
 installSettingsDom();
 
+function renderIntegrations(
+  saved: Partial<AppSnapshot> = {},
+  actions = makeActions(),
+) {
+  const page = (changes: Partial<AppSnapshot>) => (
+    <SettingsPage
+      section="integrations"
+      snapshot={{ ...mockSnapshot(), ...changes }}
+      actions={actions}
+    />
+  );
+  const view = render(page(saved));
+  return {
+    actions,
+    user: userEvent.setup(),
+    poll: (changes: Partial<AppSnapshot>) => view.rerender(page(changes)),
+  };
+}
+
+const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
+const button = (name: string) =>
+  screen.getByRole("button", { name }) as HTMLButtonElement;
+
 describe("Integrations settings", () => {
-  it("retains a failed credential draft and clears it only after a successful retry", async () => {
-    const user = userEvent.setup();
+  it("retains a failed key draft and closes after a successful retry", async () => {
     const actions = makeActions();
     const save = vi
       .fn()
       .mockRejectedValueOnce(new Error("Secret store unavailable"))
       .mockResolvedValueOnce(undefined);
     actions.onSaveOpenRouterApiKey = save;
-    render(
-      <SettingsPage
-        section="integrations"
-        onSectionChange={() => {}}
-        snapshot={mockSnapshot()}
-        actions={actions}
-      />,
+    const { user, poll } = renderIntegrations(
+      { openrouter_key_configured: false },
+      actions,
     );
-    const input = screen.getByLabelText(
-      "OpenRouter API Key",
-    ) as HTMLInputElement;
-    const row = input.closest(".settings-row") as HTMLElement;
+    await user.click(button("Add key for OpenRouter"));
+    const input = field("OpenRouter API key");
+    expect(document.activeElement).toBe(input);
+    expect(input.type).toBe("password");
+    expect(button("Save key").disabled).toBe(true);
     await user.type(input, "test-secret");
-    await user.click(within(row).getByRole("button", { name: /Save/ }));
-    expect(await screen.findByText("Secret store unavailable")).toBeTruthy();
+    poll({ openrouter_key_configured: false });
     expect(input.value).toBe("test-secret");
-    await user.click(within(row).getByRole("button", { name: /Save/ }));
-    await waitFor(() => expect(input.value).toBe(""));
+    await user.click(button("Save key"));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Secret store unavailable",
+    );
+    expect(input.value).toBe("test-secret");
+    await user.click(button("Save key"));
+    await waitFor(() =>
+      expect(screen.queryByLabelText("OpenRouter API key")).toBeNull(),
+    );
     expect(save).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await user.click(button("Add key for OpenRouter"));
+    expect(field("OpenRouter API key").value).toBe("");
   });
 
-  it("consolidates and manages all external AI credentials independently", async () => {
-    const user = userEvent.setup();
-    const actions = makeActions();
+  it.each([
+    ["OpenRouter", "onSaveOpenRouterApiKey", "onDeleteOpenRouterApiKey"],
+    ["OpenAI", "onSaveOpenAiApiKey", "onDeleteOpenAiApiKey"],
+    ["Soniox", "onSaveSonioxApiKey", "onDeleteSonioxApiKey"],
+  ] as const)(
+    "replaces the %s key, and removes it only after confirmation",
+    async (name, save, remove) => {
+      const { actions, user } = renderIntegrations({
+        openrouter_key_configured: true,
+        openai_key_configured: true,
+        soniox_key_configured: true,
+      });
+      await user.click(button(`Replace key for ${name}`));
+      expect(field(`${name} API key`).value).toBe("");
+      await user.type(field(`${name} API key`), "new-secret{Enter}");
+      expect(actions[save]).toHaveBeenCalledExactlyOnceWith("new-secret");
+
+      await user.click(button(`Replace key for ${name}`));
+      await user.click(button("Remove key…"));
+      const dialog = within(
+        screen.getByRole("alertdialog", { name: `Remove the ${name} key?` }),
+      );
+      expect(actions[remove]).not.toHaveBeenCalled();
+      await user.click(dialog.getByRole("button", { name: "Remove key" }));
+      expect(actions[remove]).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("discards a draft on Escape", async () => {
+    const { actions, user } = renderIntegrations({
+      soniox_key_configured: false,
+    });
+    await user.click(button("Add key for Soniox"));
+    await user.type(field("Soniox API key"), "half a key{Escape}");
+    expect(screen.queryByLabelText("Soniox API key")).toBeNull();
+    expect(document.activeElement).toBe(button("Add key for Soniox"));
+    await user.click(button("Add key for Soniox"));
+    expect(field("Soniox API key").value).toBe("");
+    expect(actions.onSaveSonioxApiKey).not.toHaveBeenCalled();
+  });
+
+  it("names what stops working when a provider is removed", async () => {
     const snapshot = mockSnapshot();
-    snapshot.openrouter_key_configured = true;
-    snapshot.openai_key_configured = true;
-    snapshot.soniox_key_configured = true;
-
-    render(
-      <SettingsPage
-        section="integrations"
-        onSectionChange={() => {}}
-        snapshot={snapshot}
-        actions={actions}
-      />,
+    const { user } = renderIntegrations({
+      openai_key_configured: true,
+      settings: {
+        ...snapshot.settings,
+        selected_model: "openai-gpt-transcribe",
+        dictation_model: "openai-gpt-live-transcribe",
+      },
+    });
+    await user.click(button("Replace key for OpenAI"));
+    await user.click(button("Remove key…"));
+    expect(screen.getByRole("alertdialog").textContent).toContain(
+      "Transcription and Dictation use it and will stop working.",
     );
-
-    const credentialCard = screen
-      .getByText("External AI API keys")
-      .closest('[data-slot="settings-group"]');
-    if (!(credentialCard instanceof HTMLElement)) {
-      throw new Error("External AI API keys card not found");
-    }
-
-    const credentialRow = (label: string) => {
-      const row = within(credentialCard)
-        .getByLabelText(label)
-        .closest(".settings-row");
-      if (!(row instanceof HTMLElement))
-        throw new Error(`${label} row not found`);
-      return row;
-    };
-    const openRouterRow = credentialRow("OpenRouter API Key");
-    const openAiRow = credentialRow("OpenAI API Key");
-    const sonioxRow = credentialRow("Soniox API Key");
-
-    await user.type(
-      within(openRouterRow).getByLabelText("OpenRouter API Key"),
-      "sk-or-test",
-    );
-    await user.click(
-      within(openRouterRow).getByRole("button", { name: /Save/ }),
-    );
-    expect(actions.onSaveOpenRouterApiKey).toHaveBeenCalledWith("sk-or-test");
-    await user.click(
-      within(openRouterRow).getByRole("button", { name: /Delete/ }),
-    );
-    expect(actions.onDeleteOpenRouterApiKey).toHaveBeenCalledOnce();
-
-    await user.type(
-      within(openAiRow).getByLabelText("OpenAI API Key"),
-      "sk-openai-test",
-    );
-    await user.click(within(openAiRow).getByRole("button", { name: /Save/ }));
-    expect(actions.onSaveOpenAiApiKey).toHaveBeenCalledWith("sk-openai-test");
-    await user.click(within(openAiRow).getByRole("button", { name: /Delete/ }));
-    expect(actions.onDeleteOpenAiApiKey).toHaveBeenCalledOnce();
-
-    await user.type(
-      within(sonioxRow).getByLabelText("Soniox API Key"),
-      "soniox-test",
-    );
-    await user.click(within(sonioxRow).getByRole("button", { name: /Save/ }));
-    expect(actions.onSaveSonioxApiKey).toHaveBeenCalledWith("soniox-test");
-    await user.click(within(sonioxRow).getByRole("button", { name: /Delete/ }));
-    expect(actions.onDeleteSonioxApiKey).toHaveBeenCalledOnce();
-
-    expect(screen.getByText("Reports")).toBeTruthy();
   });
 
   it("saves the chat server separately and selects providers independently", async () => {
-    const user = userEvent.setup();
-    const actions = makeActions();
     const snapshot = mockSnapshot();
-    snapshot.openrouter_key_configured = true;
-    snapshot.settings.detailed_report_provider = "custom";
-    render(
-      <SettingsPage
-        section="integrations"
-        onSectionChange={() => {}}
-        snapshot={snapshot}
-        actions={actions}
-      />,
-    );
+    const { actions, user } = renderIntegrations({
+      openrouter_key_configured: true,
+      settings: { ...snapshot.settings, detailed_report_provider: "custom" },
+    });
 
     // A selected server that is not saved warns instead of falling back.
     expect(screen.getByRole("alert").textContent).toContain(
-      "Detailed report provider: Add an OpenAI-compatible chat server",
+      "Detailed report provider is set to a chat server, but none is set up.",
     );
-    const baseUrl = screen.getByLabelText(
-      "OpenAI-compatible chat server Base URL",
-    );
-    await user.type(baseUrl, "https://chat.example.com/v1");
+    await user.click(button(`Set up for ${CHAT_SERVER}`));
     await user.type(
-      screen.getByLabelText("OpenAI-compatible chat server Model"),
-      "chat-model",
+      field(`${CHAT_SERVER} Base URL`),
+      "https://chat.example.com/v1",
     );
-    await user.click(
-      within(baseUrl.closest(".settings-row") as HTMLElement).getByRole(
-        "button",
-        { name: /Save/ },
-      ),
-    );
+    await user.type(field(`${CHAT_SERVER} Model`), "chat-model{Enter}");
     expect(actions.onSaveChatEndpoint).toHaveBeenCalledWith({
       baseUrl: "https://chat.example.com/v1",
       model: "chat-model",
@@ -163,107 +165,89 @@ describe("Integrations settings", () => {
     }
   });
 
-  function renderEndpoint(
-    saved: AppSnapshot["custom_endpoint"] = null,
-    actions = makeActions(),
-  ) {
-    const page = (custom_endpoint: AppSnapshot["custom_endpoint"]) => (
-      <SettingsPage
-        section="integrations"
-        onSectionChange={() => {}}
-        snapshot={{ ...mockSnapshot(), custom_endpoint }}
-        actions={actions}
-      />
-    );
-    const view = render(page(saved));
-    const field = (name: string) =>
-      screen.getByLabelText(
-        `OpenAI-compatible endpoint ${name}`,
-      ) as HTMLInputElement;
-    const baseUrl = field("Base URL");
-    const row = within(baseUrl.closest(".settings-row") as HTMLElement);
-    return {
-      actions,
-      baseUrl,
-      model: field("Model"),
-      apiKey: field("API key"),
-      row,
-      save: row.getByRole("button", { name: /Save/ }) as HTMLButtonElement,
-      remove: row.getByRole("button", { name: /Delete/ }) as HTMLButtonElement,
-      poll: (next: AppSnapshot["custom_endpoint"]) => view.rerender(page(next)),
-    };
-  }
-
   const savedEndpoint = {
     base_url: "https://api.example.com/v1",
     model: "whisper-1",
     api_key_configured: true,
   };
 
-  it.each(["", "endpoint-secret"])(
-    "saves a custom endpoint with API key %j",
-    async (key) => {
-      const user = userEvent.setup();
-      const endpoint = renderEndpoint();
-      expect(endpoint.row.getByText("Endpoint not set")).toBeTruthy();
-      await user.type(endpoint.baseUrl, "https://api.example.com/v1");
-      expect(endpoint.save.disabled).toBe(true);
-      await user.type(endpoint.model, "whisper-1");
-      if (key) await user.type(endpoint.apiKey, key);
-      await user.click(endpoint.save);
-      expect(endpoint.actions.onSaveCustomEndpoint).toHaveBeenCalledWith({
+  it.each([
+    [SPEECH_SERVER, "custom_endpoint", "onSaveCustomEndpoint", ""],
+    [SPEECH_SERVER, "custom_endpoint", "onSaveCustomEndpoint", "secret"],
+    [CHAT_SERVER, "chat_endpoint", "onSaveChatEndpoint", ""],
+    [CHAT_SERVER, "chat_endpoint", "onSaveChatEndpoint", "secret"],
+  ] as const)(
+    "saves the %s (%s, %s) with API key %j",
+    async (name, saved, save, key) => {
+      const { actions, user, poll } = renderIntegrations({ [saved]: null });
+      await user.click(button(`Set up for ${name}`));
+      await user.type(field(`${name} Base URL`), "https://api.example.com/v1");
+      expect(button("Save server").disabled).toBe(true);
+      await user.type(field(`${name} Model`), "whisper-1");
+      if (key) await user.type(field(`${name} API key`), key);
+      await user.click(button("Save server"));
+      expect(actions[save]).toHaveBeenCalledExactlyOnceWith({
         baseUrl: "https://api.example.com/v1",
         model: "whisper-1",
         apiKey: key,
       });
-      await waitFor(() => expect(endpoint.apiKey.value).toBe(""));
-      endpoint.poll({ ...savedEndpoint, api_key_configured: Boolean(key) });
-      expect(endpoint.baseUrl.value).toBe("https://api.example.com/v1");
-      expect(endpoint.model.value).toBe("whisper-1");
+      poll({ [saved]: { ...savedEndpoint, api_key_configured: Boolean(key) } });
       expect(
-        endpoint.row.getByText(
-          `Endpoint saved · ${key ? "API key saved" : "no API key"}`,
+        screen.getByText(
+          `whisper-1 at api.example.com · ${key ? "API key saved" : "No API key"}`,
         ),
       ).toBeTruthy();
+      await user.click(button(`Edit for ${name}`));
+      expect(field(`${name} Base URL`).value).toBe(
+        "https://api.example.com/v1",
+      );
+      expect(field(`${name} Model`).value).toBe("whisper-1");
+      expect(field(`${name} API key`).value).toBe("");
     },
   );
 
-  it("keeps endpoint edits across polling and a failed save", async () => {
-    const user = userEvent.setup();
+  it("keeps server edits across polling and a failed save", async () => {
     const actions = makeActions();
     actions.onSaveCustomEndpoint = vi
       .fn()
       .mockRejectedValue("Base URL is not reachable");
-    const endpoint = renderEndpoint(savedEndpoint, actions);
-    expect(endpoint.baseUrl.value).toBe("https://api.example.com/v1");
-    expect(endpoint.model.value).toBe("whisper-1");
-    expect(endpoint.apiKey.value).toBe("");
+    const { user, poll } = renderIntegrations(
+      { custom_endpoint: savedEndpoint },
+      actions,
+    );
+    await user.click(button(`Edit for ${SPEECH_SERVER}`));
+    const model = field(`${SPEECH_SERVER} Model`);
+    await user.clear(model);
+    await user.type(model, "other-model");
+    await user.type(field(`${SPEECH_SERVER} API key`), "endpoint-secret");
+    poll({ custom_endpoint: { ...savedEndpoint } });
+    expect(model.value).toBe("other-model");
+    await user.click(button("Save server"));
 
-    await user.clear(endpoint.model);
-    await user.type(endpoint.model, "other-model");
-    await user.type(endpoint.apiKey, "endpoint-secret");
-    endpoint.poll({ ...savedEndpoint });
-    expect(endpoint.model.value).toBe("other-model");
-    await user.click(endpoint.save);
-
-    expect((await endpoint.row.findByRole("alert")).textContent).toBe(
+    expect((await screen.findByRole("alert")).textContent).toBe(
       "Base URL is not reachable",
     );
-    expect(endpoint.baseUrl.value).toBe("https://api.example.com/v1");
-    expect(endpoint.model.value).toBe("other-model");
-    expect(endpoint.apiKey.value).toBe("endpoint-secret");
+    expect(field(`${SPEECH_SERVER} Base URL`).value).toBe(
+      "https://api.example.com/v1",
+    );
+    expect(model.value).toBe("other-model");
+    expect(field(`${SPEECH_SERVER} API key`).value).toBe("endpoint-secret");
   });
 
-  it("deletes a custom endpoint and clears its inputs", async () => {
-    const user = userEvent.setup();
-    const endpoint = renderEndpoint(savedEndpoint);
-    await user.type(endpoint.apiKey, "endpoint-secret");
-    await user.click(endpoint.remove);
-    expect(endpoint.actions.onDeleteCustomEndpoint).toHaveBeenCalledOnce();
-    await waitFor(() => expect(endpoint.apiKey.value).toBe(""));
-    endpoint.poll(null);
-    expect(endpoint.baseUrl.value).toBe("");
-    expect(endpoint.model.value).toBe("");
-    expect(endpoint.remove.disabled).toBe(true);
+  it("removes a server and forgets its values", async () => {
+    const { actions, user, poll } = renderIntegrations({
+      custom_endpoint: savedEndpoint,
+    });
+    await user.click(button(`Edit for ${SPEECH_SERVER}`));
+    await user.type(field(`${SPEECH_SERVER} API key`), "endpoint-secret");
+    await user.click(button("Remove server…"));
+    await user.click(button("Remove server"));
+    expect(actions.onDeleteCustomEndpoint).toHaveBeenCalledOnce();
+    poll({ custom_endpoint: null });
+    await user.click(button(`Set up for ${SPEECH_SERVER}`));
+    for (const name of ["Base URL", "Model", "API key"]) {
+      expect(field(`${SPEECH_SERVER} ${name}`).value).toBe("");
+    }
+    expect(screen.queryByRole("button", { name: "Remove server…" })).toBeNull();
   });
 });
