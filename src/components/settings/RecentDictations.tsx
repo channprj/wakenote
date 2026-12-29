@@ -93,6 +93,7 @@ export function RecentDictations({
           {entries.map((entry) => {
             const timestamp = formatLocalTimestamp(entry.recorded_at);
             const open = expanded === entry.transcript_path;
+            const time = timestamp.slice(11, 16);
             return (
               <li
                 key={entry.transcript_path}
@@ -105,7 +106,7 @@ export function RecentDictations({
                   onClick={() =>
                     setExpanded(open ? null : entry.transcript_path)
                   }
-                  className="min-w-0 flex-1 py-2.5 pl-4 text-left outline-none focus-visible:bg-accent"
+                  className="min-w-0 flex-1 py-2.5 pl-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 >
                   <span
                     className={cn(
@@ -118,17 +119,21 @@ export function RecentDictations({
                   <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                     <time dateTime={entry.recorded_at} title={timestamp}>
                       {timestamp
-                        ? `${dayLabel(timestamp.slice(0, 10), today).title}, ${timestamp.slice(11, 16)}`
+                        ? `${dayLabel(timestamp.slice(0, 10), today).title}, ${time}`
                         : entry.recorded_at}
                     </time>
                     {entry.device_name ? ` · ${entry.device_name}` : null}
                   </span>
                 </button>
                 <span className="flex shrink-0 gap-0.5 py-2 pl-3">
-                  <CopyButton iconOnly label="Copy text" text={entry.text} />
+                  <CopyButton
+                    iconOnly
+                    label={`Copy text from ${time}`}
+                    text={entry.text}
+                  />
                   {onOpenHistory ? (
                     <IconButton
-                      label="View in Transcripts"
+                      label={`View ${time} in Transcripts`}
                       onClick={() => onOpenHistory(entry)}
                     >
                       <ArrowUpRightIcon />

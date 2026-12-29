@@ -133,7 +133,7 @@ export function DictionarySettingsCard({
                 type="button"
                 aria-label={`Edit Dictionary entry ${entry.term}`}
                 onClick={() => setEditing(entry)}
-                className="flex min-w-0 flex-1 items-baseline gap-3 self-stretch py-2 pl-4 text-left outline-none focus-visible:bg-accent"
+                className="flex min-w-0 flex-1 items-baseline gap-3 self-stretch py-2 pl-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
                 <span
                   className={cn(

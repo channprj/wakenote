@@ -11,11 +11,15 @@ export function IconButton({
   size = "icon-sm",
   variant = "ghost",
   children,
+  onEscape,
   ...props
 }: Omit<ComponentProps<typeof Button>, "aria-label" | "title" | "children"> & {
   label: string;
   shortcut?: string;
   side?: ComponentProps<typeof TooltipContent>["side"];
+  /** Escape closes the tooltip and goes no further, so a tooltip that offers
+   * the key has to act on it. */
+  onEscape?: () => void;
   children: ReactNode;
 }) {
   return (
@@ -31,7 +35,7 @@ export function IconButton({
           {children}
         </Button>
       </TooltipTrigger>
-      <TooltipContent side={side}>
+      <TooltipContent side={side} onEscapeKeyDown={onEscape}>
         {label}
         {shortcut ? <Kbd>{shortcut}</Kbd> : null}
       </TooltipContent>

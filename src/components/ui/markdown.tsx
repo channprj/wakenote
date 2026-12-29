@@ -1,4 +1,5 @@
 import { CheckIcon } from "lucide-react";
+import { memo } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
@@ -80,9 +81,10 @@ const COMPONENTS: Components = {
  * Renders a generated report body as a document at the reading size.
  *
  * Raw HTML stays escaped (no `rehype-raw`): report bodies are model output and
- * are not trusted.
+ * are not trusted. Parsing a long report takes several frames, so it happens only
+ * when the text changes.
  */
-export function MarkdownDocument({
+export const MarkdownDocument = memo(function MarkdownDocument({
   content,
   className,
   ...props
@@ -98,4 +100,4 @@ export function MarkdownDocument({
       </Markdown>
     </div>
   );
-}
+});

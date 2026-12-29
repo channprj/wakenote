@@ -144,7 +144,7 @@ export function AutomaticEditing({
                     void actions.onPatch({ dictation_style: value });
                   }
                 }}
-                className="group grid w-full grid-cols-[1rem_5rem_1fr] items-start gap-x-3 px-4 py-2 text-left text-sm transition-colors outline-none hover:bg-accent focus-visible:bg-accent"
+                className="group grid w-full grid-cols-[1rem_5rem_1fr] items-start gap-x-3 px-4 py-2 text-left text-sm transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
                 <span
                   aria-hidden="true"

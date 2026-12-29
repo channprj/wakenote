@@ -65,7 +65,11 @@ function oklch(vars: Vars, name: string, backdrop?: Rgb): Rgb {
   const alpha = match[4] ? Number(match[4]) / 100 : 1;
   if (alpha === 1) return srgb;
   if (!backdrop) throw new Error(`${name} needs a backdrop`);
-  return srgb.map(
+  return over(srgb, backdrop, alpha);
+}
+
+function over(color: Rgb, backdrop: Rgb, alpha: number): Rgb {
+  return color.map(
     (channel, i) => channel * alpha + backdrop[i] * (1 - alpha),
   ) as Rgb;
 }
@@ -119,6 +123,32 @@ describe("theme contrast", () => {
           check("--faint-foreground", surface);
         }
         check("--primary-foreground", "--primary");
+        // Badges put a color on a tint of itself, and a destructive button
+        // deepens that tint under the pointer.
+        for (const surface of [
+          "--background",
+          "--sidebar",
+          "--card",
+          "--popover",
+        ]) {
+          const backdrop = oklch(vars, surface);
+          for (const [tone, tint] of [
+            ["--primary", 0.14],
+            ["--success", 0.14],
+            ["--warning", 0.14],
+            ["--destructive", 0.17],
+          ] as const) {
+            const color = oklch(vars, tone);
+            const ratio = contrast(color, over(color, backdrop, tint));
+            if (ratio < 4.5) {
+              failures.push(`${tone} on its tint: ${ratio.toFixed(2)}`);
+            }
+          }
+          const ring = contrast(oklch(vars, "--focus", backdrop), backdrop);
+          if (ring < 3) {
+            failures.push(`--focus on ${surface}: ${ring.toFixed(2)}`);
+          }
+        }
         expect(failures).toEqual([]);
       });
     }

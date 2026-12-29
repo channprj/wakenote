@@ -127,7 +127,7 @@ function TranscriptRow({
           iconOnly
           size="icon-sm"
           text={text}
-          label="Copy transcript"
+          label={`Copy transcript from ${recorded.slice(11, 16)}`}
           className="opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100"
         />
       ) : null}

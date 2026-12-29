@@ -60,7 +60,8 @@ export function Page({
       <div
         ref={bodyRef}
         data-slot="page-body"
-        className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
+        tabIndex={-1}
+        className="relative outline-none min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
         onScroll={(event) => {
           // Written to the DOM directly: scrolling must not render the page.
           if (event.target !== event.currentTarget) return;

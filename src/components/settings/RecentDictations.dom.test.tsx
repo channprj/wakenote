@@ -49,11 +49,11 @@ describe("Recent Dictations", () => {
     expect(row.getAttribute("aria-expanded")).toBe("false");
     await user.click(row);
     expect(row.getAttribute("aria-expanded")).toBe("true");
-    await user.click(screen.getByRole("button", { name: "Copy text" }));
+    await user.click(screen.getByRole("button", { name: /^Copy text from/ }));
     expect(writeText).toHaveBeenCalledWith(entry.text);
     expect(screen.getByRole("status").textContent).toBe("Copied");
     await user.click(
-      screen.getByRole("button", { name: "View in Transcripts" }),
+      screen.getByRole("button", { name: /^View .* in Transcripts/ }),
     );
     expect(onOpenHistory).toHaveBeenLastCalledWith(entry);
     await user.click(
@@ -114,7 +114,7 @@ describe("Recent Dictations", () => {
     mocks.loadRecentDictations.mockResolvedValue([entry]);
     render(<RecentDictations snapshot={mockSnapshot()} />);
     await screen.findByRole("list");
-    await user.click(screen.getByRole("button", { name: "Copy text" }));
+    await user.click(screen.getByRole("button", { name: /^Copy text from/ }));
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         "Could not copy to the clipboard",

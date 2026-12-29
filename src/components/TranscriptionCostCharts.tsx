@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -93,7 +93,7 @@ function StackedBar({
   );
 }
 
-export function TranscriptionCostCharts({
+export const TranscriptionCostCharts = memo(function TranscriptionCostCharts({
   result,
   providers,
 }: {
@@ -292,4 +292,4 @@ export function TranscriptionCostCharts({
       )}
     </section>
   );
-}
+});

@@ -96,15 +96,13 @@ export function LiveCapsule({
       aria-label="Recording status"
       className="mb-2 overflow-hidden rounded-xl bg-card shadow-raised ring-1 ring-border"
     >
-      <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-3 max-[900px]:group-data-[rail=true]/sidebar:justify-center max-[900px]:group-data-[rail=true]/sidebar:p-1.5">
+      <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-3 max-[900px]:group-data-[rail=true]/sidebar:flex-col max-[900px]:group-data-[rail=true]/sidebar:gap-0.5 max-[900px]:group-data-[rail=true]/sidebar:p-1.5">
         <button
           type="button"
           aria-label={`${state.label}. Open ${meetingRecording ? "Meetings" : "Capture"}`}
+          title={state.label}
           onClick={meetingRecording ? onOpenMeetings : onOpenCapture}
-          className={cn(
-            "flex min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-            railHiddenClass,
-          )}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-[900px]:group-data-[rail=true]/sidebar:size-6 max-[900px]:group-data-[rail=true]/sidebar:flex-none max-[900px]:group-data-[rail=true]/sidebar:justify-center"
         >
           <span
             aria-hidden="true"
@@ -114,7 +112,10 @@ export function LiveCapsule({
               (live || dictating) && "animate-pulse-dot",
             )}
           />
-          <span role="status" className="truncate">
+          <span
+            role="status"
+            className="truncate max-[900px]:group-data-[rail=true]/sidebar:sr-only"
+          >
             {state.label}
           </span>
         </button>

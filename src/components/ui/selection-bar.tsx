@@ -26,6 +26,7 @@ export function SelectionBar({
         label="Clear selection"
         shortcut="Esc"
         side="top"
+        onEscape={onClear}
         onClick={onClear}
       >
         <XIcon />

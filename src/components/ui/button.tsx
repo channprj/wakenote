@@ -9,7 +9,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground not-disabled:hover:bg-primary/88",
+        default: "bg-primary text-primary-foreground not-disabled:hover:bg-[color-mix(in_oklch,var(--primary),var(--foreground)_14%)]",
         outline:
           "border-input bg-card shadow-raised not-disabled:hover:bg-[color-mix(in_oklch,var(--card),var(--foreground)_5%)] aria-expanded:bg-muted",
         secondary:
@@ -17,7 +17,7 @@ const buttonVariants = cva(
         ghost:
           "text-muted-foreground not-disabled:hover:bg-accent not-disabled:hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground",
         destructive:
-          "bg-destructive/12 text-destructive not-disabled:hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/25",
+          "bg-destructive/12 text-destructive not-disabled:hover:bg-destructive/17 focus-visible:border-destructive/40 focus-visible:ring-destructive/25",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
