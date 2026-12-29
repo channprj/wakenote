@@ -1,4 +1,8 @@
-use std::{path::PathBuf, process::Command};
+use std::{
+    path::PathBuf,
+    process::Command,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -309,6 +313,19 @@ pub fn screen_recording_permission_state_for_status(
             can_open_settings: true,
         },
     }
+}
+
+/// Reading a microphone's properties before the person has decided makes macOS
+/// ask on its own and blocks the reading thread until they answer. Callers skip
+/// the reading instead, so the question comes with an explanation.
+pub fn microphone_access_undecided() -> bool {
+    static DECIDED: AtomicBool = AtomicBool::new(false);
+    if DECIDED.load(Ordering::Relaxed) {
+        return false;
+    }
+    let undecided = microphone_permission_status() == PermissionGrantStatus::NotDetermined;
+    DECIDED.store(!undecided, Ordering::Relaxed);
+    undecided
 }
 
 pub fn open_microphone_permission_settings() -> Result<(), String> {

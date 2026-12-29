@@ -4061,6 +4061,9 @@ static MICROPHONE_SCANS: MicrophoneScanState = MicrophoneScanState {
 };
 
 async fn resolve_microphones_for_ui(settings: AppSettings) -> Vec<MicrophoneDevice> {
+    if permissions::microphone_access_undecided() {
+        return fallback_microphones(&settings);
+    }
     let fallback_settings = settings.clone();
     tauri::async_runtime::spawn_blocking(move || match scanned_microphones() {
         Some(devices) => {
@@ -4250,21 +4253,26 @@ fn input_levels_for_entries(
     entries
         .iter()
         .map(|entry| {
+            let unavailable = |error: String| MicrophoneInputLevel {
+                device_id: entry.id.clone(),
+                label: entry.label.clone(),
+                volume_percent: None,
+                writable: false,
+                available: false,
+                error: Some(error),
+            };
+            if permissions::microphone_access_undecided() {
+                return unavailable("Allow microphone access first.".to_string());
+            }
             levels
                 .level_for(entry)
-                .unwrap_or_else(|error| MicrophoneInputLevel {
-                    device_id: entry.id.clone(),
-                    label: entry.label.clone(),
-                    volume_percent: None,
-                    writable: false,
-                    available: false,
-                    error: Some(error.user_message()),
-                })
+                .unwrap_or_else(|error| unavailable(error.user_message()))
         })
         .collect()
 }
 
-#[tauri::command]
+// Core Audio can take a while to answer, so the main thread must not wait for it.
+#[tauri::command(async)]
 fn microphone_input_levels(
     backend: State<'_, BackendState>,
     levels: State<'_, MicrophoneLevelState>,
@@ -4277,7 +4285,8 @@ fn microphone_input_levels(
     Ok(input_levels_for_entries(levels.as_ref(), &entries))
 }
 
-#[tauri::command]
+// Core Audio can take a while to answer, so the main thread must not wait for it.
+#[tauri::command(async)]
 fn set_microphone_input_volume(
     device_id: String,
     volume_percent: u8,
