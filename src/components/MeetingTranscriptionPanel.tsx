@@ -34,6 +34,8 @@ import {
 import { useManualRecording } from "./meetings/use-manual-recording";
 import { useMeetings } from "./meetings/use-meetings";
 
+const HIDDEN_TOAST = "meetings-hidden";
+
 /** What the transcription dialog is about to work on. */
 type TranscriptionTarget = Pick<
   MeetingTranscriptionDialogProps,
@@ -74,6 +76,9 @@ export function MeetingTranscriptionPanel({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const listScrollTop = useRef(0);
+  /** The meeting on screen, or the one that was. */
+  const openedId = useRef<string | null>(null);
+  if (detail) openedId.current = detail.record.id;
 
   const recorder = useManualRecording({
     requestPermission: useCallback(
@@ -89,6 +94,8 @@ export function MeetingTranscriptionPanel({
   useEffect(() => {
     if (visibility.error) reportError(visibility.error);
   }, [visibility.error]);
+  // Undo acts on this screen's list, so the offer ends with the screen.
+  useEffect(() => () => void toast.dismiss(HIDDEN_TOAST), []);
 
   const projected = useMemo(
     () =>
@@ -117,30 +124,47 @@ export function MeetingTranscriptionPanel({
     setDialogError(null);
     setDialogOpen(true);
   };
-  const transcribe = useStable((meeting: MeetingSummary | MeetingRecord) => {
-    const request =
-      "transcription_request" in meeting ? meeting.transcription_request : null;
-    const preferred =
-      request?.model_id ??
-      (meeting.status === "recorded" ? defaultModelId : meeting.model_id);
-    askFor({
-      ids: [meeting.id],
-      targetTitle: meeting.title,
-      savedParts:
-        meeting.status === "recorded" ? 0 : meeting.progress.segments_done,
-      initialModelId: meetingTranscriptionModels(models).some(
-        ({ id }) => id === preferred,
-      )
-        ? preferred
-        : defaultModelId,
-      initialLanguage: meeting.language,
-      initialLanguageHints:
-        request?.language_hints ?? transcriptionLanguageHints,
-    });
-  });
+  const lastAsked = useRef(0);
+  const transcribe = useStable(
+    async (asked: MeetingSummary | MeetingRecord) => {
+      const order = ++lastAsked.current;
+      let meeting = asked;
+      // A list entry lacks the settings the meeting was transcribed with.
+      if (asked.status !== "recorded" && !("transcription_request" in asked)) {
+        try {
+          meeting = (await meetingDetail(asked.id)).record;
+        } catch (cause) {
+          reportError(cause);
+          return;
+        }
+        if (order !== lastAsked.current) return;
+      }
+      const request =
+        "transcription_request" in meeting
+          ? meeting.transcription_request
+          : null;
+      const preferred =
+        request?.model_id ??
+        (meeting.status === "recorded" ? defaultModelId : meeting.model_id);
+      askFor({
+        ids: [meeting.id],
+        targetTitle: meeting.title,
+        savedParts:
+          meeting.status === "recorded" ? 0 : meeting.progress.segments_done,
+        initialModelId: meetingTranscriptionModels(models).some(
+          ({ id }) => id === preferred,
+        )
+          ? preferred
+          : defaultModelId,
+        initialLanguage: meeting.language,
+        initialLanguageHints:
+          request?.language_hints ?? transcriptionLanguageHints,
+      });
+    },
+  );
   const transcribeSelected = (ready: MeetingSummary[]) => {
     if (ready.length === 1) {
-      transcribe(ready[0]);
+      void transcribe(ready[0]);
       return;
     }
     askFor({
@@ -194,7 +218,7 @@ export function MeetingTranscriptionPanel({
       if (!imported) return;
       await refresh();
       await open(imported.id);
-      transcribe(imported);
+      void transcribe(imported);
     } catch (cause) {
       reportError(cause);
     } finally {
@@ -259,6 +283,7 @@ export function MeetingTranscriptionPanel({
     if (detail && ids.includes(detail.record.id)) close();
     const what = ids.length === 1 ? "Meeting" : `${ids.length} meetings`;
     toast(hidden ? `${what} hidden` : `${what} restored to the list`, {
+      id: HIDDEN_TOAST,
       description: hidden ? "The files stay on disk." : undefined,
       action: {
         label: "Undo",
@@ -297,7 +322,7 @@ export function MeetingTranscriptionPanel({
           hidden={visibility.state.meetings.includes(detail.record.id)}
           models={models}
           onBack={close}
-          onTranscribe={() => transcribe(detail.record)}
+          onTranscribe={() => void transcribe(detail.record)}
           onResume={() => void resume(detail.record.id)}
           onCancel={() => void cancel(detail.record.id)}
           onOpenFolder={() => void openFolder(detail.record.id)}
@@ -319,6 +344,7 @@ export function MeetingTranscriptionPanel({
           importing={importing}
           query={query}
           scrollTop={listScrollTop}
+          openedId={openedId}
           onReload={() => void refresh()}
           onImport={() => void importAudio()}
           onQueryChange={setQuery}

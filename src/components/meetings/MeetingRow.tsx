@@ -190,7 +190,7 @@ export const ActiveMeetingRow = memo(function ActiveMeetingRow({
         <Button
           type="button"
           size="sm"
-          variant="ghost"
+          variant="outline"
           disabled={canceling}
           aria-label={`Cancel ${meeting.title}`}
           onClick={() => actions.onCancel(meeting.id)}
@@ -277,6 +277,7 @@ function Title({
     <button
       type="button"
       title={meeting.title}
+      data-meeting-open={meeting.id}
       onClick={() => onOpen(meeting.id)}
       className="block max-w-full truncate text-left text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
     >

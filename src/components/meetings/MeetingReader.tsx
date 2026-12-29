@@ -107,6 +107,7 @@ export function MeetingReader({
   const body = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   useSteadyScroll(body, head);
+  useEffect(() => head.current?.focus({ preventScroll: true }), []);
 
   const [paused, setPaused] = useState(true);
   const [seek, setSeek] = useState<{ seconds: number; key: number } | null>(
@@ -232,7 +233,7 @@ export function MeetingReader({
         </div>
       }
     >
-      <div ref={head} className="pb-3">
+      <div ref={head} tabIndex={-1} className="pb-3 outline-none">
         <p className="text-sm text-muted-foreground tabular-nums">
           {meetingFacts(record, models)}
         </p>
@@ -382,7 +383,10 @@ function useFind(
   const close = () => setOpen(false);
   const move = (step: 1 | -1) => {
     if (matches.length === 0) return;
-    setPosition((at + step + matches.length) % matches.length);
+    const next = (at + step + matches.length) % matches.length;
+    setPosition(next);
+    // The only match stays current, but the page may have left it.
+    if (next === at) moved.current(true);
   };
 
   const key = current ? `${searched}:${current.line}:${current.start}` : "";

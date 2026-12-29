@@ -50,6 +50,7 @@ const mocks = vi.hoisted(() => {
     listen: vi.fn(),
     toast: Object.assign(vi.fn(), {
       error: vi.fn(),
+      dismiss: vi.fn(),
       getToasts: () => [] as unknown[],
     }),
   };
@@ -102,6 +103,7 @@ beforeEach(() => {
   for (const mock of Object.values(backend)) mock.mockReset();
   mocks.toast.mockReset();
   mocks.toast.error.mockReset();
+  mocks.toast.dismiss.mockReset();
   // Dismissed notices are remembered per recording while the app runs.
   generation += 1;
   handlers = new Map();
@@ -345,6 +347,16 @@ describe("the meeting list", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "Default model for meetings" }),
     );
+    // One group for models on this Mac, one for cloud models.
+    const groups = screen
+      .getAllByRole("group")
+      .filter((group) => group.hasAttribute("aria-label"));
+    expect(groups).toHaveLength(2);
+    for (const group of groups) {
+      expect(
+        within(group).getByText(group.getAttribute("aria-label")!),
+      ).toBeTruthy();
+    }
     expect(
       screen
         .getByRole("menuitemradio", { name: "Whisper Medium" })
@@ -398,6 +410,77 @@ describe("the meeting list", () => {
     await userEvent.type(field, "nothing");
     await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(12);
+
+    // Escape belongs to the input method until its word is done.
+    await select("Sync 11");
+    await userEvent.type(field, "sync 11");
+    fireEvent.keyDown(field, { key: "Escape", isComposing: true });
+    expect((field as HTMLInputElement).value).toBe("sync 11");
+    expect(checked()).toEqual(["Sync 11"]);
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect((field as HTMLInputElement).value).toBe("");
+  });
+
+  it("acts only on the selected meetings that the search shows", async () => {
+    backend.listMeetings.mockResolvedValue(
+      Array.from({ length: 12 }, (_, index) =>
+        meetingSummary({ id: `${index}`, title: `Sync ${index}` }),
+      ),
+    );
+    renderPanel();
+    await select("Sync 0");
+    await select("Sync 11");
+    const field = screen.getByRole("searchbox", { name: "Search meetings" });
+    await userEvent.type(field, "sync 11");
+    expect(screen.getByText("1 selected")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Select all" })).toBeNull();
+    await userEvent.clear(field);
+    await userEvent.type(field, "sync 5");
+    expect(screen.queryByRole("toolbar")).toBeNull();
+
+    await userEvent.clear(field);
+    await userEvent.type(field, "sync 1");
+    await userEvent.click(screen.getByRole("button", { name: "Select all" }));
+    await userEvent.click(screen.getByRole("button", { name: "Hide" }));
+    const [{ targets }] = backend.setListVisibility.mock.calls[0];
+    expect(targets.map(({ id }: { id: string }) => id).sort()).toEqual([
+      "1",
+      "10",
+      "11",
+    ]);
+  });
+
+  it("hands the keyboard to the opened meeting and back to its row", async () => {
+    const meetings = ["First", "Second"].map((title) =>
+      meetingSummary({ id: title, title, status: "completed" }),
+    );
+    backend.listMeetings.mockResolvedValue(meetings);
+    backend.meetingDetail.mockResolvedValue(
+      meetingDetailOf(meetings[1], ["Text."]),
+    );
+    renderPanel();
+    (await screen.findByRole("button", { name: "Second" })).focus();
+    await userEvent.keyboard("{Enter}");
+    await screen.findByText("Text.");
+    expect(document.activeElement?.textContent).toContain("August 12");
+    await userEvent.click(screen.getByRole("button", { name: "Meetings" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Second" }),
+    );
+  });
+
+  it("takes the undo away with the page", async () => {
+    backend.listMeetings.mockResolvedValue([
+      meetingSummary({ id: "a", title: "First" }),
+    ]);
+    const view = renderPanel();
+    await select("First");
+    await userEvent.click(screen.getByRole("button", { name: "Hide" }));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledOnce());
+    const [, { id }] = mocks.toast.mock.calls[0];
+    expect(id).toBeTruthy();
+    view.unmount();
+    expect(mocks.toast.dismiss).toHaveBeenCalledWith(id);
   });
 
   it("hides several meetings at once, with an undo", async () => {
@@ -415,8 +498,8 @@ describe("the meeting list", () => {
     );
     expect(backend.setListVisibility).toHaveBeenCalledWith({
       targets: [
-        { kind: "meeting", id: "a" },
         { kind: "meeting", id: "b" },
+        { kind: "meeting", id: "a" },
       ],
       hidden: true,
     });
@@ -517,6 +600,59 @@ describe("starting transcriptions", () => {
       speaker_separation_enabled: true,
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("starts over from the list with the meeting's own settings", async () => {
+    const failed = meetingSummary({
+      id: "f",
+      title: "Failed review",
+      status: "failed",
+      model_id: "soniox-async-v5",
+    });
+    backend.listMeetings.mockResolvedValue([failed]);
+    backend.meetingDetail.mockRejectedValueOnce(new Error("disk is gone"));
+    renderPanel({ transcriptionLanguageHints: ["en"] });
+    const startOver = async () => {
+      await userEvent.click(
+        await screen.findByRole("button", {
+          name: "More actions for Failed review",
+        }),
+      );
+      await userEvent.click(
+        screen.getByRole("menuitem", { name: "Start over…" }),
+      );
+    };
+    await startOver();
+    await waitFor(() =>
+      expect(mocks.toast.error).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ description: "disk is gone" }),
+      ),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    backend.meetingDetail.mockResolvedValue(
+      meetingDetailOf(failed, [], {
+        transcription_request: {
+          model_id: "soniox-async-v5",
+          language: "auto",
+          language_hints: ["ko", "ja"],
+          streaming_enabled: false,
+          speaker_separation_enabled: false,
+        },
+      }),
+    );
+    await startOver();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Start transcription" }),
+    );
+    expect(backend.startMeetingTranscription).toHaveBeenCalledWith(
+      "f",
+      expect.objectContaining({
+        model_id: "soniox-async-v5",
+        language_hints: ["ko", "ja"],
+      }),
+    );
   });
 
   it("starts every selected meeting that can start, with one request", async () => {
