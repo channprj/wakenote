@@ -226,6 +226,8 @@ export interface AppSettings {
   dictation_translation_language: TranscriptionLanguage;
   dictation_style: DictationStyle;
   dictation_natural_wording: boolean;
+  transcription_post_processing_enabled: boolean;
+  dictation_post_processing_enabled: boolean;
   dictation_custom_instructions: string;
   enhance_prompt_enabled: boolean;
   enhance_prompt_shortcut: string;

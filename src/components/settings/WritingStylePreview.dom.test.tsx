@@ -74,6 +74,8 @@ describe("writing style preview", () => {
     { dictation_style: "writing" as const },
     { dictation_natural_wording: true },
     { dictation_translation_enabled: true },
+    { transcription_post_processing_enabled: true },
+    { dictation_post_processing_enabled: true },
   ])("runs manually for %o and keeps the input", async (patch) => {
     vi.mocked(transformText).mockResolvedValueOnce(result("Hello."));
     const view = setup(patch);
@@ -102,7 +104,7 @@ describe("writing style preview", () => {
     expect(view.run.disabled).toBe(false);
   });
 
-  it.each(["cancel", "input edit", "settings change", "unmount"])(
+  it.each(["cancel", "input edit", "settings change", "switch", "unmount"])(
     "cancels and ignores the late result on %s",
     async (action) => {
       const finish = deferred();
@@ -122,6 +124,8 @@ describe("writing style preview", () => {
         await view.user.type(view.input, "!");
       } else if (action === "settings change") {
         view.save({ dictation_style: "formal" });
+      } else if (action === "switch") {
+        view.save({ dictation_post_processing_enabled: true });
       } else {
         view.unmount();
       }

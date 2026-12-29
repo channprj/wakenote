@@ -18,6 +18,8 @@ export function WritingStylePreview({ snapshot }: { snapshot: AppSnapshot }) {
   const active =
     settings.dictation_style !== "off" ||
     settings.dictation_natural_wording ||
+    settings.transcription_post_processing_enabled ||
+    settings.dictation_post_processing_enabled ||
     translating;
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,6 +40,8 @@ export function WritingStylePreview({ snapshot }: { snapshot: AppSnapshot }) {
   const saved = JSON.stringify([
     settings.dictation_style,
     settings.dictation_natural_wording,
+    settings.transcription_post_processing_enabled,
+    settings.dictation_post_processing_enabled,
     settings.dictation_translation_enabled,
     settings.dictation_translation_language,
     settings.dictation_custom_instructions,
@@ -97,7 +101,7 @@ export function WritingStylePreview({ snapshot }: { snapshot: AppSnapshot }) {
         {!active || route.blockedReason ? (
           <FieldDescription>
             {!active
-              ? "Choose a writing style, turn on Natural wording, or turn on Translate dictation."
+              ? "Choose a writing style, or turn on Natural wording, Translate dictation, or automatic editing."
               : `${route.blockedReason}.`}
           </FieldDescription>
         ) : null}

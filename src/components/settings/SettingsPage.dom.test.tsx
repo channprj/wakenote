@@ -1164,7 +1164,7 @@ describe("SettingsPage interactions", () => {
     expect(
       screen.getAllByRole("option").map((option) => option.textContent),
     ).toEqual([
-      "Off",
+      "None",
       "Clean up",
       "Writing",
       "AI prompt",
@@ -1228,6 +1228,47 @@ describe("SettingsPage interactions", () => {
     expect(screen.getByText(missingKey)).toBeTruthy();
     expect(screen.getByText(/No writing style\. Natural wording/)).toBeTruthy();
   });
+
+  it.each([
+    ["integrations", "Auto-process transcriptions", "transcription"],
+    ["integrations", "Auto-process dictation", "dictation"],
+    ["dictation", "Auto-process dictation", "dictation"],
+  ] as const)(
+    "toggles %s › %s without touching the saved style",
+    async (section, name, scope) => {
+      const snapshot = mockSnapshot();
+      snapshot.openrouter_key_configured = false;
+      snapshot.settings.dictation_style = "formal";
+      const actions = makeActions();
+      const key = `${scope}_post_processing_enabled` as const;
+      const page = () => (
+        <SettingsPage
+          section={section}
+          onSectionChange={() => {}}
+          snapshot={{ ...snapshot, settings: { ...snapshot.settings } }}
+          actions={actions}
+        />
+      );
+      const { rerender } = render(page());
+      const toggle = () => screen.getByRole("switch", { name });
+      expect(toggle().getAttribute("aria-checked")).toBe("false");
+      expect(screen.queryByText(/Automatic editing is on/)).toBeNull();
+
+      await userEvent.click(toggle());
+      expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith({ [key]: true });
+
+      snapshot.settings[key] = true;
+      rerender(page());
+      expect(toggle().getAttribute("aria-checked")).toBe("true");
+      if (section === "integrations") {
+        expect(screen.getByText(/Automatic editing is on/)).toBeTruthy();
+      }
+
+      await userEvent.click(toggle());
+      expect(actions.onPatch).toHaveBeenLastCalledWith({ [key]: false });
+      expect(snapshot.settings.dictation_style).toBe("formal");
+    },
+  );
 
   it("uses shared multiple language hints for Soniox transcription and dictation", async () => {
     const user = userEvent.setup();

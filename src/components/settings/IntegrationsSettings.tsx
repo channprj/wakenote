@@ -17,6 +17,7 @@ import type { AppSnapshot, CustomEndpointStatus } from "@/lib/types";
 import {
   SettingSelect,
   SettingSlider,
+  SettingSwitch,
   SettingsCard,
   SettingsGrid,
 } from "./settings-controls";
@@ -36,6 +37,7 @@ export function IntegrationsSettings({
   const [openRouterApiKey, setOpenRouterApiKey] = useState("");
   const [openAiApiKey, setOpenAiApiKey] = useState("");
   const [sonioxApiKey, setSonioxApiKey] = useState("");
+  const textProcessing = textRoute(snapshot, "text_transform");
   const providerSelect = (use: TextUse, label: string) => {
     const route = textRoute(snapshot, use);
     return (
@@ -127,6 +129,39 @@ export function IntegrationsSettings({
         description="Choose a model for dictation writing styles, translation, subtitles, and Enhanced Prompt. These features send text when enabled."
       >
         {providerSelect("text_transform", "Text processing provider")}
+        <SettingSwitch
+          label="Auto-process transcriptions"
+          description={`Edit new transcripts with your saved writing style. Text is sent to ${textProcessing.providerLabel}; charges may apply. The original is kept, and used if editing fails.`}
+          checked={settings.transcription_post_processing_enabled}
+          onCheckedChange={(transcription_post_processing_enabled) =>
+            void actions.onPatch({ transcription_post_processing_enabled })
+          }
+        />
+        <SettingSwitch
+          label="Auto-process dictation"
+          description={`Edit dictation with your saved writing style before typing. Text is sent to ${textProcessing.providerLabel}; charges may apply. The original is kept, and typed if editing fails unless translation is on.`}
+          checked={settings.dictation_post_processing_enabled}
+          onCheckedChange={(dictation_post_processing_enabled) =>
+            void actions.onPatch({ dictation_post_processing_enabled })
+          }
+        />
+        <p className="settings-row text-sm text-muted-foreground">
+          Both use the style saved in Dictation › Writing style, including
+          Custom and Natural wording. With no style or Natural wording, they use
+          Clean up.
+        </p>
+        {/* The chat server case is already reported under the provider. */}
+        {(settings.transcription_post_processing_enabled ||
+          settings.dictation_post_processing_enabled) &&
+          textProcessing.provider === "openrouter" &&
+          textProcessing.blockedReason && (
+            <Alert variant="destructive">
+              <AlertDescription>
+                Automatic editing is on but cannot run.{" "}
+                {textProcessing.blockedReason}.
+              </AlertDescription>
+            </Alert>
+          )}
         {settings.text_transform_provider === "openrouter" && (
           <SettingsTextEditor
             label="Translation & prompt model"

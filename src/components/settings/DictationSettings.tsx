@@ -85,8 +85,8 @@ const DICTATION_BUBBLE_POSITIONS = [
 const DICTATION_STYLES = [
   {
     value: "off",
-    label: "Off",
-    description: "Type exactly what was transcribed.",
+    label: "None",
+    description: "No style chosen. Automatic editing uses Clean up.",
   },
   {
     value: "clean",
@@ -603,8 +603,16 @@ export function DictationSettings({
       />
       <SettingsCard
         title="Writing style"
-        description="Edit dictated text before typing. Transcripts keep the original. If editing fails, WakeNote types the original unless translation is on. Provider charges may apply."
+        description="Choose how automatic editing rewrites your words. Transcripts keep the original. If editing fails, WakeNote types the original unless translation is on. Provider charges may apply."
       >
+        <SettingSwitch
+          label="Auto-process dictation"
+          description="Edit dictation with the saved style before typing, including Custom and Natural wording. Automatic transcript editing uses the same style."
+          checked={settings.dictation_post_processing_enabled}
+          onCheckedChange={(dictation_post_processing_enabled) =>
+            void actions.onPatch({ dictation_post_processing_enabled })
+          }
+        />
         <SettingSelect
           label="Dictation writing style"
           description={
@@ -637,13 +645,14 @@ export function DictationSettings({
         )}
         <SettingSwitch
           label="Natural wording"
-          description="Simplify stiff or repetitive phrasing. Works with any style and translation. When enabled, this sends text to your model even with the style Off."
+          description="Simplify stiff or repetitive phrasing. Works with any style and translation."
           checked={settings.dictation_natural_wording}
           onCheckedChange={(dictation_natural_wording) =>
             void actions.onPatch({ dictation_natural_wording })
           }
         />
-        {(settings.dictation_style !== "off" ||
+        {(settings.dictation_post_processing_enabled ||
+          settings.dictation_style !== "off" ||
           settings.dictation_natural_wording) &&
           textProcessing.blockedReason && (
             <Alert variant="destructive">
