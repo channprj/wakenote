@@ -37,15 +37,27 @@ const actions: SettingsActions = {
 };
 
 describe("AudioSettings", () => {
-  it("always shows Screen Recording permission guidance", () => {
+  it("says in one line that every permission is allowed", () => {
+    const markup = renderToStaticMarkup(
+      <AudioSettings snapshot={mockSnapshot()} actions={actions} />,
+    );
+
+    expect(markup).toContain(
+      "Microphone, Accessibility, and Screen Recording are allowed.",
+    );
+    expect(markup).not.toContain("Screen Recording permission");
+  });
+
+  it("asks for Screen Recording even while system audio is off", () => {
     const snapshot = mockSnapshot();
     snapshot.settings.system_audio_enabled = false;
+    snapshot.permissions.screen_recording.status = "denied";
 
     const markup = renderToStaticMarkup(
       <AudioSettings snapshot={snapshot} actions={actions} />,
     );
 
-    expect(markup).toContain("Screen Recording Permission");
+    expect(markup).toContain("Screen Recording permission");
   });
 
   it("keeps microphone authorization on its native request action", () => {

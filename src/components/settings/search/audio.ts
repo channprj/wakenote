@@ -2,55 +2,78 @@ import type { SettingEntry } from ".";
 
 export const audioEntries: readonly SettingEntry[] = [
   {
-    label: "Capture system audio",
-    keywords: "app sound zoom browser 시스템 소리 앱 오디오",
+    label: "Permissions",
+    keywords:
+      "permission access allow accessibility screen recording microphone 권한 허용 접근성 화면 기록 마이크",
   },
   {
-    label: "Voice-aware auto level",
-    keywords: "agc gain volume leveling 자동 음량",
+    label: "Primary microphone",
+    keywords: "input device main level 마이크 입력 장치 주 마이크",
   },
   {
-    label: "Mic input volume",
-    keywords: "gain 마이크 음량 볼륨",
+    label: "Secondary microphone",
+    keywords: "input device second two 보조 마이크 두 번째 입력 장치",
   },
   {
     label: "Microphone processing",
-    keywords: "merge priority primary secondary 마이크 합치기 우선순위",
+    keywords:
+      "merge blend separate priority clearest two 마이크 합치기 분리 우선순위",
+  },
+  {
+    label: "Primary input volume",
+    keywords: "mic gain secondary 마이크 음량 볼륨 입력 크기",
+  },
+  {
+    label: "Voice-aware auto level",
+    keywords: "agc gain volume leveling quiet voice 자동 음량 작은 목소리",
   },
   {
     label: "Monitor input audio",
-    keywords: "hear listen headphones 모니터링 듣기",
+    keywords: "hear listen headphones echo 모니터링 듣기 헤드폰",
   },
   {
     label: "Threshold",
-    keywords: "sensitivity dbfs noise 감도 임계값",
+    keywords: "sensitivity dbfs noise level 감도 임계값 소음",
+  },
+  {
+    label: "Auto calibration",
+    keywords: "calibrate sensitivity threshold room noise 자동 보정 감도 소음",
   },
   {
     label: "Attack",
-    keywords: "timing 시작 시간",
+    keywords: "timing start 시작 시간",
   },
   {
     label: "Release",
-    keywords: "timing silence 무음 종료",
+    keywords: "timing silence stop 무음 종료",
   },
   {
     label: "Pre-roll",
-    keywords: "before start 앞부분",
+    keywords: "timing before start cut 앞부분 잘림",
   },
   {
     label: "Lead-in",
-    keywords: "padding 앞 여백",
+    keywords: "timing padding silence 앞 여백",
   },
   {
     label: "Post-roll",
-    keywords: "after end 뒷부분",
+    keywords: "timing after end 뒷부분",
   },
   {
     label: "Min chunk",
-    keywords: "minimum length 최소 길이",
+    keywords: "timing minimum length 최소 길이",
   },
   {
     label: "Max chunk",
-    keywords: "maximum length 최대 길이",
+    keywords: "timing maximum length split 최대 길이 분할",
+  },
+  {
+    label: "Reset to defaults",
+    keywords: "timing threshold restore 초기화 기본값",
+  },
+  {
+    label: "Capture system audio",
+    keywords:
+      "app sound google meet zoom youtube browser custom source window title 시스템 소리 앱 오디오 회의 구글 미트 줌 유튜브 사용자 지정",
   },
 ];

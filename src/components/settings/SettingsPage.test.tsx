@@ -91,16 +91,15 @@ describe("SettingsPage ownership", () => {
     };
     const markup = renderSection("audio", snapshot);
 
-    expect(markup).toContain("Microphone Permission");
-    expect(markup).toContain("Accessibility Permission");
+    expect(markup).toContain("Accessibility permission");
+    expect(markup).not.toContain("Microphone permission");
     expect(markup).toContain(
       "WakeNote needs Accessibility access to type Dictation results",
     );
     expect(markup).toContain('aria-label="Primary microphone"');
     expect(markup).toContain('aria-label="Secondary microphone"');
-    expect(markup).toContain("1 / 2 selected");
     expect(markup).toContain("Microphone processing");
-    expect(markup).toContain("Input monitoring uses Primary only.");
+    expect(markup).toContain("Plays the Primary microphone");
     expect(markup).toContain("Threshold");
     expect(markup).not.toContain("OpenRouter API Key");
   });
