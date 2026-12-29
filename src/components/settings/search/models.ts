@@ -14,6 +14,10 @@ export const modelsEntries: readonly SettingEntry[] = [
     keywords: "target 번역 언어",
   },
   {
+    label: "Auto-process transcriptions",
+    keywords: "edit clean up ai 자동 편집 교정",
+  },
+  {
     label: "Streaming",
     keywords: "realtime live partial 실시간",
   },

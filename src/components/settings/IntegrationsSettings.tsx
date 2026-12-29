@@ -17,7 +17,6 @@ import type { AppSnapshot, CustomEndpointStatus } from "@/lib/types";
 import {
   SettingSelect,
   SettingSlider,
-  SettingSwitch,
   SettingsCard,
   SettingsGrid,
 } from "./settings-controls";
@@ -38,7 +37,6 @@ export function IntegrationsSettings({
   const [openRouterApiKey, setOpenRouterApiKey] = useState("");
   const [openAiApiKey, setOpenAiApiKey] = useState("");
   const [sonioxApiKey, setSonioxApiKey] = useState("");
-  const textProcessing = textRoute(snapshot, "text_transform");
   const providerSelect = (use: TextUse, label: string) => {
     const route = textRoute(snapshot, use);
     return (
@@ -126,41 +124,10 @@ export function IntegrationsSettings({
       </SettingsCard>
 
       <SettingsCard
-        title="Transcript post-processing"
-        description="Choose a model for automatic editing, translation, subtitles, and Enhanced Prompt. These features send text to the selected provider and may incur charges."
+        title="Text processing"
+        description="Edits, translates, and rewrites text for transcripts, dictation, and subtitles. Text goes to the provider you choose and may cost money."
       >
         {providerSelect("text_transform", "Text processing provider")}
-        <SettingSwitch
-          label="Auto-process transcriptions"
-          description="Edit final recordings and imported files. Auto-type waits for the result. If editing fails, the original text is saved."
-          checked={settings.transcription_post_processing_enabled}
-          onCheckedChange={(transcription_post_processing_enabled) =>
-            void actions.onPatch({ transcription_post_processing_enabled })
-          }
-        />
-        <SettingSwitch
-          label="Auto-process dictation"
-          description="Edit before typing and keep the original in Transcripts. Translation and the Enhanced Prompt shortcut work independently."
-          checked={settings.dictation_post_processing_enabled}
-          onCheckedChange={(dictation_post_processing_enabled) =>
-            void actions.onPatch({ dictation_post_processing_enabled })
-          }
-        />
-        <p className="settings-row text-sm text-muted-foreground">
-          Both use Dictation › Writing style, including Custom and Natural
-          wording. With no style selected, both use Clean up.
-        </p>
-        {(settings.transcription_post_processing_enabled ||
-          settings.dictation_post_processing_enabled) &&
-          textProcessing.provider === "openrouter" &&
-          textProcessing.blockedReason && (
-            <Alert variant="destructive">
-              <AlertDescription>
-                Automatic editing is on but cannot run.{" "}
-                {textProcessing.blockedReason}.
-              </AlertDescription>
-            </Alert>
-          )}
         {settings.text_transform_provider === "openrouter" && (
           <SettingsTextEditor
             label="Translation & prompt model"

@@ -1,0 +1,151 @@
+// @vitest-environment jsdom
+
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { mockSnapshot } from "@/lib/app-state";
+import {
+  installSettingsDom,
+  makeActions,
+  SettingsHarness as SettingsPage,
+} from "@/test-fixtures/settings-harness";
+
+installSettingsDom();
+
+describe("Transcription settings", () => {
+  it("uses shared multiple language hints for Soniox transcription and dictation", async () => {
+    const user = userEvent.setup();
+    const actions = makeActions();
+    const snapshot = mockSnapshot();
+    snapshot.settings.selected_model = "soniox-async-v5";
+    snapshot.settings.dictation_model = "soniox-realtime-v5";
+    snapshot.settings.dictation_enabled = true;
+    const { rerender } = render(
+      <SettingsPage
+        section="models"
+        snapshot={snapshot}
+        actions={actions}
+        onSectionChange={() => {}}
+      />,
+    );
+    expect(
+      screen.queryByRole("combobox", { name: "Transcription Language" }),
+    ).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Transcription language hints" }),
+    );
+    await user.click(
+      screen.getByRole("menuitemcheckbox", { name: "Japanese" }),
+    );
+    expect(actions.onPatch).toHaveBeenCalledWith({
+      transcription_language_hints: ["en", "ko", "ja"],
+    });
+    await user.keyboard("{Escape}");
+    rerender(
+      <SettingsPage
+        section="dictation"
+        snapshot={snapshot}
+        actions={actions}
+        onSectionChange={() => {}}
+      />,
+    );
+    expect(
+      screen.queryByRole("combobox", { name: "Dictation language" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Dictation language hints" })
+        .textContent,
+    ).toBe("English, Korean");
+  });
+
+  it("defaults transcript translation to Not set and disables it when the target is cleared", async () => {
+    const user = userEvent.setup();
+    const snapshot = mockSnapshot();
+    const actions = makeActions();
+    const { rerender } = render(
+      <SettingsPage
+        section="models"
+        snapshot={snapshot}
+        actions={actions}
+        onSectionChange={() => {}}
+      />,
+    );
+    const target = () =>
+      screen.getByRole("combobox", {
+        name: "Transcripts translation language",
+      });
+    const toggle = () =>
+      screen.getByRole("switch", { name: "Translate transcripts" });
+    expect(target().textContent).toBe("Not set");
+    expect(toggle().hasAttribute("disabled")).toBe(true);
+    await user.click(target());
+    await user.click(screen.getByRole("option", { name: "Japanese" }));
+    expect(actions.onPatch).toHaveBeenLastCalledWith({
+      transcription_translation_language: "ja",
+    });
+    snapshot.settings.transcription_translation_language = "ja";
+    rerender(
+      <SettingsPage
+        section="models"
+        snapshot={snapshot}
+        actions={actions}
+        onSectionChange={() => {}}
+      />,
+    );
+    expect(toggle().hasAttribute("disabled")).toBe(false);
+    await user.click(toggle());
+    expect(actions.onPatch).toHaveBeenLastCalledWith({
+      transcription_translation_enabled: true,
+    });
+    snapshot.settings.transcription_translation_enabled = true;
+    rerender(
+      <SettingsPage
+        section="models"
+        snapshot={snapshot}
+        actions={actions}
+        onSectionChange={() => {}}
+      />,
+    );
+    await user.click(target());
+    await user.click(screen.getByRole("option", { name: "Not set" }));
+    expect(actions.onPatch).toHaveBeenLastCalledWith({
+      transcription_translation_language: null,
+      transcription_translation_enabled: false,
+    });
+  });
+
+  it("toggles Auto-process transcriptions without touching the saved style", async () => {
+    const snapshot = mockSnapshot();
+    snapshot.openrouter_key_configured = false;
+    snapshot.settings.dictation_style = "formal";
+    const actions = makeActions();
+    const page = () => (
+      <SettingsPage
+        section="models"
+        snapshot={{ ...snapshot, settings: { ...snapshot.settings } }}
+        actions={actions}
+      />
+    );
+    const { rerender } = render(page());
+    const toggle = () =>
+      screen.getByRole("switch", { name: "Auto-process transcriptions" });
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
+    expect(screen.queryByText(/Automatic editing is on/)).toBeNull();
+
+    await userEvent.click(toggle());
+    expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith({
+      transcription_post_processing_enabled: true,
+    });
+
+    snapshot.settings.transcription_post_processing_enabled = true;
+    rerender(page());
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText(/Automatic editing is on/)).toBeTruthy();
+
+    await userEvent.click(toggle());
+    expect(actions.onPatch).toHaveBeenLastCalledWith({
+      transcription_post_processing_enabled: false,
+    });
+    expect(snapshot.settings.dictation_style).toBe("formal");
+  });
+});

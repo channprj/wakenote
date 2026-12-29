@@ -1,5 +1,6 @@
 import { FolderOpenIcon } from "lucide-react";
 import { ModelManager } from "@/components/ModelManager";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -15,6 +16,7 @@ import {
   modelSupportsMultipleLanguageHints,
 } from "@/lib/models";
 import { modelStatusBadgeTone } from "@/lib/status-summary";
+import { textRoute } from "@/lib/text-route";
 import type { AppSnapshot } from "@/lib/types";
 import {
   SettingsCard,
@@ -34,6 +36,7 @@ export function ModelsSettings({
   actions: SettingsActions;
 }) {
   const { settings, models } = snapshot;
+  const editing = textRoute(snapshot, "text_transform");
   const selectedStatus =
     models.find((model) => model.id === settings.selected_model)?.status ?? "";
   return (
@@ -117,6 +120,25 @@ export function ModelsSettings({
           snapshot={snapshot}
           onPatch={actions.onPatch}
         />
+      </SettingsCard>
+
+      <SettingsCard title="Editing">
+        <SettingSwitch
+          label="Auto-process transcriptions"
+          description="Edits final recordings and imported files in the style set under Dictation. If editing fails, the original text is kept."
+          checked={settings.transcription_post_processing_enabled}
+          onCheckedChange={(transcription_post_processing_enabled) =>
+            void actions.onPatch({ transcription_post_processing_enabled })
+          }
+        />
+        {settings.transcription_post_processing_enabled &&
+        editing.blockedReason ? (
+          <Alert variant="destructive">
+            <AlertDescription>
+              Automatic editing is on but cannot run. {editing.blockedReason}.
+            </AlertDescription>
+          </Alert>
+        ) : null}
       </SettingsCard>
 
       <TranscriptionOptionsSettings

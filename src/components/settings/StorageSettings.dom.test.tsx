@@ -25,9 +25,13 @@ describe("StorageSettings", () => {
     const onPatch = renderStorage();
 
     expect(
-      screen.getByText("Append error and event logs to /Archive/logs/YYYY/MM/YYMMDD.log."),
+      screen.getByText(
+        "Append error and event logs to /Archive/logs/YYYY/MM/YYMMDD.log.",
+      ),
     ).toBeTruthy();
-    await userEvent.setup().click(screen.getByRole("switch", { name: "Diagnostic logs" }));
+    await userEvent
+      .setup()
+      .click(screen.getByRole("switch", { name: "Diagnostic logs" }));
 
     expect(onPatch).toHaveBeenCalledWith({ diagnostic_logging_enabled: true });
   });
@@ -41,7 +45,9 @@ describe("StorageSettings", () => {
     await user.type(input, "/Volumes/Notes");
     expect(onPatch).not.toHaveBeenCalled();
     await user.type(input, "{Enter}");
-    expect(onPatch).toHaveBeenCalledExactlyOnceWith({ save_root: "/Volumes/Notes" });
+    expect(onPatch).toHaveBeenCalledExactlyOnceWith({
+      save_root: "/Volumes/Notes",
+    });
 
     onPatch.mockClear();
     await user.type(input, "/draft{Escape}");
@@ -51,12 +57,16 @@ describe("StorageSettings", () => {
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: "/Elsewhere" } });
     fireEvent.blur(input);
-    expect(onPatch).toHaveBeenCalledExactlyOnceWith({ save_root: "/Elsewhere" });
+    expect(onPatch).toHaveBeenCalledExactlyOnceWith({
+      save_root: "/Elsewhere",
+    });
   });
 
   it("offers to stop keeping audio files, off by default", async () => {
     const onPatch = renderStorage();
-    const toggle = screen.getByRole("switch", { name: "Don't keep audio files" });
+    const toggle = screen.getByRole("switch", {
+      name: "Don't keep audio files",
+    });
 
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     await userEvent.setup().click(toggle);

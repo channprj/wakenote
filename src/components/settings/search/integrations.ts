@@ -6,14 +6,6 @@ export const integrationsEntries: readonly SettingEntry[] = [
     keywords: "openrouter llm chat server 텍스트 처리",
   },
   {
-    label: "Auto-process transcriptions",
-    keywords: "edit clean up ai 자동 편집 교정",
-  },
-  {
-    label: "Auto-process dictation",
-    keywords: "edit clean up ai 자동 편집 교정",
-  },
-  {
     label: "Summary provider",
     keywords: "report 요약",
   },

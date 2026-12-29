@@ -10,7 +10,12 @@ afterEach(cleanup);
 
 function renderGeneral(overrides: Partial<AppSettings> = {}) {
   const onPatch = vi.fn();
-  render(<GeneralSettings settings={{ ...defaultSettings(), ...overrides }} onPatch={onPatch} />);
+  render(
+    <GeneralSettings
+      settings={{ ...defaultSettings(), ...overrides }}
+      onPatch={onPatch}
+    />,
+  );
   return onPatch;
 }
 
@@ -34,7 +39,9 @@ describe("GeneralSettings", () => {
 
   it("offers the menu bar input level, off by default", async () => {
     const onPatch = renderGeneral();
-    const toggle = screen.getByRole("switch", { name: "Show input level in menu bar" });
+    const toggle = screen.getByRole("switch", {
+      name: "Show input level in menu bar",
+    });
 
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     await userEvent.setup().click(toggle);
@@ -57,7 +64,9 @@ describe("GeneralSettings", () => {
 
   it("offers the colored level instead of the status dot, off by default", async () => {
     const colored = () =>
-      screen.getByRole("switch", { name: "Color the level instead of the status dot" });
+      screen.getByRole("switch", {
+        name: "Color the level instead of the status dot",
+      });
     renderGeneral();
     expect(colored().getAttribute("aria-checked")).toBe("false");
     expect((colored() as HTMLButtonElement).disabled).toBe(true);
@@ -72,7 +81,9 @@ describe("GeneralSettings", () => {
   it("disables the menu bar input level while the menu bar icon is hidden", () => {
     renderGeneral({ show_tray_icon: false, show_menu_bar_level: true });
 
-    const toggle = screen.getByRole("switch", { name: "Show input level in menu bar" });
+    const toggle = screen.getByRole("switch", {
+      name: "Show input level in menu bar",
+    });
     expect((toggle as HTMLButtonElement).disabled).toBe(true);
   });
 });
