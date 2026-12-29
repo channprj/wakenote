@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { cancelTextTransform, transformText } from "@/lib/tauri-client";
 import { textRoute } from "@/lib/text-route";
 import type { AppSnapshot } from "@/lib/types";
+import { SettingsDisclosure } from "./settings-controls";
 
+/** Runs the saved writing style on a sample, without recording or typing. */
 export function WritingStylePreview({ snapshot }: { snapshot: AppSnapshot }) {
   const id = useId();
   const { settings } = snapshot;
@@ -75,22 +76,22 @@ export function WritingStylePreview({ snapshot }: { snapshot: AppSnapshot }) {
     }
   }
 
+  const blocked = !active
+    ? "Turn on Auto-process dictation, Natural wording, or Translate dictation, or choose a writing style first."
+    : route.blockedReason && `${route.blockedReason}.`;
+
   return (
-    <details className="settings-row">
-      <summary className="cursor-pointer text-[length:var(--text-label)] leading-[var(--leading-label)] font-medium">
-        Try writing style
-      </summary>
-      <Field orientation="vertical" className="mt-2">
-        <FieldDescription id={`${id}-description`}>
-          Run preview sends the sample to {route.model || "your model"} (
-          {route.providerLabel}) with your saved settings. Provider charges may
-          apply. WakeNote won’t type or save the result.
-        </FieldDescription>
-        <FieldLabel htmlFor={id}>Sample text</FieldLabel>
+    <SettingsDisclosure
+      title="Try writing style"
+      description="Edits a sample with your saved settings. Nothing is typed or saved."
+    >
+      <div className="flex flex-col gap-2.5 px-4 py-3">
+        <Label htmlFor={id}>Sample text</Label>
         <Textarea
           id={id}
-          rows={4}
+          rows={3}
           className="max-h-96 resize-y"
+          placeholder="Um, so let's, uh, meet on Tuesday. No, Wednesday."
           aria-describedby={`${id}-description`}
           value={text}
           onChange={(event) => {
@@ -98,43 +99,42 @@ export function WritingStylePreview({ snapshot }: { snapshot: AppSnapshot }) {
             setText(event.currentTarget.value);
           }}
         />
-        {!active || route.blockedReason ? (
-          <FieldDescription>
-            {!active
-              ? "Choose a writing style, or turn on Natural wording, Translate dictation, or automatic editing."
-              : `${route.blockedReason}.`}
-          </FieldDescription>
-        ) : null}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-3">
+          <p
+            id={`${id}-description`}
+            className="min-w-0 flex-1 text-xs text-muted-foreground prose-text"
+          >
+            {blocked ||
+              `Sends the sample to ${route.model || "your model"} (${route.providerLabel}). Provider charges may apply.`}
+          </p>
+          {busy ? (
+            <Button size="sm" variant="ghost" onClick={reset}>
+              Cancel preview
+            </Button>
+          ) : null}
           <Button
             size="sm"
-            disabled={
-              busy || !text.trim() || !active || Boolean(route.blockedReason)
-            }
+            variant="outline"
+            disabled={busy || !text.trim() || Boolean(blocked)}
             onClick={() => void run()}
           >
             {busy ? <Spinner data-icon="inline-start" /> : null}
             Run preview
           </Button>
-          {busy ? (
-            <Button size="sm" variant="outline" onClick={reset}>
-              Cancel preview
-            </Button>
-          ) : null}
         </div>
         {error ? (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
         ) : null}
         <div
           role="status"
           aria-label="Preview result"
-          className="wrap-anywhere text-sm whitespace-pre-wrap"
+          className="border-l-2 border-primary pl-3 text-md prose-text whitespace-pre-wrap empty:hidden"
         >
-          {busy ? <span className="sr-only">Running preview…</span> : result}
+          {busy ? null : result}
         </div>
-      </Field>
-    </details>
+      </div>
+    </SettingsDisclosure>
   );
 }

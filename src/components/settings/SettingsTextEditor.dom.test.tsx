@@ -123,4 +123,26 @@ describe("settings text editing", () => {
     );
     await act(async () => finish());
   });
+
+  it("offers Save only for a changed draft, and saves one line with Enter", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(
+      <SettingsTextEditor
+        label="Model"
+        value="a"
+        multiline={false}
+        onSave={save}
+      />,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "ab" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe("Saved"),
+    );
+    expect(save).toHaveBeenCalledExactlyOnceWith("ab");
+  });
 });

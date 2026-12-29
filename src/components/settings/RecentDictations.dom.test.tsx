@@ -1,18 +1,13 @@
 // @vitest-environment jsdom
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/lib/app-state";
 import type { RecentTranscript } from "@/lib/types";
 import { RecentDictations } from "./RecentDictations";
 
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 const mocks = vi.hoisted(() => ({ loadRecentDictations: vi.fn() }));
 vi.mock("@/lib/tauri-client", () => ({
   loadRecentDictations: mocks.loadRecentDictations,
@@ -46,12 +41,17 @@ describe("Recent Dictations", () => {
       />,
     );
     await screen.findByRole("list", { name: "Recent dictations" });
-    expect(mocks.loadRecentDictations).toHaveBeenCalledWith(10);
-    fireEvent.click(document.querySelector("summary")!);
-    expect(screen.getByText("Microphone: Primary microphone")).toBeTruthy();
+    expect(mocks.loadRecentDictations).toHaveBeenCalledWith(5);
+    const row = screen.getByRole("button", {
+      name: new RegExp(entry.text),
+    });
+    expect(row.textContent).toContain("Primary microphone");
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    await user.click(row);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
     await user.click(screen.getByRole("button", { name: "Copy text" }));
     expect(writeText).toHaveBeenCalledWith(entry.text);
-    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Copied");
     await user.click(
       screen.getByRole("button", { name: "View in Transcripts" }),
     );
@@ -74,9 +74,7 @@ describe("Recent Dictations", () => {
       "textContent",
       "Could not load recent dictations: Disk unavailable",
     );
-    await user.click(
-      screen.getByRole("button", { name: "Refresh recent dictations" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(/No recent dictations/)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -116,12 +114,12 @@ describe("Recent Dictations", () => {
     mocks.loadRecentDictations.mockResolvedValue([entry]);
     render(<RecentDictations snapshot={mockSnapshot()} />);
     await screen.findByRole("list");
-    fireEvent.click(document.querySelector("summary")!);
     await user.click(screen.getByRole("button", { name: "Copy text" }));
-    expect(await screen.findByRole("alert")).toHaveProperty(
-      "textContent",
-      "Could not copy dictation: Clipboard unavailable",
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Could not copy to the clipboard",
+      ),
     );
-    expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("");
   });
 });

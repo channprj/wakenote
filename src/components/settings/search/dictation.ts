@@ -2,16 +2,28 @@ import type { SettingEntry } from ".";
 
 export const dictationEntries: readonly SettingEntry[] = [
   {
-    label: "Enable shortcut dictation",
-    keywords: "hotkey voice typing 받아쓰기 단축키",
+    label: "Dictate with a shortcut",
+    keywords: "enable hotkey voice typing cancel escape 받아쓰기 단축키 취소",
+  },
+  {
+    label: "Hold-to-dictate hotkey",
+    keywords: "shortcut push to talk key 누르고 말하기 단축키",
+  },
+  {
+    label: "Toggle dictation hotkey",
+    keywords: "shortcut hands free key 토글 단축키",
   },
   {
     label: "Dictation language",
-    keywords: "korean english 언어",
+    keywords: "korean english hints soniox 언어",
   },
   {
     label: "Dictation model",
     keywords: "받아쓰기 모델",
+  },
+  {
+    label: "Dictation microphones",
+    keywords: "input primary secondary 마이크",
   },
   {
     label: "Copy result to clipboard",
@@ -31,7 +43,7 @@ export const dictationEntries: readonly SettingEntry[] = [
   },
   {
     label: "Dictation writing style",
-    keywords: "tone custom prompt 문체 말투",
+    keywords: "tone custom instructions business casual 문체 말투",
   },
   {
     label: "Natural wording",
@@ -46,8 +58,16 @@ export const dictationEntries: readonly SettingEntry[] = [
     keywords: "target 번역 언어",
   },
   {
-    label: "Enhanced Prompt Mode",
+    label: "Enhanced Prompt mode",
     keywords: "ai coding 프롬프트",
+  },
+  {
+    label: "Enhanced Prompt shortcut",
+    keywords: "hotkey key 프롬프트 단축키",
+  },
+  {
+    label: "Enhanced Prompt system prompt",
+    keywords: "instructions 프롬프트 지시문",
   },
   {
     label: "Start sound",

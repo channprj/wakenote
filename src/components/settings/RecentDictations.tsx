@@ -1,11 +1,19 @@
-import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Check, Copy, RefreshCw } from "lucide-react";
+import { ArrowUpRightIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
+import { IconButton } from "@/components/ui/icon-button";
+import { dayLabel } from "@/lib/day-label";
 import { loadRecentDictations } from "@/lib/tauri-client";
 import { formatLocalTimestamp } from "@/lib/transcript-history";
 import type { AppSnapshot, RecentTranscript } from "@/lib/types";
-import { SettingsCard } from "./settings-controls";
+import { cn } from "@/lib/utils";
+import { SettingNotice } from "./SettingNotice";
+import { SettingsGroup } from "./settings-controls";
 
+const SHORT_LIST = 5;
+
+/** The last few dictations, for copying one again or checking what was typed. */
 export function RecentDictations({
   snapshot,
   onOpenHistory,
@@ -13,165 +21,134 @@ export function RecentDictations({
   snapshot: AppSnapshot;
   onOpenHistory?: (entry?: RecentTranscript) => void;
 }) {
+  const saveRoot = snapshot.settings.save_root;
   const [entries, setEntries] = useState<RecentTranscript[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [refresh, setRefresh] = useState(0);
-  const [copied, setCopied] = useState<string | null>(null);
-  const [copyError, setCopyError] = useState<string | null>(null);
-  const copyRequest = useRef(0);
+  const [attempt, setAttempt] = useState(0);
+  const [expanded, setExpanded] = useState<string | null>(null);
+
+  useEffect(() => setEntries([]), [saveRoot]);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    setError(null);
-    void loadRecentDictations(10)
-      .then((next) => {
-        if (active) setEntries(next);
-      })
-      .catch((cause) => {
-        if (active)
-          setError(cause instanceof Error ? cause.message : String(cause));
-      })
+    void loadRecentDictations(SHORT_LIST)
+      .then(
+        (next) => {
+          if (!active) return;
+          setEntries(next);
+          setError(null);
+        },
+        (cause) => {
+          if (active) {
+            setError(cause instanceof Error ? cause.message : String(cause));
+          }
+        },
+      )
       .finally(() => {
         if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [snapshot.settings.save_root, snapshot.recent_transcripts, refresh]);
+  }, [saveRoot, snapshot.recent_transcripts, attempt]);
 
-  useEffect(() => {
-    setEntries([]);
-    setCopied(null);
-    setCopyError(null);
-    return () => {
-      copyRequest.current += 1;
-    };
-  }, [snapshot.settings.save_root]);
-
-  async function copyEntry(entry: RecentTranscript) {
-    const request = ++copyRequest.current;
-    setCopied(null);
-    setCopyError(null);
-    try {
-      await navigator.clipboard.writeText(entry.text);
-      if (request === copyRequest.current) setCopied(entry.transcript_path);
-    } catch (cause) {
-      if (request === copyRequest.current) {
-        setCopyError(
-          `Could not copy dictation: ${cause instanceof Error ? cause.message : String(cause)}`,
-        );
-      }
-    }
-  }
+  const today = formatLocalTimestamp(new Date()).slice(0, 10);
 
   return (
-    <SettingsCard
-      title="Recent Dictations"
-      description="Your 10 latest saved dictation transcripts on this Mac. Expand a result to read or copy it. Hidden transcripts stay hidden."
+    <SettingsGroup
+      title="Recent dictations"
+      action={
+        onOpenHistory ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label="View all dictations"
+            onClick={() => onOpenHistory(entries[0])}
+          >
+            View all
+          </Button>
+        ) : undefined
+      }
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!onOpenHistory}
-          onClick={() => onOpenHistory?.(entries[0])}
-        >
-          View all dictations <ArrowUpRight aria-hidden="true" />
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Refresh recent dictations"
-          disabled={loading}
-          onClick={() => setRefresh((value) => value + 1)}
-        >
-          <RefreshCw
-            className={loading ? "animate-spin" : undefined}
-            aria-hidden="true"
-          />
-        </Button>
-      </div>
       {error ? (
-        <p role="alert" className="py-3 text-sm text-destructive">
+        <SettingNotice
+          role="alert"
+          action={
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={loading}
+              onClick={() => setAttempt((value) => value + 1)}
+            >
+              Try again
+            </Button>
+          }
+        >
           Could not load recent dictations: {error}
-        </p>
-      ) : null}
-      {copyError ? (
-        <p role="alert" className="py-3 text-sm text-destructive">
-          {copyError}
-        </p>
-      ) : null}
-      {loading && entries.length === 0 ? (
-        <p role="status" className="py-4 text-sm text-muted-foreground">
-          Loading recent dictations…
-        </p>
-      ) : null}
-      {!loading && !error && entries.length === 0 ? (
-        <p className="py-4 text-sm text-muted-foreground">
-          No recent dictations. Use either dictation hotkey to record your first
-          one.
-        </p>
+        </SettingNotice>
       ) : null}
       {entries.length > 0 ? (
-        <ol aria-label="Recent dictations" className="divide-y divide-border">
+        <ol aria-label="Recent dictations" className="divide-y">
           {entries.map((entry) => {
             const timestamp = formatLocalTimestamp(entry.recorded_at);
-            const isCopied = copied === entry.transcript_path;
+            const open = expanded === entry.transcript_path;
             return (
-              <li key={entry.transcript_path} className="py-3">
-                <details className="group">
-                  <summary className="cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-ring">
-                    <time
-                      dateTime={entry.recorded_at}
-                      className="text-xs text-muted-foreground"
-                    >
-                      {timestamp}
-                    </time>
-                    <span className="mt-1 line-clamp-2 text-sm group-open:hidden">
-                      {entry.text}
-                    </span>
-                  </summary>
-                  <p className="mt-2 whitespace-pre-wrap break-words text-sm">
+              <li
+                key={entry.transcript_path}
+                className="flex items-start pr-3 transition-colors hover:bg-accent"
+              >
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  title={open ? undefined : "Show the full text"}
+                  onClick={() =>
+                    setExpanded(open ? null : entry.transcript_path)
+                  }
+                  className="min-w-0 flex-1 py-2.5 pl-4 text-left outline-none focus-visible:bg-accent"
+                >
+                  <span
+                    className={cn(
+                      "block text-sm prose-text",
+                      open ? "whitespace-pre-wrap" : "line-clamp-2",
+                    )}
+                  >
                     {entry.text}
-                  </p>
-                  {entry.device_name ? (
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Microphone: {entry.device_name}
-                    </p>
+                  </span>
+                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                    <time dateTime={entry.recorded_at} title={timestamp}>
+                      {timestamp
+                        ? `${dayLabel(timestamp.slice(0, 10), today).title}, ${timestamp.slice(11, 16)}`
+                        : entry.recorded_at}
+                    </time>
+                    {entry.device_name ? ` · ${entry.device_name}` : null}
+                  </span>
+                </button>
+                <span className="flex shrink-0 gap-0.5 py-2 pl-3">
+                  <CopyButton iconOnly label="Copy text" text={entry.text} />
+                  {onOpenHistory ? (
+                    <IconButton
+                      label="View in Transcripts"
+                      onClick={() => onOpenHistory(entry)}
+                    >
+                      <ArrowUpRightIcon />
+                    </IconButton>
                   ) : null}
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => void copyEntry(entry)}
-                    >
-                      {isCopied ? (
-                        <Check aria-hidden="true" />
-                      ) : (
-                        <Copy aria-hidden="true" />
-                      )}
-                      {isCopied ? "Copied" : "Copy text"}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={!onOpenHistory}
-                      onClick={() => onOpenHistory?.(entry)}
-                    >
-                      View in Transcripts <ArrowUpRight aria-hidden="true" />
-                    </Button>
-                  </div>
-                </details>
+                </span>
               </li>
             );
           })}
         </ol>
-      ) : null}
-      <span role="status" className="sr-only">
-        {copied ? "Dictation copied to clipboard" : ""}
-      </span>
-    </SettingsCard>
+      ) : loading ? (
+        <p role="status" className="px-4 py-3 text-sm text-muted-foreground">
+          Loading recent dictations…
+        </p>
+      ) : error ? null : (
+        <p className="px-4 py-3 text-sm text-muted-foreground">
+          No recent dictations. What you dictate appears here, ready to copy.
+        </p>
+      )}
+    </SettingsGroup>
   );
 }

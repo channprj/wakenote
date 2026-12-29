@@ -122,8 +122,7 @@ describe("SettingsPage ownership", () => {
     ];
     const markup = renderSection("dictation", snapshot);
 
-    expect(markup).toContain("Dictation hotkeys");
-    expect(markup).toContain("Enable shortcut dictation");
+    expect(markup).toContain("Dictate with a shortcut");
     expect(markup).toContain("Hold-to-dictate hotkey");
     expect(markup).toContain("Toggle dictation hotkey");
     expect(markup).toContain("Dictation language");
@@ -131,20 +130,15 @@ describe("SettingsPage ownership", () => {
     expect(markup).toContain("Dictation microphones");
     expect(markup).toContain("Automatic priority");
     expect(markup).toContain("Wired + Wireless");
-    expect(markup).toContain(
-      "Uses the Primary and optional Secondary selected in Audio",
-    );
+    expect(markup).toContain("Change in Audio");
     expect(markup).toContain("Copy result to clipboard");
     expect(markup).toContain("Remove trailing space");
     expect(markup).toContain("Start sound");
     expect(markup).toContain("Stop sound");
     expect(markup).toContain("Cue volume");
     expect(markup).toContain("Bubble position");
-    expect(markup).toContain("Auto-detect");
-    expect(markup).toContain(
-      "Hold to record. Release to transcribe and type at the cursor.",
-    );
-    expect(markup).toContain("Press once to record, then press again");
+    expect(markup).toContain("Hold while you speak. Let go to type.");
+    expect(markup).toContain("Press once to start, and again to type.");
   });
 
   it("separates integrations, subtitles, and auto-typing", () => {

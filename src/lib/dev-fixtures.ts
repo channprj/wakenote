@@ -1049,6 +1049,22 @@ export function devFixtures(now: Date = new Date()): DevFixtures {
       floating_overlay_background_opacity: 82,
       dictation_bubble_background_color: "#000000",
       dictation_bubble_background_opacity: 88,
+      dictation_enabled: true,
+      dictionary: [
+        ["WakeNote", "wake note, wake-note, 웨이크노트"],
+        ["Qwen3 ASR", "qwen 3 asr, 큐원 ASR"],
+        ["Soniox", "sonyox, sonic's"],
+        ["Pretendard", "pretend art"],
+        ["OpenRouter", "open router"],
+        ["Tauri", "tori, tower e"],
+        ["조은별", "조은 별"],
+        ["Kubernetes", "cuber netes, 쿠버네티스"],
+      ].map(([term, aliases], index) => ({
+        id: `dictionary-${index + 1}`,
+        term,
+        aliases: aliases.split(", "),
+        enabled: term !== "Tauri",
+      })),
       openrouter_model: fixtureModel,
       threshold_dbfs: -44,
       live_transcription_webhook: {
