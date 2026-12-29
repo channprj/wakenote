@@ -125,30 +125,33 @@ function labelFor(dictation: DictationView, slowStart: boolean): Label {
  * the content with transforms alone.
  */
 function followContentWidth(content: HTMLElement | null) {
-  if (!content) return;
+  const capsule = content?.parentElement;
+  if (!content || !capsule) return;
+  const [left, right] = capsule.querySelectorAll<HTMLElement>(
+    ".overlay-dictation__pill",
+  );
   const observer = new ResizeObserver(() => {
-    const capsule = content.parentElement;
-    if (!capsule) return;
-    const width = 2 * Math.ceil(content.offsetWidth / 2);
-    if (capsule.style.getPropertyValue("--capsule-width")) {
-      capsule.dataset.morph = "";
-    }
-    capsule.style.setProperty("--capsule-width", `${width}px`);
+    const half = Math.ceil(content.offsetWidth / 2);
+    if (content.style.transform) capsule.dataset.morph = "";
+    content.style.transform = `translateX(${-half}px)`;
+    left.style.transform = `translateX(${-half}px)`;
+    right.style.transform = `translateX(${half}px)`;
   });
   observer.observe(content);
   return () => observer.disconnect();
 }
 
-function capsuleVariables(style: DictationView["style"]): CSSProperties {
-  const light = style.background_color === "#ffffff";
-  const opacity = Math.max(
-    0,
-    Math.min(100, Math.round(style.background_opacity)),
-  );
+/** Plain properties rather than variables, for the reason in `Caption.tsx`. */
+function pillStyle(
+  tone: "light" | "dark",
+  { background_opacity }: DictationView["style"],
+): CSSProperties {
+  const opacity =
+    Math.max(0, Math.min(100, Math.round(background_opacity))) / 100;
   return {
-    "--dictation-background-rgb": light ? "255 255 255" : "0 0 0",
-    "--dictation-background-opacity": `${opacity / 100}`,
-  } as CSSProperties;
+    backgroundColor: `rgb(${tone === "light" ? "255 255 255" : "0 0 0"} / ${opacity})`,
+    boxShadow: `0 3px 12px rgb(0 0 0 / ${0.28 * opacity})`,
+  };
 }
 
 function meterMode({ state, leaving }: DictationView): MeterMode {
@@ -181,6 +184,9 @@ export function DictationCapsule({
   const mode = meterMode(dictation);
   const tone = style.background_color === "#ffffff" ? "light" : "dark";
   useLayoutEffect(() => meter.show(mode), [meter, mode, tone]);
+  const pill = (
+    <span className="overlay-dictation__pill" style={pillStyle(tone, style)} />
+  );
 
   return (
     <div
@@ -191,10 +197,13 @@ export function DictationCapsule({
       data-leaving={leaving || undefined}
       role="status"
       aria-live={state === "error" ? "assertive" : "polite"}
-      style={capsuleVariables(style)}
     >
-      <span className="overlay-dictation__half" data-side="left" />
-      <span className="overlay-dictation__half" data-side="right" />
+      <span className="overlay-dictation__half" data-side="left">
+        {pill}
+      </span>
+      <span className="overlay-dictation__half" data-side="right">
+        {pill}
+      </span>
       <div className="overlay-dictation__content" ref={followContentWidth}>
         <canvas
           ref={meter.attach}

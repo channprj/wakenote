@@ -177,20 +177,17 @@ describe("captions", () => {
       },
     });
     const { style, dataset } = status() as HTMLElement;
-    const applied = (name: string) =>
-      style.getPropertyValue(`--overlay-caption-${name}`);
-    expect(applied("font-size")).toBe("32px");
-    expect(applied("text-color")).toBe("#f8fafc");
-    expect(applied("background-rgb")).toBe("255 255 255");
-    expect(applied("background-alpha")).toBe("0.68");
-    expect(applied("padding-horizontal")).toBe("22px");
-    expect(applied("padding-vertical")).toBe("11px");
-    expect(applied("border-width")).toBe("3px");
-    expect(applied("border-rgb")).toBe("18 171 239");
-    expect(applied("border-radius")).toBe("16px");
-    expect(applied("max-width")).toBe("840px");
-    expect(applied("min-height")).toBe("64px");
-    expect(applied("max-height")).toBe("640px");
+    expect(style.fontSize).toBe("32px");
+    expect(style.color).toBe("rgb(248, 250, 252)");
+    expect(style.backgroundColor).toBe("rgba(255, 255, 255, 0.68)");
+    expect(style.padding).toBe("11px 22px");
+    expect(style.borderWidth).toBe("3px");
+    expect(style.borderColor).toBe("rgba(18, 171, 239, 0.16)");
+    expect(style.borderRadius).toBe("16px");
+    // The caption never outgrows the window it is drawn in.
+    expect(style.maxWidth).toBe("min(840px, calc(100vw - 24px))");
+    expect(style.minHeight).toBe("min(64px, calc(100vh - 16px))");
+    expect(style.maxHeight).toBe("min(640px, calc(100vh - 16px))");
     expect(dataset.animation).toBe("dissolve");
   });
 
@@ -206,14 +203,12 @@ describe("captions", () => {
       },
     });
     const { style } = status() as HTMLElement;
-    const applied = (name: string) =>
-      style.getPropertyValue(`--overlay-caption-${name}`);
-    expect(applied("font-size")).toBe("10px");
-    expect(applied("background-alpha")).toBe("1");
-    expect(applied("border-width")).toBe("8px");
-    expect(applied("min-height")).toBe("100px");
-    expect(applied("max-height")).toBe("300px");
-    expect(applied("max-width")).toBe("720px");
+    expect(style.fontSize).toBe("10px");
+    expect(style.backgroundColor).toBe("rgb(0, 0, 0)");
+    expect(style.borderWidth).toBe("8px");
+    expect(style.minHeight).toContain("100px");
+    expect(style.maxHeight).toContain("300px");
+    expect(style.maxWidth).toContain("720px");
   });
 
   it.each([
@@ -364,21 +359,74 @@ describe("dictation capsule", () => {
   });
 
   it.each([
-    ["#ffffff", 0, "255 255 255", "0"],
-    ["#000000", 100, "0 0 0", "1"],
-    ["#000000", 23, "0 0 0", "0.23"],
-    ["#ff0000", 140, "0 0 0", "1"],
-  ])("draws %s at %i%%", async (color, opacity, rgb, alpha) => {
+    ["#ffffff", 0, "light", "rgba(255, 255, 255, 0)"],
+    ["#000000", 100, "dark", "rgb(0, 0, 0)"],
+    ["#000000", 23, "dark", "rgba(0, 0, 0, 0.23)"],
+    ["#ff0000", 140, "dark", "rgb(0, 0, 0)"],
+  ])("draws %s at %i%%", async (color, opacity, tone, background) => {
     await open();
     dictation("transcribing", null, {
       background_color: color,
       background_opacity: opacity,
     });
-    const { style } = status() as HTMLElement;
-    expect(style.getPropertyValue("--dictation-background-rgb")).toBe(rgb);
-    expect(style.getPropertyValue("--dictation-background-opacity")).toBe(
-      alpha,
+    const capsule = status() as HTMLElement;
+    expect(capsule.dataset.tone).toBe(tone);
+    const pills = capsule.querySelectorAll<HTMLElement>(
+      ".overlay-dictation__pill",
     );
+    expect([...pills].map((pill) => pill.style.backgroundColor)).toEqual([
+      background,
+      background,
+    ]);
+  });
+
+  it("slides its halves apart to the width of the content", async () => {
+    let resized = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const width = vi
+      .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+      .mockReturnValue(101);
+    await open();
+    dictation("recording");
+    const capsule = status() as HTMLElement;
+    const shifts = () =>
+      [
+        ...capsule.querySelectorAll<HTMLElement>(
+          ".overlay-dictation__pill, .overlay-dictation__content",
+        ),
+      ].map((element) => element.style.transform);
+
+    resized();
+    expect(shifts()).toEqual([
+      "translateX(-51px)",
+      "translateX(51px)",
+      "translateX(-51px)",
+    ]);
+    // Only a change of width slides; the first one is where it appears.
+    expect(capsule.dataset.morph).toBeUndefined();
+    width.mockReturnValue(140);
+    resized();
+    expect(shifts()[1]).toBe("translateX(70px)");
+    expect(capsule.dataset.morph).toBe("");
+    width.mockRestore();
+  });
+
+  it("sets no variables inline, which WebKit would keep for each capsule", async () => {
+    await open();
+    caption("words");
+    expect(status()?.outerHTML).not.toContain("--");
+    hideCaption();
+    dictation("recording");
+    expect(status()?.outerHTML).not.toContain("--");
   });
 
   it("treats an unknown state as hidden", async () => {

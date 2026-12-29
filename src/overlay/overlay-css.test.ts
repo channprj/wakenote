@@ -23,33 +23,20 @@ describe("overlay css", () => {
     expect(rule).not.toContain("line-clamp");
   });
 
-  it("drives caption geometry and colors from style variables", () => {
+  it("lets short captions shrink to their content", () => {
     const rule = ruleBody(".overlay-caption");
-    // Short captions shrink to content; only the configured maximum width bounds them.
+    expect(rule).toContain("width: fit-content");
     expect(rule).not.toMatch(/(^|\s)min-width\s*:/);
-    for (const variable of [
-      "--overlay-caption-max-width",
-      "--overlay-caption-min-height",
-      "--overlay-caption-max-height",
-      "--overlay-caption-padding-horizontal",
-      "--overlay-caption-padding-vertical",
-      "--overlay-caption-border-width",
-      "--overlay-caption-border-rgb",
-      "--overlay-caption-border-radius",
-      "--overlay-caption-background-rgb",
-      "--overlay-caption-background-alpha",
-    ]) {
-      expect(rule).toContain(variable);
-    }
+  });
+
+  it("leaves the caption's color and size to its settings", () => {
     const text = ruleBody(".overlay-caption__text");
-    expect(text).toContain("--overlay-caption-text-color");
-    expect(text).toContain("--overlay-caption-font-size");
+    expect(text).not.toMatch(/(^|\s)(color|font-size)\s*:/);
   });
 
   it("keeps vertical breathing room inside the overlay window", () => {
     expect(ruleBody("#overlay-root")).toMatch(/padding:\s*8px\s+0/);
     expect(ruleBody("#overlay-root")).toContain("box-sizing: border-box");
-    expect(ruleBody(".overlay-caption")).toContain("calc(100vh - 16px)");
   });
 
   it("lets every click through to the app below", () => {

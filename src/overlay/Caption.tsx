@@ -15,7 +15,11 @@ function rgbTriplet(hex: string): string {
   return [value >> 16, (value >> 8) & 255, value & 255].join(" ");
 }
 
-function captionVariables(style: OverlayCaptionStyle): CSSProperties {
+/**
+ * Plain properties rather than variables: every sentence makes a new caption,
+ * and WebKit keeps the styles below each element that sets a variable inline.
+ */
+function captionStyle(style: OverlayCaptionStyle): CSSProperties {
   const minHeight = clamp(
     Math.min(style.min_height_px, style.max_height_px),
     0,
@@ -26,20 +30,21 @@ function captionVariables(style: OverlayCaptionStyle): CSSProperties {
     minHeight,
     1_200,
   );
+  const opacity = clamp(style.background_opacity, 0, 100) / 100;
   return {
-    "--overlay-caption-font-size": `${clamp(style.font_size_px, 10, 48)}px`,
-    "--overlay-caption-text-color": style.text_color,
-    "--overlay-caption-background-rgb": rgbTriplet(style.background_color),
-    "--overlay-caption-background-alpha": `${clamp(style.background_opacity, 0, 100) / 100}`,
-    "--overlay-caption-padding-horizontal": `${clamp(style.padding_horizontal_px, 0, 64)}px`,
-    "--overlay-caption-padding-vertical": `${clamp(style.padding_vertical_px, 0, 64)}px`,
-    "--overlay-caption-border-width": `${clamp(style.border_width_px, 0, 8)}px`,
-    "--overlay-caption-border-rgb": rgbTriplet(style.border_color),
-    "--overlay-caption-border-radius": `${clamp(style.border_radius_px, 0, 48)}px`,
-    "--overlay-caption-max-width": `${clamp(style.max_width_px, 0, 1_600)}px`,
-    "--overlay-caption-min-height": `${minHeight}px`,
-    "--overlay-caption-max-height": `${maxHeight}px`,
-  } as CSSProperties;
+    maxWidth: `min(${clamp(style.max_width_px, 0, 1_600)}px, calc(100vw - 24px))`,
+    minHeight: `min(${minHeight}px, calc(100vh - 16px))`,
+    maxHeight: `min(${maxHeight}px, calc(100vh - 16px))`,
+    padding: `${clamp(style.padding_vertical_px, 0, 64)}px ${clamp(style.padding_horizontal_px, 0, 64)}px`,
+    borderWidth: `${clamp(style.border_width_px, 0, 8)}px`,
+    borderColor: `rgb(${rgbTriplet(style.border_color)} / 0.16)`,
+    borderRadius: `${clamp(style.border_radius_px, 0, 48)}px`,
+    backgroundColor: `rgb(${rgbTriplet(style.background_color)} / ${opacity})`,
+    // The window ends 8px above and below the caption.
+    boxShadow: `0 2px 6px rgb(0 0 0 / ${0.34 * opacity})`,
+    color: style.text_color,
+    fontSize: `${clamp(style.font_size_px, 10, 48)}px`,
+  };
 }
 
 export function Caption({
@@ -58,7 +63,7 @@ export function Caption({
       data-visibility={exiting ? "exiting" : "visible"}
       role="status"
       aria-live="polite"
-      style={captionVariables(caption.style)}
+      style={captionStyle(caption.style)}
     >
       <span className="overlay-caption__text">{caption.text}</span>
     </div>
