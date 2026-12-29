@@ -56,7 +56,8 @@ export function useSourceCapture() {
       },
       "source-capture-stopped": () => change({ capturing: false }),
       "source-capture-error": (payload) => {
-        change({ capturing: false });
+        // A failed request can name an app other than the one being recorded.
+        void load();
         setError(
           failure(
             "The capture stopped.",
@@ -73,6 +74,8 @@ export function useSourceCapture() {
         if (cancelled) unlisten();
         else unlisteners.push(unlisten);
       }
+      // Covers what changed before the listeners were ready.
+      await load();
     })().catch((caught: unknown) => {
       if (!cancelled) {
         setError(failure("Could not watch for apps that play sound.", caught));
@@ -82,7 +85,7 @@ export function useSourceCapture() {
       cancelled = true;
       for (const unlisten of unlisteners) unlisten();
     };
-  }, []);
+  }, [load]);
 
   const act = async (failed: string, action: () => Promise<unknown>) => {
     setBusy(true);

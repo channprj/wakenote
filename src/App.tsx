@@ -72,7 +72,7 @@ import { textRoute } from "./lib/text-route";
 import { formatLocalTimestamp } from "./lib/transcript-history";
 import { transcriptSource } from "./lib/transcript-reading";
 import type { TranscriptEntry } from "./lib/transcript-log";
-import type { AppSnapshot } from "./lib/types";
+import type { AppSnapshot, SourcePayload } from "./lib/types";
 import { shouldHandleFrontendHideShortcut } from "./lib/window-shortcuts";
 
 const TranscriptionCostsPage = lazy(
@@ -330,24 +330,27 @@ export default function App() {
   );
 
   const { detected, capturing } = useSourceCapture();
-  const source = capturing ? detected : null;
-  /** The backend starts again by itself only for the next call or video. */
-  async function stopSource() {
-    if (!source) return;
+  const [stoppedSourceId, setStoppedSourceId] = useState<string | null>(null);
+  const sourceStopped = !capturing && detected?.source_id === stoppedSourceId;
+  // The backend forgets a stop when the app or tab closes.
+  useEffect(() => {
+    if (!detected) setStoppedSourceId(null);
+  }, [detected]);
+  const resumeSource = (sourceId: string) =>
+    void backend.startSourceCapture(sourceId).catch(reportError);
+  async function stopSource({ source_id, label }: SourcePayload) {
+    setStoppedSourceId(source_id);
     try {
       await backend.stopSourceCapture();
     } catch (cause) {
       reportError(cause);
       return;
     }
-    toast(`Stopped recording ${source.label}`, {
-      description: `What was recorded so far is in ${isCallSource(source.source_id) ? "Meetings" : "Transcripts"}.`,
-      duration: 10_000,
-      action: {
-        label: "Resume",
-        onClick: () =>
-          void backend.startSourceCapture(source.source_id).catch(reportError),
-      },
+    toast(`Stopped recording ${label}`, {
+      description: isCallSource(source_id)
+        ? "The call so far is in Meetings."
+        : undefined,
+      action: { label: "Resume", onClick: () => resumeSource(source_id) },
     });
   }
 
@@ -593,11 +596,13 @@ export default function App() {
         snapshot={{ ...snapshot, models }}
         activityAttention={attention.attention}
         transcriptEntries={transcriptEntries}
-        source={source}
+        source={capturing || sourceStopped ? detected : null}
+        sourceStopped={sourceStopped}
         busy={busy}
         onStart={() => void startCapture()}
         onStop={stopCapture}
-        onStopSource={() => void stopSource()}
+        onStopSource={() => detected && void stopSource(detected)}
+        onResumeSource={() => detected && resumeSource(detected.source_id)}
         onPatch={(patch) => void patchSettings(patch)}
         onListMicrophones={() => void refreshQuietly()}
         onOpenSettings={openSettings}
@@ -724,7 +729,7 @@ export default function App() {
       status={status}
       dictation={dictation.state}
       meetingRecording={meetingRecording}
-      sourceLabel={source?.label}
+      sourceLabel={capturing ? detected?.label : null}
       latestText={route === "capture" ? "" : latestText}
       busy={busy}
       startDisabledReason={startDisabledReason}
@@ -733,7 +738,7 @@ export default function App() {
       onStopMeeting={() =>
         void backend.stopManualMeetingRecording().catch(reportError)
       }
-      onStopSource={() => void stopSource()}
+      onStopSource={() => detected && void stopSource(detected)}
       onCancelDictation={() => void cancelDictation()}
       onOpenCapture={() => navigate("capture")}
       onOpenMeetings={() => navigate("meetings")}

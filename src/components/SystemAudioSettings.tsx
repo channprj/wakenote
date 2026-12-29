@@ -90,7 +90,7 @@ export function SystemAudioSettings({
           description={
             <span role="status">
               {capturing
-                ? `Recording the sound of ${detected.app_name}${isCallSource(detected.source_id) ? " and your microphone" : ""}.`
+                ? `Recording the sound of ${detected.app_name}.`
                 : `Open in ${detected.app_name}. Its sound is not being recorded.`}
             </span>
           }

@@ -87,17 +87,25 @@ describe("recording", () => {
     expect(onStop).toHaveBeenCalledOnce();
   });
 
-  it("shows a call being recorded and stops it", () => {
-    const onStopSource = vi.fn();
+  it("shows a call being recorded, stops it and resumes it", () => {
     const zoom = { source_id: "zoom", label: "Zoom", app_name: "zoom.us" };
-    capture({ source: zoom, onStopSource });
-
-    const call = screen.getByRole("region", { name: "Zoom recording" });
-    within(call).getByText(/your microphone is included/i);
+    const call = () => screen.getByRole("region", { name: "Zoom recording" });
+    const onStopSource = vi.fn();
+    const { show } = capture({ source: zoom, onStopSource });
+    within(call()).getByText(/your microphone is off/i);
+    show(listening(true));
+    within(call()).getByText(/your microphone is included/i);
     fireEvent.click(
-      within(call).getByRole("button", { name: "Stop recording" }),
+      within(call()).getByRole("button", { name: "Stop recording" }),
     );
     expect(onStopSource).toHaveBeenCalledOnce();
+    cleanup();
+
+    const onResumeSource = vi.fn();
+    capture({ source: zoom, sourceStopped: true, onResumeSource });
+    within(call()).getByText("Not recording Zoom");
+    fireEvent.click(within(call()).getByRole("button", { name: "Resume" }));
+    expect(onResumeSource).toHaveBeenCalledOnce();
   });
 
   it("offers a restart when the input stream broke", () => {

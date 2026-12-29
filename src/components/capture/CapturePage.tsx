@@ -16,6 +16,7 @@ import { livePreviewPresentation } from "@/lib/live-transcripts";
 import type { PrimaryRoute, SettingsSection } from "@/lib/navigation";
 import type { TranscriptEntry } from "@/lib/transcript-log";
 import type { AppSettings, AppSnapshot, SourcePayload } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { CaptureNotices } from "./CaptureNotices";
 import { LiveTranscriptList } from "./LiveTranscriptList";
 import { SensitivityPopover } from "./SensitivityPopover";
@@ -25,12 +26,14 @@ export interface CapturePageProps {
   snapshot: AppSnapshot;
   activityAttention: ActivityAttention | null;
   transcriptEntries: TranscriptEntry[];
-  /** The app whose sound is being recorded. */
+  /** The app whose sound is being recorded, or was until someone stopped it. */
   source?: SourcePayload | null;
+  sourceStopped?: boolean;
   busy: boolean;
   onStart: () => void;
   onStop: () => void;
   onStopSource?: () => void;
+  onResumeSource?: () => void;
   onPatch: (patch: Partial<AppSettings>) => void;
   onListMicrophones: () => void;
   onOpenSettings: (section: SettingsSection, label?: string) => void;
@@ -42,10 +45,12 @@ export function CapturePage({
   activityAttention,
   transcriptEntries,
   source = null,
+  sourceStopped = false,
   busy,
   onStart,
   onStop,
   onStopSource,
+  onResumeSource,
   onPatch,
   onListMicrophones,
   onOpenSettings,
@@ -81,25 +86,32 @@ export function CapturePage({
         >
           <span
             aria-hidden="true"
-            className="mx-1 size-2 shrink-0 animate-pulse-dot rounded-full bg-primary"
+            className={cn(
+              "mx-1 size-2 shrink-0 rounded-full",
+              sourceStopped ? "bg-faint" : "animate-pulse-dot bg-primary",
+            )}
           />
           <div className="min-w-0 flex-1">
             <p role="status" className="truncate font-medium">
-              Recording {source.label}
+              {sourceStopped ? "Not recording" : "Recording"} {source.label}
             </p>
             <p className="text-muted-foreground">
-              {isCallSource(source.source_id)
-                ? "Your microphone is included. The call is saved in Meetings."
-                : `The sound of ${source.app_name} is saved in Transcripts.`}
+              {sourceStopped
+                ? "It stays off until you resume it."
+                : !isCallSource(source.source_id)
+                  ? `The sound of ${source.app_name} is being saved.`
+                  : running
+                    ? "Your microphone is included. The call is saved in Meetings."
+                    : "Your microphone is off, so only the other side is recorded."}
             </p>
           </div>
           <Button
             type="button"
             size="sm"
             variant="outline"
-            onClick={onStopSource}
+            onClick={sourceStopped ? onResumeSource : onStopSource}
           >
-            Stop recording
+            {sourceStopped ? "Resume" : "Stop recording"}
           </Button>
         </section>
       ) : null}
