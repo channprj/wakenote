@@ -59,7 +59,7 @@ describe("reduceTranscriptLog", () => {
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({
       status: "final",
-      source_label: "zoom",
+      source_label: "Zoom",
       text: "Let us move on.",
     });
   });

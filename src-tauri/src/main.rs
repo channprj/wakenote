@@ -6933,13 +6933,21 @@ fn stop_source_capture_runtime(
     }
     // Dropping the handle stops the ScreenCaptureKit stream.
     *system_capture_state.lock().map_err(|e| e.to_string())? = None;
-    let (settings, status, finished_meetings) = {
+    let (settings, status, finished_meetings, handler, events) = {
         let mut backend = backend_state.lock().map_err(|e| e.to_string())?;
         debug_log::event("[source-capture] stop");
         let status = backend.stop_system_capture_session()?;
         let finished_meetings = backend.take_finished_system_meetings();
-        (backend.settings(), status, finished_meetings)
+        let (handler, events) = live_events_for_dispatch(&mut backend);
+        (
+            backend.settings(),
+            status,
+            finished_meetings,
+            handler,
+            events,
+        )
     };
+    dispatch_live_events(handler, events);
     let emit_meeting = meeting_event_emitter(app.clone());
     for payload in finished_meetings {
         emit_meeting(MeetingEvent::Finished(payload));

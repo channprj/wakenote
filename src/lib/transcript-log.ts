@@ -8,6 +8,8 @@
  * Final replaces partial text once the queue worker's accurate decode lands.
  */
 
+import { transcriptSourceLabel } from "./transcript-history";
+
 export type TranscriptEntryStatus =
   "listening" | "partial" | "queued" | "final" | "failed";
 
@@ -264,7 +266,10 @@ export function withoutRecordings(
 function sourceIdentity(event: SourceIdentity): SourceIdentity {
   return {
     source_key: sourceKey(event),
-    source_label: event.source_label ?? "Mic",
+    source_label:
+      sourceKey(event) === "system"
+        ? transcriptSourceLabel({ ...event, source: "system" })
+        : (event.source_label ?? "Mic"),
     microphone_slot: event.microphone_slot ?? null,
   };
 }
