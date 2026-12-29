@@ -730,6 +730,7 @@ Deletion waits until the active transcription worker acknowledges cancellation s
 
 - Verify the matching provider key and account status without pasting the key into logs or issue reports.
 - Check network connectivity, provider rate limits, request-size limits, and billing state.
+- An error that ends in `transcription request failed`, with no HTTP status, means WakeNote could not complete the connection. Behind a proxy that inspects HTTPS, the proxy's certificate authority must be trusted in the macOS keychain. Restart WakeNote after adding one.
 - Retry explicitly from Activity after correcting the cause.
 - WakeNote preserves the selected provider on ordinary failures. Only an enabled cost-limit fallback handles a classified billing-limit response. When the fallback is an API model and also fails, the error names it; check that model's key or endpoint too.
 
