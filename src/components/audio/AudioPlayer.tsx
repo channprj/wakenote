@@ -3,6 +3,8 @@ import {
   PlayIcon,
   RotateCcwIcon,
   RotateCwIcon,
+  Volume2Icon,
+  VolumeOffIcon,
   XIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -23,6 +25,7 @@ const MAX_WAVEFORM_SECONDS = 45 * 60;
 const WAVEFORM_BUCKETS = 480;
 
 let rememberedRate = 1;
+let rememberedMute = false;
 
 export interface AudioPlayerProps {
   path: string;
@@ -42,7 +45,7 @@ export interface AudioPlayerProps {
   className?: string;
 }
 
-/** The one audio player: transport, waveform seek, speed, and release on close. */
+/** The one audio player: transport, waveform seek, sound, speed, and release on close. */
 export function AudioPlayer({
   path,
   label,
@@ -64,6 +67,7 @@ export function AudioPlayer({
   const [seconds, setSeconds] = useState(0);
   const [peaks, setPeaks] = useState<number[] | null>(null);
   const [rate, setRate] = useState(rememberedRate);
+  const [muted, setMuted] = useState(rememberedMute);
   const handlers = useRef({ onPausedChange, onEnded, onTimeChange });
   handlers.current = { onPausedChange, onEnded, onTimeChange };
   const pendingSeek = useRef<number | null>(null);
@@ -114,6 +118,10 @@ export function AudioPlayer({
   useEffect(() => {
     if (audio) audio.playbackRate = rate;
   }, [audio, rate, source]);
+
+  useEffect(() => {
+    if (audio) audio.muted = muted;
+  }, [audio, muted]);
 
   useEffect(() => {
     if (!(duration > 0) || duration > MAX_WAVEFORM_SECONDS) return;
@@ -184,7 +192,9 @@ export function AudioPlayer({
           else handlers.current.onPausedChange(true);
         }}
         onError={() => {
-          if (source) setError("This recording could not be played.");
+          if (!source) return;
+          setError("This recording could not be played.");
+          handlers.current.onPausedChange(true);
         }}
       />
       <div className="flex shrink-0 items-center gap-0.5">
@@ -244,6 +254,21 @@ export function AudioPlayer({
             {formatClock(seconds * 1000)} /{" "}
             {duration > 0 ? formatClock(duration * 1000) : "–:––"}
           </span>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            className="-mr-2 shrink-0"
+            aria-label="Mute"
+            aria-pressed={muted}
+            title={muted ? "Turn sound on" : "Mute"}
+            onClick={() => {
+              rememberedMute = !muted;
+              setMuted(rememberedMute);
+            }}
+          >
+            {muted ? <VolumeOffIcon /> : <Volume2Icon />}
+          </Button>
           <Button
             type="button"
             size="xs"

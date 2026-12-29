@@ -119,6 +119,22 @@ describe("AudioPlayer", () => {
     expect(loadAudioWaveform).not.toHaveBeenCalled();
   });
 
+  it("stays muted for the next recording until the sound is turned on", async () => {
+    const mute = () => screen.getByRole("button", { name: "Mute" });
+    const first = render(<Harness path="/a.wav" />);
+    await act(async () => {});
+    fireEvent.click(mute());
+    expect(element().muted).toBe(true);
+    first.unmount();
+
+    render(<Harness path="/b.wav" />);
+    await act(async () => {});
+    expect(element().muted).toBe(true);
+    expect(mute().getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(mute());
+    expect(element().muted).toBe(false);
+  });
+
   it("says when the recording cannot be played", async () => {
     render(<Harness path="/missing.wav" />);
     await act(async () => {});
@@ -127,5 +143,6 @@ describe("AudioPlayer", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "This recording could not be played.",
     );
+    expect(screen.getByRole("button", { name: "Play recording" })).toBeTruthy();
   });
 });
