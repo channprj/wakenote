@@ -1,4 +1,4 @@
-import { RotateCwIcon, Trash2Icon } from "lucide-react";
+import { RefreshCwIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { ModelSelectGroups } from "@/components/ModelSelectGroups";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import type { ModelDescriptor } from "@/lib/types";
 
 const MODEL_STORAGE_KEY = "wakenote.activity.reprocessing-model";
 
-/** The model for bulk reprocessing. Only an explicit choice is remembered. */
+/** The model for transcribing a selection again. Only an explicit choice is remembered. */
 export function useReprocessingModel(
   available: ModelDescriptor[],
   selectedModelId: string,
@@ -77,7 +77,7 @@ export function ActivitySelectionBar({
       ) : null}
       {rerunnableCount === 0 ? null : models.length === 0 ? (
         <span className="px-2 text-xs text-muted-foreground">
-          No model is ready to reprocess
+          No model is ready to transcribe again
         </span>
       ) : (
         <>
@@ -88,7 +88,7 @@ export function ActivitySelectionBar({
           >
             <SelectTrigger
               size="sm"
-              aria-label="Reprocessing model"
+              aria-label="Model to transcribe again with"
               className="max-w-44"
             >
               <SelectValue />
@@ -103,8 +103,10 @@ export function ActivitySelectionBar({
             disabled={reprocessing}
             onClick={onReprocess}
           >
-            <RotateCwIcon data-icon="inline-start" />
-            {reprocessing ? "Reprocessing…" : `Reprocess ${rerunnableCount}`}
+            <RefreshCwIcon data-icon="inline-start" />
+            {reprocessing
+              ? "Transcribing again…"
+              : `Transcribe ${rerunnableCount} again`}
           </Button>
         </>
       )}

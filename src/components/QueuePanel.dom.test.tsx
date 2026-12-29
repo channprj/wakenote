@@ -131,6 +131,7 @@ function mount(
     onRetry: vi.fn(),
     onSkip: vi.fn(),
     onOpenFolder: vi.fn(),
+    onOpenSettings: vi.fn(),
     onTrash: vi.fn(async (ids: number[]) => ids),
     onReprocess: vi.fn(async () => true),
   };
@@ -206,8 +207,8 @@ describe("what Activity shows first", () => {
       job(1, "failed", {
         issue: {
           severity: "error",
-          code: "authentication",
-          message: "401 Unauthorized",
+          code: "rate_limit",
+          message: "429 Too Many Requests",
           occurred_at: "2026-08-03T01:00:00Z",
         },
       }),
@@ -222,7 +223,7 @@ describe("what Activity shows first", () => {
     ]);
     const attention = within(section("Needs attention"));
     expect(
-      attention.getByText("The provider rejected the API key."),
+      attention.getByText("The provider received too many requests."),
     ).toBeTruthy();
     expect(attention.getByRole("img", { name: "Error" })).toBeTruthy();
     expect(attention.getByRole("img", { name: "Warning" })).toBeTruthy();
@@ -235,6 +236,29 @@ describe("what Activity shows first", () => {
     expect(onRetry).toHaveBeenCalledExactlyOnceWith(1);
     expect(onSkip).toHaveBeenCalledExactlyOnceWith(1);
   });
+
+  it.each([
+    ["authentication", "Open Integrations", "integrations"],
+    ["model", "Open models", "models"],
+  ] as const)(
+    "leads to the setting that ends a problem with the %s",
+    async (code, label, target) => {
+      const { user, onOpenSettings, onRetry } = mount([
+        job(1, "failed", {
+          issue: { severity: "error", code, message: "x", occurred_at: null },
+        }),
+      ]);
+      await user.click(button(`${label} for ${file(1)}`));
+      expect(onOpenSettings).toHaveBeenCalledExactlyOnceWith(target);
+
+      expect(
+        screen.queryByRole("button", { name: `Retry ${file(1)}` }),
+      ).toBeNull();
+      await user.click(button(`More actions for ${file(1)}`));
+      await user.click(screen.getByRole("menuitem", { name: "Retry" }));
+      expect(onRetry).toHaveBeenCalledExactlyOnceWith(1);
+    },
+  );
 
   it("cancels the running recording and skips a waiting one", async () => {
     const { user, onCancelJob, onSkip } = mount([
@@ -434,6 +458,20 @@ describe("filters", () => {
     expect(shownIds()).toEqual([6, 5, 4, 3, 2, 1]);
   });
 
+  it("counts the waiting recordings that its link will show", async () => {
+    const { user } = mount([
+      job(1, "running", { activity_kind: "dictation" }),
+      ...Array.from({ length: 6 }, (_, i) =>
+        job(i + 2, "pending", { activity_kind: "dictation" }),
+      ),
+      job(9, "pending", { activity_kind: "imported_audio" }),
+    ]);
+    await setFilter(user, "Filter by transcription type", "Dictation");
+    await user.keyboard("{Escape}");
+    await user.click(button("Show all 6 waiting"));
+    expect(shownIds()).toEqual([2, 3, 4, 5, 6, 7]);
+  });
+
   it("says so when nothing needs attention", async () => {
     const { user } = mount([job(1)]);
     await user.click(screen.getByRole("tab", { name: "Needs attention" }));
@@ -454,7 +492,7 @@ describe("selection", () => {
     expect(screen.queryByRole("toolbar")).toBeNull();
   });
 
-  it("reprocesses every match across pages with the chosen model and remembers it", async () => {
+  it("transcribes every match again across pages with the chosen model and remembers it", async () => {
     const jobs = Array.from({ length: 52 }, (_, i) => job(i + 1, "failed"));
     const first = mount(jobs);
     await first.user.click(
@@ -463,13 +501,13 @@ describe("selection", () => {
     await first.user.click(pick(52));
     await first.user.click(button("Select all 52"));
     await first.user.click(
-      screen.getByRole("combobox", { name: "Reprocessing model" }),
+      screen.getByRole("combobox", { name: "Model to transcribe again with" }),
     );
     expect(
       screen.getAllByRole("option").map((option) => option.textContent),
     ).toEqual(["Alpha", "Beta"]);
     await first.user.click(screen.getByRole("option", { name: "Beta" }));
-    await first.user.click(button("Reprocess 52"));
+    await first.user.click(button("Transcribe 52 again"));
     expect(first.onReprocess).toHaveBeenCalledExactlyOnceWith(
       jobs.map((item) => item.id).reverse(),
       "beta",
@@ -480,20 +518,21 @@ describe("selection", () => {
     const second = mount(jobs);
     await second.user.click(pick(52));
     expect(
-      screen.getByRole("combobox", { name: "Reprocessing model" }).textContent,
+      screen.getByRole("combobox", { name: "Model to transcribe again with" })
+        .textContent,
     ).toContain("Beta");
   });
 
-  it("keeps the selection when reprocessing was refused", async () => {
+  it("keeps the selection when the request was refused", async () => {
     const { user } = mount([job(1)], {
       onReprocess: vi.fn(async () => false),
     });
     await user.click(pick(1));
-    await user.click(button("Reprocess 1"));
+    await user.click(button("Transcribe 1 again"));
     expect(screen.getByText("1 selected")).toBeTruthy();
   });
 
-  it("only offers Trash for recordings that cannot be processed again", async () => {
+  it("only offers Trash for recordings that cannot be transcribed again", async () => {
     const { user } = mount([
       job(1, "completed", { audio_discarded: true }),
       job(2, "running"),
@@ -501,14 +540,16 @@ describe("selection", () => {
     await user.click(pick(1));
     await user.click(pick(2));
     const bar = within(screen.getByRole("toolbar"));
-    expect(bar.queryByRole("button", { name: /^Reprocess/ })).toBeNull();
+    expect(bar.queryByRole("button", { name: /^Transcribe/ })).toBeNull();
     expect(bar.getByRole("button", { name: "Move to Trash" })).toBeTruthy();
   });
 
-  it("explains why no reprocessing is offered without a ready model", async () => {
+  it("explains why nothing can be transcribed again without a ready model", async () => {
     const { user } = mount([job(1)], { models: [] });
     await user.click(pick(1));
-    expect(screen.getByText("No model is ready to reprocess")).toBeTruthy();
+    expect(
+      screen.getByText("No model is ready to transcribe again"),
+    ).toBeTruthy();
   });
 });
 
@@ -589,10 +630,10 @@ describe("row menu and playback", () => {
     ).toEqual(["Show in Finder", "Move to Trash…"]);
   });
 
-  it("processes one recording with another model", async () => {
+  it("transcribes one recording again with another model", async () => {
     const { user, onReprocess } = mount([job(1)]);
     await user.click(button(`More actions for ${file(1)}`));
-    screen.getByRole("menuitem", { name: "Reprocess with" }).focus();
+    screen.getByRole("menuitem", { name: "Transcribe again with" }).focus();
     await user.keyboard("{ArrowRight}");
     (await screen.findByRole("menuitem", { name: "Beta" })).focus();
     await user.keyboard("{Enter}");

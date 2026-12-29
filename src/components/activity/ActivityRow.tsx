@@ -9,9 +9,9 @@ import {
   MicIcon,
   PauseIcon,
   PlayIcon,
+  RefreshCwIcon,
   RotateCwIcon,
   SkipForwardIcon,
-  SparklesIcon,
   Trash2Icon,
   TriangleAlertIcon,
 } from "lucide-react";
@@ -42,8 +42,14 @@ import {
   recordingTime,
 } from "@/lib/activity-queue";
 import { groupModelsByLocation } from "@/lib/models";
+import type { SettingsSection } from "@/lib/navigation";
 import { audioPathBasename } from "@/lib/transcript-history";
-import type { ModelDescriptor, QueueActivityKind, QueueJob } from "@/lib/types";
+import type {
+  ModelDescriptor,
+  QueueActivityKind,
+  QueueIssueCode,
+  QueueJob,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ActivityDetails } from "./ActivityDetails";
 import { Disclosure } from "./Disclosure";
@@ -54,6 +60,14 @@ const KIND_ICONS: Record<QueueActivityKind, LucideIcon> = {
   live_transcription: MicIcon,
   imported_audio: FileAudioIcon,
   other: FileAudioIcon,
+};
+
+/** Problems that only a change in Settings ends, and where it is made. */
+const SETTINGS_FIXES: Partial<
+  Record<QueueIssueCode, { section: SettingsSection; label: string }>
+> = {
+  authentication: { section: "integrations", label: "Open Integrations" },
+  model: { section: "models", label: "Open models" },
 };
 
 export interface ActivityRowProps {
@@ -276,6 +290,8 @@ function RowControls({
   const playable = !job.audio_discarded;
   const active = isActive(job);
   const quiet = !attention && !active;
+  const code = attention ? activityIssue(job)?.code : undefined;
+  const settingsFix = code && SETTINGS_FIXES[code];
   const skipButton = (attention || job.status === "pending") &&
     canSkip(job) && (
       <Button
@@ -297,7 +313,17 @@ function RowControls({
       )}
     >
       {skipButton}
-      {attention && canRetry(job) ? (
+      {settingsFix ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          aria-label={`${settingsFix.label} for ${file}`}
+          onClick={() => actions.openSettings(settingsFix.section)}
+        >
+          {settingsFix.label}
+        </Button>
+      ) : attention && canRetry(job) ? (
         <Button
           type="button"
           size="sm"
@@ -362,7 +388,7 @@ function RowControls({
             <FolderOpenIcon />
             Show in Finder
           </DropdownMenuItem>
-          {canRetry(job) && !attention ? (
+          {canRetry(job) && (!attention || settingsFix) ? (
             <DropdownMenuItem onSelect={() => actions.retry(job.id)}>
               <RotateCwIcon />
               Retry
@@ -371,8 +397,8 @@ function RowControls({
           {canRetry(job) && models.length > 0 ? (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
-                <SparklesIcon />
-                Reprocess with
+                <RefreshCwIcon />
+                Transcribe again with
               </DropdownMenuSubTrigger>
               <ModelMenu
                 models={models}

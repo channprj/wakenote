@@ -1,3 +1,5 @@
+import type { SettingsSection } from "@/lib/navigation";
+
 /** Row callbacks. Their identity never changes, so unchanged rows stay still. */
 export interface ActivityRowActions {
   toggleOpen: (id: number) => void;
@@ -6,6 +8,7 @@ export interface ActivityRowActions {
   retry: (id: number) => void;
   skip: (id: number) => void;
   cancel: (id: number) => void;
+  openSettings: (section: SettingsSection) => void;
   reprocess: (id: number, modelId: string) => void;
   reveal: (path: string) => void;
   trash: (id: number) => void;

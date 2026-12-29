@@ -122,6 +122,8 @@ function stableActions(latest: { readonly current: QueuePanelProps }) {
     processNext: () => latest.current.onProcessNext(),
     retry: (id: number) => latest.current.onRetry(id),
     skip: (id: number) => latest.current.onSkip(id),
+    openSettings: (section: SettingsSection) =>
+      latest.current.onOpenSettings?.(section),
     openFolder: (path: string) => latest.current.onOpenFolder?.(path),
     trash: async (ids: number[]) => (await latest.current.onTrash?.(ids)) ?? [],
     reprocess: (ids: number[], modelId: string) =>
@@ -297,6 +299,7 @@ const ActivityScreen = memo(function ActivityScreen({
       retry: actions.retry,
       skip: actions.skip,
       cancel: actions.cancelJob,
+      openSettings: actions.openSettings,
       reprocess: (id, model) => void actions.reprocess([id], model),
       reveal: actions.openFolder,
       trash: (id) => setTrashAsked([id]),
@@ -387,6 +390,7 @@ const ActivityScreen = memo(function ActivityScreen({
   );
   const blocker = processNextBlocker(queue, canProcessTranscription);
   const summary = activitySummary(queue);
+  const waiting = sections.active.filter((job) => job.status === "pending");
   const runningOutOfView =
     queue.running_count > 0 &&
     !shown.active.some((job) => job.status === "running");
@@ -574,7 +578,7 @@ const ActivityScreen = memo(function ActivityScreen({
                     variant="ghost"
                     onClick={() => changeFilters({ status: "pending" })}
                   >
-                    Show all {queue.pending_count} waiting
+                    Show all {waiting.length} waiting
                   </Button>
                 ) : null
               }
