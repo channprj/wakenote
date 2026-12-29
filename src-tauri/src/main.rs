@@ -72,7 +72,7 @@ use wakenote::manual_meeting_capture::{
 };
 use wakenote::meeting::{
     MeetingDetail, MeetingEvent, MeetingFinishedEvent, MeetingRealtimeReplay,
-    MeetingRealtimeReplayRequest, MeetingSummary, MeetingTranscriptionRequest,
+    MeetingRealtimeReplayRequest, MeetingStatus, MeetingSummary, MeetingTranscriptionRequest,
     cancel_pending_meeting, start_manual_recorded_meeting_capture,
     start_recorded_meeting_transcription,
 };
@@ -5901,12 +5901,46 @@ fn start_meeting_transcription(
     Ok(record.summary())
 }
 
+/// Cancel a meeting that has not started. A pending record without a job is one
+/// the app could not schedule again after a restart; it is canceled on disk so
+/// that it does not count as running work forever.
+fn cancel_waiting_meeting(
+    runtime: &mut MeetingRuntime,
+    save_root: &Path,
+    id: &str,
+) -> Result<Option<MeetingFinishedEvent>, String> {
+    let queued = runtime.queued.iter().position(|job| job.id == id);
+    let save_root = match queued {
+        Some(index) => runtime.queued[index].save_root.clone(),
+        None => {
+            let status = wakenote::meeting::meeting_detail(save_root, id)?
+                .record
+                .status;
+            if status != MeetingStatus::Pending {
+                return Ok(None);
+            }
+            save_root.to_path_buf()
+        }
+    };
+    let record = cancel_pending_meeting(&save_root, id)?;
+    if let Some(index) = queued {
+        runtime.queued.remove(index);
+    }
+    Ok(Some(MeetingFinishedEvent {
+        id: record.id,
+        status: record.status,
+        error: None,
+    }))
+}
+
 #[tauri::command]
 fn cancel_meeting(
     app: AppHandle,
+    state: State<'_, BackendState>,
     meeting_state: State<'_, MeetingState>,
     id: String,
 ) -> Result<(), String> {
+    let save_root = meeting_save_root(&state)?;
     let canceled = {
         let mut runtime = meeting_state.lock().map_err(|error| error.to_string())?;
         if runtime.current.as_deref() == Some(id.as_str()) {
@@ -5915,19 +5949,11 @@ fn cancel_meeting(
             }
             return Ok(());
         }
-        let Some(index) = runtime.queued.iter().position(|job| job.id == id) else {
-            return Ok(());
-        };
-        let job = runtime.queued[index].clone();
-        let record = cancel_pending_meeting(&job.save_root, &id)?;
-        runtime.queued.remove(index);
-        MeetingFinishedEvent {
-            id: record.id,
-            status: record.status,
-            error: None,
-        }
+        cancel_waiting_meeting(&mut runtime, &save_root, &id)?
     };
-    let _ = app.emit(EVENT_MEETING_FINISHED, canceled);
+    if let Some(canceled) = canceled {
+        let _ = app.emit(EVENT_MEETING_FINISHED, canceled);
+    }
     Ok(())
 }
 
@@ -11522,6 +11548,57 @@ mod tests {
         let job = meeting_job_spec_for_saved_record(imported.id, &settings).expect("job");
 
         assert_eq!(job.model_id, "soniox-async-v5");
+    }
+
+    #[test]
+    fn pending_meeting_without_a_job_can_be_canceled() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let source = tmp.path().join("meeting.wav");
+        std::fs::write(&source, b"fake wav").expect("source");
+        let id = wakenote::meeting::import_meeting(
+            tmp.path(),
+            &source,
+            "record-model",
+            TranscriptionLanguage::Auto,
+            "test",
+            chrono::Local
+                .with_ymd_and_hms(2026, 8, 10, 12, 0, 0)
+                .unwrap(),
+        )
+        .expect("import")
+        .id;
+        let mut runtime = MeetingRuntime::default();
+        assert!(
+            cancel_waiting_meeting(&mut runtime, tmp.path(), &id)
+                .expect("a recorded meeting has nothing to cancel")
+                .is_none()
+        );
+        wakenote::meeting::start_recorded_meeting_transcription(
+            tmp.path(),
+            &id,
+            MeetingTranscriptionRequest {
+                language_hints: wakenote::settings::default_transcription_language_hints(),
+                model_id: "record-model".into(),
+                language: TranscriptionLanguage::Auto,
+                streaming_enabled: false,
+                speaker_separation_enabled: false,
+            },
+        )
+        .expect("mark pending");
+
+        let canceled = cancel_waiting_meeting(&mut runtime, tmp.path(), &id)
+            .expect("cancel")
+            .expect("finished event");
+
+        assert_eq!(canceled.id, id);
+        assert_eq!(canceled.status, MeetingStatus::Canceled);
+        assert_eq!(
+            wakenote::meeting::meeting_detail(tmp.path(), &id)
+                .expect("detail")
+                .record
+                .status,
+            MeetingStatus::Canceled
+        );
     }
 
     #[test]
