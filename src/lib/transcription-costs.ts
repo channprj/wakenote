@@ -231,13 +231,19 @@ export function aggregateCosts(
   };
 }
 
-export function formatCost(value: number): string {
-  return new Intl.NumberFormat("en-US", {
+const dollars = (fractionDigits: number) =>
+  new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
-    minimumFractionDigits: 4,
-    maximumFractionDigits: 4,
-  }).format(value);
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  });
+const wholeCents = dollars(2);
+const partCents = dollars(4);
+
+/** Cents, or parts of a cent below a dollar, where single requests differ. */
+export function formatCost(value: number): string {
+  return (value === 0 || value >= 1 ? wholeCents : partCents).format(value);
 }
 
 export function formatCostTick(value: number): string {
@@ -257,6 +263,77 @@ export function hourlyCost(total: CostTotals): number | null {
     ? total.cost / (total.duration / 3_600_000)
     : null;
 }
+/** "0.4 min", "12 min", "2h 5m" */
 export function formatCostDuration(milliseconds: number): string {
-  return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(milliseconds / 60_000)} min`;
+  const minutes = milliseconds / 60_000;
+  if (minutes > 0 && minutes < 1) {
+    return `${Math.max(0.1, Math.round(minutes * 10) / 10)} min`;
+  }
+  const whole = Math.round(minutes);
+  if (whole < 60) return `${whole} min`;
+  const rest = whole % 60;
+  return `${Math.floor(whole / 60).toLocaleString("en-US")}h${rest ? ` ${rest}m` : ""}`;
+}
+
+/** "1 request", "1,240 requests" */
+export function plural(count: number, noun: string): string {
+  return `${count.toLocaleString("en-US")} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+const shortDate = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+});
+const fullDate = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+
+/** "Dec 30" for a chart axis. */
+export function formatCostDay(date: string): string {
+  return shortDate.format(parseCostDate(date)!);
+}
+
+/** "Dec 30, 2026" or "Dec 1 – 30, 2026" */
+export function formatCostRange(start: string, end: string): string {
+  return fullDate.formatRange(parseCostDate(start)!, parseCostDate(end)!);
+}
+
+/** Days before today, today included, or two chosen dates. */
+export type CostRange = 7 | 30 | 90 | 365 | "custom";
+
+/** What the usage page shows. A preset range moves along with today. */
+export interface CostQuery extends CostFilters {
+  range: CostRange;
+}
+
+export function defaultCostQuery(now = new Date()): CostQuery {
+  return { ...defaultCostFilters(now), range: 30 };
+}
+
+export function costFilters(query: CostQuery, today: string): CostFilters {
+  const { range, ...filters } = query;
+  return range === "custom"
+    ? filters
+    : { ...filters, start: shiftCostDate(today, 1 - range), end: today };
+}
+
+/** A year reads by month; leaving it goes back to days. */
+export function chooseCostRange(
+  query: CostQuery,
+  range: CostRange,
+  today: string,
+): CostQuery {
+  return {
+    // Custom starts from the dates on screen.
+    ...costFilters(query, today),
+    range,
+    granularity:
+      range === 365
+        ? "month"
+        : query.range === 365 && range !== "custom"
+          ? "day"
+          : query.granularity,
+  };
 }

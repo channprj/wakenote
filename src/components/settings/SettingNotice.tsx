@@ -1,4 +1,4 @@
-import { TriangleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { SettingsSection } from "@/lib/navigation";
@@ -27,23 +27,30 @@ export function OpenSectionButton({
   );
 }
 
-/** A row that says why the setting above cannot work, and how to fix it. */
+/** A row that says what is wrong with the setting above, and how to fix it. */
 export function SettingNotice({
-  role = "status",
+  tone = "warning",
   action,
   children,
 }: {
-  role?: "status" | "alert";
+  tone?: "warning" | "danger";
   action?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-12 items-center gap-3 px-4 py-2.5">
-      <TriangleAlertIcon
-        aria-hidden="true"
-        className="size-4 shrink-0 text-warning"
-      />
-      <p role={role} className="min-w-0 flex-1 text-sm prose-text">
+    <div className="flex min-h-12 items-center gap-2.5 px-4 py-2.5">
+      {tone === "danger" ? (
+        <CircleAlertIcon
+          aria-hidden="true"
+          className="size-4 shrink-0 text-destructive"
+        />
+      ) : (
+        <TriangleAlertIcon
+          aria-hidden="true"
+          className="size-4 shrink-0 text-warning"
+        />
+      )}
+      <p role="alert" className="min-w-0 flex-1 text-sm prose-text">
         {children}
       </p>
       {action}

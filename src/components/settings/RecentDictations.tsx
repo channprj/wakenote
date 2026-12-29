@@ -74,7 +74,6 @@ export function RecentDictations({
     >
       {error ? (
         <SettingNotice
-          role="alert"
           action={
             <Button
               size="sm"

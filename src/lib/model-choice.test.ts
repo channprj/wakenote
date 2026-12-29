@@ -1,0 +1,219 @@
+import { describe, expect, it } from "vitest";
+import { defaultSettings, mockModels, mockSnapshot } from "./app-state";
+import {
+  accuracyWord,
+  CHAT_SERVER,
+  formatModelSize,
+  joinWords,
+  languageSummary,
+  modelAction,
+  modelExtras,
+  modelProblem,
+  modelProgressLabel,
+  modelProvider,
+  modelsByQuality,
+  modelUses,
+  providerUses,
+  SPEECH_SERVER,
+  speedWord,
+} from "./model-choice";
+import type { ModelDescriptor, ModelStatus } from "./types";
+
+const models = mockModels();
+const model = (id: string, changes: Partial<ModelDescriptor> = {}) => ({
+  ...models.find((candidate) => candidate.id === id)!,
+  ...changes,
+});
+
+describe("comparing models", () => {
+  it("orders by accuracy, then speed, whatever model is in use", () => {
+    const scores = modelsByQuality(models).map((item) => [
+      item.accuracy_score,
+      item.speed_score,
+    ]);
+    expect(scores).toEqual(
+      [...scores].sort((a, b) => b[0] - a[0] || b[1] - a[1]),
+    );
+  });
+
+  it("names scores with a word", () => {
+    expect([10, 9, 8, 7, 5, 4, 0].map(speedWord)).toEqual([
+      "Very fast",
+      "Very fast",
+      "Fast",
+      "Fast",
+      "Medium",
+      "Slow",
+      "Slow",
+    ]);
+    expect([10, 9, 8, 7, 6].map(accuracyWord)).toEqual([
+      "Very high",
+      "Very high",
+      "High",
+      "Good",
+      "Fair",
+    ]);
+  });
+
+  it("formats sizes, and does not invent one it cannot read", () => {
+    expect([465, 1024, 3891, 0].map(formatModelSize)).toEqual([
+      "465 MB",
+      "1.0 GB",
+      "3.8 GB",
+      "0 MB",
+    ]);
+    expect([Number.NaN, -1].map(formatModelSize)).toEqual(["—", "—"]);
+  });
+
+  it("summarizes languages once each and keeps unknown codes readable", () => {
+    expect(languageSummary(["ko", "ko", "en"])).toBe("Korean and English");
+    expect(languageSummary(["ko", "en", "multi"])).toBe(
+      "Korean, English, and more",
+    );
+    expect(languageSummary(["ko", "en", "ja"], 2)).toBe(
+      "Korean, English, and more",
+    );
+    expect(languageSummary(["yue"])).toBe("yue");
+    expect(languageSummary(["multi"])).toBe("Many languages");
+    expect(languageSummary([])).toBe("");
+  });
+
+  it("lists only declared abilities", () => {
+    expect(modelExtras(model("whisper-medium"))).toEqual([]);
+    expect(modelExtras(model("openai-gpt-transcribe"))).toEqual([
+      "Live",
+      "Streaming",
+    ]);
+    expect(modelExtras(model("openai-gpt-live-transcribe"))).toEqual([
+      "Live",
+      "Always streams",
+    ]);
+  });
+});
+
+describe("next action of a model", () => {
+  const next = (
+    status: ModelStatus,
+    changes: Partial<ModelDescriptor> = {},
+    state = { selected: false, connected: true },
+  ) =>
+    modelAction(
+      model("whisper-small", {
+        status,
+        download_url: "https://example.invalid/model.bin",
+        ...changes,
+      }),
+      state,
+    );
+
+  it("depends on the status", () => {
+    const expected: Record<ModelStatus, string> = {
+      missing: "download",
+      downloading: "cancel",
+      verifying: "cancel",
+      extracting: "cancel",
+      ready: "use",
+      installed: "use",
+      unloaded: "use",
+      error: "retry",
+    };
+    for (const [status, action] of Object.entries(expected)) {
+      expect(next(status as ModelStatus), status).toBe(action);
+    }
+  });
+
+  it("asks for the account first, even for the model in use", () => {
+    expect(next("ready", {}, { selected: true, connected: true })).toBe(
+      "in_use",
+    );
+    expect(next("ready", {}, { selected: true, connected: false })).toBe(
+      "connect",
+    );
+  });
+
+  it("offers no download without a source, except to Qwen3-ASR", () => {
+    expect(next("missing", { download_url: null })).toBe("none");
+    expect(next("error", { download_url: null })).toBe("none");
+    expect(
+      next("missing", {
+        download_url: null,
+        provider_runtime: "qwen3-asr",
+      }),
+    ).toBe("download");
+  });
+
+  it("labels progress only with a reported number", () => {
+    expect(
+      modelProgressLabel({ status: "downloading", download_progress: 41.6 }),
+    ).toBe("Downloading 42%");
+    expect(
+      modelProgressLabel({ status: "verifying", download_progress: null }),
+    ).toBe("Checking files…");
+  });
+
+  it("does not call a canceled download a failure", () => {
+    const problem = (status: ModelStatus, download_error: string | null) =>
+      modelProblem(model("whisper-small", { status, download_error }));
+    expect(problem("error", "cancelled by user")).toEqual({
+      text: "Download canceled.",
+      failed: false,
+    });
+    expect(problem("error", "Disk is full")).toEqual({
+      text: "Disk is full",
+      failed: true,
+    });
+    expect(problem("error", null)?.failed).toBe(true);
+    expect(problem("ready", null)).toBeNull();
+  });
+});
+
+describe("providers", () => {
+  it("knows the account of every cloud model, and of no local one", () => {
+    for (const item of models) {
+      expect(modelProvider(item) === null, item.id).toBe(item.offline);
+    }
+    expect(modelProvider(model("custom-endpoint"))?.name).toBe(SPEECH_SERVER);
+  });
+
+  it("names what stops working without a provider", () => {
+    const snapshot = {
+      models,
+      settings: {
+        ...defaultSettings(),
+        selected_model: "openai-gpt-transcribe",
+        dictation_model: "openai-gpt-live-transcribe",
+        meeting_model: "whisper-medium",
+        text_transform_provider: "openrouter" as const,
+        summary_provider: "custom" as const,
+        detailed_report_provider: "custom" as const,
+      },
+    };
+    expect(providerUses(snapshot, "OpenAI")).toEqual({
+      models: ["Transcription", "Dictation"],
+      text: [],
+    });
+    expect(providerUses(snapshot, "OpenRouter").text).toEqual([
+      "Text processing",
+    ]);
+    expect(providerUses(snapshot, CHAT_SERVER).text).toEqual([
+      "Summaries",
+      "Detailed reports",
+    ]);
+    expect(providerUses(mockSnapshot(), "Soniox")).toEqual({
+      models: [],
+      text: [],
+    });
+  });
+
+  it("counts a feature only when it names the model", () => {
+    const uses = modelUses(
+      {
+        selected_model: "whisper-medium",
+        dictation_model: "",
+        meeting_model: " whisper-medium ",
+      },
+      (id) => id === "whisper-medium",
+    );
+    expect(joinWords(uses)).toBe("Transcription and Meetings");
+  });
+});

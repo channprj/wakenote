@@ -7,24 +7,44 @@ import { TranscriptionCostDashboardView } from "./TranscriptionCostDashboard";
 afterEach(cleanup);
 
 describe("TranscriptionCostDashboardView", () => {
-  it("opens the dedicated usage page from Details", () => {
+  it("opens the dedicated usage page from View usage", () => {
     const onDetails = vi.fn();
     render(
       <TranscriptionCostDashboardView
         snapshot={null}
-        loading={false}
         error={null}
         onRefresh={vi.fn()}
         onDetails={onDetails}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    fireEvent.click(screen.getByRole("button", { name: "View usage" }));
     expect(onDetails).toHaveBeenCalledOnce();
   });
+
+  it("offers to refresh only after an error", () => {
+    const onRefresh = vi.fn();
+    const view = (error: string | null) => (
+      <TranscriptionCostDashboardView
+        snapshot={null}
+        error={error}
+        onRefresh={onRefresh}
+      />
+    );
+    const { rerender } = render(view(null));
+    expect(screen.getAllByText("Loading…")).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
+    rerender(view("Could not load the usage."));
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Could not load the usage.",
+    );
+    expect(screen.queryByText("Loading…")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(onRefresh).toHaveBeenCalledOnce();
+  });
+
   it("shows daily weekly and monthly local API cost estimates", () => {
     render(
       <TranscriptionCostDashboardView
-        loading={false}
         error={null}
         onRefresh={vi.fn()}
         snapshot={{
@@ -59,8 +79,8 @@ describe("TranscriptionCostDashboardView", () => {
     expect(screen.getByText("This week")).toBeTruthy();
     expect(screen.getByText("This month")).toBeTruthy();
     expect(screen.getByText("$0.0120")).toBeTruthy();
-    expect(screen.getByText("$1.2345")).toBeTruthy();
-    expect(screen.getByText(/3 unpriced/)).toBeTruthy();
+    expect(screen.getByText("$1.23")).toBeTruthy();
+    expect(screen.getByText("3 without a price")).toBeTruthy();
     expect(screen.getByText(/verify final charges/i)).toBeTruthy();
   });
 });

@@ -18,7 +18,7 @@ const changeUrl = (value: string) =>
   });
 const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const toggle = () =>
-  fireEvent.click(screen.getByRole("switch", { name: "Enable Webhook" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Enable webhook" }));
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
   cleanup();
@@ -36,7 +36,7 @@ describe("Live Transcription Webhook autosave", () => {
     expect(
       screen.queryByRole("button", { name: /save webhook|cancel changes/i }),
     ).toBeNull();
-    expect(screen.getByText("Text Only")).toBeTruthy();
+    expect(screen.getByText("Text only")).toBeTruthy();
     rerender(
       <StrictMode>
         <LiveWebhookSettings
@@ -68,9 +68,7 @@ describe("Live Transcription Webhook autosave", () => {
     expect(onSave).toHaveBeenCalledExactlyOnceWith({
       live_transcription_webhook: { ...initial(), auto_delete_history: false },
     });
-    expect(screen.getByRole("status").textContent).toBe(
-      "Settings saved automatically.",
-    );
+    expect(screen.getByRole("status").textContent).toBe("Saves automatically");
   });
 
   it("waits for 700 ms of quiet typing and saves the trimmed latest URL atomically", async () => {
@@ -234,9 +232,7 @@ describe("Live Transcription Webhook autosave", () => {
     render(<LiveWebhookSettings settings={initial()} onSave={onSave} />);
     changeUrl("https://example.com/draft");
     await tick(700);
-    expect(screen.getByRole("alert").textContent).toMatch(
-      /changes are preserved/,
-    );
+    expect(screen.getByRole("alert").textContent).toMatch(/changes are kept/);
     expect(document.body.textContent).not.toContain("token=secret");
     await tick(10000);
     expect(onSave).toHaveBeenCalledTimes(1);

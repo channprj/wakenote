@@ -1,60 +1,91 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   loadTranscriptionCostDetails,
+  loadTranscriptionCostSnapshot,
   subscribeTranscriptionCostUpdates,
 } from "@/lib/tauri-client";
-import type { TranscriptionCostDetails } from "@/lib/types";
 
-export function useTranscriptionCostDetails() {
-  const [details, setDetails] = useState<TranscriptionCostDetails | null>(null);
+const UPDATE_DELAY_MS = 500;
+
+/**
+ * Usage recorded on this Mac. It reloads after new usage, at most twice a
+ * second, and waits while the window is hidden. `load` must be stable.
+ */
+function useRecordedUsage<T>(load: () => Promise<T>) {
+  const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const mounted = useRef(false);
   const generation = useRef(0);
+
   const refresh = useCallback(async () => {
     const request = ++generation.current;
     setLoading(true);
     setError(null);
     try {
-      const next = await loadTranscriptionCostDetails();
-      if (mounted.current && generation.current === request) setDetails(next);
+      const next = await load();
+      if (generation.current === request) setData(next);
     } catch {
-      if (mounted.current && generation.current === request)
-        setError("Could not load local API usage. Try refreshing.");
+      if (generation.current === request) {
+        setError("Could not load the usage recorded on this Mac. Try again.");
+      }
     } finally {
-      if (mounted.current && generation.current === request) setLoading(false);
+      if (generation.current === request) setLoading(false);
     }
-  }, []);
+  }, [load]);
+
   useEffect(() => {
-    mounted.current = true;
     let disposed = false;
     let stop: (() => void) | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    void refresh();
-    void subscribeTranscriptionCostUpdates(() => {
+    let stale = false;
+    const update = () => {
       if (disposed || timer !== undefined) return;
+      if (document.visibilityState === "hidden") {
+        stale = true;
+        return;
+      }
       timer = setTimeout(() => {
         timer = undefined;
-        if (!disposed) void refresh();
-      }, 500);
-    })
+        void refresh();
+      }, UPDATE_DELAY_MS);
+    };
+    const showAgain = () => {
+      if (!stale || document.visibilityState === "hidden") return;
+      stale = false;
+      void refresh();
+    };
+    void refresh();
+    document.addEventListener("visibilitychange", showAgain);
+    subscribeTranscriptionCostUpdates(update)
       .then((unlisten) => {
         if (disposed) unlisten();
         else stop = unlisten;
       })
       .catch(() => {
-        if (!disposed)
+        if (!disposed) {
           setError(
-            "Automatic updates are unavailable. Use Refresh to load the latest usage.",
+            "New usage will not appear by itself. Refresh to see the latest.",
           );
+        }
       });
     return () => {
       disposed = true;
-      mounted.current = false;
       generation.current++;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", showAgain);
       stop?.();
     };
   }, [refresh]);
-  return { details, loading, error, refresh };
+
+  return { data, loading, error, refresh };
+}
+
+/** Every recorded request, for the usage page. */
+export function useTranscriptionCostDetails() {
+  return useRecordedUsage(loadTranscriptionCostDetails);
+}
+
+/** Totals for today, this week, and this month. */
+export function useTranscriptionCostSummary() {
+  return useRecordedUsage(loadTranscriptionCostSnapshot);
 }

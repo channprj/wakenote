@@ -2,7 +2,12 @@ import type { SettingEntry } from ".";
 
 export const modelsEntries: readonly SettingEntry[] = [
   {
-    label: "Transcription Language",
+    label: "Transcription model",
+    keywords:
+      "whisper parakeet qwen soniox openai download delete local cloud engine 모델 전사 다운로드 삭제",
+  },
+  {
+    label: "Transcription language",
     keywords: "korean english japanese chinese 언어 한국어 영어",
   },
   {
@@ -18,19 +23,20 @@ export const modelsEntries: readonly SettingEntry[] = [
     keywords: "edit clean up ai 자동 편집 교정",
   },
   {
+    label: "Hide low-confidence transcripts",
+    keywords: "noise hallucination filter 신뢰도 잡음",
+  },
+  {
     label: "Streaming",
     keywords: "realtime live partial 실시간",
   },
   {
-    label: "Cost limit fallback",
-    keywords: "budget money price 비용 한도 요금",
+    label: "When the budget runs out",
+    keywords:
+      "cost limit fallback model backup money price spend 비용 한도 요금 대체 모델",
   },
   {
-    label: "Fallback model",
-    keywords: "budget backup 대체 모델",
-  },
-  {
-    label: "Hide low-confidence transcripts",
-    keywords: "noise hallucination filter 신뢰도 잡음",
+    label: "Model folder",
+    keywords: "directory location path 모델 폴더 위치",
   },
 ];

@@ -2,15 +2,16 @@
 
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { defaultSettings, mockModels } from "@/lib/app-state";
 import type { AppSettings, AppSnapshot, ModelDescriptor } from "@/lib/types";
+import { installSettingsDom } from "@/test-fixtures/settings-harness";
 import {
   TranscriptionOptionsSettings,
   transcriptionFallbackOptions,
 } from "./TranscriptionOptionsSettings";
 
-afterEach(cleanup);
+installSettingsDom();
 
 function readyLocalModels() {
   return mockModels().map((model) =>
@@ -61,7 +62,12 @@ describe("TranscriptionOptionsSettings", () => {
         RegExp,
       ]
     > = [
-      ["openai-gpt-live-transcribe", {}, "true", /required by GPT Live Transcribe/i],
+      [
+        "openai-gpt-live-transcribe",
+        {},
+        "true",
+        /GPT Live Transcribe always streams/i,
+      ],
       [
         "openrouter-qwen3-asr-flash",
         { streaming_enabled: true },
@@ -102,7 +108,7 @@ describe("TranscriptionOptionsSettings", () => {
       null,
     );
     expect(choices.options.map((option) => option.label)).toEqual([
-      "None",
+      "Stop and show the error",
       "Whisper Medium",
       "OpenRouter · Qwen3 ASR Flash",
       "Soniox · Async V6",
@@ -110,54 +116,99 @@ describe("TranscriptionOptionsSettings", () => {
     ]);
   });
 
-  it("enables an API fallback and warns until its credentials are saved", () => {
-    const options = {
-      cost_limit_fallback_enabled: true,
-      cost_limit_fallback_model_id: "custom-endpoint",
-    };
-    renderOptions("openai-gpt-transcribe", options);
-    expect(
-      screen.getByRole("switch", { name: "Cost-limit fallback" }).getAttribute("aria-checked"),
-    ).toBe("true");
-    expect(screen.getByText("Requires an endpoint in Integrations")).toBeTruthy();
+  const fallback = () =>
+    screen.getByRole("combobox", { name: "When the budget runs out" });
 
-    cleanup();
-    renderOptions("openai-gpt-transcribe", options, readyLocalModels(), {
-      custom_endpoint: {
-        base_url: "https://api.example.com/v1",
-        model: "whisper-1",
-        api_key_configured: false,
+  it("sets and clears the fallback with one choice", async () => {
+    const user = userEvent.setup();
+    let onPatch = renderOptions("openai-gpt-transcribe");
+    expect(fallback().textContent).toBe("Stop and show the error");
+    await user.click(fallback());
+    await user.click(screen.getByRole("option", { name: "Whisper Medium" }));
+    expect(onPatch).toHaveBeenLastCalledWith({
+      transcription_options: {
+        streaming_enabled: false,
+        cost_limit_fallback_enabled: true,
+        cost_limit_fallback_model_id: "whisper-medium",
       },
     });
-    expect(screen.queryByText("Requires an endpoint in Integrations")).toBeNull();
 
     cleanup();
-    renderOptions(
-      "openai-gpt-transcribe",
-      { ...options, cost_limit_fallback_model_id: "soniox-async-v5" },
-      readyLocalModels(),
+    onPatch = renderOptions("openai-gpt-transcribe", {
+      cost_limit_fallback_enabled: true,
+      cost_limit_fallback_model_id: "whisper-medium",
+    });
+    expect(fallback().textContent).toBe("Whisper Medium");
+    await user.click(fallback());
+    await user.click(
+      screen.getByRole("option", { name: "Stop and show the error" }),
+    );
+    expect(onPatch).toHaveBeenLastCalledWith({
+      transcription_options: {
+        streaming_enabled: false,
+        cost_limit_fallback_enabled: false,
+        cost_limit_fallback_model_id: null,
+      },
+    });
+  });
+
+  it.each([
+    ["custom-endpoint", { custom_endpoint: null }, "needs a speech server"],
+    [
+      "soniox-async-v5",
       { soniox_key_configured: false },
-    );
-    expect(screen.getByText("Requires Soniox API key")).toBeTruthy();
+      "needs a Soniox API key",
+    ],
+    [
+      "openrouter-qwen3-asr-flash",
+      { openrouter_key_configured: false },
+      "needs an OpenRouter API key",
+    ],
+  ])(
+    "warns until the provider of fallback %s is connected",
+    (cost_limit_fallback_model_id, missing, warning) => {
+      const options = {
+        cost_limit_fallback_enabled: true,
+        cost_limit_fallback_model_id,
+      };
+      renderOptions(
+        "openai-gpt-transcribe",
+        options,
+        readyLocalModels(),
+        missing,
+      );
+      expect(screen.getByRole("alert").textContent).toContain(warning);
 
-    cleanup();
-    renderOptions(
-      "soniox-realtime-v5",
-      { ...options, cost_limit_fallback_model_id: "openai-gpt-transcribe" },
-      readyLocalModels(),
-      { openai_key_configured: false },
-    );
-    expect(screen.getByText("Requires OpenAI API key")).toBeTruthy();
+      cleanup();
+      renderOptions("openai-gpt-transcribe", options, readyLocalModels(), {
+        custom_endpoint: {
+          base_url: "https://api.example.com/v1",
+          model: "whisper-1",
+          api_key_configured: false,
+        },
+      });
+      expect(screen.queryByRole("alert")).toBeNull();
+    },
+  );
 
-    // An on-device primary never uses the fallback, so its key does not matter.
-    cleanup();
+  it("rests while a model on this Mac is in use", async () => {
     renderOptions(
       "whisper-medium",
-      { ...options, cost_limit_fallback_model_id: "openai-gpt-transcribe" },
+      {
+        cost_limit_fallback_enabled: true,
+        cost_limit_fallback_model_id: "openai-gpt-transcribe",
+      },
       readyLocalModels(),
       { openai_key_configured: false },
     );
-    expect(screen.queryByText("Requires OpenAI API key")).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: /Cloud model options/ }),
+    );
+    expect(fallback().hasAttribute("disabled")).toBe(true);
+    expect(
+      screen.getByText("Only used while a cloud model is in use."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("keeps an unavailable persisted fallback visible", () => {
@@ -165,10 +216,9 @@ describe("TranscriptionOptionsSettings", () => {
       cost_limit_fallback_enabled: true,
       cost_limit_fallback_model_id: "whisper-small",
     });
-    expect(screen.getByText("Unavailable")).toBeTruthy();
-    expect(screen.getByText("Whisper Small")).toBeTruthy();
-    expect(
-      screen.getByRole("switch", { name: "Cost-limit fallback" }).getAttribute("aria-checked"),
-    ).toBe("false");
+    expect(fallback().textContent).toBe("Whisper Small (unavailable)");
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Whisper Small is not available, so nothing takes over.",
+    );
   });
 });

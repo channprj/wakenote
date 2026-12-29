@@ -1,16 +1,18 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { webhookUrlError } from "@/lib/live-webhook";
 import type {
   AppSettings,
   LiveTranscriptionWebhookSettings,
 } from "@/lib/types";
+import { SettingNotice } from "./SettingNotice";
 import {
-  SettingSelect,
+  SettingRow,
+  SettingsDisclosure,
+  SettingSegmented,
+  SettingsGroup,
   SettingSwitch,
-  SettingsCard,
 } from "./settings-controls";
 
 const URL_DEBOUNCE_MS = 700;
@@ -159,19 +161,44 @@ export function LiveWebhookSettings({
     return () => clearTimeout(timer.current);
   }, [draft, baseline, saving, saveError, composing]);
 
+  const status = saving
+    ? "Saving…"
+    : saveError
+      ? "Not saved"
+      : dirty
+        ? urlError
+          ? "Waiting for a valid URL"
+          : "Waiting to save…"
+        : "Saves automatically";
+
   return (
-    <SettingsCard
-      title="Live Transcription Webhook"
-      description="Send newly finalized live transcripts to your URL in the background. Each request has a 15-second timeout and up to 3 retries."
+    <SettingsGroup
+      title="Webhook"
+      description="Sends each finished live transcript to your URL in the background."
+      action={
+        <p role="status" className="shrink-0 text-xs text-muted-foreground">
+          {status}
+        </p>
+      }
     >
       <SettingSwitch
-        label="Enable Webhook"
-        description="Changes save automatically. Only transcripts finalized after enabling are sent; changing settings does not send a test request."
+        label="Enable webhook"
+        description="Only transcripts finished after you turn this on are sent."
         checked={draft.enabled}
         onCheckedChange={(enabled) => patch({ enabled })}
       />
-      <Field className="settings-row" data-invalid={Boolean(urlError)}>
-        <FieldLabel htmlFor={id}>Endpoint URL</FieldLabel>
+      <SettingRow
+        label="Endpoint URL"
+        htmlFor={id}
+        stacked
+        description={
+          <span id={`${id}-help`}>
+            {draft.endpoint_url.trim().toLowerCase().startsWith("http://")
+              ? "HTTP sends transcripts without encryption. Use HTTPS for anything outside your network."
+              : "HTTPS is recommended. HTTP works for servers on your own network."}
+          </span>
+        }
+      >
         <Input
           id={id}
           type="url"
@@ -195,89 +222,87 @@ export function LiveWebhookSettings({
             setComposing(false);
           }}
         />
-        <FieldDescription id={`${id}-help`}>
-          {draft.endpoint_url.trim().toLowerCase().startsWith("http://")
-            ? "HTTP sends transcripts without encryption. Use HTTPS for external services."
-            : "HTTPS is recommended. HTTP is also supported for local and internal services."}{" "}
-          The URL saves automatically after you pause typing.
-        </FieldDescription>
         {urlError ? (
           <p
             id={`${id}-error`}
             role="alert"
-            className="text-sm text-destructive"
+            className="mt-1.5 text-xs text-destructive"
           >
             {urlError}
           </p>
         ) : null}
-      </Field>
-      <SettingSelect
-        label="Payload Format"
+      </SettingRow>
+      <SettingSegmented
+        label="Payload format"
         value={draft.payload_format}
         options={[
-          { value: "text_only", label: "Text Only" },
+          { value: "text_only", label: "Text only" },
           { value: "json", label: "JSON" },
         ]}
         onValueChange={(payload_format) => patch({ payload_format })}
         description={
           draft.payload_format === "json"
-            ? "JSON includes the transcript and metadata from the existing saved JSON format. No audio is uploaded."
-            : "Send only the finalized text, preserving punctuation and line breaks."
+            ? "The transcript with its details, in the format WakeNote saves. Audio is never sent."
+            : "Only the text, with its punctuation and line breaks."
         }
       />
       <SettingSwitch
         label="Automatically delete old webhook history"
-        description="Delete history and saved request content after 24 hours. When off, older history stays on this Mac but remains hidden in Webhooks."
+        description="Deletes history and saved requests after 24 hours. When off, older history stays on this Mac but does not show in Webhooks."
         checked={draft.auto_delete_history}
         onCheckedChange={(auto_delete_history) =>
           patch({ auto_delete_history })
         }
       />
-      <div className="settings-row space-y-3">
-        <p className="text-xs text-muted-foreground">
-          Enabling sends transcript content to the configured endpoint. JSON
-          also sends metadata. Delivery and order are not guaranteed. Receivers
-          can use X-Transcription-Event-Id to handle duplicates. Disabling or
-          changing the endpoint or format cancels unfinished deliveries; data
-          already sent cannot be recalled. Requests are saved locally for manual
-          retries in Webhooks. Changing automatic deletion does not interrupt
-          delivery.
-        </p>
-        {saveError ? (
-          <p role="alert" className="text-sm text-destructive">
-            Could not save webhook settings. Your changes are preserved; try
-            again.
-          </p>
-        ) : null}
-        {dirty && !sameSettings(settings, baseline) ? (
-          <p className="text-xs text-muted-foreground">
-            The saved settings changed elsewhere. Your draft is preserved.
-          </p>
-        ) : null}
-        <p role="status" className="text-xs text-muted-foreground">
-          {saving
-            ? "Saving…"
-            : saveError
-              ? "Changes not saved."
-              : dirty
-                ? urlError
-                  ? "Enter a valid endpoint to save your changes."
-                  : "Waiting to save…"
-                : "Settings saved automatically."}
-        </p>
-        {saveError ? (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              errorRef.current = false;
-              setSaveError(false);
-            }}
-          >
-            Retry saving
-          </Button>
-        ) : null}
-      </div>
-    </SettingsCard>
+      {saveError ? (
+        <SettingNotice
+          tone="danger"
+          action={
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                errorRef.current = false;
+                setSaveError(false);
+              }}
+            >
+              Retry saving
+            </Button>
+          }
+        >
+          Could not save the webhook. Your changes are kept here.
+        </SettingNotice>
+      ) : null}
+      {dirty && !sameSettings(settings, baseline) ? (
+        <SettingNotice>
+          The webhook was changed somewhere else. What you typed is kept.
+        </SettingNotice>
+      ) : null}
+      <SettingsDisclosure
+        title="How delivery works"
+        description="Retries, duplicates, and what happens when you change the webhook."
+      >
+        <ul className="flex list-disc flex-col gap-1.5 py-3 pr-4 pl-8 text-xs text-muted-foreground prose-text marker:text-faint">
+          <li>
+            Each request waits up to 15 seconds and is retried up to 3 times.
+            Delivery and order are not guaranteed.
+          </li>
+          <li>
+            Every request has an X-Transcription-Event-Id header, so your server
+            can ignore duplicates.
+          </li>
+          <li>
+            Turning the webhook off, or changing its URL or format, cancels
+            unfinished deliveries. Sent transcripts cannot be recalled.
+          </li>
+          <li>
+            Requests are saved on this Mac, so you can send them again from
+            Webhooks. Automatic deletion never interrupts a delivery.
+          </li>
+          <li>Changing these settings does not send a test request.</li>
+        </ul>
+      </SettingsDisclosure>
+    </SettingsGroup>
   );
 }

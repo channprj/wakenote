@@ -114,11 +114,11 @@ export function DictionarySettingsCard({
         }
       />
       {status.error ? (
-        <SettingNotice role="alert" action={openFile}>
+        <SettingNotice action={openFile}>
           dictionary.txt was not loaded: {status.error}
         </SettingNotice>
       ) : null}
-      {error ? <SettingNotice role="alert">{error}</SettingNotice> : null}
+      {error ? <SettingNotice>{error}</SettingNotice> : null}
       {dictionary.length > 0 ? (
         <ul
           aria-label="Dictionary entries"
