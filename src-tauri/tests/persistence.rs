@@ -945,3 +945,31 @@ fn chat_preferences_migrate_independently_and_keys_stay_private_to_their_origin(
             .api_key_configured
     );
 }
+
+#[test]
+fn legacy_dictation_editing_is_preserved_without_opting_normal_transcripts_in() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = AppPersistence::new(tmp.path());
+    for (legacy, enabled) in [
+        (r#"{}"#, false),
+        (r#"{"dictation_style":"custom"}"#, true),
+        (r#"{"dictation_natural_wording":true}"#, true),
+        (r#"{"dictation_translation_enabled":true}"#, false),
+    ] {
+        std::fs::write(tmp.path().join("settings.json"), legacy).unwrap();
+        let mut settings = store.load_settings().unwrap().unwrap();
+        assert_eq!(settings.dictation_post_processing_enabled, enabled);
+        assert!(!settings.transcription_post_processing_enabled);
+        let style = settings.dictation_style;
+        settings.apply_patch(SettingsPatch {
+            transcription_post_processing_enabled: Some(true),
+            dictation_post_processing_enabled: Some(false),
+            ..Default::default()
+        });
+        store.save_settings(&settings).unwrap();
+        let saved = store.load_settings().unwrap().unwrap();
+        assert!(saved.transcription_post_processing_enabled);
+        assert!(!saved.dictation_post_processing_enabled);
+        assert_eq!(saved.dictation_style, style);
+    }
+}

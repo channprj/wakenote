@@ -603,11 +603,11 @@ export function DictationSettings({
       />
       <SettingsCard
         title="Writing style"
-        description="Choose how automatic editing rewrites your words. Transcripts keep the original. If editing fails, WakeNote types the original unless translation is on. Provider charges may apply."
+        description="Choose a style for both automatic editing switches in Integrations. Dictation keeps the original in Transcripts. If editing fails, WakeNote types the original unless translation is on. Provider charges may apply."
       >
         <SettingSwitch
           label="Auto-process dictation"
-          description="Edit dictation with the saved style before typing, including Custom and Natural wording. Automatic transcript editing uses the same style."
+          description="Send dictated text to the text processing provider for editing before typing."
           checked={settings.dictation_post_processing_enabled}
           onCheckedChange={(dictation_post_processing_enabled) =>
             void actions.onPatch({ dictation_post_processing_enabled })
@@ -618,7 +618,7 @@ export function DictationSettings({
           description={
             settings.dictation_style === "off" &&
             settings.dictation_natural_wording
-              ? "No writing style. Natural wording still edits your text lightly."
+              ? "No writing style. Natural wording applies during automatic editing."
               : DICTATION_STYLES.find(
                   (style) => style.value === settings.dictation_style,
                 )?.description

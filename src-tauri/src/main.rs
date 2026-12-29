@@ -349,7 +349,7 @@ fn dispatch_auto_type(
             session.clear();
             return;
         }
-        session.set_final_only(settings.auto_transcript_input_final_only);
+        session.set_final_only(!settings.auto_type_streams_partials());
         let observed = match update {
             AutoTypeUpdate::Started => session.start(chunk_id),
             AutoTypeUpdate::Partial(text) => {
@@ -374,7 +374,7 @@ fn dispatch_auto_type(
                     )
                 })
                 .map_err(|error| {
-                    if settings.auto_transcript_input_final_only {
+                    if !settings.auto_type_streams_partials() {
                         format!(
                             "Auto-type could not type the final transcript ({error}). The transcript is saved in Transcripts."
                         )
@@ -2631,20 +2631,8 @@ fn transform_dictation_output(
             .into(),
         ),
     );
-    let cancellation = tokio_util::sync::CancellationToken::new();
-    tauri::async_runtime::block_on(async {
-        let client = ReqwestChatClient::default();
-        tokio::select! {
-            result = wakenote::text_transform::transform_text_with_client(
-                &client, settings, &target, &request, &cancellation,
-            ) => result.map(|result| result.text),
-            _ = async {
-                loop {
-                    tokio::time::sleep(Duration::from_millis(100)).await;
-                    if !dictation_operation_is_active(app, operation_id) { break; }
-                }
-            } => { cancellation.cancel(); Err("Dictation cancelled".into()) }
-        }
+    wakenote::text_transform::edit_recording_text(settings, &target, &request, || {
+        !dictation_operation_is_active(app, operation_id)
     })
 }
 
@@ -3598,8 +3586,7 @@ fn update_settings(
     };
     if previous_settings.auto_transcript_input_enabled != settings.auto_transcript_input_enabled
         || previous_settings.auto_transcript_input_model != settings.auto_transcript_input_model
-        || previous_settings.auto_transcript_input_final_only
-            != settings.auto_transcript_input_final_only
+        || previous_settings.auto_type_streams_partials() != settings.auto_type_streams_partials()
         || settings.pause_all
         || !settings.transcription_enabled
         || !settings.recording_enabled
@@ -5234,10 +5221,32 @@ fn reveal_save_folder(state: State<'_, BackendState>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn process_next_transcription(state: State<'_, BackendState>) -> Result<QueueSnapshot, String> {
-    let _update_activity = RESTART_GATE.activity()?;
-    let mut backend = state.lock().map_err(|error| error.to_string())?;
-    backend.process_next_transcription()
+async fn process_next_transcription(
+    app: AppHandle,
+    state: State<'_, BackendState>,
+) -> Result<QueueSnapshot, String> {
+    let activity = RESTART_GATE.activity()?;
+    let backend_state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _activity = activity;
+        let started = {
+            let mut backend = backend_state.lock().map_err(|e| e.to_string())?;
+            let Some(started) = backend.start_next_transcription_job() else {
+                return Ok(backend.queue_snapshot());
+            };
+            started
+        };
+        let (tx, rx) = mpsc::channel();
+        spawn_transcription_job(started, tx, app.clone(), backend_state.clone());
+        let (audio_path, outcome) = rx.recv().map_err(|e| e.to_string())?;
+        finish_worker_job(&app, &backend_state, audio_path, outcome)?;
+        Ok(backend_state
+            .lock()
+            .map_err(|e| e.to_string())?
+            .queue_snapshot())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -8001,42 +8010,8 @@ fn kick_transcription_worker(
                 outcome.status
             );
 
-            let (cancelled, committed) = match backend_state.lock() {
-                Ok(backend) if backend.transcription_job_was_cancelled(outcome.id) => (true, true),
-                Ok(mut backend) => match backend.finish_transcription_job(outcome.clone()) {
-                    Ok(_) => (false, true),
-                    Err(error) => {
-                        log_error!(
-                            "[wakenote] queue worker: failed to commit job {} outcome: {error}",
-                            outcome.id
-                        );
-                        (false, false)
-                    }
-                },
-                Err(_) => break,
-            };
-            if !committed {
-                release_auto_type_chunk(&app, &backend_state, &audio_path);
-                active_jobs = active_jobs.saturating_sub(1);
-                continue;
-            }
-            if cancelled {
-                release_auto_type_chunk(&app, &backend_state, &audio_path);
-                let chunk = wakenote::recorder::RecordedChunk::from_audio_path(audio_path.clone());
-                if let Err(error) = TranscriptionSidecar::discard_cancelled_output(&chunk) {
-                    log_error!(
-                        "[wakenote] queue worker: failed to discard cancelled job {} output: {error}",
-                        outcome.id
-                    );
-                }
-                refresh_transcript_day_index(&audio_path);
-                if let Ok(mut backend) = backend_state.lock() {
-                    backend.acknowledge_cancelled_transcription(outcome.id);
-                }
-            } else {
-                refresh_transcript_day_index(&audio_path);
-                emit_outcome_to_frontend(&app, &backend_state, &audio_path, &outcome);
-                record_job_transcription_cost(&app, &outcome);
+            if let Err(error) = finish_worker_job(&app, &backend_state, audio_path, outcome) {
+                log_error!("[wakenote] queue worker: failed to commit job outcome: {error}");
             }
             active_jobs = active_jobs.saturating_sub(1);
         }
@@ -8049,6 +8024,47 @@ fn kick_transcription_worker(
             kick_transcription_worker_if_needed(app, backend_state, transcription_state);
         }
     });
+}
+
+fn finish_worker_job(
+    app: &AppHandle,
+    backend_state: &BackendState,
+    audio_path: PathBuf,
+    outcome: TranscriptionJobOutcome,
+) -> Result<(), String> {
+    let cancelled = {
+        let mut backend = backend_state.lock().map_err(|e| e.to_string())?;
+        if backend.transcription_job_was_cancelled(outcome.id) {
+            true
+        } else {
+            if let Err(error) = backend.finish_transcription_job(outcome.clone()) {
+                drop(backend);
+                release_auto_type_chunk(app, backend_state, &audio_path);
+                return Err(error);
+            }
+            false
+        }
+    };
+    if cancelled {
+        release_auto_type_chunk(app, backend_state, &audio_path);
+        let chunk = wakenote::recorder::RecordedChunk::from_audio_path(audio_path.clone());
+        if let Err(error) = TranscriptionSidecar::discard_cancelled_output(&chunk) {
+            log_error!(
+                "[wakenote] queue worker: failed to discard cancelled job {} output: {error}",
+                outcome.id
+            );
+        }
+        refresh_transcript_day_index(&audio_path);
+        backend_state
+            .lock()
+            .map_err(|e| e.to_string())?
+            .acknowledge_cancelled_transcription(outcome.id);
+    } else {
+        refresh_transcript_day_index(&audio_path);
+        emit_outcome_to_frontend(app, backend_state, &audio_path, &outcome);
+        record_job_transcription_cost(app, &outcome);
+    }
+    Ok(())
 }
 
 fn spawn_transcription_job(
@@ -8122,7 +8138,7 @@ fn spawn_transcription_job(
             started.fallback_supports_diarization,
             started.diarization_required,
         )
-        .with_cancellation(is_cancelled);
+        .with_cancellation(is_cancelled.clone());
         let worker = TranscriptionWorker::with_options_and_dictionary(
             fallback,
             TranscriptionWorkerOptions {
@@ -8133,19 +8149,29 @@ fn spawn_transcription_job(
         )
         .with_language_hints(&started.language_hints);
         let outcome = worker
-            .process_started_job_with_final(&started.job, |execution| {
-                if let Some(transcript) = &live_transcript
-                    && let Some(service) = app.try_state::<Arc<WebhookService>>()
-                {
-                    // Serialize setting changes, cancellation, and finalization
-                    // at the same boundary. No disk/network work in this lock.
-                    if let Ok(backend) = backend_state.lock()
-                        && !backend.transcription_job_was_cancelled(started.job.id)
+            .process_started_job_with_edit(
+                &started.job,
+                |text| {
+                    let edit = backend_state
+                        .lock()
+                        .map_err(|error| error.to_string())?
+                        .prepare_transcription_edit(text)?;
+                    edit.map(|edit| edit.run(|| is_cancelled())).transpose()
+                },
+                |execution| {
+                    if let Some(transcript) = &live_transcript
+                        && let Some(service) = app.try_state::<Arc<WebhookService>>()
                     {
-                        transcript.finalize(&service, execution);
+                        // Serialize setting changes, cancellation, and finalization
+                        // at the same boundary. No disk/network work in this lock.
+                        if let Ok(backend) = backend_state.lock()
+                            && !backend.transcription_job_was_cancelled(started.job.id)
+                        {
+                            transcript.finalize(&service, execution);
+                        }
                     }
-                }
-            })
+                },
+            )
             .unwrap_or_else(|error| {
                 log_error!("[wakenote] queue worker: process_started_job error: {error}");
                 TranscriptionJobOutcome::failed(started.job.id, error.to_string())

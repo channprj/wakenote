@@ -283,6 +283,7 @@ async fn json_reuses_archival_schema_and_contains_only_this_transcript() {
         &execution.requested_model_id,
         &execution.effective_model_id,
         execution.fallback_from_model_id.as_deref(),
+        None,
     )
     .unwrap();
     LiveWebhookTranscript::new(input).finalize(&service, &execution);

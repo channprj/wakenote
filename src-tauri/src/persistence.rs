@@ -7,7 +7,7 @@ use thiserror::Error;
 
 use crate::cloud_transcription::{CustomEndpoint, EndpointKind};
 use crate::queue::{COMPLETED_JOB_HISTORY_LIMIT, QueueJobStatus, TranscriptionQueue};
-use crate::settings::{AppSettings, SettingsPatch};
+use crate::settings::{AppSettings, DictationStyle, SettingsPatch};
 
 #[derive(Debug, Clone)]
 pub struct AppPersistence {
@@ -135,7 +135,14 @@ impl AppPersistence {
             return Ok(None);
         };
         let legacy_permission_onboarding = value.get("permission_onboarding_seen").is_none();
-        let patch = serde_json::from_value::<SettingsPatch>(value)?;
+        let mut patch = serde_json::from_value::<SettingsPatch>(value)?;
+        // Infer opt-in from saved editing preferences only when the switch is absent.
+        if patch.dictation_post_processing_enabled.is_none() {
+            patch.dictation_post_processing_enabled = Some(
+                patch.dictation_style.unwrap_or_default() != DictationStyle::Off
+                    || patch.dictation_natural_wording.unwrap_or_default(),
+            );
+        }
         let mut settings = AppSettings::default();
         if legacy_permission_onboarding {
             settings.permission_onboarding_seen = true;

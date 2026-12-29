@@ -257,6 +257,7 @@ async fn every_writing_style_removes_fillers_and_asks_for_its_own_result() {
         DictationStyle::Casual,
     ] {
         let prompt = system_prompt_for(&AppSettings {
+            dictation_post_processing_enabled: true,
             dictation_style: style,
             ..Default::default()
         })
@@ -270,6 +271,7 @@ async fn every_writing_style_removes_fillers_and_asks_for_its_own_result() {
         prompts.push(prompt);
     }
     let prompt_style = AppSettings {
+        dictation_post_processing_enabled: true,
         dictation_style: DictationStyle::Prompt,
         enhance_prompt_system_prompt: "My prompt format".into(),
         ..Default::default()
@@ -284,6 +286,7 @@ async fn every_writing_style_removes_fillers_and_asks_for_its_own_result() {
 #[tokio::test]
 async fn custom_style_follows_saved_instructions_and_only_cleans_up_without_them() {
     let mut settings = AppSettings {
+        dictation_post_processing_enabled: true,
         dictation_style: DictationStyle::Custom,
         ..Default::default()
     };
@@ -302,6 +305,7 @@ async fn custom_style_follows_saved_instructions_and_only_cleans_up_without_them
 #[test]
 fn writing_style_combines_with_translation_and_leaves_the_enhanced_shortcut_alone() {
     let mut settings = AppSettings {
+        dictation_post_processing_enabled: true,
         dictation_style: DictationStyle::Formal,
         dictation_translation_language: TranscriptionLanguage::En,
         ..Default::default()
@@ -369,6 +373,7 @@ impl ChatClient for ReasoningOnlyClient {
 #[tokio::test]
 async fn models_that_require_reasoning_still_return_a_result() {
     let settings = AppSettings {
+        dictation_post_processing_enabled: true,
         dictation_style: DictationStyle::Clean,
         ..Default::default()
     };
@@ -388,6 +393,7 @@ async fn models_that_require_reasoning_still_return_a_result() {
 async fn saved_prompt_cannot_remove_the_boundary_between_speech_and_instructions() {
     for style in [DictationStyle::Prompt, DictationStyle::Custom] {
         let settings = AppSettings {
+            dictation_post_processing_enabled: true,
             dictation_style: style,
             enhance_prompt_system_prompt: "Use my format".into(),
             dictation_custom_instructions: "Use my format".into(),
@@ -405,6 +411,7 @@ async fn saved_prompt_cannot_remove_the_boundary_between_speech_and_instructions
 #[tokio::test]
 async fn natural_wording_can_run_alone_or_with_styles_and_respects_failure_policy() {
     let mut settings = AppSettings {
+        dictation_post_processing_enabled: true,
         dictation_natural_wording: true,
         ..Default::default()
     };
@@ -452,4 +459,61 @@ async fn preview_requires_an_active_transformation() {
     )
     .await;
     assert!(result.unwrap_err().contains("preview"));
+}
+
+#[test]
+fn automatic_editing_switches_keep_the_style_and_do_not_mix_in_translation() {
+    use wakenote::text_transform::transcription_transform_request;
+    let mut settings = AppSettings {
+        dictation_style: DictationStyle::Custom,
+        dictation_natural_wording: true,
+        ..Default::default()
+    };
+    for transcription in [false, true] {
+        for dictation in [false, true] {
+            settings.transcription_post_processing_enabled = transcription;
+            settings.dictation_post_processing_enabled = dictation;
+            assert_eq!(
+                transcription_transform_request(&settings, "text").map(|r| r.kind),
+                transcription.then_some(TextTransformKind::Custom)
+            );
+            assert_eq!(
+                dictation_transform_request(&settings, "text").map(|r| r.kind),
+                dictation.then_some(TextTransformKind::Custom)
+            );
+            assert_eq!(dictation_types_original_on_failure(&settings), dictation);
+        }
+    }
+    settings.dictation_translation_enabled = true;
+    settings.dictation_post_processing_enabled = false;
+    let request = dictation_transform_request(&settings, "text").unwrap();
+    assert_eq!(request.kind, TextTransformKind::Translate);
+    settings.dictation_enhance_prompt = true;
+    let request = transcription_transform_request(&settings, "text").unwrap();
+    assert_eq!(request.kind, TextTransformKind::Custom);
+    assert_eq!(request.target_language, None);
+    assert_eq!(
+        dictation_transform_request(&settings, "text").unwrap().kind,
+        TextTransformKind::EnhancePrompt
+    );
+}
+
+#[test]
+fn enabling_automatic_processing_alone_is_enough_to_clean_up_text() {
+    let settings = AppSettings {
+        dictation_post_processing_enabled: true,
+        transcription_post_processing_enabled: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        dictation_transform_request(&settings, "text").unwrap().kind,
+        TextTransformKind::CleanUp
+    );
+    assert!(dictation_types_original_on_failure(&settings));
+    assert_eq!(
+        wakenote::text_transform::transcription_transform_request(&settings, "text")
+            .unwrap()
+            .kind,
+        TextTransformKind::CleanUp
+    );
 }

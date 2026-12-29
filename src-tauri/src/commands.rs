@@ -45,6 +45,9 @@ use crate::settings::{
     TranscriptionOptions, expand_user_path, microphone_source_key,
 };
 use crate::storage::copy_uploaded_audio_file;
+use crate::text_transform::{
+    TextTransformRequest, edit_recording_text, transcription_transform_request,
+};
 use crate::transcription::{
     FallbackTranscriber, RuntimeTranscriber, Transcriber, TranscriptionJobOutcome,
     TranscriptionWorker, TranscriptionWorkerOptions, apply_outcome, model_supports_live_partials,
@@ -618,6 +621,18 @@ pub struct TrashTranscriptsResult {
     pub trashed_transcript_paths: Vec<PathBuf>,
     pub missing_transcript_paths: Vec<PathBuf>,
     pub failures: Vec<TrashTranscriptFailure>,
+}
+
+pub struct TranscriptionEdit {
+    settings: AppSettings,
+    target: crate::llm::ChatTarget,
+    request: TextTransformRequest,
+}
+
+impl TranscriptionEdit {
+    pub fn run(self, cancelled: impl Fn() -> bool) -> Result<String, String> {
+        edit_recording_text(&self.settings, &self.target, &self.request, cancelled)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -2860,6 +2875,26 @@ impl AppBackend {
         }
     }
 
+    pub fn prepare_transcription_edit(
+        &self,
+        text: &str,
+    ) -> Result<Option<TranscriptionEdit>, String> {
+        let Some(request) = transcription_transform_request(&self.settings, text) else {
+            return Ok(None);
+        };
+        Ok(Some(TranscriptionEdit {
+            settings: self.settings(),
+            target: self.chat_target(self.settings.text_transform_provider)?,
+            request,
+        }))
+    }
+
+    fn edit_transcription(&self, text: &str) -> Result<Option<String>, String> {
+        self.prepare_transcription_edit(text)?
+            .map(|edit| edit.run(|| false))
+            .transpose()
+    }
+
     pub fn process_next_transcription(&mut self) -> Result<QueueSnapshot, String> {
         let Some(started) = self.start_next_transcription_job() else {
             return Ok(self.queue.snapshot());
@@ -2909,8 +2944,9 @@ impl AppBackend {
         )
         .with_language_hints(&started.language_hints);
         let outcome = worker
-            .process_started_job_with_final(
+            .process_started_job_with_edit(
                 &started.job,
+                |text| self.edit_transcription(text),
                 self.live_final_callback(started.live_metadata),
             )
             .unwrap_or_else(|error| {
@@ -2948,7 +2984,11 @@ impl AppBackend {
         )
         .with_language_hints(&self.settings.transcription_language_hints);
         let outcome = worker
-            .process_started_job_with_final(&job, self.live_final_callback(live_metadata))
+            .process_started_job_with_edit(
+                &job,
+                |text| self.edit_transcription(text),
+                self.live_final_callback(live_metadata),
+            )
             .unwrap_or_else(|error| TranscriptionJobOutcome::failed(job.id, error.to_string()));
         self.finish_transcription_job(outcome)
     }
@@ -2969,8 +3009,9 @@ impl AppBackend {
             )
             .with_language_hints(&started.language_hints);
             let outcome = worker
-                .process_started_job_with_final(
+                .process_started_job_with_edit(
                     &started.job,
+                    |text| self.edit_transcription(text),
                     self.live_final_callback(started.live_metadata),
                 )
                 .unwrap_or_else(|error| {
@@ -5392,6 +5433,7 @@ mod tests {
             microphone_inputs: Vec::new(),
             transcribed_at: None,
             transcript_text: None,
+            original_transcript_text: None,
         };
         std::fs::write(
             audio_path.with_extension("json"),
@@ -5659,6 +5701,7 @@ mod tests {
             microphone_inputs: Vec::new(),
             transcribed_at: None,
             transcript_text: Some(text.to_string()),
+            original_transcript_text: None,
         };
         std::fs::write(
             audio_path.with_extension("json"),

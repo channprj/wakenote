@@ -314,6 +314,7 @@ fn transcription_sidecar_discards_late_cancelled_output_and_preserves_audio() {
         "openai-gpt-transcribe",
         "whisper-medium",
         Some("openai-gpt-transcribe"),
+        Some("original".into()),
     )
     .expect("late worker output");
     std::fs::write(&chunk.error_path, "stale error\n").expect("stale error");
@@ -331,6 +332,7 @@ fn transcription_sidecar_discards_late_cancelled_output_and_preserves_audio() {
         TranscriptionStatus::Cancelled
     );
     assert_eq!(metadata.transcript_text, None);
+    assert_eq!(metadata.original_transcript_text, None);
     assert_eq!(metadata.transcribed_at, None);
     assert_eq!(metadata.requested_model_id, None);
     assert_eq!(metadata.effective_model_id, None);

@@ -1050,6 +1050,16 @@ describe("SettingsPage interactions", () => {
       auto_transcript_input_final_only: true,
     });
 
+    snapshot.settings.transcription_post_processing_enabled = true;
+    view.rerender(page());
+    expect(finalOnly().getAttribute("aria-checked")).toBe("true");
+    expect(finalOnly().hasAttribute("disabled")).toBe(true);
+    expect(model().hasAttribute("disabled")).toBe(true);
+    snapshot.settings.transcription_post_processing_enabled = false;
+    view.rerender(page());
+    expect(finalOnly().getAttribute("aria-checked")).toBe("false");
+    expect(model().hasAttribute("disabled")).toBe(false);
+
     snapshot.settings.auto_transcript_input_final_only = true;
     view.rerender(page());
     expect(model().hasAttribute("disabled")).toBe(true);

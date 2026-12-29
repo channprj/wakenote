@@ -784,6 +784,7 @@ async fn custom_chat_routes_dictation_and_both_reports_including_quality_checks(
             text_transform_provider: Some(ChatProvider::Custom),
             summary_provider: Some(ChatProvider::Custom),
             detailed_report_provider: Some(ChatProvider::Custom),
+            dictation_post_processing_enabled: Some(true),
             dictation_style: Some(DictationStyle::Clean),
             ..Default::default()
         })
@@ -905,6 +906,7 @@ async fn preview_and_dictation_send_the_same_corrected_text_and_only_relevant_sp
         api_key: None,
     });
     let settings = AppSettings {
+        dictation_post_processing_enabled: true,
         dictation_style: DictationStyle::Writing,
         dictation_natural_wording: true,
         dictation_translation_enabled: true,
@@ -966,4 +968,123 @@ async fn preview_and_dictation_send_the_same_corrected_text_and_only_relevant_sp
     assert_eq!(input["target_language"], "English");
     assert_eq!(input["fixed_spellings"], serde_json::json!(["WakeNote"]));
     assert!(!body.to_string().contains("Private name"));
+}
+
+#[tokio::test]
+async fn queue_edits_once_before_final_delivery_and_keeps_originals_local() {
+    use wakenote::cloud_transcription::EndpointKind;
+    use wakenote::commands::AppBackend;
+    use wakenote::queue::{QueueActivityKind, QueueIssueSeverity, TranscriptionQueue};
+    use wakenote::recorder::ChunkMetadata;
+    use wakenote::settings::{ChatProvider, DictationStyle};
+    use wakenote::transcription::{
+        Transcriber, TranscriptionError, TranscriptionRequest, TranscriptionWorker,
+    };
+
+    struct Speech;
+    impl Transcriber for Speech {
+        fn transcribe(&self, _: TranscriptionRequest<'_>) -> Result<String, TranscriptionError> {
+            Ok("어 다음 주에 배포해요".into())
+        }
+    }
+
+    let (url, server) = chat_server(vec![
+        (200, openrouter_response("다음 주에 배포해요.")),
+        (503, "private error".into()),
+    ])
+    .await;
+    tokio::task::spawn_blocking(move || {
+        let temp = tempfile::tempdir().unwrap();
+        let mut backend = AppBackend::load_from_dir(temp.path()).unwrap();
+        backend
+            .save_custom_endpoint(EndpointKind::Chat, &url, "editor", "")
+            .unwrap();
+        let path = temp.path().join("clip.wav");
+        std::fs::write(&path, b"audio").unwrap();
+        std::fs::write(
+            path.with_extension("json"),
+            include_bytes!("fixtures/live-transcript.json"),
+        )
+        .unwrap();
+        let mut queue = TranscriptionQueue::new();
+        queue.enqueue_file(&path, "whisper-medium");
+        let mut job = queue.start_next().unwrap();
+        let worker = TranscriptionWorker::new(Speech);
+        for (enabled, kind, edited, warning) in [
+            (false, QueueActivityKind::LiveTranscription, false, false),
+            (true, QueueActivityKind::Dictation, false, false),
+            (true, QueueActivityKind::LiveTranscription, true, false),
+            (true, QueueActivityKind::LiveTranscription, false, true),
+        ] {
+            job.activity_kind = kind;
+            backend
+                .try_update_settings(SettingsPatch {
+                    text_transform_provider: Some(ChatProvider::Custom),
+                    transcription_post_processing_enabled: Some(enabled),
+                    dictation_post_processing_enabled: Some(true),
+                    dictation_translation_enabled: Some(true),
+                    dictation_style: Some(DictationStyle::Custom),
+                    dictation_custom_instructions: Some("Keep polite Korean".into()),
+                    ..Default::default()
+                })
+                .unwrap();
+            let raw = "어 다음 주에 배포해요";
+            let expected = if edited {
+                "다음 주에 배포해요."
+            } else {
+                raw
+            };
+            let outcome = worker
+                .process_started_job_with_edit(
+                    &job,
+                    |text| {
+                        backend
+                            .prepare_transcription_edit(text)?
+                            .map(|edit| edit.run(|| false))
+                            .transpose()
+                    },
+                    |execution| assert_eq!(execution.text, expected),
+                )
+                .unwrap();
+            assert_eq!(outcome.issue.is_some(), warning);
+            if let Some(issue) = outcome.issue {
+                assert_eq!(issue.severity, QueueIssueSeverity::Warning);
+                assert!(issue.message.contains("503"));
+                assert!(!issue.message.contains("private error"));
+            }
+            assert_eq!(
+                std::fs::read_to_string(path.with_extension("txt"))
+                    .unwrap()
+                    .trim(),
+                expected
+            );
+            let meta: ChunkMetadata =
+                serde_json::from_slice(&std::fs::read(path.with_extension("json")).unwrap())
+                    .unwrap();
+            assert_eq!(meta.transcript_text.as_deref(), Some(expected));
+            assert_eq!(
+                meta.original_transcript_text.as_deref(),
+                edited.then_some(raw)
+            );
+        }
+    })
+    .await
+    .unwrap();
+    let calls = tokio::time::timeout(std::time::Duration::from_secs(5), server)
+        .await
+        .unwrap()
+        .unwrap();
+    for (_, body) in calls {
+        assert_eq!(body["model"], "editor");
+        assert!(
+            body["messages"][0]["content"]
+                .as_str()
+                .unwrap()
+                .contains("Keep polite Korean")
+        );
+        let input: serde_json::Value =
+            serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(input["source_text"], "어 다음 주에 배포해요");
+        assert!(input["target_language"].is_null());
+    }
 }

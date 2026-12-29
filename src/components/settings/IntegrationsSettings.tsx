@@ -126,12 +126,12 @@ export function IntegrationsSettings({
 
       <SettingsCard
         title="Transcript post-processing"
-        description="Choose a model for dictation writing styles, translation, subtitles, and Enhanced Prompt. These features send text when enabled."
+        description="Choose a model for automatic editing, translation, subtitles, and Enhanced Prompt. These features send text to the selected provider and may incur charges."
       >
         {providerSelect("text_transform", "Text processing provider")}
         <SettingSwitch
           label="Auto-process transcriptions"
-          description={`Edit new transcripts with your saved writing style. Text is sent to ${textProcessing.providerLabel}; charges may apply. The original is kept, and used if editing fails.`}
+          description="Edit final recordings and imported files. Auto-type waits for the result. If editing fails, the original text is saved."
           checked={settings.transcription_post_processing_enabled}
           onCheckedChange={(transcription_post_processing_enabled) =>
             void actions.onPatch({ transcription_post_processing_enabled })
@@ -139,18 +139,16 @@ export function IntegrationsSettings({
         />
         <SettingSwitch
           label="Auto-process dictation"
-          description={`Edit dictation with your saved writing style before typing. Text is sent to ${textProcessing.providerLabel}; charges may apply. The original is kept, and typed if editing fails unless translation is on.`}
+          description="Edit before typing and keep the original in Transcripts. Translation and the Enhanced Prompt shortcut work independently."
           checked={settings.dictation_post_processing_enabled}
           onCheckedChange={(dictation_post_processing_enabled) =>
             void actions.onPatch({ dictation_post_processing_enabled })
           }
         />
         <p className="settings-row text-sm text-muted-foreground">
-          Both use the style saved in Dictation › Writing style, including
-          Custom and Natural wording. With no style or Natural wording, they use
-          Clean up.
+          Both use Dictation › Writing style, including Custom and Natural
+          wording. With no style selected, both use Clean up.
         </p>
-        {/* The chat server case is already reported under the provider. */}
         {(settings.transcription_post_processing_enabled ||
           settings.dictation_post_processing_enabled) &&
           textProcessing.provider === "openrouter" &&

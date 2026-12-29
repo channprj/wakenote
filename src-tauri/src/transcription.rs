@@ -477,6 +477,15 @@ impl<T: Transcriber> TranscriptionWorker<T> {
         job: &crate::queue::QueueJob,
         on_final: impl FnOnce(&TranscriptionExecution),
     ) -> Result<TranscriptionJobOutcome, TranscriptionWorkerError> {
+        self.process_started_job_with_edit(job, |_| Ok(None), on_final)
+    }
+
+    pub fn process_started_job_with_edit(
+        &self,
+        job: &crate::queue::QueueJob,
+        edit: impl FnOnce(&str) -> Result<Option<String>, String>,
+        on_final: impl FnOnce(&TranscriptionExecution),
+    ) -> Result<TranscriptionJobOutcome, TranscriptionWorkerError> {
         let chunk = RecordedChunk::from_audio_path(job.audio_path.clone());
         let request = TranscriptionRequest {
             audio_path: &job.audio_path,
@@ -502,8 +511,7 @@ impl<T: Transcriber> TranscriptionWorker<T> {
                         );
                     }
                 }
-                let transcript = execution.text.clone();
-                let transcript = self.dictionary.correct(&transcript);
+                let transcript = self.dictionary.correct(&execution.text);
                 if transcript.trim().is_empty() {
                     let issue = execution.issue.take().unwrap_or_else(|| {
                         QueueJobIssue::warning(QueueIssueCode::NoSpeech, "No speech detected")
@@ -526,6 +534,22 @@ impl<T: Transcriber> TranscriptionWorker<T> {
                     ));
                 }
                 execution.text = transcript;
+                // Replaying dictation audio must keep the archive verbatim.
+                let mut original = None;
+                if job.activity_kind != crate::queue::QueueActivityKind::Dictation {
+                    match edit(&execution.text) {
+                        Ok(Some(text)) if text != execution.text && !text.trim().is_empty() => {
+                            original = Some(std::mem::replace(&mut execution.text, text));
+                        }
+                        Ok(_) => {}
+                        Err(error) => {
+                            execution.issue.get_or_insert_with(|| QueueJobIssue::warning(
+                                QueueIssueCode::Provider,
+                                format!("Automatic editing failed. Kept the original transcript. {error}"),
+                            ));
+                        }
+                    }
+                }
                 on_final(&execution);
                 TranscriptionSidecar::write_success_with_provenance(
                     &chunk,
@@ -533,6 +557,7 @@ impl<T: Transcriber> TranscriptionWorker<T> {
                     &execution.requested_model_id,
                     &execution.effective_model_id,
                     execution.fallback_from_model_id.as_deref(),
+                    original,
                 )?;
                 Ok(TranscriptionJobOutcome::completed_with_execution(
                     job.id, &execution,

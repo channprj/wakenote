@@ -1,5 +1,7 @@
 use crate::dictionary::DictionaryContext;
-use crate::llm::{ChatClient, ChatTarget, build_chat_request_body, parse_chat_content};
+use crate::llm::{
+    ChatClient, ChatTarget, ReqwestChatClient, build_chat_request_body, parse_chat_content,
+};
 use crate::settings::{AppSettings, DictationStyle, TranscriptionLanguage};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -111,27 +113,51 @@ pub struct TextTransformResult {
     pub target_language: Option<TranscriptionLanguage>,
 }
 
+fn writing_style(style: DictationStyle) -> TextTransformKind {
+    match style {
+        DictationStyle::Off | DictationStyle::Clean => TextTransformKind::CleanUp,
+        DictationStyle::Writing => TextTransformKind::Writing,
+        DictationStyle::Prompt => TextTransformKind::EnhancePrompt,
+        DictationStyle::Formal => TextTransformKind::Formal,
+        DictationStyle::Concise => TextTransformKind::Concise,
+        DictationStyle::Casual => TextTransformKind::Casual,
+        DictationStyle::Custom => TextTransformKind::Custom,
+    }
+}
+
+pub fn transcription_transform_request(
+    settings: &AppSettings,
+    text: &str,
+) -> Option<TextTransformRequest> {
+    settings
+        .transcription_post_processing_enabled
+        .then(|| TextTransformRequest {
+            kind: writing_style(settings.dictation_style),
+            text: text.into(),
+            target_language: None,
+        })
+}
+
 pub fn dictation_transform_request(
     settings: &AppSettings,
     text: &str,
 ) -> Option<TextTransformRequest> {
+    dictation_request(settings, text, settings.dictation_post_processing_enabled)
+}
+
+fn dictation_request(
+    settings: &AppSettings,
+    text: &str,
+    edit: bool,
+) -> Option<TextTransformRequest> {
     let kind = if settings.dictation_enhance_prompt {
         TextTransformKind::EnhancePrompt
+    } else if edit {
+        writing_style(settings.dictation_style)
+    } else if settings.dictation_translation_enabled {
+        TextTransformKind::Translate
     } else {
-        match settings.dictation_style {
-            DictationStyle::Off if settings.dictation_natural_wording => TextTransformKind::CleanUp,
-            DictationStyle::Off if settings.dictation_translation_enabled => {
-                TextTransformKind::Translate
-            }
-            DictationStyle::Off => return None,
-            DictationStyle::Writing => TextTransformKind::Writing,
-            DictationStyle::Clean => TextTransformKind::CleanUp,
-            DictationStyle::Prompt => TextTransformKind::EnhancePrompt,
-            DictationStyle::Formal => TextTransformKind::Formal,
-            DictationStyle::Concise => TextTransformKind::Concise,
-            DictationStyle::Casual => TextTransformKind::Casual,
-            DictationStyle::Custom => TextTransformKind::Custom,
-        }
+        return None;
     };
     Some(TextTransformRequest {
         kind,
@@ -145,9 +171,35 @@ pub fn dictation_transform_request(
 /// A writing style is optional polish, so the spoken text still gets typed when
 /// it fails. A translation or an Enhanced Prompt has no usable substitute.
 pub fn dictation_types_original_on_failure(settings: &AppSettings) -> bool {
-    (settings.dictation_style != DictationStyle::Off || settings.dictation_natural_wording)
+    settings.dictation_post_processing_enabled
         && !settings.dictation_enhance_prompt
         && !settings.dictation_translation_enabled
+}
+
+/// Run on a recording worker thread, after releasing the backend lock.
+pub fn edit_recording_text(
+    settings: &AppSettings,
+    target: &ChatTarget,
+    request: &TextTransformRequest,
+    cancelled: impl Fn() -> bool,
+) -> Result<String, String> {
+    if cancelled() {
+        return Err("Text processing cancelled".into());
+    }
+    let cancellation = CancellationToken::new();
+    tauri::async_runtime::block_on(async {
+        let client = ReqwestChatClient::default();
+        tokio::select! {
+            result = transform_text_with_client(
+                &client, settings, target, request, &cancellation,
+            ) => result.map(|result| result.text),
+            _ = async {
+                while !cancelled() {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            } => { cancellation.cancel(); Err("Text processing cancelled".into()) }
+        }
+    })
 }
 
 pub fn language_name(language: TranscriptionLanguage) -> Option<&'static str> {
@@ -207,7 +259,12 @@ pub async fn transform_text_with_client<C: ChatClient>(
         // Live dictation has already applied the dictionary before saving the transcript.
         let corrected =
             DictionaryContext::from_settings(settings).correct(checked_text(&request.text)?);
-        preview = dictation_transform_request(settings, &corrected)
+        // A manual preview can try the saved style before either automation is enabled.
+        let edit = settings.dictation_post_processing_enabled
+            || settings.transcription_post_processing_enabled
+            || settings.dictation_style != DictationStyle::Off
+            || settings.dictation_natural_wording;
+        preview = dictation_request(settings, &corrected, edit)
             .ok_or("Choose a writing style, natural wording, or translation to preview")?;
         &preview
     } else {

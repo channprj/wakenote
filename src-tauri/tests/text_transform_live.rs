@@ -69,6 +69,7 @@ async fn writing_styles_edit_spoken_korean_without_answering_it() {
         std::env::var("WAKENOTE_TEXT_SMOKE_APP_DATA").expect("Set an explicit app-data path");
     let persistence = AppPersistence::new(root);
     let mut settings = persistence.load_settings().unwrap().unwrap_or_default();
+    settings.dictation_post_processing_enabled = true;
     settings.dictation_translation_enabled = false;
     settings.dictation_enhance_prompt = false;
     settings.dictation_custom_instructions = "불릿 목록으로 쓰고 각 줄을 '- '로 시작해 줘".into();

@@ -39,7 +39,7 @@ pub enum ChatProvider {
     Custom,
 }
 
-/// How an LLM rewrites Dictation before it is typed.
+/// Shared writing style for automatic transcription and dictation edits.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DictationStyle {
@@ -630,6 +630,10 @@ pub struct AppSettings {
     #[serde(default = "default_translation_language")]
     pub dictation_translation_language: TranscriptionLanguage,
     #[serde(default)]
+    pub transcription_post_processing_enabled: bool,
+    #[serde(default)]
+    pub dictation_post_processing_enabled: bool,
+    #[serde(default)]
     pub dictation_style: DictationStyle,
     #[serde(default)]
     pub dictation_natural_wording: bool,
@@ -809,6 +813,8 @@ pub struct SettingsPatch {
     pub transcription_translation_language: Option<Option<TranscriptionLanguage>>,
     pub dictation_translation_enabled: Option<bool>,
     pub dictation_translation_language: Option<TranscriptionLanguage>,
+    pub transcription_post_processing_enabled: Option<bool>,
+    pub dictation_post_processing_enabled: Option<bool>,
     pub dictation_style: Option<DictationStyle>,
     pub dictation_natural_wording: Option<bool>,
     pub dictation_custom_instructions: Option<String>,
@@ -1436,6 +1442,12 @@ impl AppSettings {
                 *value
             };
         }
+        if let Some(value) = patch.transcription_post_processing_enabled {
+            self.transcription_post_processing_enabled = value;
+        }
+        if let Some(value) = patch.dictation_post_processing_enabled {
+            self.dictation_post_processing_enabled = value;
+        }
         if let Some(value) = patch.dictation_style {
             self.dictation_style = value;
         }
@@ -1879,6 +1891,8 @@ impl Default for AppSettings {
             transcription_translation_language: None,
             dictation_translation_enabled: false,
             dictation_translation_language: default_translation_language(),
+            transcription_post_processing_enabled: false,
+            dictation_post_processing_enabled: false,
             dictation_style: DictationStyle::default(),
             dictation_natural_wording: false,
             dictation_custom_instructions: String::new(),
@@ -1967,7 +1981,10 @@ impl AppSettings {
     /// Streaming auto-type types stable partials, so it shortens microphone
     /// chunks and may switch their model. Final-only auto-type leaves both alone.
     pub fn auto_type_streams_partials(&self) -> bool {
-        self.auto_transcript_input_enabled && !self.auto_transcript_input_final_only
+        // Auto-type is append-only and cannot retract words the editor may replace.
+        self.auto_transcript_input_enabled
+            && !self.auto_transcript_input_final_only
+            && !self.transcription_post_processing_enabled
     }
 
     pub fn effective_auto_type_model(&self) -> &str {
@@ -2533,6 +2550,12 @@ mod tests {
         };
         assert!(settings.auto_type_streams_partials());
         assert_eq!(settings.effective_auto_type_model(), "whisper-small");
+
+        settings.transcription_post_processing_enabled = true;
+        assert!(!settings.auto_type_streams_partials());
+        assert_eq!(settings.effective_auto_type_model(), "whisper-medium");
+        settings.transcription_post_processing_enabled = false;
+        assert!(settings.auto_type_streams_partials());
 
         settings.auto_transcript_input_final_only = true;
         assert!(!settings.auto_type_streams_partials());

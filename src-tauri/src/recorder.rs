@@ -85,6 +85,9 @@ pub struct ChunkMetadata {
     /// sidecar intentionally so each JSON record remains self-contained.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transcript_text: Option<String>,
+    /// Dictionary-corrected speech before automatic editing. Local archive only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_transcript_text: Option<String>,
 }
 
 impl ChunkMetadata {
@@ -103,6 +106,7 @@ impl ChunkMetadata {
     ) {
         self.transcription_status = TranscriptionStatus::Completed;
         self.transcript_text = Some(transcript.to_string());
+        self.original_transcript_text = None;
         self.transcribed_at = Some(transcribed_at);
         self.requested_model_id = Some(requested_model_id.to_string());
         self.effective_model_id = Some(effective_model_id.to_string());
@@ -256,6 +260,7 @@ impl Recorder {
             microphone_inputs,
             transcribed_at: None,
             transcript_text: None,
+            original_transcript_text: None,
         };
         if let Err(error) = write_metadata(&target.metadata_path, &metadata) {
             if metadata.live_capture_chunk_id.is_none() {
@@ -317,6 +322,7 @@ impl TranscriptionSidecar {
         requested_model_id: &str,
         effective_model_id: &str,
         fallback_from_model_id: Option<&str>,
+        original_transcript: Option<String>,
     ) -> Result<(), RecorderError> {
         if transcript.trim().is_empty() {
             return Err(RecorderError::EmptyTranscript);
@@ -334,6 +340,7 @@ impl TranscriptionSidecar {
             fallback_from_model_id,
             Utc::now(),
         );
+        metadata.original_transcript_text = original_transcript;
         write_metadata(&chunk.metadata_path, &metadata)
     }
 
@@ -527,6 +534,7 @@ fn update_metadata_status(
     };
     metadata.transcription_status = status;
     metadata.transcript_text = transcript.map(str::to_string);
+    metadata.original_transcript_text = None;
     if matches!(
         metadata.transcription_status,
         TranscriptionStatus::Queued
@@ -587,6 +595,7 @@ mod tests {
             microphone_inputs: Vec::new(),
             transcribed_at: None,
             transcript_text: None,
+            original_transcript_text: None,
         }
     }
 
@@ -671,6 +680,7 @@ mod tests {
             "openai-gpt-transcribe",
             "whisper-medium",
             Some("openai-gpt-transcribe"),
+            None,
         )
         .expect("write fallback success");
 
