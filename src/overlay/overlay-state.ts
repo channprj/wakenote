@@ -1,0 +1,226 @@
+export type OverlayCaptionPhase = "idle" | "partial" | "refining" | "final";
+export type OverlayCaptionSource =
+  "live_transcription" | "dictation" | "preview";
+export type FloatingOverlayPosition =
+  | "off"
+  | "top_left"
+  | "top"
+  | "top_right"
+  | "bottom_left"
+  | "bottom"
+  | "bottom_right";
+export type SubtitleAnimation = "instant" | "fade" | "dissolve";
+
+export interface OverlayCaptionStyle {
+  font_size_px: number;
+  text_color: string;
+  background_color: string;
+  background_opacity: number;
+  animation: SubtitleAnimation;
+  duration_seconds: number;
+  padding_horizontal_px: number;
+  padding_vertical_px: number;
+  border_width_px: number;
+  border_color: string;
+  border_radius_px: number;
+  max_width_px: number;
+  min_height_px: number;
+  max_height_px: number;
+}
+
+export interface OverlayCaptionSnapshot {
+  generation: number;
+  visible: boolean;
+  source: OverlayCaptionSource;
+  phase: OverlayCaptionPhase;
+  chunk_id: number | null;
+  audio_path: string | null;
+  text: string;
+  position: FloatingOverlayPosition;
+  final_hold_ms: number | null;
+  style: OverlayCaptionStyle;
+}
+
+export interface DictationOverlayStyle {
+  background_color: string;
+  background_opacity: number;
+}
+
+export interface DictationView {
+  state: "recording" | "transcribing" | "error";
+  message: string | null;
+  style: DictationOverlayStyle;
+  /** `performance.now()` when this recording began. */
+  startedAt: number;
+  /** Fading out; the capsule keeps its last content until it is gone. */
+  leaving: boolean;
+}
+
+export interface OverlayState {
+  caption: OverlayCaptionSnapshot;
+  captionExiting: boolean;
+  dictation: DictationView | null;
+}
+
+export type OverlayAction =
+  | { type: "caption"; payload: unknown; hidden: boolean }
+  | { type: "captionLeft" }
+  | { type: "dictation"; payload: unknown; now: number }
+  | { type: "dictationLeft" }
+  | { type: "windowHidden" };
+
+const DEFAULT_CAPTION_STYLE: OverlayCaptionStyle = {
+  font_size_px: 24,
+  text_color: "#ffffff",
+  background_color: "#000000",
+  background_opacity: 82,
+  animation: "fade",
+  duration_seconds: 5,
+  padding_horizontal_px: 18,
+  padding_vertical_px: 14,
+  border_width_px: 1,
+  border_color: "#ffffff",
+  border_radius_px: 8,
+  max_width_px: 720,
+  min_height_px: 58,
+  max_height_px: 1_000,
+};
+
+const DEFAULT_DICTATION_STYLE: DictationOverlayStyle = {
+  background_color: "#000000",
+  background_opacity: 88,
+};
+
+/** Rust hides the caption window after the same delays. */
+const CAPTION_EXIT_MS: Record<SubtitleAnimation, number> = {
+  instant: 0,
+  fade: 180,
+  dissolve: 240,
+};
+
+export function captionExitMs(style: OverlayCaptionStyle): number {
+  return CAPTION_EXIT_MS[style.animation] ?? 0;
+}
+
+export function captionFromPayload(payload: unknown): OverlayCaptionSnapshot {
+  const data = payload as Partial<OverlayCaptionSnapshot> | null;
+  const source = data?.source;
+  return {
+    generation: 0,
+    visible: false,
+    phase: "idle",
+    chunk_id: null,
+    audio_path: null,
+    text: "",
+    position: "off",
+    final_hold_ms: null,
+    ...data,
+    source:
+      source === "dictation" || source === "preview"
+        ? source
+        : "live_transcription",
+    style: { ...DEFAULT_CAPTION_STYLE, ...data?.style },
+  };
+}
+
+export function levelsFromPayload(payload: unknown): number[] {
+  const levels = (payload as { levels?: unknown } | null)?.levels;
+  if (!Array.isArray(levels)) return [];
+  return levels.map((level) =>
+    typeof level === "number" && Number.isFinite(level)
+      ? Math.max(0, Math.min(1, level))
+      : 0,
+  );
+}
+
+export function initialOverlayState(): OverlayState {
+  return {
+    caption: captionFromPayload(null),
+    captionExiting: false,
+    dictation: null,
+  };
+}
+
+/** The one thing the window shows. */
+export function visibleLayer({
+  caption,
+  dictation,
+}: OverlayState): "caption" | "dictation" | null {
+  const hasCaption = caption.visible && Boolean(caption.text);
+  if (!dictation) return hasCaption ? "caption" : null;
+  // The window moves and resizes for a caption, so a capsule cannot finish
+  // fading next to one.
+  const givesWay =
+    dictation.leaving ||
+    (dictation.state === "transcribing" && caption.source === "dictation");
+  return hasCaption && givesWay ? "caption" : "dictation";
+}
+
+function reduceDictation(
+  state: OverlayState,
+  payload: unknown,
+  now: number,
+): DictationView | null {
+  const current = state.dictation;
+  const data = payload as Partial<DictationView> | null;
+  const next = data?.state;
+  if (next !== "recording" && next !== "transcribing" && next !== "error") {
+    return current && visibleLayer(state) === "dictation"
+      ? { ...current, leaving: true }
+      : null;
+  }
+  const continues = current?.state === "recording" && !current.leaving;
+  return {
+    state: next,
+    message: typeof data?.message === "string" ? data.message : null,
+    style: { ...DEFAULT_DICTATION_STYLE, ...data?.style },
+    startedAt: continues ? current.startedAt : now,
+    leaving: false,
+  };
+}
+
+function withoutCaption(state: OverlayState): OverlayState {
+  return {
+    ...state,
+    caption: { ...state.caption, visible: false },
+    captionExiting: false,
+  };
+}
+
+export function reduceOverlay(
+  state: OverlayState,
+  action: OverlayAction,
+): OverlayState {
+  switch (action.type) {
+    case "caption": {
+      const { caption } = state;
+      if (!action.hidden) {
+        return {
+          ...state,
+          caption: captionFromPayload(action.payload),
+          captionExiting: false,
+        };
+      }
+      return caption.visible && caption.text && captionExitMs(caption.style) > 0
+        ? { ...state, captionExiting: true }
+        : withoutCaption(state);
+    }
+    case "captionLeft":
+      return withoutCaption(state);
+    case "dictation":
+      return {
+        ...state,
+        dictation: reduceDictation(state, action.payload, action.now),
+      };
+    case "dictationLeft":
+      return { ...state, dictation: null };
+    case "windowHidden": {
+      // Nobody sees the rest of a fade, and whatever is still drawn would
+      // flash the next time the window opens.
+      const settled = state.captionExiting ? withoutCaption(state) : state;
+      return settled.dictation?.leaving
+        ? { ...settled, dictation: null }
+        : settled;
+    }
+  }
+}
