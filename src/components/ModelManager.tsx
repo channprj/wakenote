@@ -237,13 +237,14 @@ function ModelInUse({
   );
 }
 
-const COLUMNS =
-  "grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-4 @[540px]:grid-cols-[minmax(0,1fr)_76px_76px_var(--size-column)_116px]";
-
-function columnStyle(location: ModelLocation) {
-  return {
-    "--size-column": location === "local" ? "56px" : "0px",
-  } as React.CSSProperties;
+/** Only models on this Mac have a size to show. */
+function columns(location: ModelLocation) {
+  return cn(
+    "grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-4",
+    location === "local"
+      ? "@[540px]:grid-cols-[minmax(0,1fr)_76px_76px_56px_116px]"
+      : "@[540px]:grid-cols-[minmax(0,1fr)_76px_76px_0px_116px]",
+  );
 }
 
 function ColumnTitles({ location }: { location: ModelLocation }) {
@@ -251,10 +252,9 @@ function ColumnTitles({ location }: { location: ModelLocation }) {
   return (
     <div
       aria-hidden="true"
-      style={columnStyle(location)}
       className={cn(
         "hidden h-8 items-center text-xs text-muted-foreground @[540px]:grid",
-        COLUMNS,
+        columns(location),
       )}
     >
       <span>Model</span>
@@ -335,10 +335,9 @@ const ModelRow = memo(function ModelRow({
   const extras = modelExtras(model);
   return (
     <li
-      style={columnStyle(modelLocation(model))}
       className={cn(
         "grid min-h-14 items-center gap-y-2 py-2",
-        COLUMNS,
+        columns(modelLocation(model)),
         selected && "bg-primary/8",
       )}
     >

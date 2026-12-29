@@ -65,6 +65,28 @@
   }
 }
 
+/* WebKit keeps the computed styles of everything below an element that sets a
+   variable inline, again each time that element is created. A variable that is
+   not inherited leaves nothing behind. Slider thumbs read the initial value,
+   which is the one Radix sets for a horizontal slider. */
+@property --radix-slider-thumb-transform {
+  syntax: "*";
+  inherits: false;
+  initial-value: translateX(-50%);
+}
+@property --radix-collapsible-content-height {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-collapsible-content-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --cmdk-list-height {
+  syntax: "*";
+  inherits: false;
+}
+
 /* Reduced motion removes movement and keeps short color and opacity changes.
    Spinners keep turning because they are the only sign that work continues. */
 @media (prefers-reduced-motion: reduce) {
