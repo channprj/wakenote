@@ -1,64 +1,27 @@
-import { useCallback, useEffect, useState } from "react";
-import { RefreshCwIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useTranscriptionCostSummary } from "@/hooks/use-transcription-cost-details";
 import {
-  loadTranscriptionCostSnapshot,
-  subscribeTranscriptionCostUpdates,
-} from "@/lib/tauri-client";
+  formatCost,
+  formatCostDuration,
+  plural,
+} from "@/lib/transcription-costs";
 import type {
   TranscriptionCostPeriod,
   TranscriptionCostSnapshot,
 } from "@/lib/types";
-import { SettingsCard } from "./settings-controls";
+import { SettingNotice } from "./SettingNotice";
+import { SettingsGroup } from "./settings-controls";
 
 export function TranscriptionCostDashboard({
   onDetails,
 }: {
   onDetails?: () => void;
 }) {
-  const [snapshot, setSnapshot] = useState<TranscriptionCostSnapshot | null>(
-    null,
-  );
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setSnapshot(await loadTranscriptionCostSnapshot());
-    } catch (cause) {
-      setError(String(cause));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void refresh();
-    void subscribeTranscriptionCostUpdates((next) => {
-      if (!disposed) {
-        setSnapshot(next);
-      }
-    }).then((stop) => {
-      if (disposed) {
-        stop();
-      } else {
-        unlisten = stop;
-      }
-    });
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  }, [refresh]);
-
+  const { data, error, refresh } = useTranscriptionCostSummary();
   return (
     <TranscriptionCostDashboardView
-      snapshot={snapshot}
-      loading={loading}
+      snapshot={data}
       error={error}
       onRefresh={() => void refresh()}
       onDetails={onDetails}
@@ -68,93 +31,105 @@ export function TranscriptionCostDashboard({
 
 export function TranscriptionCostDashboardView({
   snapshot,
-  loading,
   error,
   onRefresh,
   onDetails,
 }: {
   snapshot: TranscriptionCostSnapshot | null;
-  loading: boolean;
   error: string | null;
   onRefresh: () => void;
   onDetails?: () => void;
 }) {
   return (
-    <SettingsCard
-      title="Transcription API cost"
-      description="Recorded estimates by calendar period. Details also offers Soniox reference estimates."
-    >
-      <div className="transcription-cost-dashboard">
-        <div className="transcription-cost-dashboard__head">
-          <span>{error ?? snapshot?.disclosure ?? "Loading local usage…"}</span>
-          {onDetails ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={onDetails}
-            >
-              Details
-            </Button>
-          ) : null}
+    <SettingsGroup
+      title="Cloud usage"
+      description={
+        snapshot?.disclosure ?? "What cloud transcription has cost, estimated."
+      }
+      action={
+        onDetails ? (
           <Button
             type="button"
             size="sm"
             variant="ghost"
-            disabled={loading}
-            onClick={onRefresh}
+            className="-mr-1.5"
+            onClick={onDetails}
           >
-            <RefreshCwIcon
-              data-icon="inline-start"
-              className={loading ? "meeting-spin" : undefined}
-            />
-            Refresh
+            View usage
+            <ChevronRightIcon data-icon="inline-end" />
           </Button>
-        </div>
-        <div className="transcription-cost-dashboard__periods">
-          <CostPeriod label="Today" period={snapshot?.today} />
-          <CostPeriod label="This week" period={snapshot?.week} />
-          <CostPeriod label="This month" period={snapshot?.month} />
-        </div>
+        ) : null
+      }
+    >
+      <div className="grid grid-cols-3 divide-x">
+        <CostPeriod
+          label="Today"
+          period={snapshot?.today}
+          pending={error === null}
+        />
+        <CostPeriod
+          label="This week"
+          period={snapshot?.week}
+          pending={error === null}
+        />
+        <CostPeriod
+          label="This month"
+          period={snapshot?.month}
+          pending={error === null}
+        />
       </div>
-    </SettingsCard>
+      {error ? (
+        <SettingNotice
+          action={
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={onRefresh}
+            >
+              Refresh
+            </Button>
+          }
+        >
+          {error}
+        </SettingNotice>
+      ) : null}
+    </SettingsGroup>
   );
 }
 
 function CostPeriod({
   label,
   period,
+  pending,
 }: {
   label: string;
   period: TranscriptionCostPeriod | undefined;
+  pending: boolean;
 }) {
-  const value = period ?? {
-    estimated_cost_usd: 0,
-    audio_duration_ms: 0,
-    request_count: 0,
-    unpriced_request_count: 0,
-  };
   return (
-    <section className="transcription-cost-period" aria-label={label}>
-      <span>{label}</span>
-      <strong>${value.estimated_cost_usd.toFixed(4)}</strong>
-      <small>
-        {formatUsageDuration(value.audio_duration_ms)} · {value.request_count}{" "}
-        requests
-        {value.unpriced_request_count > 0
-          ? ` · ${value.unpriced_request_count} unpriced`
-          : ""}
-      </small>
+    <section className="min-w-0 px-4 py-3" aria-label={label}>
+      <h3 className="text-xs text-muted-foreground">{label}</h3>
+      <p className="mt-0.5 text-lg font-semibold">
+        {period ? formatCost(period.estimated_cost_usd) : "—"}
+      </p>
+      <p className="text-xs text-muted-foreground tabular-nums">
+        {!period
+          ? pending
+            ? "Loading…"
+            : "Not loaded"
+          : period.request_count === 0
+            ? "No requests"
+            : [
+                formatCostDuration(period.audio_duration_ms),
+                plural(period.request_count, "request"),
+              ].join(" · ")}
+      </p>
+      {period && period.unpriced_request_count > 0 ? (
+        <p className="text-xs text-muted-foreground tabular-nums">
+          {period.unpriced_request_count.toLocaleString()} without a price
+        </p>
+      ) : null}
     </section>
   );
-}
-
-function formatUsageDuration(milliseconds: number) {
-  const minutes = Math.round(Math.max(0, milliseconds) / 60_000);
-  if (minutes < 60) {
-    return `${minutes} min`;
-  }
-  const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
-  return remainder > 0 ? `${hours}h ${remainder}m` : `${hours}h`;
 }

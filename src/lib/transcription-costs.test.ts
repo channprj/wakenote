@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   aggregateCosts,
+  chooseCostRange,
   costDateError,
+  costFilters,
   defaultCostFilters,
+  defaultCostQuery,
   displayedCost,
   entryTotals,
   hourlyCost,
@@ -10,7 +13,11 @@ import {
   parseCostDate,
   shiftCostDate,
   sonioxReferenceCost,
+  formatCost,
+  formatCostDuration,
+  formatCostRange,
   formatCostTick,
+  plural,
   type CostFilters,
 } from "./transcription-costs";
 import type { TranscriptionCostEntry } from "./types";
@@ -101,6 +108,56 @@ describe("transcription cost analytics", () => {
     expect(formatCostTick(0.006)).toBe("$0.006");
     expect(formatCostTick(0.0002)).toBe("$0.0002");
   });
+  it("shows cents, and parts of a cent below a dollar", () => {
+    expect([0, 0.0004, 0.012, 1.2345, 1234.5].map(formatCost)).toEqual([
+      "$0.00",
+      "$0.0004",
+      "$0.0120",
+      "$1.23",
+      "$1,234.50",
+    ]);
+  });
+  it("formats durations without rounding short usage to nothing", () => {
+    const minute = 60_000;
+    expect(
+      [0, 1, 0.4 * minute, 12 * minute, 59.6 * minute, 125 * minute].map(
+        formatCostDuration,
+      ),
+    ).toEqual(["0 min", "0.1 min", "0.4 min", "12 min", "1h", "2h 5m"]);
+  });
+  it("names a period once when both dates share a day or month", () => {
+    // Intl puts thin spaces around the dash.
+    const range = (start: string, end: string) =>
+      formatCostRange(start, end).replace(/\s/g, " ");
+    expect(range("2026-12-30", "2026-12-30")).toBe("Dec 30, 2026");
+    expect(range("2026-12-01", "2026-12-30")).toBe("Dec 1 – 30, 2026");
+    expect([1, 1240].map((count) => plural(count, "request"))).toEqual([
+      "1 request",
+      "1,240 requests",
+    ]);
+  });
+  it("moves a preset range along with today but keeps chosen dates", () => {
+    const query = defaultCostQuery(new Date(2026, 11, 30));
+    expect(costFilters(query, "2026-12-31")).toMatchObject({
+      start: "2026-12-02",
+      end: "2026-12-31",
+    });
+    const custom = chooseCostRange(query, "custom", "2026-12-31");
+    expect(costFilters(custom, "2027-03-01")).toMatchObject({
+      start: "2026-12-02",
+      end: "2026-12-31",
+    });
+  });
+  it("reads a year by month and goes back to days after it", () => {
+    const today = "2026-12-30";
+    const query = defaultCostQuery(new Date(2026, 11, 30));
+    const year = chooseCostRange(query, 365, today);
+    expect(year.granularity).toBe("month");
+    expect(chooseCostRange(year, 30, today).granularity).toBe("day");
+    expect(chooseCostRange(year, "custom", today).granularity).toBe("month");
+    const weekly = { ...query, granularity: "week" as const };
+    expect(chooseCostRange(weekly, 90, today).granularity).toBe("week");
+  });
   it("includes local boundary instants and excludes invalid or out-of-range records", () => {
     const result = aggregateCosts(
       [
@@ -162,7 +219,7 @@ describe("transcription cost analytics", () => {
     expect(displayedCost(unknown)).toBe("Not priced");
     expect(hourlyCost(unknown)).toBeNull();
     const zero = entryTotals(entry("2026-09-01", { estimated_cost_usd: 0 }));
-    expect(displayedCost(zero)).toBe("$0.0000");
+    expect(displayedCost(zero)).toBe("$0.00");
     expect(hourlyCost(zero)).toBe(0);
     // Invalid costs are not presented as a price either.
     for (const cost of [NaN, Infinity, -3]) {

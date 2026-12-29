@@ -1,62 +1,75 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { TranscriptionCostCharts } from "./TranscriptionCostCharts";
-import { TranscriptionCostTables } from "./TranscriptionCostTables";
-import { ArrowLeftIcon, RefreshCwIcon, ChartColumnIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ChartColumnIcon,
+  RefreshCwIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { SettingsDisclosure } from "@/components/settings/settings-controls";
 import { Page } from "@/components/shell/Page";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field";
-import { Switch } from "@/components/ui/switch";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { IconButton } from "@/components/ui/icon-button";
+import { Spinner } from "@/components/ui/spinner";
 import { useTranscriptionCostDetails } from "@/hooks/use-transcription-cost-details";
+import { formatModelLabel } from "@/lib/models";
+import { loadSnapshot } from "@/lib/tauri-client";
 import {
   aggregateCosts,
   costDateError,
-  defaultCostFilters,
+  costFilters,
+  type CostQuery,
+  type CostTotals,
+  defaultCostQuery,
   displayedCost,
   formatCost,
   formatCostDuration,
+  formatCostRange,
   localDateKey,
-  shiftCostDate,
-  type CostFilters,
-  type CostGranularity,
+  plural,
 } from "@/lib/transcription-costs";
-import type { TranscriptionCostDetails } from "@/lib/types";
+import type { ModelDescriptor, TranscriptionCostDetails } from "@/lib/types";
+import { TranscriptionCostCharts } from "./TranscriptionCostCharts";
+import { TranscriptionCostFilters } from "./TranscriptionCostFilters";
+import { CostsByModel, CostsByPeriod } from "./TranscriptionCostTables";
+
+type NamedModel = Pick<ModelDescriptor, "id" | "display_name">;
+
+// Kept while the app runs, so coming back shows the same view.
+let lastQuery: CostQuery | null = null;
 
 export default function TranscriptionCostsPage({
   onBack,
 }: {
   onBack: () => void;
 }) {
-  const { details, loading, error, refresh } = useTranscriptionCostDetails();
+  const { data, loading, error, refresh } = useTranscriptionCostDetails();
+  const [query, setQuery] = useState(() => lastQuery ?? defaultCostQuery());
+  // Records hold model ids only. Without the names the ids are still readable.
+  const [models, setModels] = useState<NamedModel[]>([]);
+  useEffect(() => {
+    let disposed = false;
+    loadSnapshot()
+      .then((snapshot) => {
+        if (!disposed) setModels(snapshot.models);
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+    };
+  }, []);
   return (
     <TranscriptionCostsView
-      details={details}
+      details={data}
+      models={models}
       loading={loading}
       error={error}
+      query={query}
+      onQueryChange={(next) => {
+        lastQuery = next;
+        setQuery(next);
+      }}
       onRefresh={() => void refresh()}
       onBack={onBack}
     />
@@ -65,375 +78,132 @@ export default function TranscriptionCostsPage({
 
 export function TranscriptionCostsView({
   details,
+  models,
   loading,
   error,
+  query,
+  onQueryChange,
   onRefresh,
   onBack,
 }: {
   details: TranscriptionCostDetails | null;
+  models: NamedModel[];
   loading: boolean;
   error: string | null;
+  query: CostQuery;
+  onQueryChange: (query: CostQuery) => void;
   onRefresh: () => void;
   onBack: () => void;
 }) {
-  const pageRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    pageRef.current?.scrollIntoView?.({ block: "start" });
-  }, []);
-  const [filters, setFilters] = useState<CostFilters>(() =>
-    defaultCostFilters(),
-  );
+  const today = localDateKey(new Date());
+  const filters = useMemo(() => costFilters(query, today), [query, today]);
   const entries = details?.entries;
   const result = useMemo(
     () => aggregateCosts(entries ?? [], filters),
     [entries, filters],
   );
-  const providers = useMemo(
-    () => [...new Set((entries ?? []).map((entry) => entry.provider))].sort(),
-    [entries],
-  );
-  const models = useMemo(
-    () =>
-      [
-        ...new Set(
-          (entries ?? [])
-            .filter(
-              (entry) =>
-                filters.provider === "all" ||
-                entry.provider === filters.provider,
-            )
-            .map((entry) => entry.model_id),
-        ),
-      ].sort(),
-    [entries, filters.provider],
+  const usedModels = useMemo(() => {
+    const used = new Map(
+      (entries ?? []).map(({ provider, model_id }) => [
+        JSON.stringify([provider, model_id]),
+        {
+          provider,
+          model: model_id,
+          label: formatModelLabel(model_id, models),
+        },
+      ]),
+    );
+    return [...used.values()].sort(
+      (a, b) =>
+        a.provider.localeCompare(b.provider) || a.label.localeCompare(b.label),
+    );
+  }, [entries, models]);
+  const chartProviders = useMemo(
+    () => [...new Set(result.groups.map((group) => group.provider))].sort(),
+    [result],
   );
   const rangeError = costDateError(filters.start, filters.end);
-  const coverage = result.total.requests
-    ? Math.round(
-        ((result.total.requests - result.total.unpriced) /
-          result.total.requests) *
-          100,
-      )
-    : null;
-  const oldest = entries?.reduce<string | null>(
-    (value, entry) =>
-      value === null || entry.recorded_at < value ? entry.recorded_at : value,
-    null,
-  );
-  const oldestDate =
-    oldest && Number.isFinite(new Date(oldest).getTime())
-      ? localDateKey(new Date(oldest))
-      : null;
-  const truncatedRange =
-    details &&
-    details.entries.length >= details.entry_limit &&
-    oldestDate &&
-    filters.start <= oldestDate;
-  const patchFilters = (patch: Partial<CostFilters>) => {
-    setFilters((current) => ({ ...current, ...patch }));
-  };
-  const chooseRange = (days: number) => {
-    const end = localDateKey(new Date());
-    patchFilters({ start: shiftCostDate(end, 1 - days), end });
-  };
 
   return (
     <Page
       slot="costs"
-      title="API usage & cost"
+      leading={
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="-ml-2"
+          onClick={onBack}
+        >
+          <ArrowLeftIcon data-icon="inline-start" />
+          Transcription
+        </Button>
+      }
+      title="Cloud usage"
       actions={
-        <>
-          <Button variant="ghost" size="sm" onClick={onBack}>
-            <ArrowLeftIcon data-icon="inline-start" />
-            Back to Transcription
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={loading}
-            onClick={onRefresh}
-          >
-            <RefreshCwIcon data-icon="inline-start" />
-            {loading ? "Refreshing…" : "Refresh"}
-          </Button>
-        </>
+        <IconButton
+          label={loading ? "Refreshing usage" : "Refresh usage"}
+          disabled={loading}
+          onClick={onRefresh}
+        >
+          <RefreshCwIcon className={loading ? "animate-spin" : undefined} />
+        </IconButton>
+      }
+      toolbar={
+        <TranscriptionCostFilters
+          query={query}
+          filters={filters}
+          today={today}
+          usedModels={usedModels}
+          rangeError={rangeError}
+          onChange={onQueryChange}
+        />
       }
     >
-      <div
-        ref={pageRef}
-        data-slot="transcription-costs-page"
-        className="cost-details-page"
-      >
+      <div className="flex flex-col gap-8">
         {error ? (
           <Alert variant="destructive">
-            <AlertTitle>Usage could not be updated</AlertTitle>
+            <AlertTitle>Usage is not up to date</AlertTitle>
             <AlertDescription>
               {error}
-              {details ? " Showing the last loaded records." : ""}
+              {details ? " These are the last loaded records." : ""}
             </AlertDescription>
           </Alert>
         ) : null}
-        <Card>
-          <CardHeader>
-            <CardTitle>Explore your usage</CardTitle>
-            <CardDescription>
-              Dates use this Mac’s time zone. Weeks start on Monday; partial
-              weeks and months follow your selected range.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <FieldGroup className="cost-details-filters">
-              <Field data-invalid={Boolean(rangeError)}>
-                <FieldLabel htmlFor="cost-start">Start date</FieldLabel>
-                <Input
-                  id="cost-start"
-                  type="date"
-                  value={filters.start}
-                  aria-invalid={Boolean(rangeError)}
-                  aria-describedby={rangeError ? "cost-date-error" : undefined}
-                  onChange={(event) =>
-                    patchFilters({ start: event.currentTarget.value })
-                  }
-                />
-              </Field>
-              <Field data-invalid={Boolean(rangeError)}>
-                <FieldLabel htmlFor="cost-end">End date</FieldLabel>
-                <Input
-                  id="cost-end"
-                  type="date"
-                  value={filters.end}
-                  aria-invalid={Boolean(rangeError)}
-                  aria-describedby={rangeError ? "cost-date-error" : undefined}
-                  onChange={(event) =>
-                    patchFilters({ end: event.currentTarget.value })
-                  }
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="cost-provider">API provider</FieldLabel>
-                <Select
-                  value={filters.provider}
-                  onValueChange={(provider) =>
-                    patchFilters({ provider, model: "all" })
-                  }
-                >
-                  <SelectTrigger id="cost-provider" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectItem value="all">All providers</SelectItem>
-                      {providers.map((provider) => (
-                        <SelectItem key={provider} value={provider}>
-                          {provider}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="cost-model">Model</FieldLabel>
-                <Select
-                  value={filters.model}
-                  onValueChange={(model) => patchFilters({ model })}
-                >
-                  <SelectTrigger id="cost-model" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectItem value="all">All models</SelectItem>
-                      {models.map((model) => (
-                        <SelectItem key={model} value={model}>
-                          {model}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </Field>
-            </FieldGroup>
-            <div className="cost-details-range-actions">
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                value={filters.granularity}
-                aria-label="Group usage by"
-                onValueChange={(value) => {
-                  if (value)
-                    patchFilters({ granularity: value as CostGranularity });
-                }}
-              >
-                <ToggleGroupItem value="day">Daily</ToggleGroupItem>
-                <ToggleGroupItem value="week">Weekly</ToggleGroupItem>
-                <ToggleGroupItem value="month">Monthly</ToggleGroupItem>
-              </ToggleGroup>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => chooseRange(7)}
-                >
-                  Last 7 days
+        {!details ? (
+          loading ? (
+            <p className="flex items-center justify-center gap-2 py-24 text-sm text-muted-foreground">
+              <Spinner />
+              Loading usage…
+            </p>
+          ) : (
+            <EmptyState
+              icon={ChartColumnIcon}
+              title="No usage loaded"
+              description="The records on this Mac could not be read."
+              action={
+                <Button type="button" variant="outline" onClick={onRefresh}>
+                  Try again
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => chooseRange(30)}
-                >
-                  Last 30 days
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => chooseRange(90)}
-                >
-                  Last 90 days
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    chooseRange(365);
-                    patchFilters({ granularity: "month" });
-                  }}
-                >
-                  Last year
-                </Button>
-              </div>
-            </div>
-            {rangeError ? (
-              <p
-                id="cost-date-error"
-                role="alert"
-                className="text-sm text-destructive"
-              >
-                {rangeError}
-              </p>
-            ) : null}
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor="cost-reference-rates">
-                  Include Soniox reference estimates
-                </FieldLabel>
-                <FieldDescription>
-                  Estimate missing Soniox costs from saved audio: async ≈
-                  $0.10/hour, realtime ≈ $0.12/hour. Turn off to see recorded
-                  costs only.
-                </FieldDescription>
-              </FieldContent>
-              <Switch
-                id="cost-reference-rates"
-                checked={Boolean(filters.includeReferenceEstimates)}
-                onCheckedChange={(includeReferenceEstimates) =>
-                  patchFilters({ includeReferenceEstimates })
-                }
-              />
-            </Field>
-          </CardContent>
-        </Card>
-        {!details && loading ? (
-          <EmptyState
-            title="Loading API usage…"
-            description="Reading usage recorded on this Mac."
-          />
-        ) : !details ? (
-          <EmptyState
-            title="No usage data loaded"
-            description="Refresh to try loading your local records again."
-            action={
-              <Button variant="outline" onClick={onRefresh}>
-                Try again
-              </Button>
-            }
-          />
+              }
+            />
+          )
         ) : rangeError ? null : (
           <>
-            <div
-              className="cost-details-stats"
-              role="group"
-              aria-label="Selected period totals"
-            >
-              <Metric
-                title="Estimated cost"
-                value={displayedCost(result.total)}
-                description={
-                  result.total.referenceRequests > 0
-                    ? `${formatCost(result.total.referenceCost)} from Soniox reference rates.`
-                    : result.total.unpriced
-                      ? "Known charges only; some requests are not priced."
-                      : "USD · local estimate"
-                }
-              />
-              <Metric
-                title="Audio processed"
-                value={formatCostDuration(result.total.duration)}
-                description={`${(result.total.duration / 3_600_000).toFixed(2)} audio hours`}
-              />
-              <Metric
-                title="Transcription requests"
-                value={result.total.requests.toLocaleString()}
-                description={`${result.groups.length} provider / model combinations`}
-              />
-              <Metric
-                title="Estimated coverage"
-                value={coverage === null ? "—" : `${coverage}%`}
-                description={`${result.total.unpriced.toLocaleString()} requests without a known cost`}
-              />
-            </div>
-            {truncatedRange ? (
-              <Alert>
-                <AlertTitle>Earlier usage may no longer be retained</AlertTitle>
-                <AlertDescription>
-                  This Mac keeps up to {details.entry_limit.toLocaleString()}{" "}
-                  records. Your range includes the oldest retained day,{" "}
-                  {oldestDate}; earlier records may have been removed, so these
-                  totals may be incomplete.
-                </AlertDescription>
-              </Alert>
-            ) : null}
-            {result.total.unpriced > 0 ? (
-              <Alert>
-                <AlertTitle>Some costs are not available</AlertTitle>
-                <AlertDescription>
-                  {result.total.unpriced.toLocaleString()} requests have no
-                  recorded price. Charts show known estimates only; missing
-                  prices do not mean free usage. Cost per audio hour is shown
-                  only when all requests in a model group are priced.
-                </AlertDescription>
-              </Alert>
-            ) : null}
-            {result.total.referenceRequests > 0 ? (
-              <Alert>
-                <AlertTitle>
-                  Includes duration-based reference estimates
-                </AlertTitle>
-                <AlertDescription>
-                  {result.total.referenceRequests.toLocaleString()} Soniox
-                  requests use published hourly equivalents, checked November
-                  21, 2026. Soniox bills by audio and text tokens; context,
-                  session duration and historical rates can change actual
-                  charges. Original records are preserved. Source:
-                  soniox.com/pricing.
-                </AlertDescription>
-              </Alert>
-            ) : null}
             {result.entries.length === 0 ? (
               <EmptyState
                 icon={ChartColumnIcon}
-                title="No API usage in this range"
+                title="No cloud usage in this period"
                 description={
-                  entries?.length
-                    ? "Try another date range or clear the provider and model filters."
-                    : "Completed cloud transcription usage will appear here. Local models do not generate API charges."
+                  details.entries.length > 0
+                    ? "Choose a longer period or all models."
+                    : "Transcriptions made by a cloud model appear here. Models on this Mac cost nothing."
                 }
                 action={
                   <Button
+                    type="button"
                     variant="outline"
-                    onClick={() => {
-                      setFilters(defaultCostFilters());
-                    }}
+                    onClick={() => onQueryChange(defaultCostQuery())}
                   >
                     Reset filters
                   </Button>
@@ -441,59 +211,171 @@ export function TranscriptionCostsView({
               />
             ) : (
               <>
+                <Overview
+                  total={result.total}
+                  period={formatCostRange(filters.start, filters.end)}
+                  missingBefore={retentionGap(details, filters.start)}
+                  entryLimit={details.entry_limit}
+                />
                 <TranscriptionCostCharts
                   result={result}
-                  providers={providers.filter(
-                    (provider) =>
-                      filters.provider === "all" ||
-                      filters.provider === provider,
-                  )}
-                  granularity={filters.granularity}
+                  providers={chartProviders}
                 />
-                <TranscriptionCostTables
+                <CostsByModel
+                  groups={result.groups}
+                  modelLabel={(id) => formatModelLabel(id, models)}
+                />
+                <CostsByPeriod
                   key={JSON.stringify(filters)}
-                  result={result}
-                  filters={filters}
+                  buckets={result.buckets}
+                  granularity={filters.granularity}
                 />
               </>
             )}
+            <AboutEstimates details={details} />
           </>
         )}
-        <p className="text-xs text-muted-foreground">
-          Local estimates, not a provider invoice. Includes usage recorded by
-          WakeNote on this Mac; other apps, unrecorded failures and charges
-          without usage records are excluded. Records use their saved date; a
-          meeting’s aggregated usage is assigned to its latest saved update.{" "}
-          Requests count recorded transcription operations; streaming chunks can
-          share a connection.{" "}
-          {details
-            ? `${details.entries.length.toLocaleString()} saved records · up to ${details.entry_limit.toLocaleString()} retained${oldestDate ? ` · oldest saved record ${oldestDate}` : ""}. `
-            : ""}
-          Verify final charges in your provider billing dashboard.
-        </p>
       </div>
     </Page>
   );
 }
 
-function Metric({
-  title,
-  value,
-  description,
+function oldestDay(details: TranscriptionCostDetails): string | null {
+  const oldest = details.entries.reduce<string | null>(
+    (value, { recorded_at }) =>
+      value === null || recorded_at < value ? recorded_at : value,
+    null,
+  );
+  const date = oldest ? new Date(oldest) : null;
+  return date && Number.isFinite(date.getTime()) ? localDateKey(date) : null;
+}
+
+/** First day still recorded, when the period reaches into removed records. */
+function retentionGap(
+  details: TranscriptionCostDetails,
+  start: string,
+): string | null {
+  const oldest = oldestDay(details);
+  return oldest &&
+    details.entries.length >= details.entry_limit &&
+    start <= oldest
+    ? oldest
+    : null;
+}
+
+function Overview({
+  total,
+  period,
+  missingBefore,
+  entryLimit,
 }: {
-  title: string;
-  value: string;
-  description: string;
+  total: CostTotals;
+  period: string;
+  missingBefore: string | null;
+  entryLimit: number;
 }) {
+  const priced = total.requests
+    ? Math.round(((total.requests - total.unpriced) / total.requests) * 100)
+    : 0;
   return (
-    <Card>
-      <CardHeader>
-        <CardDescription>{title}</CardDescription>
-        <CardTitle className="cost-details-metric">{value}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="text-xs text-muted-foreground">{description}</p>
-      </CardContent>
-    </Card>
+    <section aria-label="Totals for the period">
+      <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
+        <div className="mr-auto">
+          <h2 className="text-sm text-muted-foreground">Estimated cost</h2>
+          <p className="text-3xl font-semibold tracking-[-0.02em]">
+            {displayedCost(total)}
+          </p>
+          <p className="text-xs text-muted-foreground">{period}</p>
+        </div>
+        <Stat label="Audio" value={formatCostDuration(total.duration)} />
+        <Stat label="Requests" value={total.requests.toLocaleString()} />
+        <Stat label="With a price" value={`${priced}%`} />
+      </div>
+      <ul className="mt-3 flex flex-col gap-1 text-xs text-muted-foreground empty:hidden">
+        {total.referenceRequests > 0 ? (
+          <li className="prose-text">
+            Includes {formatCost(total.referenceCost)} for{" "}
+            {plural(total.referenceRequests, "Soniox request")}, estimated from
+            audio length.
+          </li>
+        ) : null}
+        {total.unpriced > 0 ? (
+          <Warning>
+            {plural(total.unpriced, "request")} came without a price, so the
+            real cost is higher.
+          </Warning>
+        ) : null}
+        {missingBefore ? (
+          <Warning>
+            This Mac keeps the latest {entryLimit.toLocaleString()} records.
+            Usage before {formatCostRange(missingBefore, missingBefore)} may be
+            missing.
+          </Warning>
+        ) : null}
+      </ul>
+    </section>
+  );
+}
+
+function Warning({ children }: { children: ReactNode }) {
+  return (
+    <li className="flex gap-1.5">
+      <TriangleAlertIcon
+        aria-hidden="true"
+        className="mt-0.5 size-3.5 shrink-0 text-warning"
+      />
+      <span className="prose-text">{children}</span>
+    </li>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <h3 className="text-xs text-muted-foreground">{label}</h3>
+      <p className="text-lg font-semibold">{value}</p>
+    </div>
+  );
+}
+
+function AboutEstimates({ details }: { details: TranscriptionCostDetails }) {
+  const oldest = oldestDay(details);
+  return (
+    <SettingsDisclosure
+      title="About these numbers"
+      description="Estimates made on this Mac, not an invoice."
+    >
+      <ul className="flex list-disc flex-col gap-1.5 py-3 pr-4 pl-8 text-xs text-muted-foreground prose-text marker:text-faint">
+        <li>
+          Only usage WakeNote recorded on this Mac counts. Check the provider's
+          billing page for the final charge.
+        </li>
+        <li>
+          Failed requests that left no record, and other apps, are not included.
+          A meeting counts on the day it was last saved.
+        </li>
+        <li>
+          A request without a price is not free. The price per audio hour
+          appears only when every request of a model has one.
+        </li>
+        <li>
+          Soniox bills by tokens. Its reference rates are hourly equivalents
+          from soniox.com/pricing, checked on November 21, 2026, and the real
+          charge can differ.
+        </li>
+        <li>
+          Days follow this Mac's time zone, and weeks start on Monday. The first
+          and last week or month can be partial.
+        </li>
+        <li>
+          {plural(details.entries.length, "record")} saved, up to{" "}
+          {details.entry_limit.toLocaleString()}
+          {oldest
+            ? `. The oldest is from ${formatCostRange(oldest, oldest)}`
+            : ""}
+          .
+        </li>
+      </ul>
+    </SettingsDisclosure>
   );
 }
