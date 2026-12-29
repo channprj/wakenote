@@ -1,6 +1,7 @@
 import { EyeOffIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { ListVisibilityMode } from "./ListVisibilityToolbar";
+
+export type ListVisibilityMode = "visible" | "hidden";
 
 /**
  * Switches a list between its normal items and the ones hidden from it. It

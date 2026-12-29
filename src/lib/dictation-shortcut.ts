@@ -9,41 +9,6 @@ export interface DictationShortcutKeyEvent {
   metaKey: boolean;
 }
 
-const LETTER_KEY_CODES = Array.from(
-  { length: 26 },
-  (_, index) => `Key${String.fromCharCode(65 + index)}`,
-);
-const DIGIT_KEY_CODES = Array.from(
-  { length: 10 },
-  (_, index) => `Digit${index}`,
-);
-const FUNCTION_KEY_CODES = Array.from(
-  { length: 24 },
-  (_, index) => `F${index + 1}`,
-);
-const NAMED_KEY_CODES = [
-  "Space",
-  "Enter",
-  "Tab",
-  "Backspace",
-  "Delete",
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "Home",
-  "End",
-  "PageUp",
-  "PageDown",
-] as const;
-
-export const SUPPORTED_DICTATION_KEY_CODES = [
-  ...LETTER_KEY_CODES,
-  ...DIGIT_KEY_CODES,
-  ...FUNCTION_KEY_CODES,
-  ...NAMED_KEY_CODES,
-] as const;
-
 const MODIFIER_ALIASES: Readonly<
   Record<string, "ctrl" | "alt" | "shift" | "cmd">
 > = {

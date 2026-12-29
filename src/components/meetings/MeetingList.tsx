@@ -17,8 +17,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { HiddenToggle } from "@/components/HiddenToggle";
-import type { ListVisibilityMode } from "@/components/ListVisibilityToolbar";
+import {
+  HiddenToggle,
+  type ListVisibilityMode,
+} from "@/components/HiddenToggle";
 import { Page } from "@/components/shell/Page";
 import { Button } from "@/components/ui/button";
 import {

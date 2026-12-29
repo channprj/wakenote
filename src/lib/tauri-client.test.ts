@@ -3,7 +3,6 @@ import { defaultLevelSnapshot, mockSnapshot } from "./app-state";
 import {
   chooseSaveRoot,
   revealSaveFolder,
-  cancelCurrentOperation,
   cancelActivityJob,
   cancelModelDownload,
   cancelCurrentTranscription,
@@ -297,10 +296,9 @@ describe("tauri live capture client", () => {
       expect(saved[flag], `${flag} after save`).toBe(true);
 
       await remove();
-      expect(
-        (await loadSnapshot())[flag],
-        `${flag} after second delete`,
-      ).toBe(false);
+      expect((await loadSnapshot())[flag], `${flag} after second delete`).toBe(
+        false,
+      );
     }
   });
 
@@ -377,9 +375,9 @@ describe("tauri live capture client", () => {
     const started = await startLlmReport(request("summary"));
     expect(started.model).toBe("chat-model");
     await vi.runAllTimersAsync();
-    await expect(
-      startLlmReport(request("detailed_report")),
-    ).rejects.toThrow("OpenRouter API key is not configured");
+    await expect(startLlmReport(request("detailed_report"))).rejects.toThrow(
+      "OpenRouter API key is not configured",
+    );
 
     await deleteChatEndpoint();
     await expect(retryLlmReport(started.run_id)).rejects.toThrow(
@@ -596,46 +594,31 @@ describe("tauri live capture client", () => {
     await deleteModel("whisper-small");
   });
 
-  it("cancels active browser fallback model downloads from either cancel action", async () => {
+  it("cancels an active browser fallback model download", async () => {
     const current = await loadSnapshot();
     const targetModelId =
       current.settings.selected_model === "whisper-small"
         ? "whisper-medium"
         : "whisper-small";
-    const cases = [
-      {
-        label: "cancelModelDownload",
-        cancel: (modelId: string) => cancelModelDownload(modelId),
-      },
-      {
-        label: "cancelCurrentOperation",
-        cancel: () => cancelCurrentOperation(),
-      },
-    ];
+    await deleteModel(targetModelId);
+    const downloading = await downloadModel(targetModelId);
+    expect(
+      downloading.models.find((model) => model.id === targetModelId),
+    ).toMatchObject({
+      status: "downloading",
+      download_progress: 0,
+      download_error: null,
+    });
 
-    for (const { label, cancel } of cases) {
-      await deleteModel(targetModelId);
-      const downloading = await downloadModel(targetModelId);
-      expect(
-        downloading.models.find((model) => model.id === targetModelId),
-        `${label} before cancel`,
-      ).toMatchObject({
-        status: "downloading",
-        download_progress: 0,
-        download_error: null,
-      });
+    const cancelled = await cancelModelDownload(targetModelId);
 
-      const cancelled = await cancel(targetModelId);
-
-      expect(
-        cancelled.models.find((model) => model.id === targetModelId),
-        `${label} after cancel`,
-      ).toMatchObject({
-        status: "error",
-        download_progress: 0,
-        download_error: "cancelled by user",
-      });
-    }
+    expect(
+      cancelled.models.find((model) => model.id === targetModelId),
+    ).toMatchObject({
+      status: "error",
+      download_progress: 0,
+      download_error: "cancelled by user",
+    });
   });
 
   it("does not create cancelled errors for inactive browser fallback model downloads", async () => {
@@ -977,11 +960,6 @@ describe("tauri live capture client", () => {
         audioPath: "/tmp/imported/cancel-exact-running.wav",
         label: "cancelActivityJob",
         cancel: (id: number) => cancelActivityJob(id),
-      },
-      {
-        audioPath: "/tmp/imported/cancel-current-operation.wav",
-        label: "cancelCurrentOperation",
-        cancel: () => cancelCurrentOperation(),
       },
     ];
 

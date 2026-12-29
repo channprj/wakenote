@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { defaultSettings } from "@/lib/app-state";
 import {
-  addMicrophonePriority,
   confirmSaveRootDisabledReason,
   formatChunkDuration,
-  removeMicrophonePriority,
-  reorderMicrophonePriority,
 } from "./settings-helpers";
 
 describe("settings helpers", () => {
@@ -14,25 +11,16 @@ describe("settings helpers", () => {
     { id: "b", label: "Laptop", available: true, fallback: true },
   ];
 
-  it("adds, reorders, and removes microphone priorities without mutating input", () => {
-    const original = [{ id: "a", label: "Studio" }];
-    const added = addMicrophonePriority(original, devices[1]);
-    const reordered = reorderMicrophonePriority(added, 1, 0);
-
-    expect(original).toEqual([{ id: "a", label: "Studio" }]);
-    expect(added.map((item) => item.id)).toEqual(["a", "b"]);
-    expect(reordered.map((item) => item.id)).toEqual(["b", "a"]);
-    expect(removeMicrophonePriority(reordered, 1).map((item) => item.id)).toEqual(["b"]);
-    expect(removeMicrophonePriority([{ id: "a", label: "Studio" }], 0)).toEqual([
-      { id: "a", label: "Studio" },
-    ]);
-  });
-
   it("keeps the save-root reason exact", () => {
-    expect(confirmSaveRootDisabledReason({ ...defaultSettings(), save_root: "" })).toBe(
-      "Enter a save folder first",
-    );
-    expect(confirmSaveRootDisabledReason({ ...defaultSettings(), save_root: "/tmp" })).toBeNull();
+    expect(
+      confirmSaveRootDisabledReason({ ...defaultSettings(), save_root: "" }),
+    ).toBe("Enter a save folder first");
+    expect(
+      confirmSaveRootDisabledReason({
+        ...defaultSettings(),
+        save_root: "/tmp",
+      }),
+    ).toBeNull();
   });
 
   it("formats chunk durations compactly", () => {

@@ -3,7 +3,6 @@ import {
   ACTIVITY_WARNING_WINDOW_MS,
   activityAttentionAt,
   activityIssue,
-  activityIssueCounts,
   activityReason,
   countUnreadActivityOutcomes,
   isReprocessableActivityJob,
@@ -130,15 +129,6 @@ describe("activity attention", () => {
     expect(
       isReprocessableActivityJob({ ...cleanCompleted, audio_discarded: true }),
     ).toBe(false);
-    expect(
-      activityIssueCounts([
-        completedWarning,
-        job("failed", error(), { id: 3 }),
-      ]),
-    ).toEqual({
-      warning: 1,
-      error: 1,
-    });
   });
 
   it("leaves what the person cancelled or skipped out of attention", () => {

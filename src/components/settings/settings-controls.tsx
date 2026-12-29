@@ -222,23 +222,6 @@ export function SettingRow({
   );
 }
 
-export function SettingsCard(props: {
-  title: string;
-  description?: string;
-  children: ReactNode;
-}) {
-  return <SettingsGroup {...props} />;
-}
-
-export function SettingsGrid({
-  children,
-}: {
-  children: ReactNode;
-  maxColumns?: 1 | 2 | 3;
-}) {
-  return <SettingsStack>{children}</SettingsStack>;
-}
-
 export function SettingSwitch({
   label,
   description,

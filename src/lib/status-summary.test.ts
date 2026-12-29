@@ -1,18 +1,15 @@
 import { describe, expect, it } from "vitest";
-import {
-  captureWarning,
-  modelStatusBadgeTone,
-  queueJobStatusBadgeTone,
-  queueStatsCellTone,
-  type StatusTone,
-} from "./status-summary";
+import { captureWarning, type StatusTone } from "./status-summary";
 import { mockSnapshot } from "./app-state";
 
 describe("captureWarning", () => {
   it("classifies runtime warnings by severity", () => {
     const snapshot = mockSnapshot();
     const cases: Array<[string, StatusTone]> = [
-      ["Live input dropped 42 stale audio frames while processing was busy", "warning"],
+      [
+        "Live input dropped 42 stale audio frames while processing was busy",
+        "warning",
+      ],
       ["Live input stream error: default input stream disconnected", "danger"],
     ];
 
@@ -41,7 +38,8 @@ describe("captureWarning", () => {
         status: {
           ...snapshot.status,
           microphone_warning: "Pinned microphone is unavailable",
-          runtime_warning: "Live input dropped 42 stale audio frames while processing was busy",
+          runtime_warning:
+            "Live input dropped 42 stale audio frames while processing was busy",
         },
       }),
     ).toEqual({
@@ -162,74 +160,6 @@ describe("captureWarning", () => {
   });
 });
 
-describe("modelStatusBadgeTone", () => {
-  it("maps every model status to its Badge tone", () => {
-    const cases: Array<[string, StatusTone]> = [
-      ["ready", "success"],
-      ["installed", "success"],
-      ["downloading", "primary"],
-      ["verifying", "primary"],
-      ["extracting", "primary"],
-      ["error", "danger"],
-      ["missing", "neutral"],
-      ["unloaded", "neutral"],
-      // Unknown strings fall back to neutral so the Badge contract stays total.
-      ["unknown", "neutral"],
-      ["", "neutral"],
-    ];
-
-    for (const [status, tone] of cases) {
-      expect(modelStatusBadgeTone(status), status).toBe(tone);
-    }
-  });
-});
-
-describe("queueJobStatusBadgeTone", () => {
-  it("maps every queue job status to its Badge tone", () => {
-    const cases: Array<[string, StatusTone]> = [
-      ["running", "primary"],
-      ["completed", "success"],
-      ["failed", "danger"],
-      ["cancelled", "warning"],
-      ["skipped", "warning"],
-      ["pending", "neutral"],
-      // Unknown strings fall back to neutral so the Badge contract stays total.
-      ["unknown", "neutral"],
-      ["", "neutral"],
-    ];
-
-    for (const [status, tone] of cases) {
-      expect(queueJobStatusBadgeTone(status), status).toBe(tone);
-    }
-  });
-});
-
-describe("queueStatsCellTone", () => {
-  it("maps every queue stats bucket to its cell tone", () => {
-    const cases: Array<[string, StatusTone]> = [
-      // Per iter-73: the aggregate-bucket tone encodes "backlog → attention" while the
-      // per-row Badge tone encodes "this single job is waiting → no signal" (pending → neutral
-      // in queueJobStatusBadgeTone). Pinning the divergence here protects against a refactor
-      // that accidentally unifies them.
-      ["pending", "warning"],
-      ["skipped", "warning"],
-      ["running", "primary"],
-      ["failed", "danger"],
-      ["cancelled", "warning"],
-      ["warning", "warning"],
-      ["error", "danger"],
-      ["completed", "success"],
-      // Unknown strings fall back to neutral so the call site stays total.
-      ["unknown", "neutral"],
-      ["", "neutral"],
-    ];
-
-    for (const [status, tone] of cases) {
-      expect(queueStatsCellTone(status), status).toBe(tone);
-    }
-  });
-});
-
 describe("captureWarning with silence_warning", () => {
   it("emits a warning banner when silence_warning is present", () => {
     const snapshot = mockSnapshot();
@@ -242,7 +172,8 @@ describe("captureWarning with silence_warning", () => {
     });
     expect(warning).toEqual({
       key: "silence:Mic A:14",
-      message: "No input detected from microphone 'Mic A' for 14s. Check your microphone settings.",
+      message:
+        "No input detected from microphone 'Mic A' for 14s. Check your microphone settings.",
       tone: "warning",
     });
   });

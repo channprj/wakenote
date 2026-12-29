@@ -49,7 +49,6 @@ import type {
   SettingsPatch,
   TranscriptDay,
   TranscriptExportResult,
-  UploadedAudio,
   AudioWaveform,
   AppPermissions,
   PermissionDragTarget,
@@ -158,11 +157,14 @@ export interface TextTransformResult {
   target_language: AppSettings["transcription_language"] | null;
 }
 
-export async function transformText(requestId: string, request: {
-  kind: TextTransformResult["kind"];
-  text: string;
-  target_language: AppSettings["transcription_language"] | null;
-}): Promise<TextTransformResult> {
+export async function transformText(
+  requestId: string,
+  request: {
+    kind: TextTransformResult["kind"];
+    text: string;
+    target_language: AppSettings["transcription_language"] | null;
+  },
+): Promise<TextTransformResult> {
   if (!isTauriRuntime()) {
     throw new Error(
       request.kind === "dictation"
@@ -179,7 +181,8 @@ export async function cancelTextTransform(requestId: string): Promise<void> {
 
 /** Records a UI error in the diagnostic log; the backend drops it while logging is off. */
 export function logFrontendError(message: string): void {
-  if (isTauriRuntime()) void invoke("log_frontend_error", { message }).catch(() => {});
+  if (isTauriRuntime())
+    void invoke("log_frontend_error", { message }).catch(() => {});
 }
 
 function normalizeSubtitlePatch(
@@ -390,10 +393,6 @@ function queueFromJobs(jobs: QueueJob[]): QueueSnapshot {
 
 function isBrowserImportableAudioPath(audioPath: string) {
   return /\.(m4a|wav)$/i.test(audioPath);
-}
-
-function isBrowserUploadableAudioPath(audioPath: string) {
-  return /\.(mp3|m4a|wav)$/i.test(audioPath);
 }
 
 function isUsableBrowserModel(modelId: string, models: ModelDescriptor[]) {
@@ -626,13 +625,6 @@ export async function loadSnapshot(): Promise<AppSnapshot> {
   };
 }
 
-export async function loadDictionaryFileStatus(): Promise<DictionaryFileStatus> {
-  if (!isTauriRuntime()) {
-    return { ...browserSnapshot.dictionary_file_status };
-  }
-  return invoke<DictionaryFileStatus>("dictionary_file_status");
-}
-
 export async function openDictionaryFile(): Promise<AppSnapshot> {
   if (isTauriRuntime()) {
     await invoke("open_dictionary_file");
@@ -653,10 +645,6 @@ export async function loadPermissionSnapshot(): Promise<AppPermissions> {
   }
 
   return invoke<AppPermissions>("permission_snapshot");
-}
-
-export function loadPermissions(): Promise<AppPermissions> {
-  return loadPermissionSnapshot();
 }
 
 export async function loadRecentTranscripts(
@@ -1093,7 +1081,7 @@ function nextBrowserEndpoint(
       Boolean(endpoint.apiKey.trim()) ||
       Boolean(
         current?.api_key_configured &&
-          new URL(current.base_url).origin === url.origin,
+        new URL(current.base_url).origin === url.origin,
       ),
   };
 }
@@ -1711,75 +1699,12 @@ export async function requestMicrophonePermission(): Promise<AppSnapshot> {
   return loadSnapshot();
 }
 
-export async function requestAccessibilityPermission(): Promise<AppSnapshot> {
-  if (!isTauriRuntime()) {
-    browserSnapshot = {
-      ...browserSnapshot,
-      permissions: {
-        ...(browserSnapshot.permissions ?? defaultPermissions()),
-        accessibility: {
-          status: "granted",
-          label: "Allowed",
-          detail: "WakeNote can type Dictation results into the focused app.",
-          can_request: false,
-          can_open_settings: true,
-        },
-      },
-    };
-    return loadSnapshot();
-  }
-
-  await invoke<AppPermissions>("request_accessibility_permission");
-  return loadSnapshot();
-}
-
-export async function openAccessibilityPermissionSettings(): Promise<AppSnapshot> {
-  if (!isTauriRuntime()) {
-    return loadSnapshot();
-  }
-
-  await invoke("open_accessibility_permission_settings");
-  return loadSnapshot();
-}
-
 export async function openMicrophonePermissionSettings(): Promise<AppSnapshot> {
   if (!isTauriRuntime()) {
     return loadSnapshot();
   }
 
   await invoke("open_microphone_permission_settings");
-  return loadSnapshot();
-}
-
-export async function requestScreenRecordingPermission(): Promise<AppSnapshot> {
-  if (!isTauriRuntime()) {
-    browserSnapshot = {
-      ...browserSnapshot,
-      permissions: {
-        ...(browserSnapshot.permissions ?? defaultPermissions()),
-        screen_recording: {
-          status: "granted",
-          label: "Allowed",
-          detail:
-            "WakeNote can capture system audio (Google Meet, Zoom, YouTube).",
-          can_request: false,
-          can_open_settings: true,
-        },
-      },
-    };
-    return loadSnapshot();
-  }
-
-  await invoke<AppPermissions>("request_screen_recording_permission");
-  return loadSnapshot();
-}
-
-export async function openScreenRecordingSettings(): Promise<AppSnapshot> {
-  if (!isTauriRuntime()) {
-    return loadSnapshot();
-  }
-
-  await invoke("open_screen_recording_settings");
   return loadSnapshot();
 }
 
@@ -1920,61 +1845,6 @@ export async function loadSourceCaptureStatus(): Promise<SourceCaptureStatus> {
     };
   }
   return invoke<SourceCaptureStatus>("source_capture_status");
-}
-
-export function browserUploadedPathFromSource(
-  sourcePath: string,
-  saveRoot: string,
-  today = new Date(),
-): string {
-  const fileName = sourcePath.split("/").filter(Boolean).pop() ?? "audio.mp3";
-  const day = [
-    today.getFullYear(),
-    String(today.getMonth() + 1).padStart(2, "0"),
-    String(today.getDate()).padStart(2, "0"),
-  ].join("");
-  return `${saveRoot}/uploaded/${day}/${fileName}`;
-}
-
-export async function uploadAudioFile(
-  sourcePath: string,
-): Promise<UploadedAudio> {
-  if (!isTauriRuntime()) {
-    if (!isBrowserUploadableAudioPath(sourcePath)) {
-      throw new Error("only mp3, m4a, and wav audio files can be uploaded");
-    }
-    const settings = browserSnapshot.settings ?? defaultSettings();
-    return {
-      audio_path: browserUploadedPathFromSource(sourcePath, settings.save_root),
-      original_filename:
-        sourcePath.split("/").filter(Boolean).pop() ?? "audio.mp3",
-      stored_at: new Date().toISOString(),
-    };
-  }
-
-  return invoke<UploadedAudio>("upload_audio_file", { sourcePath });
-}
-
-export async function chooseUploadedAudioFile(): Promise<UploadedAudio | null> {
-  if (!isTauriRuntime()) {
-    return uploadAudioFile("/tmp/browser-upload/meeting.mp3");
-  }
-
-  const selected = await open({
-    multiple: false,
-    title: "Upload Audio",
-    filters: [
-      {
-        name: "Audio",
-        extensions: ["mp3", "m4a", "wav"],
-      },
-    ],
-  });
-  if (typeof selected !== "string") {
-    return null;
-  }
-
-  return uploadAudioFile(selected);
 }
 
 export async function loadAudioWaveform(
@@ -2128,36 +1998,6 @@ export async function markAllActivityRead(): Promise<AppSnapshot> {
   }
 
   await invoke<QueueSnapshot>("mark_all_activity_read");
-  return loadSnapshot();
-}
-
-export async function cancelCurrentOperation(): Promise<AppSnapshot> {
-  if (!isTauriRuntime()) {
-    const activeModel = browserSnapshot.models.find((model) =>
-      ["downloading", "verifying", "extracting"].includes(model.status),
-    );
-    if (activeModel) {
-      browserVerificationPreviousStatuses.delete(activeModel.id);
-      browserSnapshot = {
-        ...browserSnapshot,
-        models: browserSnapshot.models.map((model) =>
-          model.id === activeModel.id
-            ? {
-                ...model,
-                status: "error",
-                download_progress: model.download_progress ?? 0,
-                download_error: "cancelled by user",
-              }
-            : model,
-        ),
-      };
-      return browserSnapshot;
-    }
-
-    return cancelCurrentTranscription();
-  }
-
-  await invoke("cancel_current_operation");
   return loadSnapshot();
 }
 
@@ -2906,13 +2746,6 @@ export async function listMeetings(): Promise<MeetingSummary[]> {
     return [...browserMeetingDetails.values()].map(browserMeetingSummary);
   }
   return invoke<MeetingSummary[]>("list_meetings");
-}
-
-export async function listTranscriptionModels(): Promise<ModelDescriptor[]> {
-  if (!isTauriRuntime()) {
-    return settledBrowserModels(browserSnapshot.models ?? mockModels());
-  }
-  return invoke<ModelDescriptor[]>("list_models");
 }
 
 function browserManualMeetingRecordingStatus(): ManualMeetingRecordingStatus {

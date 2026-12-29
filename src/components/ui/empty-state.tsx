@@ -1,6 +1,5 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
 import {
   Empty,
   EmptyContent,
@@ -33,11 +32,7 @@ export function EmptyState({
   action?: ReactNode;
 } & Omit<React.ComponentProps<"div">, "children" | "title">) {
   return (
-    <Empty
-      data-slot="empty-state"
-      className={cn("empty-state", className)}
-      {...props}
-    >
+    <Empty data-slot="empty-state" className={className} {...props}>
       <EmptyHeader>
         {Icon ? (
           <EmptyMedia variant="icon">

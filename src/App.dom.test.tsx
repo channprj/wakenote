@@ -11,11 +11,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "./lib/app-state";
-import type {
-  AppSnapshot,
-  AppStatus,
-  LlmReportHistoryItem,
-} from "./lib/types";
+import type { AppSnapshot, AppStatus, LlmReportHistoryItem } from "./lib/types";
 
 const mocks = vi.hoisted(() => ({
   loadSnapshot: vi.fn<() => Promise<AppSnapshot>>(),
@@ -131,10 +127,9 @@ describe("settings persistence", () => {
     render(<App />);
     await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("tab", { name: "Integrations" }));
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Summary prompt" }),
-      { target: { value: "New summary" } },
-    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Summary prompt" }), {
+      target: { value: "New summary" },
+    });
     await user.click(
       screen.getByRole("button", { name: "Save Summary prompt" }),
     );
@@ -176,7 +171,9 @@ describe("settings persistence", () => {
     snapshot.settings.start_live_input_on_launch = false;
     // Keep background polling out of this explicit refresh race.
     snapshot.status.tray_state = "paused";
-    mocks.loadSnapshot.mockResolvedValue(snapshot).mockResolvedValueOnce(snapshot);
+    mocks.loadSnapshot
+      .mockResolvedValue(snapshot)
+      .mockResolvedValueOnce(snapshot);
     let finishRefresh!: (value: AppSnapshot) => void;
     mocks.loadSnapshot.mockImplementationOnce(
       () =>
@@ -199,10 +196,9 @@ describe("settings persistence", () => {
     expect(mocks.loadSnapshot).toHaveBeenCalledTimes(2);
     await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("tab", { name: "Integrations" }));
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Summary prompt" }),
-      { target: { value: "Saved prompt" } },
-    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Summary prompt" }), {
+      target: { value: "Saved prompt" },
+    });
     await user.click(
       screen.getByRole("button", { name: "Save Summary prompt" }),
     );
@@ -272,7 +268,9 @@ beforeEach(() => {
   mocks.loadDictationState.mockResolvedValue({ state: "idle", error: null });
   mocks.listen.mockResolvedValue(() => {});
   mocks.loadSnapshot.mockReset();
-  mocks.loadLiveStatus.mockReset().mockImplementation(async () => mockSnapshot().status);
+  mocks.loadLiveStatus
+    .mockReset()
+    .mockImplementation(async () => mockSnapshot().status);
   mocks.loadPermissionSnapshot.mockReset();
   mocks.saveSettingsPatch.mockReset();
   mocks.startLiveCapture.mockReset();
@@ -369,15 +367,22 @@ describe("dictation history navigation", () => {
     };
     mocks.loadSnapshot.mockResolvedValue(nativeSnapshot(true, null));
     mocks.loadRecentDictations.mockResolvedValue([dictation]);
-    mocks.loadTranscriptDays.mockResolvedValue([{ day: "2026-05-10", count: 2 }]);
+    mocks.loadTranscriptDays.mockResolvedValue([
+      { day: "2026-05-10", count: 2 },
+    ]);
     mocks.loadTranscriptsForDay.mockResolvedValue([dictation, microphone]);
     render(<App />);
     await user.click(await screen.findByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("tab", { name: "Dictation" }));
     await screen.findByRole("list", { name: "Recent dictations" });
-    await user.click(screen.getByRole("button", { name: "View all dictations" }));
+    await user.click(
+      screen.getByRole("button", { name: "View all dictations" }),
+    );
     await waitFor(() =>
-      expect(mocks.loadTranscriptsForDay).toHaveBeenCalledWith("2026-05-10", false),
+      expect(mocks.loadTranscriptsForDay).toHaveBeenCalledWith(
+        "2026-05-10",
+        false,
+      ),
     );
     expect(await screen.findByText(dictation.text)).toBeTruthy();
     expect(screen.queryByText(microphone.text)).toBeNull();
@@ -540,13 +545,16 @@ describe("transcript event privacy", () => {
       });
       const marker = "PRIVATE_TRANSCRIPT_SENTINEL";
       for (const eventName of eventNames) {
-        const payload = eventName === "text-transform-error" ? marker : {
-          source_key: "microphone",
-          source_label: "Microphone",
-          chunk_id: 1,
-          audio_path: "/tmp/fixture.wav",
-          text: marker,
-        };
+        const payload =
+          eventName === "text-transform-error"
+            ? marker
+            : {
+                source_key: "microphone",
+                source_label: "Microphone",
+                chunk_id: 1,
+                audio_path: "/tmp/fixture.wav",
+                text: marker,
+              };
         await act(async () => handlers.get(eventName)!({ payload }));
         expect(JSON.stringify(log.mock.calls), eventName).not.toContain(marker);
       }

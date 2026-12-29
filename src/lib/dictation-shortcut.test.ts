@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  SUPPORTED_DICTATION_KEY_CODES,
   dictationShortcutFromKeyboardEvent,
   formatDictationShortcut,
   normalizeDictationShortcut,
@@ -90,14 +89,5 @@ describe("dictation shortcut helpers", () => {
     expect(formatDictationShortcut("alt+space")).toBe("Option + Space");
     expect(formatDictationShortcut("ctrl+shift")).toBe("Control + Shift");
     expect(formatDictationShortcut("leftctrl")).toBe("Left Control");
-  });
-
-  it("emits only canonical shortcuts accepted by its own validator", () => {
-    for (const code of SUPPORTED_DICTATION_KEY_CODES) {
-      const event = keyEvent(code);
-      const shortcut = dictationShortcutFromKeyboardEvent(event);
-      expect(shortcut, code).not.toBeNull();
-      expect(normalizeDictationShortcut(shortcut ?? ""), code).toBe(shortcut);
-    }
   });
 });

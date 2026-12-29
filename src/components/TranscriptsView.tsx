@@ -60,8 +60,7 @@ import {
   isYearMonthDayLabel,
   weekStartFor,
 } from "./DatePagePicker";
-import { HiddenToggle } from "./HiddenToggle";
-import type { ListVisibilityMode } from "./ListVisibilityToolbar";
+import { HiddenToggle, type ListVisibilityMode } from "./HiddenToggle";
 import { FindField } from "./transcripts/FindField";
 import { TranscriptDayMenu } from "./transcripts/TranscriptDayMenu";
 import {

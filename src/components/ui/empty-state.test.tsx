@@ -45,10 +45,7 @@ describe("EmptyState", () => {
         label: "description and action omitted",
         element: <EmptyState title="Loading reports" />,
         present: ["Loading reports"],
-        absent: [
-          'data-slot="empty-description"',
-          'data-slot="empty-content"',
-        ],
+        absent: ['data-slot="empty-description"', 'data-slot="empty-content"'],
       },
     ];
 
@@ -75,8 +72,6 @@ describe("EmptyState", () => {
     );
 
     expect(markup).toContain("loading-spin");
-    expect(markup).toMatch(
-      /class="[^"]*\bempty-state\b[^"]*\btranscripts-empty\b/,
-    );
+    expect(markup).toContain("transcripts-empty");
   });
 });

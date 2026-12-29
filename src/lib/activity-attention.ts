@@ -224,22 +224,3 @@ export function countUnreadActivityOutcomes(jobs: QueueJob[]): number {
     (job) => job.is_read !== true && isActivityAttentionOutcome(job),
   ).length;
 }
-
-export function activityIssueCounts(jobs: QueueJob[]): {
-  warning: number;
-  error: number;
-} {
-  return jobs.reduce(
-    (counts, job) => {
-      if (!isActivityAttentionOutcome(job)) {
-        return counts;
-      }
-      const issue = activityIssue(job);
-      if (issue) {
-        counts[issue.severity] += 1;
-      }
-      return counts;
-    },
-    { warning: 0, error: 0 },
-  );
-}

@@ -24,7 +24,7 @@ import type {
   ModelDescriptor,
   TranscriptionLanguage,
 } from "@/lib/types";
-import type { ListVisibilityMode } from "./ListVisibilityToolbar";
+import type { ListVisibilityMode } from "./HiddenToggle";
 import { MeetingList } from "./meetings/MeetingList";
 import { MeetingReader } from "./meetings/MeetingReader";
 import {
