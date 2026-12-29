@@ -34,7 +34,7 @@ export const dictationEntries: readonly SettingEntry[] = [
     keywords: "공백",
   },
   {
-    label: "Enable shared dictionary",
+    label: "Enable shared Dictionary",
     keywords: "words vocabulary names 사전 단어",
   },
   {
