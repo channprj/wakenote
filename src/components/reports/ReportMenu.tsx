@@ -1,0 +1,91 @@
+import {
+  CalendarDaysIcon,
+  DownloadIcon,
+  EllipsisIcon,
+  EyeIcon,
+  EyeOffIcon,
+  RotateCcwIcon,
+} from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { IconButton } from "@/components/ui/icon-button";
+import {
+  isActiveLlmReportRun,
+  type ReportListEntry,
+} from "@/lib/llm-report-runs";
+import { formatDayRange, localDay, parseReportPeriod } from "@/lib/report-text";
+import type { ReportActions, RunBlockers } from "./actions";
+
+/** Everything else one can do with a report, in its row and in its reader. */
+export function ReportMenu({
+  entry,
+  hidden,
+  blockers,
+  actions,
+}: {
+  entry: ReportListEntry;
+  hidden: boolean;
+  blockers: RunBlockers;
+  actions: ReportActions;
+}) {
+  const { report, run, sourceRun } = entry;
+  const period = parseReportPeriod(report?.date_range ?? run?.date_range);
+  const blocked = blockers[entry.kind];
+  const canRunAgain = sourceRun && !isActiveLlmReportRun(sourceRun);
+  const sourceDay = actions.openSourceDay && period?.startDay;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton label="More actions">
+          <EllipsisIcon />
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        {report ? (
+          <DropdownMenuItem onSelect={() => void actions.download(report)}>
+            <DownloadIcon />
+            Download Markdown
+          </DropdownMenuItem>
+        ) : null}
+        {canRunAgain ? (
+          <DropdownMenuItem
+            disabled={blocked !== null}
+            className="items-start data-disabled:opacity-100"
+            onSelect={() => actions.runAgain(sourceRun.run_id)}
+          >
+            <RotateCcwIcon className="mt-0.5 group-data-disabled/dropdown-menu-item:opacity-50" />
+            <span className="min-w-0">
+              <span className="block group-data-disabled/dropdown-menu-item:opacity-50">
+                Run again
+              </span>
+              {blocked ? (
+                <span className="block text-xs text-muted-foreground">
+                  {blocked.reason}
+                </span>
+              ) : null}
+            </span>
+          </DropdownMenuItem>
+        ) : null}
+        {sourceDay ? (
+          <DropdownMenuItem onSelect={() => actions.openSourceDay?.(sourceDay)}>
+            <CalendarDaysIcon />
+            Open transcripts from{" "}
+            {formatDayRange(sourceDay, sourceDay, localDay(new Date()))}
+          </DropdownMenuItem>
+        ) : null}
+        {report || canRunAgain || sourceDay ? <DropdownMenuSeparator /> : null}
+        <DropdownMenuItem
+          onSelect={() => void actions.setHidden([entry], !hidden)}
+        >
+          {hidden ? <EyeIcon /> : <EyeOffIcon />}
+          {hidden ? "Restore to list" : "Hide from list"}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

@@ -1,764 +1,446 @@
 import {
-  AlertCircle,
-  Check,
-  CheckCircle2,
-  Copy,
-  Download,
-  Eye,
-  EyeOff,
-  FileText,
-  Loader2,
-  RefreshCw,
-  RotateCcw,
+  CircleAlertIcon,
+  EyeIcon,
+  EyeOffIcon,
+  FileTextIcon,
+  PlusIcon,
+  RefreshCwIcon,
   SearchIcon,
-  SparklesIcon,
 } from "lucide-react";
+import { useCallback, useMemo, useRef } from "react";
+import { HiddenToggle } from "@/components/HiddenToggle";
+import { Page } from "@/components/shell/Page";
 import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+} from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconButton } from "@/components/ui/icon-button";
+import { Input } from "@/components/ui/input";
+import { SelectionBar } from "@/components/ui/selection-bar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { dayLabel } from "@/lib/day-label";
 import {
   filterReportEntries,
+  isActiveLlmReportRun,
   type ReportListEntry,
-} from "../lib/llm-report-runs";
-import { formatLocalTimestamp } from "../lib/transcript-history";
-import type {
-  LlmReportHistoryDetail,
-  LlmReportKind,
-  LlmReportRunSnapshot,
-} from "../lib/types";
-import {
-  ListVisibilityToolbar,
-  type ListVisibilityMode,
-} from "./ListVisibilityToolbar";
-import { Alert, AlertDescription, AlertTitle } from "./ui/alert";
-import { Button } from "./ui/button";
-import { Checkbox } from "./ui/checkbox";
-import { EmptyState } from "./ui/empty-state";
-import { Input } from "./ui/input";
-import { MarkdownDocument } from "./ui/markdown";
-import { StatusBadge } from "./ui/status-badge";
-import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
-import {
-  progressStageLabels,
-  ReportRunDetail,
-  runStatusLabels,
-} from "./ReportRunDetail";
+} from "@/lib/llm-report-runs";
+import { localDay } from "@/lib/report-text";
+import type { LlmReportKind } from "@/lib/types";
+import type { ReportActions, RunBlockers } from "./reports/actions";
+import { ReportRow, type ReportRowProps } from "./reports/ReportRow";
+import { useEscape } from "./reports/use-escape";
+import type { ReportTitles } from "./reports/use-report-titles";
 
-type ReportFilter = "all" | LlmReportKind;
+/** What the list shows. It outlives the list while a report is open. */
+export interface ReportListState {
+  mode: "visible" | "hidden";
+  kind: "all" | LlmReportKind;
+  query: string;
+  selectedKeys: ReadonlySet<string>;
+}
+
+export const INITIAL_LIST_STATE: ReportListState = {
+  mode: "visible",
+  kind: "all",
+  query: "",
+  selectedKeys: new Set(),
+};
+
+const KINDS = [
+  { value: "all", label: "All" },
+  { value: "summary", label: "Summaries" },
+  { value: "detailed_report", label: "Detailed reports" },
+] as const;
+
+/** Matches the title as well, which only the report's own text holds. */
+function matches(entry: ReportListEntry, title: string, query: string) {
+  const lower = title.toLowerCase();
+  const rest = query
+    .trim()
+    .split(/\s+/)
+    .filter((term) => !lower.includes(term.toLowerCase()));
+  return filterReportEntries([entry], rest.join(" ")).length > 0;
+}
 
 export function ReportHistoryView({
-  entries,
-  selectedKey,
-  detail,
+  visibleEntries,
+  hiddenEntries,
+  titles,
+  state,
+  onStateChange,
   loading,
-  detailLoading,
-  downloadingId,
-  actionPendingRunId,
+  refreshing,
   error,
-  onSelect,
+  cancellingRunId,
+  blockers,
+  actions,
+  bodyRef,
   onRefresh,
-  onDownload,
-  onCancel,
-  onRetry,
-  visibilityMode = "visible",
-  visibleCount,
-  hiddenCount = 0,
-  visibilityMutating = false,
-  visibilityStatus = "",
-  onVisibilityModeChange,
-  onSetEntriesHidden,
   onNewReport,
 }: {
-  entries: readonly ReportListEntry[];
-  selectedKey: string | null;
-  detail: LlmReportHistoryDetail | null;
+  visibleEntries: readonly ReportListEntry[];
+  hiddenEntries: readonly ReportListEntry[];
+  titles: ReportTitles;
+  state: ReportListState;
+  onStateChange: (
+    update: (current: ReportListState) => ReportListState,
+  ) => void;
+  /** Nothing has loaded yet. Later refreshes keep the list in place. */
   loading: boolean;
-  detailLoading: boolean;
-  downloadingId: string | null;
-  actionPendingRunId: string | null;
+  refreshing: boolean;
   error: string | null;
-  onSelect: (entryKey: string) => void;
+  cancellingRunId: string | null;
+  blockers: RunBlockers;
+  actions: ReportActions;
+  bodyRef: React.Ref<HTMLDivElement>;
   onRefresh: () => void;
-  onDownload: (reportId: string, fileName: string) => void;
-  onCancel: (runId: string) => void;
-  onRetry: (runId: string) => void;
-  visibilityMode?: ListVisibilityMode;
-  visibleCount?: number;
-  hiddenCount?: number;
-  visibilityMutating?: boolean;
-  visibilityStatus?: string;
-  onVisibilityModeChange?: (mode: ListVisibilityMode) => void;
-  onSetEntriesHidden?: (
-    entries: readonly ReportListEntry[],
-    hidden: boolean,
-  ) => boolean | Promise<boolean>;
-  /** Opens the report composer. Absent when generation is unavailable. */
-  onNewReport?: () => void;
+  onNewReport: () => void;
 }) {
-  const [filter, setFilter] = useState<ReportFilter>("all");
-  const [query, setQuery] = useState("");
-  const [selectedVisibilityKeys, setSelectedVisibilityKeys] =
-    useState<Set<string>>(new Set());
-  const kindEntries = useMemo(
+  const { mode, kind, query, selectedKeys } = state;
+  const hidden = mode === "hidden";
+  const entries = hidden ? hiddenEntries : visibleEntries;
+  const today = localDay(new Date());
+
+  const shown = useMemo(
     () =>
       entries.filter(
-        (entry) => filter === "all" || entry.kind === filter,
+        (entry) =>
+          (kind === "all" || entry.kind === kind) &&
+          matches(entry, ownTitle(entry, titles) ?? "", query),
       ),
-    [entries, filter],
+    [entries, kind, query, titles],
   );
-  const filteredEntries = useMemo(
-    () => filterReportEntries(kindEntries, query),
-    [kindEntries, query],
-  );
-  // Scoped to the filtered list so a row hidden by the kind filter or the search
-  // query cannot leave its report open in the detail pane.
-  const selectedEntry =
-    filteredEntries.find((entry) => entry.key === selectedKey) ?? null;
-  const filteredDetail =
-    detail && selectedEntry?.report?.report_id === detail.item.report_id
-      ? detail
-      : null;
-  const selectedVisibilityEntries = useMemo(
-    () =>
-      filteredEntries.filter((entry) =>
-        selectedVisibilityKeys.has(entry.key),
-      ),
-    [filteredEntries, selectedVisibilityKeys],
+  const { active, days } = useMemo(() => groupEntries(shown), [shown]);
+  const selected = useMemo(
+    () => shown.filter((entry) => selectedKeys.has(entry.key)),
+    [shown, selectedKeys],
   );
 
-  useEffect(() => {
-    const availableKeys = new Set<string>(
-      filteredEntries.map((entry) => entry.key),
-    );
-    setSelectedVisibilityKeys((current) => {
-      const next = new Set(
-        [...current].filter((key) => availableKeys.has(key)),
-      );
-      return next.size === current.size ? current : next;
-    });
-  }, [filteredEntries, visibilityMode]);
+  const patch = useCallback(
+    (next: Partial<ReportListState>) =>
+      onStateChange((current) => ({ ...current, ...next })),
+    [onStateChange],
+  );
+  const clearSelection = () => patch({ selectedKeys: new Set() });
+  useEscape(selected.length > 0, clearSelection);
 
-  const clearVisibilitySelection = useCallback(() => {
-    setSelectedVisibilityKeys(new Set());
-  }, []);
-
-  const applyEntryVisibility = useCallback(
-    async (targets: readonly ReportListEntry[]) => {
-      if (!onSetEntriesHidden || targets.length === 0) {
-        return false;
-      }
-      const succeeded = await onSetEntriesHidden(
-        targets,
-        visibilityMode === "visible",
-      );
-      if (succeeded) {
-        clearVisibilitySelection();
-      }
-      return succeeded;
+  const orderRef = useRef<string[]>([]);
+  orderRef.current = [...active, ...days.flatMap((day) => day.entries)].map(
+    (entry) => entry.key,
+  );
+  const anchorRef = useRef<string | null>(null);
+  const toggle = useCallback(
+    (key: string, extend: boolean) => {
+      const order = orderRef.current;
+      const anchor = anchorRef.current;
+      const from = extend && anchor ? order.indexOf(anchor) : -1;
+      const to = order.indexOf(key);
+      const range =
+        from < 0
+          ? [key]
+          : order.slice(Math.min(from, to), Math.max(from, to) + 1);
+      anchorRef.current = key;
+      onStateChange((current) => {
+        const next = new Set(current.selectedKeys);
+        const add = !next.has(key);
+        for (const item of range) add ? next.add(item) : next.delete(item);
+        return { ...current, selectedKeys: next };
+      });
     },
-    [
-      clearVisibilitySelection,
-      onSetEntriesHidden,
-      visibilityMode,
-    ],
+    [onStateChange],
   );
 
-  function changeFilter(value: string) {
-    const nextFilter = value as ReportFilter;
-    setFilter(nextFilter);
-    if (
-      nextFilter !== "all" &&
-      selectedEntry?.kind !== nextFilter
-    ) {
-      const firstMatch = entries.find(
-        (entry) => entry.kind === nextFilter,
-      );
-      if (firstMatch) onSelect(firstMatch.key);
-    }
-  }
+  const empty = !loading && visibleEntries.length + hiddenEntries.length === 0;
+  const rowProps = (entry: ReportListEntry): ReportRowProps => ({
+    entry,
+    title: ownTitle(entry, titles),
+    today,
+    hidden,
+    selected: selectedKeys.has(entry.key),
+    selecting: selected.length > 0,
+    cancelling:
+      cancellingRunId !== null && entry.run?.run_id === cancellingRunId,
+    blockers,
+    actions,
+    onToggle: toggle,
+  });
 
   return (
-    <div className="report-history">
-      <div className="report-history__toolbar">
-        <Tabs value={filter} onValueChange={changeFilter}>
-          <TabsList
-            aria-label="Report type filter"
-            className="report-history__filters"
-            variant="line"
-          >
-            {([
-              ["all", "All"],
-              ["summary", "Summaries"],
-              ["detailed_report", "Detailed reports"],
-            ] as const).map(([value, label]) => (
-              <TabsTrigger key={value} value={value}>
-                {label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <div className="report-history__search">
-          <SearchIcon aria-hidden="true" />
-          <Input
-            aria-label="Filter reports"
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Filter by name, model, or date"
-            type="search"
-            value={query}
-          />
-        </div>
-
-        <div className="report-history__toolbar-actions">
-          <Button
-            aria-label="Refresh report history"
-            disabled={loading}
-            onClick={onRefresh}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            <RefreshCw
-              data-icon="inline-start"
-              className={loading ? "loading-spin" : undefined}
+    <Page
+      slot="reports"
+      title="Reports"
+      bodyRef={bodyRef}
+      actions={
+        <>
+          <IconButton label="Refresh" disabled={refreshing} onClick={onRefresh}>
+            <RefreshCwIcon
+              className={refreshing ? "animate-spin" : undefined}
             />
-            Refresh
-          </Button>
-          {onNewReport ? (
-            <Button onClick={onNewReport} size="sm" type="button">
-              <SparklesIcon data-icon="inline-start" />
+          </IconButton>
+          {empty ? null : (
+            <Button type="button" size="sm" onClick={onNewReport}>
+              <PlusIcon data-icon="inline-start" />
               New report
             </Button>
-          ) : null}
-        </div>
-      </div>
-
-      <ListVisibilityToolbar
-        mode={visibilityMode}
-        visibleCount={
-          visibleCount ??
-          (visibilityMode === "visible" ? entries.length : 0)
-        }
-        hiddenCount={
-          visibilityMode === "hidden"
-            ? Math.max(hiddenCount, entries.length)
-            : hiddenCount
-        }
-        selectedCount={selectedVisibilityEntries.length}
-        totalInMode={filteredEntries.length}
-        mutating={visibilityMutating}
-        statusMessage={visibilityStatus}
-        onModeChange={(mode) => {
-          clearVisibilitySelection();
-          onVisibilityModeChange?.(mode);
-        }}
-        onSelectAll={() =>
-          setSelectedVisibilityKeys(
-            new Set(filteredEntries.map((entry) => entry.key)),
-          )
-        }
-        onClearSelection={clearVisibilitySelection}
-        onApplySelection={() =>
-          void applyEntryVisibility(selectedVisibilityEntries)
-        }
-      />
-
+          )}
+        </>
+      }
+      toolbar={
+        empty ? null : (
+          <div className="flex items-center gap-2">
+            <Tabs
+              value={kind}
+              onValueChange={(value) =>
+                patch({ kind: value as ReportListState["kind"] })
+              }
+            >
+              <TabsList aria-label="Report type">
+                {KINDS.map(({ value, label }) => (
+                  <TabsTrigger key={value} value={value}>
+                    {label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+            <div className="ml-auto flex min-w-0 items-center gap-2">
+              <HiddenToggle
+                mode={mode}
+                hiddenCount={hiddenEntries.length}
+                onModeChange={(next) =>
+                  patch({ mode: next, selectedKeys: new Set() })
+                }
+              />
+              <div className="relative w-56 min-w-0">
+                <SearchIcon
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  type="search"
+                  aria-label="Find reports"
+                  placeholder="Find reports"
+                  title="Title, date, model, or file name"
+                  className="pl-8"
+                  value={query}
+                  onChange={(event) => patch({ query: event.target.value })}
+                />
+              </div>
+            </div>
+          </div>
+        )
+      }
+      floating={
+        selected.length > 0 ? (
+          <SelectionBar count={selected.length} onClear={clearSelection}>
+            {selected.length < shown.length ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  patch({
+                    selectedKeys: new Set(shown.map((entry) => entry.key)),
+                  })
+                }
+              >
+                Select all
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() =>
+                void actions.setHidden(selected, !hidden).then((done) => {
+                  if (done) clearSelection();
+                })
+              }
+            >
+              {hidden ? (
+                <EyeIcon data-icon="inline-start" />
+              ) : (
+                <EyeOffIcon data-icon="inline-start" />
+              )}
+              {hidden ? "Restore to list" : "Hide from list"}
+            </Button>
+          </SelectionBar>
+        ) : null
+      }
+    >
       {error ? (
-        <Alert variant="destructive" className="report-history__error">
-          <AlertCircle />
-          <AlertTitle>Reports unavailable</AlertTitle>
+        <Alert variant="destructive" className="mb-4">
+          <CircleAlertIcon />
+          <AlertTitle>The report list could not be loaded</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
+          <AlertAction>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={refreshing}
+              onClick={onRefresh}
+            >
+              Try again
+            </Button>
+          </AlertAction>
         </Alert>
       ) : null}
 
-      <div className="report-history__layout">
-        <aside aria-label="Generated reports" className="report-history__list">
-          {loading && entries.length === 0 ? (
-            <EmptyState
-              icon={Loader2}
-              iconClassName="loading-spin"
-              title="Loading reports"
-            />
-          ) : filteredEntries.length === 0 ? (
-            query.trim() && kindEntries.length > 0 ? (
-              <EmptyState
-                icon={SearchIcon}
-                title="No reports match this filter"
-                description={`Nothing here matches “${query.trim()}”.`}
-                action={
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setQuery("")}
-                  >
-                    Clear filter
-                  </Button>
-                }
-              />
-            ) : visibilityMode === "hidden" ? (
-              <EmptyState
-                icon={EyeOff}
-                title="No hidden reports · Files remain on disk"
-                description="Hiding a report only removes it from this list. Nothing is deleted from disk."
-              />
-            ) : (
-              <EmptyState
-                icon={FileText}
-                title={
-                  filter === "all"
-                    ? "No reports yet"
-                    : `No ${reportKindLabel(filter).toLowerCase()} yet`
-                }
-                description="Reports are written from your captured transcripts. Pick the captures you want covered, then generate a summary or a detailed report."
-                action={
-                  onNewReport ? (
-                    <Button type="button" size="sm" onClick={onNewReport}>
-                      <SparklesIcon data-icon="inline-start" />
-                      New report
-                    </Button>
-                  ) : undefined
-                }
-              />
-            )
-          ) : (
-            filteredEntries.map((entry) => (
-              <ReportEntryRow
-                entry={entry}
-                key={entry.key}
-                selected={selectedKey === entry.key}
-                visibilitySelected={selectedVisibilityKeys.has(
-                  entry.key,
-                )}
-                visibilityMode={visibilityMode}
-                visibilityMutating={visibilityMutating}
-                onSelect={onSelect}
-                onVisibilitySelectionChange={(key, selected) =>
-                  setSelectedVisibilityKeys((current) => {
-                    const next = new Set(current);
-                    if (selected) {
-                      next.add(key);
-                    } else {
-                      next.delete(key);
-                    }
-                    return next;
-                  })
-                }
-                onSetHidden={(target) =>
-                  void applyEntryVisibility([target])
-                }
-              />
-            ))
-          )}
-        </aside>
-
-        <section
-          data-slot="report-detail"
-          aria-label="Report detail"
-          className="report-history__detail"
-        >
-          {selectedEntry?.run ? (
-            <ReportRunDetail
-              actionPending={
-                actionPendingRunId === selectedEntry.run.run_id
-              }
-              run={selectedEntry.run}
-              onCancel={onCancel}
-              onRetry={onRetry}
-            />
-          ) : detailLoading ? (
-            <EmptyState
-              icon={Loader2}
-              iconClassName="loading-spin"
-              title="Loading report"
-            />
-          ) : filteredDetail && selectedEntry?.report ? (
-            <ReportDetail
-              actionPending={
-                selectedEntry.sourceRun?.run_id === actionPendingRunId
-              }
-              detail={filteredDetail}
-              downloading={
-                downloadingId === filteredDetail.item.report_id
-              }
-              sourceRun={selectedEntry.sourceRun}
-              onDownload={onDownload}
-              onRetry={onRetry}
-            />
-          ) : (
-            <EmptyState
-              icon={FileText}
-              title="Select a report"
-              description={
-                filteredEntries.length > 0
-                  ? "Choose a report from the list to read it here."
-                  : "Generated reports open here as a readable document."
-              }
-            />
-          )}
-        </section>
-      </div>
-    </div>
+      {loading ? (
+        <ListSkeleton />
+      ) : shown.length === 0 ? (
+        error && empty ? null : (
+          <EmptyList
+            state={state}
+            onShowAll={() => patch({ query: "", kind: "all" })}
+            onNewReport={empty ? onNewReport : null}
+          />
+        )
+      ) : (
+        <div className="flex flex-col gap-6">
+          {active.length > 0 ? (
+            <ReportGroup title="In progress" detail={null}>
+              {active.map((entry) => (
+                <ReportRow key={entry.key} {...rowProps(entry)} />
+              ))}
+            </ReportGroup>
+          ) : null}
+          {days.map((day) => (
+            <ReportGroup key={day.day} {...dayLabel(day.day, today)}>
+              {day.entries.map((entry) => (
+                <ReportRow key={entry.key} {...rowProps(entry)} />
+              ))}
+            </ReportGroup>
+          ))}
+        </div>
+      )}
+    </Page>
   );
 }
 
-function ReportEntryRow({
-  entry,
-  selected,
-  visibilitySelected,
-  visibilityMode,
-  visibilityMutating,
-  onSelect,
-  onVisibilitySelectionChange,
-  onSetHidden,
+function ownTitle(entry: ReportListEntry, titles: ReportTitles) {
+  return entry.report ? (titles.get(entry.report.report_path) ?? null) : null;
+}
+
+function groupEntries(entries: readonly ReportListEntry[]) {
+  const active: ReportListEntry[] = [];
+  const byDay = new Map<string, ReportListEntry[]>();
+  // Runs are stamped in UTC and reports in local time, so compare instants.
+  const newestFirst = [...entries].sort(
+    (left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt),
+  );
+  for (const entry of newestFirst) {
+    if (entry.run && isActiveLlmReportRun(entry.run)) {
+      active.push(entry);
+      continue;
+    }
+    const day = localDay(new Date(entry.createdAt));
+    const list = byDay.get(day);
+    if (list) list.push(entry);
+    else byDay.set(day, [entry]);
+  }
+  return {
+    active,
+    days: [...byDay].map(([day, dayEntries]) => ({ day, entries: dayEntries })),
+  };
+}
+
+function ReportGroup({
+  title,
+  detail,
+  children,
 }: {
-  entry: ReportListEntry;
-  selected: boolean;
-  visibilitySelected: boolean;
-  visibilityMode: ListVisibilityMode;
-  visibilityMutating: boolean;
-  onSelect: (entryKey: string) => void;
-  onVisibilitySelectionChange: (
-    entryKey: string,
-    selected: boolean,
-  ) => void;
-  onSetHidden: (entry: ReportListEntry) => void;
+  title: string;
+  detail: string | null;
+  children: React.ReactNode;
 }) {
-  const run = entry.run;
-  const report = entry.report;
-  const kindLabel = reportKindLabel(entry.kind);
-  const rowLabel =
-    entry.kind === "summary" ? "Summary report" : "Detailed report";
   return (
-    <div
-      data-slot="report-row"
-      data-kind={run ? "run" : "report"}
-      data-status={run?.status}
-      aria-current={selected ? "true" : undefined}
-      className="report-history__row"
-      data-selected={selected}
-    >
-      <Checkbox
-        checked={visibilitySelected}
-        disabled={visibilityMutating}
-        aria-label={`Select ${rowLabel}`}
-        onCheckedChange={(checked) =>
-          onVisibilitySelectionChange(
-            entry.key,
-            checked === true,
-          )
+    <section aria-label={title}>
+      <h2 className="mb-1 flex items-baseline gap-2 text-sm font-semibold">
+        {title}
+        {detail ? (
+          <span className="text-xs font-normal text-muted-foreground">
+            {detail}
+          </span>
+        ) : null}
+      </h2>
+      <ul>{children}</ul>
+    </section>
+  );
+}
+
+function EmptyList({
+  state: { mode, kind, query },
+  onShowAll,
+  onNewReport,
+}: {
+  state: ReportListState;
+  onShowAll: () => void;
+  onNewReport: (() => void) | null;
+}) {
+  if (query.trim() || kind !== "all") {
+    const kindName = kind === "summary" ? "summaries" : "detailed reports";
+    return (
+      <EmptyState
+        icon={query.trim() ? SearchIcon : FileTextIcon}
+        title={
+          query.trim()
+            ? `Nothing matches “${query.trim()}”`
+            : `No ${kindName} here`
+        }
+        description={
+          query.trim()
+            ? "Try a word from the title, a date, or a model name."
+            : undefined
+        }
+        action={
+          <Button type="button" size="sm" variant="outline" onClick={onShowAll}>
+            Show all reports
+          </Button>
         }
       />
-      <button
-        type="button"
-        className="report-history__row-select"
-        onClick={() => onSelect(entry.key)}
-      >
-        <span className="report-history__row-icon">
-          {run &&
-          ["queued", "running", "stopping"].includes(run.status) ? (
-            <Loader2 className="loading-spin" />
-          ) : (
-            <FileText />
-          )}
-        </span>
-        <span className="report-history__row-main">
-          <strong>{kindLabel}</strong>
-          <small>
-            {formatLocalTimestamp(entry.createdAt) ||
-              entry.createdAt}
-          </small>
-          <span>{run?.message ?? report?.file_name}</span>
-        </span>
-        <span className="report-history__row-usage">
-          {run ? (
-            <>
-              <StatusBadge tone={runStatusTone(run)}>
-                {runStatusLabels[run.status]}
-              </StatusBadge>
-              <small>
-                {run.stage
-                  ? progressStageLabels[run.stage]
-                  : "Waiting"}
-                {run.iteration > 0
-                  ? ` · ${run.iteration}/${run.max_iterations}`
-                  : ""}
-              </small>
-            </>
-          ) : (
-            <>
-              {report?.usage?.total_tokens == null
-                ? "Tokens unavailable"
-                : `${formatTokens(report.usage.total_tokens)} tokens`}
-              <small>{formatCost(report?.usage?.cost ?? null)}</small>
-            </>
-          )}
-        </span>
-      </button>
-      <Button
-        type="button"
-        size="icon-sm"
-        variant="ghost"
-        disabled={visibilityMutating}
-        aria-label={`${visibilityMode === "visible" ? "Hide" : "Restore"} ${rowLabel}`}
-        onClick={() => onSetHidden(entry)}
-      >
-        {visibilityMode === "visible" ? (
-          <EyeOff aria-hidden="true" />
-        ) : (
-          <Eye aria-hidden="true" />
-        )}
-      </Button>
-    </div>
-  );
-}
-
-function runStatusTone(
-  run: LlmReportRunSnapshot,
-): "neutral" | "primary" | "warning" | "danger" | "success" {
-  switch (run.status) {
-    case "running":
-      return "primary";
-    case "stopping":
-    case "cancelled":
-      return "warning";
-    case "failed":
-      return "danger";
-    case "completed":
-      return "success";
-    default:
-      return "neutral";
+    );
   }
-}
-
-function ReportDetail({
-  detail,
-  downloading,
-  actionPending,
-  sourceRun,
-  onDownload,
-  onRetry,
-}: {
-  detail: LlmReportHistoryDetail;
-  downloading: boolean;
-  actionPending: boolean;
-  sourceRun: LlmReportRunSnapshot | null;
-  onDownload: (reportId: string, fileName: string) => void;
-  onRetry: (runId: string) => void;
-}) {
-  const { item } = detail;
-  const [copied, setCopied] = useState(false);
-
-  // Reports get pasted into chat and email far more often than they get saved,
-  // so copying the Markdown is a first-class action next to Download.
-  const copy = useCallback(() => {
-    void (async () => {
-      try {
-        await navigator.clipboard.writeText(detail.content);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1500);
-      } catch {
-        // Clipboard unavailable — the button simply does not confirm.
-      }
-    })();
-  }, [detail.content]);
-
-  return (
-    <>
-      <header className="report-history__detail-header">
-        <div>
-          <div className="report-history__badges">
-            <StatusBadge
-              tone={item.kind === "summary" ? "neutral" : "primary"}
-            >
-              {reportKindLabel(item.kind)}
-            </StatusBadge>
-            {item.legacy ? (
-              <StatusBadge tone="warning">Legacy report</StatusBadge>
-            ) : null}
-            {item.success_criteria_met === true ? (
-              <StatusBadge tone="success">
-                <CheckCircle2 data-icon="inline-start" /> Success criteria met
-              </StatusBadge>
-            ) : item.success_criteria_met === false ? (
-              <StatusBadge tone="warning">
-                <AlertCircle data-icon="inline-start" /> Maximum iterations
-                reached
-              </StatusBadge>
-            ) : null}
-          </div>
-          <h3>{item.file_name}</h3>
-          <span>
-            {formatLocalTimestamp(item.created_at) || item.created_at}
-          </span>
-        </div>
-        <div className="report-history__detail-actions">
-          <Button
-            aria-label="Copy report Markdown"
-            onClick={copy}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            {copied ? (
-              <Check data-icon="inline-start" />
-            ) : (
-              <Copy data-icon="inline-start" />
-            )}
-            {copied ? "Copied" : "Copy"}
-          </Button>
-          {sourceRun ? (
-            <Button
-              aria-label="Run report again"
-              disabled={actionPending}
-              onClick={() => onRetry(sourceRun.run_id)}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              {actionPending ? (
-                <Loader2
-                  data-icon="inline-start"
-                  className="loading-spin"
-                />
-              ) : (
-                <RotateCcw data-icon="inline-start" />
-              )}
-              Run again
-            </Button>
-          ) : null}
-          <Button
-            disabled={downloading}
-            onClick={() => onDownload(item.report_id, item.file_name)}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            {downloading ? (
-              <Loader2
-                data-icon="inline-start"
-                className="loading-spin"
-              />
-            ) : (
-              <Download data-icon="inline-start" />
-            )}
-            Download Markdown
-          </Button>
-        </div>
-      </header>
-
-      <dl className="report-history__metadata">
-        <Metadata
-          label="Model"
-          value={item.model ?? "Not recorded"}
-          title={item.model ?? undefined}
-        />
-        <Metadata
-          label="Iterations"
-          value={
-            item.iterations_used == null || item.max_iterations == null
-              ? "Not recorded"
-              : `${item.iterations_used} of ${item.max_iterations}`
-          }
-        />
-        <Metadata
-          label="Transcripts"
-          value={
-            item.selected_count == null
-              ? "Not recorded"
-              : formatTokens(item.selected_count)
-          }
-        />
-        <Metadata
-          label="Date range"
-          value={item.date_range ?? "Not recorded"}
-        />
-      </dl>
-
-      <div className="report-history__usage" aria-label="LLM usage">
-        <UsageValue
-          label="Input tokens"
-          value={item.usage?.prompt_tokens ?? null}
-        />
-        <UsageValue
-          label="Output tokens"
-          value={item.usage?.completion_tokens ?? null}
-        />
-        <UsageValue
-          label="Total tokens"
-          value={item.usage?.total_tokens ?? null}
-        />
-        <div>
-          <span>Provider cost</span>
-          <strong>{formatCost(item.usage?.cost ?? null)}</strong>
-          <small>
-            {item.usage
-              ? `${item.usage.request_count} API requests`
-              : "Not recorded"}
-          </small>
-        </div>
-      </div>
-
-      {item.quality_feedback ? (
-        <div className="report-history__feedback">
-          <span>Quality feedback</span>
-          <p>{item.quality_feedback}</p>
-        </div>
-      ) : null}
-
-      <MarkdownDocument
-        className="report-history__content"
-        content={detail.content}
+  if (mode === "hidden") {
+    return (
+      <EmptyState
+        icon={EyeOffIcon}
+        title="No hidden reports"
+        description="Hiding a report only takes it off this list. The file stays on disk."
       />
-    </>
+    );
+  }
+  return (
+    <EmptyState
+      icon={FileTextIcon}
+      title={onNewReport ? "No reports yet" : "Every report is hidden"}
+      description="Turn a day of transcripts into a short summary or a detailed report."
+      action={
+        onNewReport ? (
+          <Button type="button" size="sm" onClick={onNewReport}>
+            <PlusIcon data-icon="inline-start" />
+            New report
+          </Button>
+        ) : undefined
+      }
+    />
   );
 }
 
-function Metadata({
-  label,
-  value,
-  title,
-}: {
-  label: string;
-  value: string;
-  title?: string;
-}) {
+function ListSkeleton() {
   return (
-    <div>
-      <dt>{label}</dt>
-      <dd title={title}>{value}</dd>
+    <div role="status" aria-label="Loading reports" className="grid gap-5 pt-1">
+      {[0, 1, 2, 3].map((row) => (
+        <div key={row} className="grid gap-2">
+          <Skeleton className="h-3.5 w-2/5" />
+          <Skeleton className="h-3 w-1/4" />
+        </div>
+      ))}
     </div>
   );
-}
-
-function UsageValue({
-  label,
-  value,
-}: {
-  label: string;
-  value: number | null;
-}) {
-  return (
-    <div>
-      <span>{label}</span>
-      <strong>
-        {value == null ? "Not recorded" : formatTokens(value)}
-      </strong>
-    </div>
-  );
-}
-
-function reportKindLabel(kind: LlmReportKind): string {
-  return kind === "summary" ? "Summary" : "Detailed report";
-}
-
-function formatTokens(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
-
-function formatCost(value: number | null): string {
-  if (value == null) return "Not recorded";
-  return `${value.toFixed(value < 0.01 ? 6 : 4)} credits`;
 }

@@ -1,8 +1,16 @@
-import { Page } from "@/components/shell/Page";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLlmReportRuns } from "../hooks/use-llm-report-runs";
-import { useListVisibility } from "../hooks/use-list-visibility";
 import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { toast } from "sonner";
+import { useListVisibility } from "../hooks/use-list-visibility";
+import { useLlmReportRuns } from "../hooks/use-llm-report-runs";
+import {
+  isListVisibilityTargetHidden,
   projectListItems,
   reportListVisibilityTarget,
 } from "../lib/list-visibility";
@@ -14,56 +22,51 @@ import {
   cancelLlmReport,
   downloadLlmReport,
   listLlmReportHistory,
-  loadLlmReportHistoryDetail,
-  loadTranscriptDays,
-  loadTranscriptsForDay,
   retryLlmReport,
-  startLlmReport,
 } from "../lib/tauri-client";
 import type { TextRoute } from "../lib/text-route";
-import type {
-  LlmReportHistoryDetail,
-  LlmReportHistoryItem,
-  LlmReportKind,
-  LlmReportRunSnapshot,
-  TranscriptDay,
-} from "../lib/types";
+import type { LlmReportHistoryItem, LlmReportKind } from "../lib/types";
+import { INITIAL_LIST_STATE, ReportHistoryView } from "./ReportHistoryView";
+import {
+  type ReportActions,
+  type RunBlockers,
+  runBlocker,
+} from "./reports/actions";
 import { ReportComposer } from "./reports/ReportComposer";
-import { ReportHistoryView } from "./ReportHistoryView";
+import { ReportReader } from "./reports/ReportReader";
+import { ReportRunView } from "./reports/ReportRunView";
+import { errorMessage, useReportComposer } from "./reports/use-report-composer";
+import { useReportTitles } from "./reports/use-report-titles";
 
-interface ReportHistorySelection {
-  selectedKey: string | null;
-  detailReloadRevision: number;
-}
+const HIDDEN_TOAST = "reports-hidden";
 
-export function reportSelectionAfterRefresh(
-  current: ReportHistorySelection,
+/**
+ * The open report. A run that has finished is found again as the report it
+ * wrote, so its screen turns into the report.
+ */
+export function findOpenEntry(
   entries: readonly ReportListEntry[],
-): ReportHistorySelection {
-  let selectedKey = current.selectedKey;
-  if (selectedKey && !entries.some((entry) => entry.key === selectedKey)) {
-    const selectedRunId = selectedKey.startsWith("run:")
-      ? selectedKey.slice("run:".length)
-      : null;
-    selectedKey = selectedRunId
-      ? (entries.find((entry) => entry.sourceRun?.run_id === selectedRunId)
-          ?.key ?? null)
-      : null;
-  }
-  return {
-    selectedKey: selectedKey ?? entries[0]?.key ?? null,
-    detailReloadRevision: current.detailReloadRevision + 1,
-  };
+  key: string | null,
+): ReportListEntry | null {
+  if (!key) return null;
+  return (
+    entries.find((entry) => entry.key === key) ??
+    entries.find((entry) => `run:${entry.sourceRun?.run_id}` === key) ??
+    null
+  );
 }
 
 export function ReportHistoryPanel({
   routes,
   maxIterations,
   onOpenIntegrationSettings,
+  onOpenSourceDay,
 }: {
   routes: Record<LlmReportKind, TextRoute>;
   maxIterations: number;
-  onOpenIntegrationSettings?: () => void;
+  onOpenIntegrationSettings: () => void;
+  /** Shows the transcripts a report was written from. */
+  onOpenSourceDay?: (day: string) => void;
 }) {
   const {
     runs,
@@ -72,269 +75,290 @@ export function ReportHistoryPanel({
     error: runsError,
     refresh: refreshRuns,
   } = useLlmReportRuns();
-  const [composerOpen, setComposerOpen] = useState(false);
-  const [days, setDays] = useState<TranscriptDay[]>([]);
-  const [daysLoading, setDaysLoading] = useState(false);
-  const [daysError, setDaysError] = useState<string | null>(null);
-  const [composerError, setComposerError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [items, setItems] = useState<LlmReportHistoryItem[]>([]);
-  const [selection, setSelection] = useState<ReportHistorySelection>({
-    selectedKey: null,
-    detailReloadRevision: 0,
-  });
-  const [detail, setDetail] = useState<LlmReportHistoryDetail | null>(null);
-  const [historyLoading, setHistoryLoading] = useState(true);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [actionPendingRunId, setActionPendingRunId] = useState<string | null>(
-    null,
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [visibilityMode, setVisibilityMode] = useState<"visible" | "hidden">(
-    "visible",
-  );
   const visibility = useListVisibility();
-  const completedRevisions = useRef(new Map<string, number>());
+  const [items, setItems] = useState<LlmReportHistoryItem[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const [listState, setListState] = useState(INITIAL_LIST_STATE);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [pendingRunId, setPendingRunId] = useState<string | null>(null);
+  const titles = useReportTitles(items);
 
-  const allEntries = useMemo(
+  if (!ready && !historyLoading && !runsLoading && !visibility.loading) {
+    setReady(true);
+  }
+
+  const entries = useMemo(
     () => combineReportEntries(runs, items),
     [items, runs],
   );
-  const projectedEntries = useMemo(
+  const projected = useMemo(
     () =>
-      projectListItems(
-        allEntries,
-        visibility.state,
-        reportListVisibilityTarget,
-      ),
-    [allEntries, visibility.state],
+      projectListItems(entries, visibility.state, reportListVisibilityTarget),
+    [entries, visibility.state],
   );
-  const entries =
-    visibilityMode === "visible"
-      ? projectedEntries.visible
-      : projectedEntries.hidden;
+  const openEntry = findOpenEntry(entries, openKey);
 
+  const historyRequest = useRef(0);
   const refreshHistory = useCallback(async () => {
+    const request = ++historyRequest.current;
     setHistoryLoading(true);
-    setError(null);
+    setHistoryError(null);
     try {
-      const nextItems = await listLlmReportHistory();
-      setItems(nextItems);
-      if (nextItems.length === 0) {
-        setDetail(null);
-      }
+      const next = await listLlmReportHistory();
+      if (request === historyRequest.current) setItems(next);
     } catch (caught) {
-      setError(errorMessage(caught));
+      if (request === historyRequest.current) {
+        setHistoryError(errorMessage(caught));
+      }
     } finally {
-      setHistoryLoading(false);
+      if (request === historyRequest.current) setHistoryLoading(false);
     }
   }, []);
-
-  const refresh = useCallback(async () => {
-    await Promise.all([refreshHistory(), refreshRuns()]);
-  }, [refreshHistory, refreshRuns]);
-
   useEffect(() => {
     void refreshHistory();
   }, [refreshHistory]);
 
-  useEffect(() => {
-    setSelection((current) => {
-      if (
-        current.selectedKey &&
-        entries.some((entry) => entry.key === current.selectedKey)
-      ) {
-        return current;
-      }
-      return reportSelectionAfterRefresh(current, entries);
-    });
-  }, [entries]);
-
-  useEffect(() => {
-    let shouldRefresh = false;
-    for (const run of runs) {
-      if (run.status !== "completed" || !run.report_id) {
-        continue;
-      }
-      const handledRevision = completedRevisions.current.get(run.run_id);
-      if (handledRevision === undefined || run.revision > handledRevision) {
-        completedRevisions.current.set(run.run_id, run.revision);
-        shouldRefresh = true;
-      }
-    }
-    if (shouldRefresh) {
-      void refreshHistory();
-    }
+  // A finished run has written a report the list does not hold yet. Loading
+  // starts before paint, so its screen never calls the file missing meanwhile.
+  const finishedRuns = useRef(new Set<string>());
+  useLayoutEffect(() => {
+    const finished = runs.filter(
+      (run) =>
+        run.status === "completed" &&
+        run.report_id &&
+        !finishedRuns.current.has(run.run_id),
+    );
+    if (finished.length === 0) return;
+    for (const run of finished) finishedRuns.current.add(run.run_id);
+    void refreshHistory();
   }, [refreshHistory, runs]);
 
-  const selectedReportId = selection.selectedKey?.startsWith("report:")
-    ? selection.selectedKey.slice("report:".length)
-    : null;
-
   useEffect(() => {
-    if (!selectedReportId) {
-      setDetail(null);
-      setDetailLoading(false);
+    if (!visibility.error) return;
+    toast.error("Hidden reports could not be updated", {
+      description: visibility.error,
+    });
+  }, [visibility.error]);
+  // Undo acts on this screen's list, so the offer ends with the screen.
+  useEffect(() => () => void toast.dismiss(HIDDEN_TOAST), []);
+
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const place = useRef({ key: "", scrollTop: 0 });
+  const readerKey = openEntry?.key ?? null;
+  const open = useCallback((key: string) => {
+    if (bodyRef.current) {
+      place.current = { key, scrollTop: bodyRef.current.scrollTop };
+    }
+    setOpenKey(key);
+  }, []);
+  const back = useCallback(() => setOpenKey(null), []);
+  useLayoutEffect(() => {
+    if (readerKey) {
+      place.current.key = readerKey;
       return;
     }
-    let cancelled = false;
-    setDetailLoading(true);
-    setError(null);
-    void loadLlmReportHistoryDetail(selectedReportId)
-      .then((nextDetail) => {
-        if (!cancelled) setDetail(nextDetail);
-      })
-      .catch((caught) => {
-        if (!cancelled) setError(errorMessage(caught));
-      })
-      .finally(() => {
-        if (!cancelled) setDetailLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedReportId, selection.detailReloadRevision]);
+    const body = bodyRef.current;
+    if (!body || !place.current.key) return;
+    body.scrollTop = place.current.scrollTop;
+    [...body.querySelectorAll<HTMLElement>('[data-slot="report-row"]')]
+      .find((row) => row.dataset.key === place.current.key)
+      ?.querySelector<HTMLElement>('[data-slot="report-open"]')
+      ?.focus({ preventScroll: true });
+  }, [readerKey]);
 
-  const download = useCallback(async (reportId: string, fileName: string) => {
-    setDownloadingId(reportId);
-    setError(null);
-    try {
-      await downloadLlmReport(reportId, fileName);
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setDownloadingId(null);
-    }
-  }, []);
-
-  const cancel = useCallback(async (runId: string) => {
-    setActionPendingRunId(runId);
-    setError(null);
-    try {
-      await cancelLlmReport(runId);
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setActionPendingRunId(null);
-    }
-  }, []);
-
-  const openComposer = useCallback(() => {
-    setComposerError(null);
-    setComposerOpen(true);
-    setDaysLoading(true);
-    setDaysError(null);
-    void loadTranscriptDays()
-      .then(setDays)
-      .catch((caught) => setDaysError(errorMessage(caught)))
-      .finally(() => setDaysLoading(false));
-  }, []);
-
-  // The backend takes the transcripts themselves, not a date range, so the
-  // selected days are expanded here before the run starts.
-  const generate = useCallback(
-    async (kind: LlmReportKind, selectedDays: readonly string[]) => {
-      setSubmitting(true);
-      setComposerError(null);
-      try {
-        const perDay = await Promise.all(
-          selectedDays.map((day) => loadTranscriptsForDay(day)),
-        );
-        const transcripts = perDay.flat();
-        if (transcripts.length === 0) {
-          setComposerError(
-            "Those days no longer contain any captures. Reload and pick again.",
-          );
-          return;
-        }
-        const started = await startLlmReport({ kind, transcripts });
-        setComposerOpen(false);
-        setSelection((current) => ({
-          selectedKey: `run:${started.run_id}`,
-          detailReloadRevision: current.detailReloadRevision,
-        }));
-      } catch (caught) {
-        setComposerError(errorMessage(caught));
-      } finally {
-        setSubmitting(false);
-      }
+  const openStartedRun = useCallback(
+    (runId: string) => {
+      open(`run:${runId}`);
+      // The new run is listed at the top.
+      place.current.scrollTop = 0;
+      void refreshRuns();
     },
-    [],
+    [open, refreshRuns],
+  );
+  const composer = useReportComposer(openStartedRun);
+
+  const { setTargetsHidden } = visibility;
+  const openIntegrationsRef = useRef(onOpenIntegrationSettings);
+  const openSourceDayRef = useRef(onOpenSourceDay);
+  useEffect(() => {
+    openIntegrationsRef.current = onOpenIntegrationSettings;
+    openSourceDayRef.current = onOpenSourceDay;
+  });
+  const canOpenSourceDay = onOpenSourceDay !== undefined;
+
+  const actions = useMemo<ReportActions>(() => {
+    const withRun = async (
+      runId: string,
+      failure: string,
+      work: () => Promise<void>,
+    ) => {
+      setPendingRunId(runId);
+      try {
+        await work();
+      } catch (caught) {
+        toast.error(failure, { description: errorMessage(caught) });
+      } finally {
+        setPendingRunId(null);
+      }
+    };
+    return {
+      open,
+      cancel: (runId) =>
+        void withRun(runId, "The report could not be cancelled", async () => {
+          await cancelLlmReport(runId);
+        }),
+      runAgain: (runId) =>
+        void withRun(runId, "The report could not run again", async () => {
+          openStartedRun((await retryLlmReport(runId)).run_id);
+        }),
+      download: async (report) => {
+        try {
+          const path = await downloadLlmReport(
+            report.report_id,
+            report.file_name,
+          );
+          if (path) toast.success("Report saved", { description: path });
+        } catch (caught) {
+          toast.error("The report could not be saved", {
+            description: errorMessage(caught),
+          });
+        }
+      },
+      setHidden: async (selected, hidden) => {
+        const targets = selected.map(reportListVisibilityTarget);
+        const done = await setTargetsHidden(targets, hidden);
+        if (!done) return false;
+        const what =
+          targets.length === 1 ? "Report" : `${targets.length} reports`;
+        toast(hidden ? `${what} hidden` : `${what} restored`, {
+          id: HIDDEN_TOAST,
+          description: hidden ? "The file stays on disk." : undefined,
+          action: {
+            label: "Undo",
+            onClick: () => void setTargetsHidden(targets, !hidden),
+          },
+        });
+        return true;
+      },
+      openIntegrations: () => openIntegrationsRef.current(),
+      openSourceDay: canOpenSourceDay
+        ? (day) => openSourceDayRef.current?.(day)
+        : undefined,
+    };
+  }, [open, openStartedRun, setTargetsHidden, canOpenSourceDay]);
+
+  const summaryBlocked = routes.summary.blockedReason;
+  const detailedBlocked = routes.detailed_report.blockedReason;
+  const hasActiveRun = activeRun !== null;
+  const blockers = useMemo(
+    () => ({
+      summary: runBlocker(summaryBlocked, hasActiveRun),
+      detailed_report: runBlocker(detailedBlocked, hasActiveRun),
+    }),
+    [summaryBlocked, detailedBlocked, hasActiveRun],
   );
 
-  const retry = useCallback(async (runId: string) => {
-    setActionPendingRunId(runId);
-    setError(null);
-    try {
-      const nextRun = await retryLlmReport(runId);
-      setSelection((current) => ({
-        selectedKey: `run:${nextRun.run_id}`,
-        detailReloadRevision: current.detailReloadRevision,
-      }));
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setActionPendingRunId(null);
-    }
-  }, []);
-
   return (
-    <Page slot="reports" title="Reports">
-      <>
-        <ReportComposer
-          days={days}
-          daysError={daysError}
-          daysLoading={daysLoading}
-          error={composerError}
-          hasActiveRun={Boolean(activeRun)}
-          maxIterations={maxIterations}
-          routes={routes}
-          onGenerate={(kind, selectedDays) => void generate(kind, selectedDays)}
-          onOpenChange={setComposerOpen}
-          onOpenIntegrationSettings={onOpenIntegrationSettings}
-          open={composerOpen}
-          submitting={submitting}
+    <>
+      {openEntry ? (
+        <OpenReport
+          key={openEntry.key}
+          entry={openEntry}
+          hidden={isListVisibilityTargetHidden(
+            visibility.state,
+            reportListVisibilityTarget(openEntry),
+          )}
+          opening={historyLoading}
+          pending={
+            pendingRunId !== null &&
+            pendingRunId === openEntry.sourceRun?.run_id
+          }
+          blockers={blockers}
+          actions={actions}
+          onBack={back}
         />
+      ) : (
         <ReportHistoryView
-          actionPendingRunId={actionPendingRunId}
-          detail={detail}
-          detailLoading={detailLoading}
-          downloadingId={downloadingId}
-          entries={entries}
-          error={error ?? runsError ?? visibility.error}
-          loading={historyLoading || runsLoading}
-          selectedKey={selection.selectedKey}
-          visibilityMode={visibilityMode}
-          visibleCount={projectedEntries.visible.length}
-          hiddenCount={projectedEntries.hidden.length}
-          visibilityMutating={visibility.loading || visibility.mutating}
-          visibilityStatus={visibility.announcement}
-          onCancel={(runId) => void cancel(runId)}
-          onDownload={(reportId, fileName) => void download(reportId, fileName)}
-          onRefresh={() => void refresh()}
-          onRetry={(runId) => void retry(runId)}
-          onNewReport={openComposer}
-          onVisibilityModeChange={setVisibilityMode}
-          onSetEntriesHidden={(selectedEntries, hidden) =>
-            visibility.setTargetsHidden(
-              selectedEntries.map(reportListVisibilityTarget),
-              hidden,
-            )
-          }
-          onSelect={(selectedKey) =>
-            setSelection((current) =>
-              current.selectedKey === selectedKey
-                ? current
-                : { ...current, selectedKey },
-            )
-          }
+          visibleEntries={projected.visible}
+          hiddenEntries={projected.hidden}
+          titles={titles}
+          state={listState}
+          onStateChange={setListState}
+          loading={!ready}
+          refreshing={historyLoading || runsLoading}
+          error={historyError ?? runsError}
+          cancellingRunId={pendingRunId}
+          blockers={blockers}
+          actions={actions}
+          bodyRef={bodyRef}
+          onRefresh={() => void Promise.all([refreshHistory(), refreshRuns()])}
+          onNewReport={composer.show}
         />
-      </>
-    </Page>
+      )}
+      <ReportComposer
+        open={composer.open}
+        onOpenChange={composer.setOpen}
+        days={composer.days}
+        daysLoading={composer.daysLoading}
+        daysError={composer.daysError}
+        onReloadDays={() => void composer.reloadDays()}
+        routes={routes}
+        maxIterations={maxIterations}
+        hasActiveRun={hasActiveRun}
+        submitting={composer.submitting}
+        error={composer.error}
+        onGenerate={(kind, days) => void composer.generate(kind, days)}
+        onOpenIntegrationSettings={onOpenIntegrationSettings}
+      />
+    </>
   );
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+function OpenReport({
+  entry,
+  opening,
+  pending,
+  actions,
+  onBack,
+  ...shared
+}: {
+  entry: ReportListEntry;
+  hidden: boolean;
+  /** The list is still fetching the report a finished run wrote. */
+  opening: boolean;
+  pending: boolean;
+  blockers: RunBlockers;
+  actions: ReportActions;
+  onBack: () => void;
+}) {
+  const readerActions = useMemo<ReportActions>(
+    () => ({
+      ...actions,
+      setHidden: async (entries, hidden) => {
+        const done = await actions.setHidden(entries, hidden);
+        if (done) onBack();
+        return done;
+      },
+    }),
+    [actions, onBack],
+  );
+  return entry.report ? (
+    <ReportReader
+      entry={entry}
+      actions={readerActions}
+      onBack={onBack}
+      {...shared}
+    />
+  ) : (
+    <ReportRunView
+      entry={entry}
+      opening={opening && entry.run.status === "completed"}
+      pending={pending}
+      actions={readerActions}
+      onBack={onBack}
+      {...shared}
+    />
+  );
 }

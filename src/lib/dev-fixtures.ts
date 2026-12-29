@@ -267,6 +267,43 @@ WakeNote의 값은 캡처 → 트랜스크립트 → 요약/상세 보고서 →
 `;
 }
 
+/** Shaped like the default prompts ask: sections only, no title of its own. */
+function weeklySummaryBody(from: Date, to: Date): string {
+  return `# Summary
+
+**대상 기간** ${formatDay(from)} ~ ${formatDay(to)}
+
+## One-line summary
+
+The team agreed to ship search before the next release, because old recordings cannot be found today.
+
+## Key points
+
+- Customers record a meeting, then read **only the summary**. Few open the full transcript.
+- Scrolling slows down past 2,000 transcripts; \`content-visibility\` fixed most of it.
+  - The upper limit has not been measured.
+  - A 10,000-item test is planned.
+- 검색이 없어 날짜를 정확히 기억해야만 예전 녹음을 찾을 수 있다.
+
+## Decisions
+
+| Decision | Reason | Owner | Due | Follow-up |
+| --- | --- | --- | --- | --- |
+| Ship transcript search first | Old recordings cannot be found without the exact date | Heechan | Friday | Measure how often people search in the first week |
+| Keep both report kinds | They match how customers read | Jihoon | Done | None |
+
+## Action items
+
+- [x] Share the performance results
+- [ ] Draft the search screen
+- [ ] 10,000건 기준 스크롤 성능 측정
+
+## Open questions
+
+> Should search cover dictation as well as meetings?
+`;
+}
+
 function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
@@ -329,6 +366,9 @@ function fixtureReports(now: Date): LlmReportHistoryDetail[] {
   const detailedCreated = shiftDays(now, 1);
   detailedCreated.setHours(15, 2, 38, 0);
 
+  const weeklyCreated = shiftDays(now, 1);
+  weeklyCreated.setHours(11, 48, 5, 0);
+
   return [
     {
       item: {
@@ -372,6 +412,27 @@ function fixtureReports(now: Date): LlmReportHistoryDetail[] {
       },
       content: detailedReportBody(shiftDays(now, 2), shiftDays(now, 1)),
     },
+    {
+      item: {
+        report_id: "fixture-summary-week",
+        kind: "summary",
+        created_at: weeklyCreated.toISOString(),
+        file_name: `${dayFolder(weeklyCreated)}-weekly-summary.md`,
+        report_path: `${saveRoot}/reports/${dayFolder(weeklyCreated)}-weekly-summary.md`,
+        model: fixtureModel,
+        iterations_used: 3,
+        max_iterations: 3,
+        success_criteria_met: false,
+        completion_reason: "max_iterations_reached",
+        quality_feedback:
+          "The due date for the search screen is not stated in the transcripts and should be marked as uncertain.",
+        selected_count: 4,
+        date_range: `${formatDay(shiftDays(now, 3))} ~ ${formatDay(shiftDays(now, 2))}`,
+        usage: usage(9_760, 2_480, 6),
+        legacy: false,
+      },
+      content: weeklySummaryBody(shiftDays(now, 3), shiftDays(now, 2)),
+    },
   ];
 }
 
@@ -389,7 +450,7 @@ function fixtureRuns(
   failed.setHours(19, 41, 6, 0);
 
   const completedRuns = reports.map((report) => ({
-    run_id: `fixture-run-${report.item.report_id}`,
+    run_id: completedRunId(report),
     parent_run_id: null,
     revision: 4,
     status: "completed" as const,
@@ -404,7 +465,21 @@ function fixtureRuns(
     message: "Success criteria met",
     detail: report.item.quality_feedback,
     error: null,
-    progress: [],
+    progress: [
+      progressEvent(completedRunId(report), "preparing", "Preparing transcript context", 0, 3),
+      progressEvent(completedRunId(report), "generating", "Drafting report", 1, 3),
+      progressEvent(completedRunId(report), "evaluating", "Checking success criteria", 1, 3),
+      progressEvent(
+        completedRunId(report),
+        report.item.completion_reason === "max_iterations_reached"
+          ? "max_iterations_reached"
+          : "completed",
+        "Report saved",
+        report.item.iterations_used ?? 1,
+        3,
+        report.item.quality_feedback ?? undefined,
+      ),
+    ],
     model: fixtureModel,
     selected_count: report.item.selected_count ?? 0,
     date_range: report.item.date_range ?? "",
@@ -492,6 +567,10 @@ function fixtureRuns(
   };
 
   return [inFlight, ...completedRuns, failedRun];
+}
+
+function completedRunId(report: LlmReportHistoryDetail): string {
+  return `fixture-run-${report.item.report_id}`;
 }
 
 function progressEvent(

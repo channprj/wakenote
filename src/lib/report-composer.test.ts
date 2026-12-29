@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   REPORT_KINDS,
-  canGenerateReport,
   defaultSelectedDays,
   describeReportScope,
+  periodPresets,
   reportComposerBlockedReason,
-  reportKindLabel,
-  selectedCaptureCount,
-  selectedDateRange,
+  selectedTranscriptCount,
   sortDaysDescending,
   toggleDaySelection,
 } from "./report-composer";
@@ -20,13 +18,12 @@ const days: TranscriptDay[] = [
 ];
 
 function gate(
-  overrides: Partial<Parameters<typeof canGenerateReport>[0]> = {},
-): Parameters<typeof canGenerateReport>[0] {
+  overrides: Partial<Parameters<typeof reportComposerBlockedReason>[0]> = {},
+): Parameters<typeof reportComposerBlockedReason>[0] {
   return {
     providerBlockedReason: null,
     hasActiveRun: false,
-    selectedCaptureCount: 4,
-    submitting: false,
+    selectedTranscriptCount: 4,
     ...overrides,
   };
 }
@@ -37,14 +34,12 @@ describe("report kinds", () => {
       "summary",
       "detailed_report",
     ]);
-    expect(reportKindLabel("summary")).toBe("Summary");
-    expect(reportKindLabel("detailed_report")).toBe("Detailed report");
 
     // A detailed report warns that it costs more.
     const detailed = REPORT_KINDS.find(
       (entry) => entry.kind === "detailed_report",
     );
-    expect(detailed?.description).toMatch(/costs more/);
+    expect(detailed?.description).toMatch(/costs more/i);
   });
 });
 
@@ -61,7 +56,7 @@ describe("sortDaysDescending", () => {
   });
 });
 
-describe("selectedCaptureCount", () => {
+describe("selectedTranscriptCount", () => {
   it("sums capture counts of selected days only", () => {
     const cases: Array<[string[], number]> = [
       [["2026-07-27", "2026-07-23"], 6],
@@ -72,40 +67,77 @@ describe("selectedCaptureCount", () => {
     ];
 
     for (const [selection, expected] of cases) {
-      expect(selectedCaptureCount(days, new Set(selection)), selection.join(",")).toBe(expected);
-    }
-  });
-});
-
-describe("selectedDateRange", () => {
-  it("spans the selected days or returns null", () => {
-    const cases: Array<[string[], ReturnType<typeof selectedDateRange>]> = [
-      // Earliest and latest selected day.
-      [["2026-07-27", "2026-07-23", "2026-07-25"], { start: "2026-07-23", end: "2026-07-27" }],
-      // A single day collapses into an equal start and end.
-      [["2026-07-27"], { start: "2026-07-27", end: "2026-07-27" }],
-      // No selection.
-      [[], null],
-    ];
-
-    for (const [selection, expected] of cases) {
-      expect(selectedDateRange(new Set(selection)), selection.join(",")).toEqual(expected);
+      expect(
+        selectedTranscriptCount(days, new Set(selection)),
+        selection.join(","),
+      ).toBe(expected);
     }
   });
 });
 
 describe("describeReportScope", () => {
   it("describes the report scope for each selection shape", () => {
-    const cases: Array<[string, TranscriptDay[], string[], string]> = [
-      ["single day", days, ["2026-07-27"], "4 captures from 2026-07-27"],
-      ["singular for one capture", [{ day: "2026-07-27", count: 1 }], ["2026-07-27"], "1 capture from 2026-07-27"],
-      ["multi-day span", days, ["2026-07-23", "2026-07-27"], "6 captures across 2 days · 2026-07-23 → 2026-07-27"],
-      ["nothing selected", days, [], "No captures selected"],
+    const today = "2026-07-27";
+    const cases: Array<[string, TranscriptDay[], string[], string | null]> = [
+      ["single day", days, ["2026-07-27"], "4 transcripts from today"],
+      [
+        "singular for one transcript",
+        [{ day: "2026-07-25", count: 1 }],
+        ["2026-07-25"],
+        "1 transcript from Jul 25",
+      ],
+      [
+        "multi-day span",
+        days,
+        ["2026-07-23", "2026-07-27"],
+        "6 transcripts from 2 days, Jul 23 – 27",
+      ],
+      ["nothing selected", days, [], null],
     ];
 
     for (const [label, scopeDays, selection, expected] of cases) {
-      expect(describeReportScope(scopeDays, new Set(selection)), label).toBe(expected);
+      expect(
+        describeReportScope(scopeDays, new Set(selection), today)?.replace(
+          /\s/g,
+          " ",
+        ) ?? null,
+        label,
+      ).toBe(expected);
     }
+  });
+});
+
+describe("periodPresets", () => {
+  const presets = (available: string[], today: string) =>
+    Object.fromEntries(
+      periodPresets(
+        available.map((day) => ({ day, count: 1 })),
+        today,
+      ).map((preset) => [preset.label, preset.days.length]),
+    );
+
+  it("offers only periods that hold transcripts and differ", () => {
+    expect(
+      presets(
+        ["2026-07-27", "2026-07-26", "2026-07-20", "2026-07-01", "2025-01-01"],
+        "2026-07-27",
+      ),
+    ).toEqual({
+      Today: 1,
+      Yesterday: 1,
+      "Last 7 days": 2,
+      "Last 30 days": 4,
+      "All days": 5,
+    });
+    expect(presets(["2026-07-27"], "2026-07-27")).toEqual({ Today: 1 });
+    expect(presets([], "2026-07-27")).toEqual({});
+  });
+
+  it("offers the latest day when nothing was recorded recently", () => {
+    expect(presets(["2026-07-10", "2026-07-08"], "2026-07-27")).toEqual({
+      "Latest day": 1,
+      "Last 30 days": 2,
+    });
   });
 });
 
@@ -115,13 +147,11 @@ describe("reportComposerBlockedReason", () => {
       label: string;
       overrides: Parameters<typeof gate>[0];
       reason: RegExp | null;
-      canGenerate?: boolean;
     }> = [
       {
         label: "key, free runner, and captures present",
         overrides: {},
         reason: null,
-        canGenerate: true,
       },
       {
         // A missing OpenRouter key is reported before anything else.
@@ -130,28 +160,29 @@ describe("reportComposerBlockedReason", () => {
           providerBlockedReason:
             "Add an OpenRouter API key in Settings › Integrations",
           hasActiveRun: true,
-          selectedCaptureCount: 0,
+          selectedTranscriptCount: 0,
         },
         reason: /OpenRouter API key/,
       },
-      { label: "another run active", overrides: { hasActiveRun: true }, reason: /already being generated/ },
-      { label: "empty selection", overrides: { selectedCaptureCount: 0 }, reason: /at least one day/ },
       {
-        label: "start in flight",
-        overrides: { submitting: true },
-        reason: /Starting the report/,
-        canGenerate: false,
+        label: "another run active",
+        overrides: { hasActiveRun: true },
+        reason: /being written/,
+      },
+      {
+        label: "empty selection",
+        overrides: { selectedTranscriptCount: 0 },
+        reason: /at least one day/,
       },
     ];
 
-    for (const { label, overrides, reason, canGenerate } of cases) {
+    for (const { label, overrides, reason } of cases) {
       if (reason === null) {
         expect(reportComposerBlockedReason(gate(overrides)), label).toBeNull();
       } else {
-        expect(reportComposerBlockedReason(gate(overrides)), label).toMatch(reason);
-      }
-      if (canGenerate !== undefined) {
-        expect(canGenerateReport(gate(overrides)), label).toBe(canGenerate);
+        expect(reportComposerBlockedReason(gate(overrides)), label).toMatch(
+          reason,
+        );
       }
     }
   });

@@ -1,0 +1,214 @@
+import {
+  ChevronLeftIcon,
+  CircleAlertIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Page } from "@/components/shell/Page";
+import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { MarkdownDocument } from "@/components/ui/markdown";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { ReportListEntry } from "@/lib/llm-report-runs";
+import {
+  countTranscripts,
+  describeReport,
+  formatDayRange,
+  formatTimeOfDay,
+  localDay,
+  parseReportPeriod,
+  reportTitle,
+} from "@/lib/report-text";
+import { loadLlmReportHistoryDetail } from "@/lib/tauri-client";
+import { formatLocalTimestamp } from "@/lib/transcript-history";
+import type { ReportActions, RunBlockers } from "./actions";
+import { ReportMenu } from "./ReportMenu";
+import { RunDetails } from "./RunDetails";
+import { useEscape } from "./use-escape";
+
+export type SavedReportEntry = Extract<ReportListEntry, { run: null }>;
+
+/** One finished report: its text first, how it was made last. */
+export function ReportReader({
+  entry,
+  hidden,
+  blockers,
+  actions,
+  onBack,
+}: {
+  entry: SavedReportEntry;
+  hidden: boolean;
+  blockers: RunBlockers;
+  actions: ReportActions;
+  onBack: () => void;
+}) {
+  const { report, sourceRun } = entry;
+  const { content, error, reload } = useReportContent(report.report_id);
+  const today = localDay(new Date());
+  const description = describeReport(
+    entry.kind,
+    parseReportPeriod(report.date_range),
+    today,
+  );
+  const createdDay = localDay(new Date(entry.createdAt));
+
+  return (
+    <ReaderPage
+      onBack={onBack}
+      // The report opens with its own heading, so the bar names it only once
+      // that heading has scrolled away.
+      title={
+        <span className="block truncate opacity-0 transition-opacity duration-180 group-data-[scrolled=true]/page:opacity-100">
+          {(content && reportTitle(content)) || description}
+        </span>
+      }
+      actions={
+        <>
+          {content === null ? null : (
+            <CopyButton text={content} aria-label="Copy report Markdown" />
+          )}
+          <ReportMenu
+            entry={entry}
+            hidden={hidden}
+            blockers={blockers}
+            actions={actions}
+          />
+        </>
+      }
+    >
+      <p className="mb-5 text-sm text-muted-foreground tabular-nums">
+        {[
+          description,
+          report.selected_count == null
+            ? null
+            : countTranscripts(report.selected_count),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+        {" · Written "}
+        <time
+          dateTime={entry.createdAt}
+          title={formatLocalTimestamp(entry.createdAt)}
+        >
+          {formatDayRange(createdDay, createdDay, today)} at{" "}
+          {formatTimeOfDay(entry.createdAt)}
+        </time>
+      </p>
+
+      {report.success_criteria_met === false ? (
+        <p className="mb-5 flex items-start gap-2 text-sm text-warning">
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+          <span className="prose-text">
+            This report did not pass its quality check. Run details says what is
+            missing.
+          </span>
+        </p>
+      ) : null}
+
+      {error ? (
+        <EmptyState
+          role="alert"
+          icon={CircleAlertIcon}
+          title="This report could not be opened"
+          description={error}
+          action={
+            <Button type="button" size="sm" variant="outline" onClick={reload}>
+              Try again
+            </Button>
+          }
+        />
+      ) : content === null ? (
+        <ReportSkeleton />
+      ) : (
+        <MarkdownDocument content={content} />
+      )}
+
+      {content === null ? null : (
+        <div className="mt-12">
+          <RunDetails
+            report={report}
+            run={sourceRun}
+            onOpenIntegrations={actions.openIntegrations}
+          />
+        </div>
+      )}
+    </ReaderPage>
+  );
+}
+
+/** Page of one report. Focus starts on the text, so the keyboard scrolls it. */
+export function ReaderPage({
+  onBack,
+  title,
+  actions,
+  children,
+}: {
+  onBack: () => void;
+  title: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  const articleRef = useRef<HTMLElement>(null);
+  useEffect(() => articleRef.current?.focus({ preventScroll: true }), []);
+  useEscape(true, onBack);
+  return (
+    <Page
+      slot="report"
+      width="narrow"
+      leading={
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="-ml-2.5"
+          onClick={onBack}
+        >
+          <ChevronLeftIcon data-icon="inline-start" />
+          Reports
+        </Button>
+      }
+      title={title}
+      actions={actions}
+    >
+      <article ref={articleRef} tabIndex={-1} className="pt-4 outline-none">
+        {children}
+      </article>
+    </Page>
+  );
+}
+
+function useReportContent(reportId: string) {
+  const [attempt, setAttempt] = useState(0);
+  const [content, setContent] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setContent(null);
+    setError(null);
+    loadLlmReportHistoryDetail(reportId)
+      .then((detail) => {
+        if (!cancelled) setContent(detail.content);
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setError(caught instanceof Error ? caught.message : String(caught));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reportId, attempt]);
+  return { content, error, reload: () => setAttempt((count) => count + 1) };
+}
+
+function ReportSkeleton() {
+  return (
+    <div role="status" aria-label="Loading report" className="grid gap-3.5">
+      <Skeleton className="mb-3 h-7 w-3/5" />
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-4 w-11/12" />
+      <Skeleton className="h-4 w-4/5" />
+    </div>
+  );
+}
