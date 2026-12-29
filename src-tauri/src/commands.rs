@@ -4476,7 +4476,7 @@ fn transcript_path_sort_key(path: &Path) -> String {
 }
 
 fn audio_path_for_transcript(path: &Path) -> Option<PathBuf> {
-    ["m4a", "wav"]
+    ["m4a", "mp3", "wav"]
         .into_iter()
         .map(|extension| path.with_extension(extension))
         .find(|candidate| candidate.exists())
@@ -5563,6 +5563,20 @@ mod tests {
         let limited = recent_transcripts_from_save_root(root, 1);
         assert_eq!(limited.len(), 1);
         assert_eq!(limited[0].text, "newer evening");
+    }
+
+    #[test]
+    fn transcript_finds_its_audio_in_every_recording_format() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let transcript = tmp.path().join("260512-090000.txt");
+        assert_eq!(audio_path_for_transcript(&transcript), None);
+
+        for extension in ["m4a", "mp3", "wav"] {
+            let audio = transcript.with_extension(extension);
+            std::fs::write(&audio, b"audio").expect("audio");
+            assert_eq!(audio_path_for_transcript(&transcript), Some(audio.clone()));
+            std::fs::remove_file(audio).expect("remove");
+        }
     }
 
     #[test]
