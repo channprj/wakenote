@@ -152,17 +152,17 @@ It should return `false`. The setting is managed under **Settings → Actions �
 ### First launch
 
 1. Open **Settings › Audio** and grant the requested Microphone permission.
-2. Select one Primary microphone. `System Default` can be combined with a distinct Secondary device. WakeNote prevents capturing the same physical device twice, including when the default input resolves to it. Speaker/app audio is configured separately under System Audio.
-3. Speak and use **Calibration** to apply a threshold that stays above the room noise floor and below normal speech.
-4. Open **Settings › Storage**, choose a save root, and click **Confirm Save Root**.
-5. Open **Settings › Models**. Install an on-device model or select a configured cloud model.
+2. Select one Primary microphone. `System Default` can be combined with a distinct Secondary device. WakeNote prevents capturing the same physical device twice, including when the default input resolves to it. Speaker/app audio is configured separately under **System audio**.
+3. With input running, stay quiet and choose **Calibrate** beside **Auto calibration**. WakeNote measures the room for 10 seconds and sets **Threshold** just above its noise. Then speak and check that the level crosses the threshold.
+4. Open **Settings › Storage**, choose a **Save folder**, and click **Use this folder**.
+5. Open **Settings › Transcription**. Under **Choose a model**, download a model in **On this Mac** or choose a configured one in **Cloud**.
 6. Return to **Capture**. With Recording and Transcription enabled, crossing the threshold creates a recording and queues it for transcription.
 
 The initial defaults are `~/Documents/WakeNote`, `whisper-medium`, Korean transcription, M4A at 96 kbps, and automatic live input on launch.
 
 ### Grant app-list permissions
 
-Accessibility and Screen & System Audio Recording use an app-list workflow. In **Settings › Audio**, press **Open System Settings** for either permission. WakeNote opens the matching Privacy & Security pane and places a small native shelf beside the System Settings window. Drag the WakeNote icon from the shelf into the open list, then enable its switch. macOS remains the authority that adds and grants the permission; WakeNote does not edit the TCC database.
+Accessibility and Screen Recording use an app-list workflow. **Settings › Audio** shows a row for each permission that is missing. Press the button in that row, **Open System Settings** or **Allow Screen Recording**. WakeNote opens the matching Privacy & Security pane and places a small native shelf beside the System Settings window. Drag the WakeNote icon from the shelf into the open list, then enable its switch. macOS remains the authority that adds and grants the permission; WakeNote does not edit the TCC database.
 
 The shelf follows System Settings and closes when the permission is granted, System Settings closes, or you close the helper. Microphone permission continues to use the standard macOS request prompt. The drag shelf is available only when WakeNote is running from an installed `.app` bundle; a direct development executable still opens the correct settings pane but cannot provide an application drag item.
 
@@ -170,26 +170,31 @@ The shelf follows System Settings and closes when the permission is granted, Sys
 
 | Screen | Use it for |
 | --- | --- |
-| Capture | Live microphone state, recording waveform, calibration, and newest decoded phrases |
-| Meetings | Manual long-form recording, audio import, resumable transcription, and optional speaker separation |
-| Transcripts | Per-day capture history, newest/oldest ordering, 50-item pages, playback, selection, bundle Trash, regeneration, and report creation |
+| Capture | Live microphone state, recording waveform, microphone and model choice, sensitivity, and the newest decoded phrases |
+| Transcripts | Per-day capture history, text search, source filter, newest/oldest ordering, pages, playback, selection, bundle Trash, transcribing again, export, and report creation |
+| Meetings | Manual long-form recording, audio import, resumable transcription, a reader that follows playback, and optional speaker labels |
 | Reports | Summary or detailed-report composition, progress, history, and rendered Markdown |
-| Activity | Per-day queue status, an all-dates warning/error review, newest/oldest ordering, retry, skip, safe running-job cancellation, bulk reprocessing, and Trash actions |
-| Settings | General behavior, Audio, Dictation, Models, Storage, Integrations, and Advanced sources |
+| Activity | Per-day queue status, an all-dates review of failures and warnings, audio import, retry, skip, safe running-job cancellation, transcribing again in bulk, and Trash actions |
+| Webhooks | Webhook deliveries from the last 24 hours and retries |
+| Settings | General, Audio, Transcription, Dictation, Subtitles, Storage, and Integrations |
+
+**Search** at the top of the sidebar (**Command+K**) opens the command palette. It opens any page or setting and runs actions such as **New report**, **Record meeting**, and **Start input** or **Stop input**. Inside Settings, **Search settings** finds an option by name, in English or Korean, and jumps to it.
+
+The status at the bottom of the sidebar shows the recording state and the latest text on every screen, with a button to start or stop input. **Settings › General › Theme** offers **Light**, **Dark**, and **System**, which follows macOS.
 
 ### Capture lifecycle
 
-The speech gate starts a chunk only after the input remains above Threshold for the Attack duration. It closes only after the input remains below Threshold for Release, while Pre-roll, Lead-in, and Post-roll protect the edges. Max Chunk splits continuous audio into bounded recordings.
+The speech gate starts a chunk only after the input remains above Threshold for the Attack duration. It closes only after the input remains below Threshold for Release, while Pre-roll, Lead-in, and Post-roll protect the edges. **Max chunk** splits continuous audio into bounded recordings. These timing values are under **Settings › Audio › Recording timing**.
 
-With two configured microphones, **Microphone processing** offers three modes. **Separated Audio** writes independent Primary and Secondary artifacts. **Merge Audio** is the default: it buffers up to 220 ms, estimates fractional delay and clock drift, corrects gain and polarity, and blends only while alignment confidence is sufficient. **Priority Audio** instead writes one sufficiently loud, clean source at a time, using switching hysteresis and a 50 ms equal-power crossfade so two room responses are never summed. Every mode retains physical-device identity in metadata and transcript filters. Either slot may follow System Default, and both slots may name the same physical microphone. That device is opened and leveled once, and both slots use that capture.
+With two configured microphones, **Microphone processing** offers three modes. **Keep separate** writes independent Primary and Secondary artifacts. **Blend both** is the default: it buffers up to 220 ms, estimates fractional delay and clock drift, corrects gain and polarity, and blends only while alignment confidence is sufficient. **Use the clearest** instead writes one sufficiently loud, clean source at a time, using switching hysteresis and a 50 ms equal-power crossfade so two room responses are never summed. Every mode retains physical-device identity in metadata and transcript filters. Either slot may follow System Default, and both slots may name the same physical microphone. That device is opened and leveled once, and both slots use that capture.
 
-Recording, Transcription, and Pause are independent controls. You can retain audio without creating new transcription jobs, process an existing backlog without recording, or pause both.
+**Recording**, **Transcription**, and **Pause all** in **Settings › General** are independent controls. You can retain audio without creating new transcription jobs, process an existing backlog without recording, or pause both.
 
 To watch the input without opening WakeNote, turn on **Settings › General › Show input level in menu bar**. While input is running, the Primary input level appears in dBFS beside the menu bar icon and refreshes about four times a second. The number always takes the width of a sign and three digits, so the menu bar does not shift as the level moves between two and three digits. It is off by default and unavailable while the menu bar icon is hidden. Two options below it refine the readout: **Show dB unit**, on by default, follows the number with dB; turn it off to show the number alone. **Color the level instead of the status dot**, off by default, hides the colored dot while the level shows and draws the number in the dot's color: green while recording, amber while transcribing, red for errors, and the usual text color otherwise. The dot returns whenever no level is shown, such as after input stops. To move the icon, hold Command and drag it along the menu bar; WakeNote keeps that position after relaunch.
 
 ### Output layout
 
-The default save root is `~/Documents/WakeNote`.
+The default save folder is `~/Documents/WakeNote`.
 
 ```text
 ~/Documents/WakeNote/
@@ -311,44 +316,45 @@ Settings patches are clamped or normalized by the Rust backend.
 | --- | --- | --- |
 | Recording | `on` | `on` / `off` |
 | Transcription | `on` | `on` / `off` |
-| Language | `ko` | `auto`, `ko`, `en`, `ja`, `zh`, `es`, `fr`, `de` |
-| Soniox language hints | English, Korean | Select several languages in Settings › Audio. Shared with Soniox Dictation; Meetings can override them per transcription. Clear all hints for automatic detection. |
-| Transcript translation language | Not set | Select a target language before enabling transcript translation. |
+| Transcription language | `ko` | `auto`, `ko`, `en`, `ja`, `zh`, `es`, `fr`, `de` |
+| Transcription language hints | English, Korean | For Soniox models. Select several languages in Settings › Transcription. Shared with Soniox Dictation; Meetings can override them per transcription. Clear all hints for automatic detection. |
+| Transcripts translation language | Not set | Select a target language before turning on **Translate transcripts**. |
 | Primary microphone | `System Default` | one available input |
 | Secondary microphone | none | one input, including the same physical microphone as Primary |
-| Microphone processing | Merge Audio | Separated Audio / Merge Audio / Priority Audio |
+| Microphone processing | Blend both | Blend both / Use the clearest / Keep separate |
 | Threshold | `-40 dBFS` | `-90 … -10` |
-| Voice-aware Auto Level | `on` | Local RNN speech detection, adaptive digital gain, and digital peak limiting |
-| Mic input volume | Current macOS value | `0 … 100%`; system-authoritative and not reset with recording defaults |
+| Voice-aware auto level | `on` | Local RNN speech detection, adaptive digital gain, and digital peak limiting |
+| Primary / Secondary input volume | Current macOS value | `0 … 100%`; system-authoritative and not reset with recording defaults |
 | Attack | `200 ms` | `50 … 2,000 ms` |
 | Release | `1,000 ms` | `250 … 5,000 ms` |
 | Pre-roll | `400 ms` | `0 … 1,500 ms` |
 | Lead-in | `200 ms` | `0 … 2,000 ms` |
 | Post-roll | `400 ms` | `0 … 2,000 ms` |
-| Min Chunk | `800 ms` | `100 … 5,000 ms` |
-| Max Chunk | `180,000 ms` | `10,000 … 900,000 ms` |
+| Min chunk | `800 ms` | `100 … 5,000 ms` |
+| Max chunk | `180 sec` | `10 … 900 sec` |
 | Audio format | `m4a` | `m4a`, `mp3`, `wav` |
 | Compressed bitrate | `96 kbps` | `64`, `96`, `128 kbps`; ignored for WAV |
-| Save root | `~/Documents/WakeNote` | user-selected directory |
-| Selected model | `whisper-medium` | compatible ready model |
-| Model directory | `~/Library/Application Support/WakeNote/models` | user-selected directory |
-| Shared Dictionary | `on` | `on` / `off` |
+| Save folder | `~/Documents/WakeNote` | user-selected directory |
+| Model in use | `whisper-medium` | compatible ready model |
+| Model folder | `~/Library/Application Support/WakeNote/models` | user-selected directory |
+| Enable shared Dictionary | `on` | `on` / `off` |
 | Hide low-confidence transcripts | `on` | `on` / `off` |
-| Start live input on launch | `on` | `on` / `off` |
+| Start input on launch | `on` | `on` / `off` |
 | Show input level in menu bar | `off` | `on` / `off`; needs the menu bar icon |
 | Show dB unit | `on` | `on` / `off`; while the menu bar level is on |
 | Color the level instead of the status dot | `off` | `on` / `off`; while the menu bar level is on |
-| Input monitoring | `off` | `on` / `off`; Primary only |
+| Monitor input audio | `off` | `on` / `off`; Primary only |
 | Auto-type transcripts into cursor | `off` | `on` / `off`; Primary or merged microphones only |
 | Type final transcripts only | `off` | Auto-type always waits for the final text while **Auto-process transcriptions** is on |
 | Auto-process transcriptions | `off` | Edit final recordings and imported files |
 | Auto-process dictation | `off` | Edit dictated text before typing |
-| Shortcut dictation | `off` | `on` / `off` |
-| Hold-to-dictate hotkey | `Control+Shift` | supported key, key chord, or physical modifier combination |
+| Dictate with a shortcut | `off` | `on` / `off` |
+| Hold-to-dictate hotkey | `Control+Shift` | a supported key, a key with modifiers, or modifiers alone |
 | Toggle dictation hotkey | not set | optional separate hotkey; press to start, press again to finish |
 | Dictation language | `auto` | same language set as archival transcription |
-| Subtitle | `off` | `on` / `off` |
-| Subtitle position | top center | off; top/bottom × left/center/right |
+| Bubble position | top center | top/bottom × left/center/right |
+| Show subtitles | `off` | `on` / `off` |
+| Subtitle position | top center | top/bottom × left/center/right |
 | Subtitle font size | `24 px` | `10 … 48 px` |
 | Subtitle background | black at `82%` | black/white, `0 … 100%` |
 | Subtitle horizontal padding | `18 px` | `0 … 64 px` |
@@ -359,10 +365,10 @@ Settings patches are clamped or normalized by the Rust backend.
 | Subtitle height | `58 … 1,000 px` | minimum/maximum `0 … 1,200 px`; normalized so minimum ≤ maximum |
 | Minimum subtitle duration | `5 sec` | `1 … 10 sec` |
 | Subtitle animation | fade | instant / fade / dissolve |
-| Theme | dark | light / dark |
+| Theme | dark | light / dark / system |
 | Text processing, summary, and detailed report providers | OpenRouter | OpenRouter or Chat server, selected independently |
 | OpenRouter report model | `z-ai/glm-5.2` | provider model ID |
-| Maximum report iterations | `3` | `1 … 30` |
+| Maximum report rounds | `3` | `1 … 30` |
 
 ### Model capabilities
 
@@ -370,24 +376,24 @@ The model picker filters by context. A model that is valid for a saved file is n
 
 | WakeNote model | Runtime | Selectable contexts | Setup |
 | --- | --- | --- | --- |
-| Whisper Small / Medium / Turbo / Large | `whisper-rs` with Metal on macOS | File, Dictation, Meeting | Download and verify in Models |
-| Parakeet TDT 0.6B V3 | bundled sherpa-onnx | File, Dictation, Meeting | Download and verify in Models |
-| SenseVoice Small | bundled sherpa-onnx | File, Dictation, Meeting | Download and verify in Models |
-| Nemotron 3.5 ASR Streaming 0.6B | bundled sherpa-onnx | File, Realtime, Dictation, Meeting | Download and verify in Models |
-| Qwen3-ASR 0.6B / 1.7B | isolated Transformers runtime | File, Dictation, Meeting | Run **Set up Qwen3-ASR** in Models |
+| Whisper Small / Medium / Turbo / Large | `whisper-rs` with Metal on macOS | File, Dictation, Meeting | **Download** in Transcription |
+| Parakeet TDT 0.6B V3 | bundled sherpa-onnx | File, Dictation, Meeting | **Download** in Transcription |
+| SenseVoice Small | bundled sherpa-onnx | File, Dictation, Meeting | **Download** in Transcription |
+| Nemotron 3.5 ASR Streaming 0.6B | bundled sherpa-onnx | File, Realtime, Dictation, Meeting | **Download** in Transcription |
+| Qwen3-ASR 0.6B / 1.7B | isolated Transformers runtime | File, Dictation, Meeting | **Download** in Transcription, which also sets up the runtime |
 | OpenRouter · Qwen3 ASR Flash | `qwen/qwen3-asr-flash-2026-02-10` | File, Dictation, Meeting | OpenRouter key |
 | OpenAI · GPT Transcribe | `gpt-transcribe` | File, Realtime, Dictation, Meeting | OpenAI key |
 | OpenAI · GPT Live Transcribe | `gpt-live-transcribe` | Realtime, Dictation | OpenAI key; streaming required |
-| OpenAI · GPT-4o Transcribe Diarize | `gpt-4o-transcribe-diarize` | File, Meeting | OpenAI key; supports speaker separation |
+| OpenAI · GPT-4o Transcribe Diarize | `gpt-4o-transcribe-diarize` | File, Meeting | OpenAI key; supports speaker labels |
 | Soniox · Async V6 | `stt-async-v6` | File, Dictation, Meeting | Soniox key |
 | Soniox · Real-time V6 | `stt-rt-v6` | Realtime, Dictation | Soniox key; streaming required |
-| Custom endpoint · OpenAI-compatible | the model name you enter | File, Dictation, Meeting | Endpoint URL and model in Integrations |
+| Custom endpoint · OpenAI-compatible | the model name you enter | File, Dictation, Meeting | Base URL and model in Integrations |
 
 Plain `cargo test` leaves the optional `asr-sherpa` feature disabled to keep local Rust iteration lighter. The repository packaging path enables and bundles it automatically.
 
 ### Cloud credentials and network behavior
 
-Save or delete keys in **Settings › Integrations › External AI API keys**:
+Add or remove keys in **Settings › Integrations › AI providers**:
 
 | Provider | Used for |
 | --- | --- |
@@ -395,23 +401,23 @@ Save or delete keys in **Settings › Integrations › External AI API keys**:
 | OpenAI-compatible chat server | Text processing, summaries, and detailed reports |
 | OpenAI | GPT file, realtime, and diarization transcription |
 | Soniox | Async V6 and Real-time V6 transcription |
-| OpenAI-compatible endpoint | File, Dictation, and Meeting transcription on a server you choose |
+| OpenAI-compatible speech server | File, Dictation, and Meeting transcription on a server you choose |
 
 Selecting a cloud transcription model sends audio and supported context to that provider. Connectivity, retention, rate limits, privacy, and billing follow the provider account. Missing keys and classified provider failures remain visible on the selected job; WakeNote does not silently switch cloud providers.
 
-**Cost-limit fallback** is opt-in. For a cloud model, choose a **Fallback model** and enable the switch. The list offers installed on-device models and file-capable API models from a different provider, such as Soniox or the OpenAI-compatible endpoint when the primary model is OpenAI. A balance or spend limit covers the whole provider account, so models from the primary model's provider are not listed. When the primary model separates speakers, only fallbacks that also separate speakers are listed. An API fallback needs its own key or endpoint in **Settings › Integrations**, and the picker shows a warning while it is missing. Each job checks the fallback against the model that runs it, so dictation or reprocessing with a model from the fallback model's provider runs without fallback even though the switch stays on. WakeNote retries once only when the primary API response is classified as an exhausted balance or spend limit. Other authentication, provider, transport, decoding, and content failures do not trigger fallback. Requested, effective, and fallback model IDs are stored in provenance metadata.
+A fallback for exhausted budgets is opt-in. When the model in use is a cloud model, open **Settings › Transcription › Cloud model options** and choose a model for **When the budget runs out**. The default is **Stop and show the error**. The list offers installed on-device models and file-capable API models from a different provider, such as Soniox or the OpenAI-compatible speech server when the primary model is OpenAI. A balance or spend limit covers the whole provider account, so models from the primary model's provider are not listed. When the primary model separates speakers, only fallbacks that also separate speakers are listed. An API fallback needs its own key or server in **Settings › Integrations**, and the row shows a warning with a **Set up** button while it is missing. Each job checks the fallback against the model that runs it, so dictation or reprocessing with a model from the fallback model's provider runs without fallback even though the choice stays saved. WakeNote retries once only when the primary API response is classified as an exhausted balance or spend limit. Other authentication, provider, transport, decoding, and content failures do not trigger fallback. Requested, effective, and fallback model IDs are stored in provenance metadata.
 
 ### OpenAI-compatible endpoint
 
 Use this to transcribe on your own server, or on any service that implements OpenAI's `POST /v1/audio/transcriptions`.
 
-1. Open **Settings › Integrations › External AI API keys › OpenAI-compatible endpoint**.
+1. Open **Settings › Integrations › AI providers** and choose **Set up** beside **OpenAI-compatible speech server**.
 2. Enter the **Base URL**, such as `https://api.example.com/v1`. Include the version path. A pasted URL that ends in `/audio/transcriptions` is shortened to the base URL. `http://` is accepted for servers on your own network, but it sends the audio and key unencrypted.
 3. Enter the **Model** name exactly as the server expects it.
-4. Enter the **API key** if the server needs one, then choose **Save**. Saving does not contact the server.
-5. Open **Settings › Models** and switch to **Custom endpoint · OpenAI-compatible**.
+4. Enter the **API key** if the server needs one, then choose **Save server**. Saving does not contact the server.
+5. Open **Settings › Transcription**, choose **Cloud**, and use **Custom endpoint · OpenAI-compatible**.
 
-When you edit a saved endpoint, a blank API key keeps the saved key only if the scheme, host, and port stay the same. Pointing the endpoint at a different server clears the key, so enter the new server's key when you change the URL. To remove only the key, delete the endpoint and save it again without one.
+When you edit a saved endpoint, a blank API key keeps the saved key only if the scheme, host, and port stay the same. Pointing the endpoint at a different server clears the key, so enter the new server's key when you change the URL. To remove only the key, choose **Remove server…** and save the server again without one.
 
 WakeNote sends each audio file, or each section of a long meeting, as a `multipart/form-data` request to `{Base URL}/audio/transcriptions`:
 
@@ -425,58 +431,59 @@ WakeNote sends each audio file, or each section of a long meeting, as a `multipa
 
 The server must answer with JSON that contains a `text` field. WakeNote waits up to 10 minutes for each request.
 
-The endpoint handles transcription only. It does not support realtime preview, streaming, or speaker separation. Text processing and reports use the providers selected under **Integrations**. Dictionary terms are not sent to the server, but WakeNote still applies Dictionary correction to the returned text. Its requests appear as **Not priced** in API usage and cost. As the primary model it never triggers **Cost-limit fallback**, because WakeNote cannot recognize the server's billing errors, but it can be the fallback model for another provider. If the endpoint forwards to the primary model's provider, such as OpenAI, it shares that account's limit and the fallback fails too.
+The endpoint handles transcription only. It does not support realtime preview, streaming, or speaker labels. Text processing and reports use the providers selected under **Integrations**. Dictionary terms are not sent to the server, but WakeNote still applies Dictionary correction to the returned text. Its requests appear as **Not priced** in **Cloud usage**. As the primary model it never triggers the budget fallback, because WakeNote cannot recognize the server's billing errors, but it can be the fallback model for another provider. If the endpoint forwards to the primary model's provider, such as OpenAI, it shares that account's limit and the fallback fails too.
 
 ### OpenAI-compatible chat server
 
 You can register one chat model separately from the audio transcription endpoint. For example, use a local model for dictation and summaries while keeping detailed reports on OpenRouter.
 
-1. Open **Settings › Integrations › External AI API keys › OpenAI-compatible chat server**.
+1. Open **Settings › Integrations › AI providers** and choose **Set up** beside **OpenAI-compatible chat server**.
 2. Enter **Base URL** (for example, `https://api.example.com/v1`) and the exact **Model** ID. Include the version or gateway path. You can also paste the full URL ending in `/chat/completions`. Keep credentials, query strings, and fragments out of the URL.
-3. Enter the **API key** if required and choose **Save**. This stores the configuration without sending a test request.
+3. Enter the **API key** if required and choose **Save server**. This stores the configuration without sending a test request.
 4. In the same settings page, choose **Chat server** for each task that should use this model. The default for all three is **OpenRouter**.
 
 | Control | Applies to |
 | --- | --- |
-| **Transcript post-processing › Text processing provider** | Automatic editing of transcriptions and dictation, Enhanced Prompt, and translation in Dictation, Transcripts, and Subtitles |
+| **Text processing › Text processing provider** | Automatic editing of transcriptions and dictation, Enhanced Prompt, and translation in Dictation, Transcripts, and Subtitles |
 | **Reports › Summary provider** | Summaries from Reports or Transcripts |
 | **Reports › Detailed report provider** | Detailed reports from Reports or Transcripts |
 
 The selected chat server receives text and instructions through `POST {Base URL}/chat/completions`. It must return text in `choices[0].message.content`. Reports also send drafts for evaluation and may send feedback for revision. The model must be able to return a JSON evaluation with a boolean `success` and a string `feedback`. The report history records the model used.
 
-Use HTTPS for remote servers. Plain HTTP exposes the text and key in transit. WakeNote sends a Bearer header only when a key is saved and refuses redirects. A blank key keeps the saved key on the same scheme, host, and port. Changing any of those drops the old key. To remove a key, delete the chat server and save it again without one.
+Use HTTPS for remote servers. Plain HTTP exposes the text and key in transit. WakeNote sends a Bearer header only when a key is saved and refuses redirects. A blank key keeps the saved key on the same scheme, host, and port. Changing any of those drops the old key. To remove a key, choose **Remove server…** and save the chat server again without one.
 
-Deleting the chat server leaves its selections in place. Those tasks stay unavailable until you save another server or select **OpenRouter** and configure its key. A retry uses the current provider for that report type.
+Removing the chat server leaves its selections in place. Those tasks stay unavailable until you save another server or select **OpenRouter** and configure its key. A retry uses the current provider for that report type.
 
 ### Transcription API usage and cost
 
-Open **Settings › Models › Transcription API cost › Details** for the dedicated
-**API usage & cost** page. Choose start/end dates and **Daily**, **Weekly**, or
-**Monthly** grouping, then filter by API provider and model. Quick ranges cover
-the last 7, 30, or 90 days and the last year. Weeks start on Monday in this Mac's
-time zone; ranges can span up to 732 days.
+**Settings › Transcription › Cloud usage** shows the estimated cost of today, this
+week, and this month. Choose **View usage** there for the **Cloud usage** page.
+Pick a period, from **Last 7 days** to **Last year** or **Custom dates**, then a
+model or all models of one provider, and group the result by **Day**, **Week**, or
+**Month**. Weeks start on Monday in this Mac's time zone; a period can span up to
+732 days.
 
-The stacked bar chart shows estimated cost by provider. The line chart switches
-between cumulative estimated cost and audio minutes. The comparison table shows
-requests, audio time, estimated USD, cost per audio hour, and unpriced requests
-for each API/model. The paginated period table exposes exact chart values.
+One chart switches between **Cost**, stacked by provider, **Running total**, and
+**Audio**. The **By model** table shows requests, audio time, cost per audio hour,
+and estimated cost. **Daily values** (or weekly, monthly) below it holds the exact
+numbers behind the chart.
 
-**Include Soniox reference estimates** starts on in Details. It estimates missing
-Soniox prices from saved duration using the published approximate equivalents
-of $0.10/hour for async and $0.12/hour for realtime, checked November 21, 2026.
-Soniox bills by tokens, so these are comparison estimates rather than invoices.
-Turn it off to match recorded-only costs in the compact Settings card. Original
-usage records are never rewritten. Unsupported or missing prices remain **Not
-priced**; partial known charges are marked **+ unknown**. Cost per audio hour is
-omitted when a model group still contains unpriced requests.
+**Include Soniox reference estimates**, under **Estimate options**, starts on. It
+estimates missing Soniox prices from saved duration using the published approximate
+equivalents of $0.10/hour for async and $0.12/hour for realtime, checked November
+21, 2026. Soniox bills by tokens, so these are comparison estimates rather than
+invoices. Turn it off to match the recorded-only costs in Settings. Original usage
+records are never rewritten. Unsupported or missing prices remain **Not priced**,
+and a total that lacks some prices says how many requests are **without a price**.
+Cost per audio hour is omitted when a model still contains unpriced requests.
 
 WakeNote retains up to 10,000 local usage records. The page warns when the selected
-range reaches the oldest day of a full ledger. Other applications, unrecorded
+period reaches the oldest day of a full ledger. Other applications, unrecorded
 failures and charges without usage records are excluded.
 
 ### Shared Dictionary
 
-Use **Settings › Models › Dictionary** or edit `dictionary.txt` through the provided action. The text format is:
+Use **Settings › Dictation › Dictionary**, where **Add entry** adds a term. To edit `dictionary.txt` directly, open **Edit as a text file** there and choose **Open dictionary.txt**; saved changes load by themselves. The text format is:
 
 ```text
 # Canonical term = aliases
@@ -491,45 +498,48 @@ WakeNote sends canonical terms as native provider context where supported, then 
 
 ### Subtitle presentation
 
-Enable **Settings › Integrations › Subtitle** and choose any top/bottom × left/center/right position. Corner positions use a smaller display-edge margin than the recording waveform, while the centered positions keep their existing anchor.
+Turn on **Settings › Subtitles › Show subtitles** and choose any top/bottom × left/center/right **Subtitle position**. Corner positions use a smaller display-edge margin than the recording waveform, while the centered positions keep their existing anchor.
 
 Padding, border width/color/radius, maximum width, and minimum/maximum height are numeric pixel settings. Short subtitles remain content-sized; long subtitles never grow beyond the configured maximum width. The backend balances long lines from the current full caption, softly preferring sentence endings when the visual result is otherwise similar. The same explicit lines size the native window and render in the web content. Unbreakable URLs and long tokens remain intact and may wrap anywhere only as an overflow safeguard.
 
-Changing a presentation option shows the real overlay as a preview. Each edit restarts the preview for at least the configured 1–10 second minimum. Longer live, dictation, and preview text stays visible for its estimated reading time, capped at 30 seconds. All caption sources share the same generation-safe expiry, so an older timer cannot hide newer text and a final subtitle does not remain on screen indefinitely.
+The example at the top of the page follows each change, and changing a presentation option also shows the real overlay as a preview. **Show on screen** repeats that preview. Each edit restarts the preview for at least the configured 1–10 second minimum. Longer live, dictation, and preview text stays visible for its estimated reading time, capped at 30 seconds. All caption sources share the same generation-safe expiry, so an older timer cannot hide newer text and a final subtitle does not remain on screen indefinitely.
 
 ### History navigation and Trash
 
-**Transcripts** and **Activity** open newest-first and can switch to oldest-first. Both navigate one local calendar day at a time. Transcripts renders at most 50 filtered rows per page; changing the day, filter, or order returns to the first page and clears stale off-page selection. This bounds browser DOM and audio-control work, while the existing per-day `all.json` remains the disk index rather than a server-style cursor.
+**Transcripts** and **Activity** open newest-first and can switch to oldest-first. Both navigate one local calendar day at a time. In Transcripts, **More day actions** holds **Order** and **Per page**, which is 50 rows unless you choose 30, 100, or 200. Changing the day, source, order, or page size returns to the first page and clears the selection. This bounds browser DOM and audio-control work, while the existing per-day `all.json` remains the disk index rather than a server-style cursor. **Find in this day** (**Command+F**) searches the text of the open day.
 
-Activity's **Warnings & errors**, **Needs attention**, and **Resolved** views review outcomes rather than one day's work, so they gather every match across all dates and hide the date picker. Rows keep a day heading, the header checkbox selects every match across dates and pages, and Move to Trash acts on that whole selection.
+Activity's **Needs attention** tab, and **Warnings and errors** and **Resolved** under **Filters › Status**, review outcomes rather than one day's work, so they gather every match across all dates and hide the date picker. Canceled and skipped jobs do not count as needing attention. Rows keep a day heading. Once a row is selected, **Select all** takes every match across dates and pages, and **Move to Trash** acts on that whole selection.
+
+Playing a recording in Transcripts, Activity, or Meetings opens a player at the bottom of the page. Click its waveform to seek, or use its buttons to skip 5 seconds back or forward, change the speed from 0.75× to 2×, and mute.
 
 Selected Transcript rows can be moved to Trash together. WakeNote stages every exact-stem audio, `.txt`, `.json`, and `.error.txt` sibling, rolls the bundle back if a move fails, then refreshes that day's `all.json`. Activity uses the same bundle transaction. Cancelling a running Activity job is idempotent and suppresses late partial/final writes; deleting one requests cancellation and waits for its worker to exit before moving the bundle and removing the queue record. Trash remains recoverable through macOS Finder.
 
 ### Shortcut dictation
 
-Enable **Settings › Dictation › Shortcut dictation**, choose a compatible model and language, then keep the cursor in the destination application:
+Turn on **Settings › Dictation › Dictate with a shortcut**, choose a **Dictation model** and **Dictation language**, then keep the cursor in the destination application:
 
 1. Use **Hold-to-dictate hotkey** (default **Control+Shift**) to record while holding the keys; release to stop and transcribe.
 2. Alternatively, set **Toggle dictation hotkey**. Press it once to start recording, release the keys while speaking, then press it again to stop and transcribe.
 3. WakeNote saves the dictation and types non-empty final text at the focused cursor. Turn on [Auto-process dictation](#writing-style) to edit it first.
 
-Click either hotkey field and press the desired keys. Release modifier-only combinations to save them. The two hotkeys and the enabled Enhanced Prompt shortcut must not overlap. **Clear** removes the optional toggle hotkey; existing hold hotkeys are preserved when updating WakeNote, so a hotkey saved before the default changed to Control+Shift keeps working. A modifier-only hotkey such as Control+Shift starts recording as soon as those keys are held, including when they begin another shortcut such as Control+Shift+T; choose a key chord instead if that gets in the way.
+Choose **Change** (or **Set**) beside a hotkey and press the desired keys. A combination of modifiers alone is saved when you release it; **Escape** cancels. A letter, digit, **Space**, arrow, or another key used for typing needs **Control**, **Option**, or **Command** with it, because the hotkey takes that key away from every app. Function keys, **Home**, **End**, **Page Up**, and **Page Down** work alone. The two hotkeys and the enabled Enhanced Prompt shortcut must not overlap. **Reset** returns the hold hotkey to its default, and **Clear** removes the optional toggle hotkey. Updating WakeNote keeps the hotkeys you saved. A modifier-only hotkey such as Control+Shift starts recording as soon as those keys are held, including when they begin another shortcut such as Control+Shift+T; choose a key chord instead if that gets in the way.
 
-Dictation uses the Primary and optional Secondary microphones selected in Audio and automatically selects the cleanest signal. Its stream is independent from voice-activated archival capture. VOR keeps recording during Dictation, but overlapping VOR chunks stay audio-only and skip transcription to avoid saving the same speech twice. Each Dictation attempt is stored with a `dictation` source label. Very quiet or empty output is not typed, and recording stops automatically after ten minutes. To cancel, press **Escape** while the WakeNote window is focused, or choose **Cancel Current Operation** from the menu bar; Escape typed in another app goes to that app. Pressing a dictation hotkey during transcription also cancels processing. **Copy result to clipboard** keeps the inserted result by default; turn it off to restore the previous clipboard after insertion.
+Dictation uses the Primary and optional Secondary microphones selected in **Settings › Audio** and automatically selects the cleanest signal. Its stream is independent from voice-activated archival capture. VOR keeps recording during Dictation, but overlapping VOR chunks stay audio-only and skip transcription to avoid saving the same speech twice. Each Dictation attempt is stored with a `dictation` source label. Very quiet or empty output is not typed, and recording stops automatically after ten minutes. To cancel, press **Escape** while the WakeNote window is focused, or choose **Cancel Current Operation** from the menu bar; Escape typed in another app goes to that app. Pressing a dictation hotkey during transcription also cancels processing. **Copy result to clipboard** keeps the inserted result by default; turn it off to restore the previous clipboard after insertion.
 
-The top-center feedback bubble remains available even when Subtitle is off. Microphone permission is required for capture; Accessibility permission is required for focused-cursor typing.
+A feedback bubble shows dictation progress even when subtitles are off. It appears at the top center; **Settings › Dictation › Bubble position** moves it. Microphone permission is required for capture; Accessibility permission is required for focused-cursor typing.
 
-### Recent Dictations
+### Recent dictations
 
-**Settings › Dictation › Recent Dictations** shows the ten latest saved dictation transcripts across dates. Expand an entry to read the full original transcript, check its microphone, or **Copy text**. Hidden transcripts are excluded. Use the refresh button to reload the list.
+**Settings › Dictation › Recent dictations** shows the five latest saved dictation transcripts across dates. Click an entry to read the full original transcript and see its microphone, or use its copy button to copy the text. Hidden transcripts are excluded.
 
-**View in Transcripts** opens that entry's date with the dictation filter selected. **View all dictations** opens the same daily browser at the latest result. You can also choose **Source › Dictations** directly on the **Transcripts** page. The filter stays selected while changing dates or switching visible/hidden records, including days with no dictations. Choose **All sources** to show other captures again.
+The arrow button of an entry opens its date in **Transcripts** with the dictation filter selected. **View all** opens the same daily browser at the latest result. You can also choose **Dictations** in the source menu on the **Transcripts** page. The filter stays selected while changing dates or switching visible/hidden records, including days with no dictations. Choose **All sources** to show other captures again.
 
-### Live Transcription Webhook
+### Live transcription webhook
 
-Use **Settings › Advanced › Live Transcription Webhook** to send newly finalized
-live transcript chunks to one HTTP(S) endpoint. Choose **Text Only** or **JSON**,
-enable the switch, and changes save automatically. URL edits save after a 700ms
+Use **Settings › Integrations › Webhook** to send newly finalized live transcript
+chunks to one HTTP(S) endpoint. Enter the **Endpoint URL**, choose **Text only** or
+**JSON** as the **Payload format**, and turn on **Enable webhook**. Changes save
+automatically. URL edits save after a 700ms
 pause; successive settings writes are spaced at least one second apart. JSON shares the saved
 recording metadata format; neither mode uploads audio. The feature starts off,
 does not send test requests on save, and never automatically replays past transcripts.
@@ -545,44 +555,45 @@ arrive out of order, or be duplicated; receivers can deduplicate using
 unfinished deliveries.
 
 Open **Webhooks**, below **Activity**, to review the last 24 hours of delivery
-results. The page has status filters, summary counts, and 50 requests per page.
-Each request shows a one-line transcription preview. Choose **More** to expand
-the full text with its original line breaks, and **Less** to collapse it.
-**Details** shows the transcription alongside the delivery status, HTTP result,
-attempts, creation time, format, and event ID. JSON requests also offer an
-expandable **Request payload (JSON)** section with the saved request body.
-Select failed or queue-full requests on the current page and choose **Retry
-selected**. Retries preserve the original request content and event ID; enable
-the webhook with the original endpoint and format before retrying.
+results. The tabs **All**, **Failed**, **In progress**, **Delivered**, and
+**Canceled** show their counts, with 50 requests per page. Each request shows its
+time, a one-line transcription preview, and the result. Click a row for the full
+text with its original line breaks, the response, attempts, creation time,
+destination, format, and event ID. JSON requests also offer an expandable
+**Request body** section with the saved request.
 
-**Automatically delete old webhook history**, in the same Advanced settings
-card, defaults to on and removes history and saved request content after 24 hours.
-Turn it off and save to retain older records locally. Results at least 24 hours
+**Retry** sends one failed request again, and **Retry all** sends every failed one.
+You can also select several requests on the current page and retry them together.
+Retries preserve the original request content and event ID; enable the webhook with
+the original endpoint and format before retrying.
+
+**Automatically delete old webhook history**, in the same Webhook settings,
+defaults to on and removes history and saved request content after 24 hours.
+Turn it off to retain older records locally. Results at least 24 hours
 old are always hidden and cannot be retried; manual retry does not reset their
 age. Changing automatic deletion does not interrupt delivery.
 
 ### Realtime auto-type
 
-Enable **Settings › Advanced › Auto-type transcripts into cursor** to type microphone transcripts at the focused cursor. Imports, system/app audio, and a separate Secondary stream never type into the cursor. Dictation temporarily suppresses auto-type to avoid duplicate input, and starting it skips phrases that are still waiting to be typed; they stay in Transcripts. Keep the destination focused and grant Accessibility permission before enabling auto-type.
+Turn on **Settings › Dictation › Auto-type transcripts into cursor** to type microphone transcripts at the focused cursor. Imports, system/app audio, and a separate Secondary stream never type into the cursor. Dictation temporarily suppresses auto-type to avoid duplicate input, and starting it skips phrases that are still waiting to be typed; they stay in Transcripts. Keep the destination focused and grant Accessibility permission before enabling auto-type.
 
-By default, auto-type streams partial results: it appends the stable shared prefix of successive partials, then the remaining final text. To keep that fast, microphone chunks roll over within five seconds, release after at most 750 ms, skip the pre-roll overlap between chunks, and are transcribed with the **Auto-type model**: an installed Whisper model or a configured compatible realtime cloud model, where the default follows the transcription model. These limits also apply to the saved recordings, so **Capture › Live transcript** can show different text than the same speech produces with auto-type off. Actual latency depends on the selected model and provider. WakeNote does not backspace over text already inserted. If a model revises that prefix or native typing fails, an error is shown and the corrected source remains available in Activity/Transcripts.
+By default, auto-type streams partial results: it appends the stable shared prefix of successive partials, then the remaining final text. To keep that fast, microphone chunks roll over within five seconds, release after at most 750 ms, skip the pre-roll overlap between chunks, and are transcribed with the **Auto-type model**: an installed Whisper model or a configured compatible realtime cloud model, where the default follows the transcription model. These limits also apply to the saved recordings, so **Capture › Latest** can show different text than the same speech produces with auto-type off. Actual latency depends on the selected model and provider. WakeNote does not backspace over text already inserted. If a model revises that prefix or native typing fails, an error is shown and the corrected source remains available in Activity/Transcripts.
 
-Turn on **Type final transcripts only** to type exactly the final text that **Capture › Live transcript** shows. Partial results are not typed, and Capture keeps its usual chunk length, release, pre-roll overlap, and transcription model, so recordings and transcripts match auto-type off and the **Auto-type model** is not used. Each chunk's final text is typed once, in recording order: a later chunk waits until the earlier chunk's text is typed, or until its transcription fails, is cancelled, or comes back empty. Typing starts only after a chunk is transcribed, so long chunks take longer to appear. If typing fails, an error is shown and phrases still waiting are skipped; every transcript stays in Transcripts.
+Turn on **Type final transcripts only** to type exactly the final text that **Capture › Latest** shows. Partial results are not typed, and Capture keeps its usual chunk length, release, pre-roll overlap, and transcription model, so recordings and transcripts match auto-type off and the **Auto-type model** is not used. Each chunk's final text is typed once, in recording order: a later chunk waits until the earlier chunk's text is typed, or until its transcription fails, is cancelled, or comes back empty. Typing starts only after a chunk is transcribed, so long chunks take longer to appear. If typing fails, an error is shown and phrases still waiting are skipped; every transcript stays in Transcripts.
 
 ### Writing style
 
-In **Settings › Integrations › Transcript post-processing**, choose **OpenRouter** or a [Chat server](#openai-compatible-chat-server) as your **Text processing provider**. You can turn these switches on and off separately.
+In **Settings › Integrations › Text processing**, choose **OpenRouter** or a [Chat server](#openai-compatible-chat-server) as your **Text processing provider**. You can turn these switches on and off separately.
 
-- **Auto-process transcriptions** edits the final text of each recording or imported file before saving it to `.txt`. When a recording has a WakeNote `.json` file, it also stores the text before editing in `original_transcript_text` if the model changed it. Imports without this metadata keep the source audio but have no separate copy of the original text. Auto-type waits for the final result. Turning the switch off restores your previous auto-type setting.
-- **Auto-process dictation** edits the text before typing it or copying it to the clipboard. **Transcripts** and **Recent Dictations** keep the original. You can also change this switch in **Settings › Dictation › Writing style**.
+- **Auto-process transcriptions**, in **Settings › Transcription**, edits the final text of each recording or imported file before saving it to `.txt`. When a recording has a WakeNote `.json` file, it also stores the text before editing in `original_transcript_text` if the model changed it. Imports without this metadata keep the source audio but have no separate copy of the original text. Auto-type waits for the final result. Turning the switch off restores your previous auto-type setting.
+- **Auto-process dictation**, in **Settings › Dictation**, edits the text before typing it or copying it to the clipboard. **Transcripts** and **Recent dictations** keep the original.
 
 Both switches start off on a fresh install. If you already use a dictation style or **Natural wording**, automatic editing stays on for dictation only. Switching it off keeps your style and instructions. Existing transcripts stay as they are.
 
-Choose the shared **Dictation writing style** under **Settings › Dictation › Writing style**. Editing asks the model to remove false starts, keep the final version of a correction and leave questions for the reader. It also asks the model to preserve technical terms, code, numbers, uncertainty and the languages you mixed while speaking.
+Choose the style for both under **Settings › Dictation › Writing style**. Until you choose one, editing uses **Clean up**. Editing asks the model to remove false starts, keep the final version of a correction and leave questions for the reader. It also asks the model to preserve technical terms, code, numbers, uncertainty and the languages you mixed while speaking.
 
 | Style | Result |
 | --- | --- |
-| **None** | Automatic editing uses **Clean up**. Turn off the corresponding switch to skip editing. |
 | **Clean up** | Your own wording without the filler. |
 | **Writing** | Complete sentences grouped into paragraphs, keeping your voice and point of view. |
 | **AI prompt** | A prompt for an AI assistant, written with the **Enhanced Prompt system prompt**. |
@@ -593,7 +604,7 @@ Choose the shared **Dictation writing style** under **Settings › Dictation ›
 
 **Natural wording** is off by default. Turn it on to simplify stiff phrases and remove unnecessary introductions and closing summaries during editing. It works with any style, including AI prompt and Custom. When both **Auto-process dictation** and **Translate dictation** are on, WakeNote combines the instructions in one request. The translation language takes priority for dictation only.
 
-**Try writing style** lets you test the saved settings without enabling hotkeys or recording audio. Enter sample text, then select **Run preview**. WakeNote applies the shared Dictionary and sends the corrected sample to the model shown in the panel. It displays the result without typing it, copying it to the clipboard or adding a transcript. **Cancel preview** stops the request. Changing the sample or style clears the result. Save edited instructions before testing.
+**Try writing style** lets you test the saved settings without enabling hotkeys or recording audio. Enter **Sample text**, then select **Run preview**. WakeNote applies the shared Dictionary and sends the corrected sample to the model shown in the panel. It displays the result without typing it, copying it to the clipboard or adding a transcript. **Cancel preview** stops the request. Changing the sample or style clears the result. Save edited instructions before testing.
 
 **What leaves your Mac.** Automatic editing and manual previews send text to your **Text processing provider**, even if speech recognition runs locally. The request can include saved instructions and a list of fixed spellings found in the corrected text. Unrelated Dictionary entries and alias lists stay out of the request. Provider charges may apply. OpenRouter may receive a second request if it rejects the option to disable reasoning.
 
@@ -603,29 +614,29 @@ Translation and the Enhanced Prompt shortcut work independently of both switches
 
 ### Translation and Enhanced Prompt
 
-Choose the **Text processing provider** under **Settings › Integrations › Transcript post-processing**. For OpenRouter, save its API key and optionally enter a **Translation & prompt model** ID. Leaving it blank uses the OpenRouter report model. For **Chat server**, [save a chat model](#openai-compatible-chat-server). These features are off by default. Enabling them can send text off your device even when transcription runs locally.
+Choose the **Text processing provider** under **Settings › Integrations › Text processing**. For OpenRouter, save its API key and optionally enter a **Text processing model** ID. Leaving it blank uses the OpenRouter report model. For **Chat server**, [save a chat model](#openai-compatible-chat-server). These features are off by default. Enabling them can send text off your device even when transcription runs locally.
 
-- **Subtitles:** enable **Translate subtitles** and choose the target language in Settings › Subtitles. Original captions appear while translation is pending or unavailable. Requests are coalesced and stale results discarded; a completed translated caption receives its normal reading time.
-- **Transcripts:** choose a target language in Settings › Audio, then enable **Translate transcripts** for automatic translation of displayed rows. The target defaults to **Not set**; choosing **Not set** again turns translation off and cancels pending requests. Existing saved targets are preserved. Translation is shown separately with its own copy/retry controls. Audio and original transcript files are never replaced; translations are cached only for the current app session.
-- **Dictation:** enable **Translate dictation** in Settings › Dictation. WakeNote types the translation at the cursor and applies your style if **Auto-process dictation** is on. If translation fails, WakeNote keeps the original transcript and types nothing.
-- **Enhanced Prompt:** enable the mode in Settings › Dictation and hold its separate shortcut (default **Control+Option+Space**) while speaking. Release to rewrite the draft as a usable prompt without executing it. Normal Dictation keeps its own shortcut and behavior. Overlapping shortcuts are rejected. If Dictation translation is enabled, the enhanced prompt uses that target language too.
+- **Subtitles:** turn on **Translate subtitles** and choose **Subtitles translation language** in Settings › Subtitles. Original captions appear while translation is pending or unavailable. Requests are coalesced and stale results discarded; a completed translated caption receives its normal reading time.
+- **Transcripts:** choose **Transcripts translation language** in Settings › Transcription, then turn on **Translate transcripts** for automatic translation of displayed rows. The target defaults to **Not set**; choosing **Not set** again turns translation off and cancels pending requests. Existing saved targets are preserved. Translation is shown separately with its own copy/retry controls. Audio and original transcript files are never replaced; translations are cached only for the current app session.
+- **Dictation:** turn on **Translate dictation** in Settings › Dictation. WakeNote types the translation at the cursor and applies your style if **Auto-process dictation** is on. If translation fails, WakeNote keeps the original transcript and types nothing.
+- **Enhanced Prompt:** turn on **Enhanced Prompt mode** in Settings › Dictation and hold its separate shortcut (default **Control+Option+Space**) while speaking. Release to rewrite the draft as a usable prompt without executing it. Normal Dictation keeps its own shortcut and behavior. Overlapping shortcuts are rejected. If Dictation translation is enabled, the enhanced prompt uses that target language too.
 
-The default **Enhanced Prompt system prompt** keeps short requests brief and groups longer ones under headings only when useful. For a spoken request to send someone a message, it asks the assistant to draft that message. To use the default in place of a saved prompt, choose **Reset** and then **Save**. WakeNote sends shared instructions to preserve the speaker’s intent and treat speech as quoted material even when you customize the prompt. Native automation can use `enhanced_dictation_event` with a `pressed` boolean, while `transform_text` and `cancel_text_transform` expose cancellable text processing.
+The default **Enhanced Prompt system prompt**, under **Prompt instructions**, keeps short requests brief and groups longer ones under headings only when useful. For a spoken request to send someone a message, it asks the assistant to draft that message. To use the default in place of a saved prompt, choose **Reset to default** and then **Save**. WakeNote sends shared instructions to preserve the speaker’s intent and treat speech as quoted material even when you customize the prompt. Native automation can use `enhanced_dictation_event` with a `pressed` boolean, while `transform_text` and `cancel_text_transform` expose cancellable text processing.
 
 ### Editing prompts and settings
 
-Prompt/model editors keep a local draft. **Save** persists the complete value; **Cancel** restores the saved value; **Reset** loads the default into the draft for review before saving. Background refreshes do not overwrite an unsaved draft, and failed saves retain it with an error. API keys and Dictionary dialogs also retain failed drafts. Sliders persist on release; numeric fields persist on blur/Enter and cancel with Escape.
+Prompt editors keep a local draft. **Save** persists the complete value; **Cancel** restores the saved value; **Reset to default** loads the default into the draft for review before saving. Background refreshes do not overwrite an unsaved draft, and failed saves retain it with an error. API keys and Dictionary dialogs also retain failed drafts. Sliders persist on release; numeric fields persist on blur/Enter and cancel with Escape.
 
 ### Reports
 
-Choose **Summary provider** and **Detailed report provider** independently under **Settings › Integrations › Reports**. The selected model handles drafting, evaluation, and revisions. Start from **Reports › New report** or select captures in **Transcripts** and choose Summary or Report.
+Choose **Summary provider** and **Detailed report provider** independently under **Settings › Integrations › Reports**. The selected model handles drafting, evaluation, and revisions. Start from **Reports › New report**, pick **Summary** or **Detailed report** and the days to cover, then choose **Write summary** or **Write report**. You can also open the menu of a transcript or of a whole day in **Transcripts** and choose **Summarize** or **Create detailed report**. When a run started there finishes, a notice links to the result with **Open summary** or **Open report**.
 
 - Summary produces a concise Markdown structure with key points, decisions, actions, and open questions.
 - Detailed report adds context, chronology, risks, and evidence notes, with grading/refinement up to the configured iteration limit.
-- Only one report run is active at a time. Active work can be cancelled; failed or cancelled runs can be retried.
-- Report Markdown and metadata remain under `<save_root>/reports/`. Hiding a report changes list visibility and does not delete files.
+- Only one report run is active at a time. Active work can be cancelled; **Run again** repeats a finished, failed, or cancelled one.
+- Report Markdown and metadata remain in `reports/` inside the save folder. Hiding a report changes list visibility and does not delete files.
 
-Prompt templates in **Settings › Integrations › Reports** support `{{transcripts}}`, `{{date_range}}`, and `{{selected_count}}`.
+The templates under **Settings › Integrations › Prompts** support `{{transcripts}}`, `{{date_range}}`, and `{{selected_count}}`.
 
 ### Environment variables
 
@@ -650,19 +661,21 @@ The browser fixture includes captures, reports, runs, queue outcomes, and instal
 ### Keep two microphone identities separate
 
 1. Select Primary and Secondary devices in **Settings › Audio**. Either slot may follow **System Default**, and the same physical microphone may fill both slots.
-2. Choose **Separated Audio** under **Microphone processing**.
+2. Choose **Keep separate** under **Microphone processing**.
 3. Record normally.
 
-WakeNote writes separate source-labelled files and interleaves their transcript entries chronologically. Input monitoring still uses Primary only.
+WakeNote writes separate source-labelled files and interleaves their transcript entries chronologically. **Monitor input audio** still plays Primary only.
 
 ### Import and transcribe a meeting
 
-1. Open **Meetings** and import an `mp3`, `m4a`, or `wav` file.
-2. Choose a model that supports Meeting.
-3. Enable speaker separation only when the selected model advertises diarization.
-4. Start transcription and leave the source file in place until WakeNote has copied it into the meeting directory.
+1. Open **Meetings**, choose **Import audio**, and pick an `mp3`, `m4a`, or `wav` file. Leave the source file in place until WakeNote has copied it into the meeting directory.
+2. Choose **Transcribe** in the meeting's row, then a **Model**.
+3. For speaker turns, turn on **Speaker labels** under **More options**. The switch works only with a model that supports it.
+4. Choose **Start transcription**.
 
-Progress is checkpointed to `meeting.json` after each segment so interrupted work can resume.
+Progress is checkpointed to `meeting.json` after each segment so **Resume** can continue interrupted work.
+
+Open a finished meeting to read it. The transcript follows playback, and clicking a line plays from there. If you scroll away, **Back to now** returns to the spoken line. **Find in transcript** (**Command+F**) searches the text.
 
 Manual Meeting recording is streamed through a hidden temporary WAV and finalized as `audio.m4a` with the configured compressed bitrate. The temporary file is removed after successful encoding. If finalization fails, WakeNote keeps recoverable audio instead of discarding the recording. Imported meeting files keep their original `mp3`, `m4a`, or `wav` codec.
 
@@ -704,34 +717,34 @@ Use the actual path if WakeNote is installed somewhere other than `/Applications
 
 ### The app cannot hear a microphone
 
-- Confirm **Settings › Audio › Microphone Permission** is granted.
-- Verify that the pinned device is present. WakeNote reconnects to the same device rather than silently replacing it with another physical input.
+- Confirm the microphone is allowed at the top of **Settings › Audio**. A missing permission shows a **Microphone permission** row there.
+- Verify that the chosen device is present. Microphone lists read the devices again each time they open. WakeNote reconnects to the same device rather than silently replacing it with another physical input.
 - Both slots may use the same physical microphone. WakeNote opens that device once and feeds both slots from that capture. `System Default` is supported as Primary even when it routes to the Secondary device.
-- Watch each microphone status row for Active, Waiting, or Reconnecting state.
+- Read the line under each microphone. It says whether WakeNote is listening, reconnecting, or waiting for the device.
 - The input-volume slider sets the macOS input level from 0 to 100% on supported devices. Capture also works with read-only microphones.
 - Some USB interfaces manage gain with a physical knob and do not expose a macOS input-volume property.
-- **Voice-aware Auto Level** adjusts captured audio digitally and uses the macOS volume you set. Slots that share a microphone use the same processing pass.
+- **Voice-aware auto level** adjusts captured audio digitally and uses the macOS volume you set. Slots that share a microphone use the same processing pass.
 - If the microphone clips at the chosen volume, lower the input slider or the microphone's physical gain.
 
 ### The level moves but no chunk starts
 
-- Use Calibration and compare the speech level with the noise floor.
+- Choose **Calibrate** in **Settings › Audio** and compare your speech level with **Room noise**.
 - A more negative Threshold is more sensitive and may capture background noise.
-- Confirm Recording is on and Pause is off.
-- Check Attack and Min Chunk if short utterances are missing.
+- In **Settings › General**, confirm **Recording** is on and **Pause all** is off.
+- Check **Attack** and **Min chunk** under **Recording timing** if short utterances are missing.
 
 ### A queue job stays pending
 
-- Confirm Transcription is on and Pause is off.
-- Open **Settings › Models**. Local jobs wait when their selected model is not installed or verified.
-- Open **Settings › Integrations**. Cloud jobs require the matching provider key, or a saved endpoint for **Custom endpoint · OpenAI-compatible**.
-- Activity jobs retain the model chosen when they were queued; selecting a different global model does not rewrite existing jobs. Use reprocessing when you intend to choose a new model.
+- In **Settings › General**, confirm **Transcription** is on and **Pause all** is off.
+- Open **Settings › Transcription**. Local jobs wait when their selected model is not installed or verified.
+- Open **Settings › Integrations**. Cloud jobs require the matching provider key, or a saved speech server for **Custom endpoint · OpenAI-compatible**.
+- Activity jobs retain the model chosen when they were queued; selecting a different global model does not rewrite existing jobs. To use another model, choose **Transcribe again with** in the job's menu.
 
 ### Activity shows a warning instead of an error
 
-No-speech and empty-transcript outcomes leave Activity immediately. Low-confidence and transcript-artifact outcomes stay as completed quality warnings so they can be reviewed or reprocessed. WakeNote removes those warning jobs from Activity after 3 days and keeps the recording and transcript files. **Mark all resolved** acknowledges remaining warnings without deleting history.
+No-speech and empty-transcript outcomes leave Activity immediately. Low-confidence and transcript-artifact outcomes stay as completed quality warnings so they can be reviewed or transcribed again. WakeNote removes those warning jobs from Activity after 3 days and keeps the recording and transcript files. **Mark all resolved** acknowledges remaining warnings without deleting history.
 
-### A running Activity job does not disappear immediately after Delete
+### A running Activity job does not disappear immediately after Move to Trash
 
 Deletion waits until the active transcription worker acknowledges cancellation so it cannot recreate a transcript or metadata sidecar after the bundle reaches Trash. A non-interruptible cloud request may therefore leave the row visible briefly. Do not force-quit the app during that handoff; WakeNote removes the queue record only after worker exit and a successful recoverable bundle move.
 
@@ -741,9 +754,9 @@ Deletion waits until the active transcription worker acknowledges cancellation s
 - Check network connectivity, provider rate limits, request-size limits, and billing state.
 - An error that ends in `transcription request failed`, with no HTTP status, means WakeNote could not complete the connection. Behind a proxy that inspects HTTPS, the proxy's certificate authority must be trusted in the macOS keychain. Restart WakeNote after adding one.
 - Retry explicitly from Activity after correcting the cause.
-- WakeNote preserves the selected provider on ordinary failures. Only an enabled cost-limit fallback handles a classified billing-limit response. When the fallback is an API model and also fails, the error names it; check that model's key or endpoint too.
+- WakeNote preserves the selected provider on ordinary failures. Only a model chosen for **When the budget runs out** handles a classified billing-limit response. When the fallback is an API model and also fails, the error names it; check that model's key or server too.
 
-For an OpenAI-compatible endpoint, the HTTP status in the error narrows the cause:
+For an OpenAI-compatible speech server, the HTTP status in the error narrows the cause:
 
 | Status | Check |
 | --- | --- |

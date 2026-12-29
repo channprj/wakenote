@@ -8,7 +8,7 @@
 
 WakeNote는 마이크 한두 개, 지원되는 시스템 오디오 소스, 가져온 녹음 파일, 누르고 말하거나 토글 단축키로 시작·종료하는 받아쓰기를 다루는 메뉴 막대 녹음 앱입니다. 음성을 오래 보존할 수 있는 오디오·메타데이터·전사·보고서 파일로 만들며, 온디바이스 ASR과 명시적으로 설정한 클라우드 provider 중에서 선택할 수 있습니다.
 
-데스크톱 앱은 캡처·영속성·전사를 위해 Tauri 2와 Rust를 사용하고, Capture·Meetings·Transcripts·Reports·Activity·Settings 작업 공간은 React 19와 TypeScript로 구성합니다.
+데스크톱 앱은 캡처·영속성·전사를 위해 Tauri 2와 Rust를 사용하고, Capture·Transcripts·Meetings·Reports·Activity·Webhooks·Settings 작업 공간은 React 19와 TypeScript로 구성합니다.
 
 ## 핵심 기능
 
@@ -20,10 +20,10 @@ WakeNote는 음성을 세 가지 방식으로 기록합니다. 켜 두면 소리
 
 VOR(Voice-Operated Recording)은 소리가 임계값을 넘을 때만 녹음하는 방식입니다. WakeNote를 켜 두면 소리가 난 구간은 짧은 녹음 파일로 저장되고, 긴 무음 구간은 파일로 남지 않습니다.
 
-- **무음은 건너뛰고 녹음** — dBFS 임계값과 attack·release 시간으로 소리가 임계값을 넘는 구간만 녹음하고, pre-roll·lead-in·post-roll로 첫 단어와 마지막 단어가 잘리지 않게 합니다. **Calibration**으로 주변 소음보다 높은 임계값을 찾을 수 있습니다.
+- **무음은 건너뛰고 녹음** — dBFS 임계값과 attack·release 시간으로 소리가 임계값을 넘는 구간만 녹음하고, pre-roll·lead-in·post-roll로 첫 단어와 마지막 단어가 잘리지 않게 합니다. **Calibrate**로 주변 소음보다 높은 임계값을 찾을 수 있습니다.
 - **자동 전사** — 녹음이 끝난 구간은 바로 전사 대기열에 들어갑니다. Whisper, sherpa-onnx, Qwen3-ASR로 Mac 안에서 처리하거나, API key나 엔드포인트를 저장한 클라우드 provider를 고를 수 있습니다.
-- **날짜별 기록** — 결과는 **Transcripts**에 날짜별로 쌓이며, 여기서 오디오를 재생하거나 하루치 기록을 한꺼번에 내보낼 수 있습니다.
-- **AI 노트** — **Transcripts**에서 기록을 골라 **Summary**나 **Report**를 누르거나 **Reports › New report**에서 만들면, 핵심 내용, 결정 사항, 할 일, 남은 질문을 정리한 Markdown 노트가 생깁니다. 요약과 상세 리포트는 직접 실행할 때만 생성되며, 각각 다른 제공자를 선택할 수 있습니다.
+- **날짜별 기록** — 결과는 **Transcripts**에 날짜별로 쌓이며, 여기서 그날의 기록을 검색하거나, 속도를 바꾸고 건너뛰며 오디오를 듣거나, 하루치를 한꺼번에 내보낼 수 있습니다.
+- **AI 노트** — **Transcripts**에서 기록을 골라 **Summarize**나 **Create detailed report**를 누르거나 **Reports › New report**에서 만들면, 핵심 내용, 결정 사항, 할 일, 남은 질문을 정리한 Markdown 노트가 생깁니다. 요약과 상세 리포트는 직접 실행할 때만 생성되며, 각각 다른 제공자를 선택할 수 있습니다.
 - **메뉴 막대 레벨** — **Settings › General**에서 **Show input level in menu bar**를 켜면 메뉴 막대 아이콘 옆에 현재 입력 레벨이 dB로 표시됩니다. 기본적으로 꺼져 있습니다.
 
 <p align="center">
@@ -40,15 +40,15 @@ VOR(Voice-Operated Recording)은 소리가 임계값을 넘을 때만 녹음하�
 - **Hold to dictate** — 기본 **Hold-to-dictate hotkey**인 **Control+Shift**를 누르고 있는 동안 녹음하고, 손을 떼면 전사해 입력합니다. 이전에 저장해 둔 단축키가 있으면 그 단축키를 그대로 씁니다.
 - **토글 단축키와 취소** — 한 번 눌러 시작하고 다시 눌러 끝내는 **Toggle dictation hotkey**도 따로 정할 수 있습니다. 취소하려면 WakeNote 창에서 **Escape**를 누르거나, 전사 중에 받아쓰기 단축키를 다시 누르거나, 메뉴 막대의 **Cancel Current Operation**을 고르세요.
 - **더 깨끗한 마이크 선택** — Primary와 Secondary 마이크 중 신호가 더 깨끗한 쪽을 자동으로 씁니다. 받아쓰기 중에도 VOR 녹음은 이어지지만, 겹친 구간은 한 번만 전사합니다.
-- **최근 기록** — **Recent Dictations**에서 최근 10개 결과를 다시 읽고 복사할 수 있고, **Transcripts**에서는 받아쓰기만 골라 볼 수 있습니다.
-- **[자동 후처리](USAGE.md#writing-style)** — **Settings › Integrations › Transcript post-processing**에서 **Auto-process transcriptions**(녹음·가져온 파일)와 **Auto-process dictation**(받아쓰기)을 따로 켤 수 있습니다. 새로 설치하면 둘 다 꺼져 있습니다. 켜면 선택한 모델에 전사문을 보냅니다. 일반 전사는 다듬은 글을 저장하고, 받아쓰기는 원문을 **Transcripts**에 남긴 채 다듬은 글을 커서에 입력합니다.
-- **문체 선택** — 두 기능 모두 **Settings › Dictation › Writing style**의 설정을 따릅니다. 문체가 **None**이면 **Clean up**으로 추임새를 지웁니다. **Writing**으로 문단을 나누거나 **Custom**으로 직접 지시할 수 있고, **Natural wording**을 함께 켜면 딱딱한 표현도 다듬습니다. 후처리를 꺼도 문체와 지시문은 그대로 남습니다.
+- **최근 기록** — **Recent dictations**에서 최근 5개 결과를 다시 읽고 복사할 수 있습니다. 나머지는 **View all**로 열고, **Transcripts**에서는 받아쓰기만 골라 볼 수 있습니다.
+- **[자동 후처리](USAGE.md#writing-style)** — 녹음과 가져온 파일은 **Settings › Transcription**의 **Auto-process transcriptions**로, 받아쓰기는 **Settings › Dictation**의 **Auto-process dictation**으로 따로 켤 수 있습니다. 새로 설치하면 둘 다 꺼져 있습니다. 켜면 선택한 모델에 전사문을 보냅니다. 일반 전사는 다듬은 글을 저장하고, 받아쓰기는 원문을 **Transcripts**에 남긴 채 다듬은 글을 커서에 입력합니다.
+- **문체 선택** — 두 기능 모두 **Settings › Dictation › Writing style**의 설정을 따릅니다. 기본값인 **Clean up**은 추임새를 지웁니다. **Writing**으로 문단을 나누거나 **Custom**으로 직접 지시할 수 있고, **Natural wording**을 함께 켜면 딱딱한 표현도 다듬습니다. 후처리를 꺼도 문체와 지시문은 그대로 남습니다.
 - **예문으로 시험하기** — **Try writing style**에 예문을 넣고 **Run preview**를 누르면 저장된 설정으로 결과를 확인할 수 있습니다. 단축키를 켤 필요가 없고, 결과는 커서에 입력되거나 전사 기록에 저장되지 않습니다.
 - **번역과 Enhanced Prompt(선택)** — 받아쓴 내용을 번역해 입력하거나, 별도 단축키(기본값 **Control+Option+Space**)로 말한 초안을 정리된 프롬프트로 바꿔 입력합니다. 두 기능은 기본적으로 꺼져 있습니다.
 
-받아쓰기는 **Settings › Dictation**에서 켜야 동작하고, 커서 위치에 글을 입력하려면 손쉬운 사용(Accessibility) 권한이 필요합니다. Control+Shift는 수정 키만으로 된 단축키라 Control+Shift+T 같은 다른 단축키를 누를 때도 녹음이 시작됩니다. 불편하면 일반 키가 들어간 조합으로 바꾸세요.
+받아쓰기는 **Settings › Dictation**에서 **Dictate with a shortcut**을 켜야 동작하고, 커서 위치에 글을 입력하려면 손쉬운 사용(Accessibility) 권한이 필요합니다. Control+Shift는 수정 키만으로 된 단축키라 Control+Shift+T 같은 다른 단축키를 누를 때도 녹음이 시작됩니다. 불편하면 일반 키가 들어간 조합으로 바꾸세요. 글자, 숫자, **Space**를 쓰려면 Control, Option, Command 중 하나를 함께 눌러야 합니다.
 
-![Settings › Dictation 화면: 받아쓰기 단축키와 Recent Dictations](assets/readme/screen-dictation.png)
+![Settings › Dictation 화면: 받아쓰기 단축키, 입력 방식, 자동 후처리 설정](assets/readme/screen-dictation.png)
 
 ### 회의
 
@@ -56,24 +56,26 @@ VOR(Voice-Operated Recording)은 소리가 임계값을 넘을 때만 녹음하�
 
 긴 회의는 **Meetings**에서 따로 녹음하고 전사합니다. 온라인 회의라면 내 목소리와 상대방 목소리를 한 파일에 함께 남길 수 있습니다.
 
-- **마이크와 시스템 오디오 함께 녹음** — **Start recording**을 누르면 마이크와 시스템 오디오를 함께 녹음해 `audio.m4a` 하나로 저장합니다. 한 번에 최대 5시간까지 녹음할 수 있습니다. 회의 녹음에는 마이크 권한과 화면 및 시스템 오디오 녹음 권한이 모두 필요하며, 둘 중 하나라도 없으면 녹음이 시작되지 않습니다.
+- **마이크와 시스템 오디오 함께 녹음** — **Record meeting**을 누르면 마이크와 시스템 오디오를 함께 녹음해 `audio.m4a` 하나로 저장합니다. 한 번에 최대 5시간까지 녹음할 수 있습니다. 회의 녹음에는 마이크 권한과 화면 및 시스템 오디오 녹음 권한이 모두 필요하며, 둘 중 하나라도 없으면 녹음이 시작되지 않습니다.
 - **원할 때 전사, 중단돼도 이어서** — 녹음을 마친 뒤 원하는 모델을 골라 전사합니다. 구간마다 진행 상황을 `meeting.json`에 저장하므로, 중간에 멈춘 전사는 **Resume**으로 이어서 처리할 수 있습니다.
-- **기존 녹음 가져오기** — `mp3`, `m4a`, `wav` 파일을 가져와 같은 방식으로 전사합니다.
-- **화자 분리(선택)** — 화자 분리를 지원하는 모델(현재는 OpenAI GPT-4o Transcribe Diarize뿐)을 고르고 전사를 시작할 때 **Speaker separation**을 켜면 전사 결과를 화자별로 나눕니다. 기본적으로 꺼져 있습니다.
+- **들으면서 읽기** — 재생 위치를 따라 전사문이 움직이고, 문장을 누르면 그 부분부터 재생합니다. **Find in transcript**로 내용을 찾을 수도 있습니다.
+- **기존 녹음 가져오기** — **Import audio**로 `mp3`, `m4a`, `wav` 파일을 가져와 같은 방식으로 전사합니다.
+- **화자 분리(선택)** — 화자 분리를 지원하는 모델(현재는 OpenAI GPT-4o Transcribe Diarize뿐)을 고르고 전사를 시작할 때 **More options**에서 **Speaker labels**를 켜면 전사 결과를 화자별로 나눕니다. 기본적으로 꺼져 있습니다.
 
-![Meetings 화면: 회의 녹음과 전사 진행 상황](assets/readme/screen-meetings.png)
+![Meetings 화면: 전사 중인 회의와 날짜별 지난 회의](assets/readme/screen-meetings.png)
 
 ## 기능 요약
 
 - **자동 캡처** — 보정 가능한 dBFS gate와 attack/release timing, pre-roll, lead-in, post-roll로 긴 무음 구간을 계속 저장하지 않으면서 발화를 보존합니다.
-- **유연한 듀얼 마이크** — Primary와 Secondary를 따로 저장하거나 적응형 동기화 후 합칠 수 있으며, Priority Audio로 두 입력을 섞지 않고 현재 가장 깨끗한 입력만 녹음할 수도 있습니다.
+- **유연한 듀얼 마이크** — Primary와 Secondary를 따로 저장하거나 적응형 동기화 후 합칠 수 있으며, 두 입력을 섞지 않고 현재 가장 깨끗한 입력만 녹음할 수도 있습니다. 각각 **Keep separate**, **Blend both**, **Use the clearest**입니다.
 - **실시간 입력과 프롬프트 변환** — 오토타입 모델을 별도로 선택하고, 자막·전사·딕테이션의 번역 언어를 지정할 수 있습니다. Enhanced Prompt의 별도 단축키로 말한 초안을 프롬프트로 정리하며, 시스템 프롬프트도 수정할 수 있습니다.
-- **텍스트 처리 모델** — **Settings › Integrations**에서 [OpenAI 호환 채팅 서버](USAGE.md#openai-compatible-chat-server)의 Base URL, 모델 이름, 필요한 경우 API 키를 저장하세요. 전사 후처리(문체·번역·Enhanced Prompt), 요약, 상세 리포트에서 각각 **Chat server** 또는 **OpenRouter**를 고릅니다. 음성 전사 서버와 키는 따로 관리합니다.
+- **텍스트 처리 모델** — **Settings › Integrations**에서 [OpenAI 호환 채팅 서버](USAGE.md#openai-compatible-chat-server)의 Base URL, 모델 이름, 필요한 경우 API 키를 저장하세요. 텍스트 처리(자동 후처리·번역·Enhanced Prompt), 요약, 상세 리포트에서 각각 **Chat server** 또는 **OpenRouter**를 고릅니다. 음성 전사 서버와 키는 따로 관리합니다.
 - **로컬 및 opt-in 클라우드 ASR** — Whisper, sherpa-onnx, Qwen3-ASR는 로컬에서 실행되며 OpenRouter, OpenAI, Soniox는 해당 API key를 저장한 뒤에만 사용할 수 있습니다. Base URL과 모델 이름을 입력하면 직접 운영하는 서버 같은 [OpenAI 호환 전사 서버](USAGE.md#openai-compatible-endpoint)도 쓸 수 있습니다.
-- **받아쓰기와 기록 확인** — Hold-to-dictate hotkey와 Toggle dictation hotkey를 따로 지정할 수 있습니다. Recent Dictations에서 최근 결과를 읽고 복사하거나 해당 날짜로 이동하며, Transcripts의 Dictations 필터로 받아쓰기만 모아 볼 수 있습니다.
-- **실시간 및 보관 workflow** — 커스터마이징 가능한 Subtitle, 페이지 처리된 날짜별 Transcripts·Activity 기록, M4A 회의 녹음, Markdown 보고서가 동일한 model 및 Dictionary 계약을 공유합니다.
+- **받아쓰기와 기록 확인** — Hold-to-dictate hotkey와 Toggle dictation hotkey를 따로 지정할 수 있습니다. Recent dictations에서 최근 결과를 읽고 복사하거나 해당 날짜로 이동하며, Transcripts의 Dictations 필터로 받아쓰기만 모아 볼 수 있습니다.
+- **실시간 및 보관 workflow** — 커스터마이징 가능한 Subtitles, 페이지 처리된 날짜별 Transcripts·Activity 기록, M4A 회의 녹음, Markdown 보고서가 동일한 model 및 Dictionary 계약을 공유합니다.
+- **빠른 이동** — **Command+K**를 누르면 원하는 페이지나 설정을 바로 열고, 보고서 작성, 회의 녹음, 입력 시작을 실행할 수 있습니다. 설정 화면의 **Search settings**는 옵션을 이름으로 찾아 주며, 테마는 라이트, 다크, 시스템 설정 중에서 고릅니다.
 - **지속 가능한 복구** — queue job은 재시작 후에도 유지되고, running 작업은 안전하게 취소할 수 있으며, 선택한 녹음 bundle은 텍스트·JSON·오디오를 빠뜨리지 않고 macOS 휴지통으로 함께 이동합니다.
-- **확인 가능한 저장 구조** — 오디오, 메타데이터, 전사, 복구 가능한 오류, 회의, 보고서가 사용자가 선택한 save root 아래에 남습니다.
+- **확인 가능한 저장 구조** — 오디오, 메타데이터, 전사, 복구 가능한 오류, 회의, 보고서가 사용자가 선택한 저장 폴더에 남습니다.
 
 ## 설치
 
@@ -114,12 +116,12 @@ pnpm release:publish
 ## 빠른 시작
 
 1. **Settings › Audio**에서 Microphone 접근을 허용하고 Primary 입력을 선택하세요. 필요할 때만 서로 다른 Secondary 입력을 추가하세요.
-2. **Settings › Storage**에서 save root를 선택하고 확인하세요.
-3. **Settings › Models**에서 model을 설치하거나 선택하세요. 클라우드 key는 **Settings › Integrations**에서만 추가하세요.
-4. **Capture**로 돌아가 말할 때 live level이 설정한 threshold를 넘는지 확인하세요.
+2. **Settings › Storage**에서 **Save folder**를 고르고 **Use this folder**를 누르세요.
+3. **Settings › Transcription**에서 모델을 내려받거나 선택하세요. 클라우드 key는 **Settings › Integrations**에서만 추가하세요.
+4. **Capture**로 돌아가 입력을 시작하고, 말할 때 live level이 설정한 threshold를 넘는지 확인하세요.
 5. 완료된 결과는 **Transcripts**, queue 결과는 **Activity**에서 검토하세요.
 
-기본 archive root는 `~/Documents/WakeNote`이고 기본 local model은 `whisper-medium`입니다.
+기본 저장 폴더는 `~/Documents/WakeNote`이고 기본 local model은 `whisper-medium`입니다.
 
 ## 자세한 문서
 
