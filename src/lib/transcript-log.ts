@@ -197,11 +197,8 @@ function appendOrReplace(
   build: () => TranscriptEntry,
 ): TranscriptEntry[] {
   const nextEntry = build();
-  const existingIndex = entries.findIndex(
-    (entry) =>
-      entry.chunk_id === chunk_id &&
-      (entry.source_key ?? "microphone") ===
-        (nextEntry.source_key ?? "microphone"),
+  const existingIndex = entries.findIndex((entry) =>
+    sameChunk(entry, { ...nextEntry, chunk_id }),
   );
   const next =
     existingIndex >= 0
@@ -234,11 +231,8 @@ function updateOrAppendByAudio(
 ): TranscriptEntry[] {
   let index = -1;
   if (chunk_id != null) {
-    index = entries.findIndex(
-      (entry) =>
-        entry.chunk_id === chunk_id &&
-        (entry.source_key ?? "microphone") ===
-          (identity.source_key ?? "microphone"),
+    index = entries.findIndex((entry) =>
+      sameChunk(entry, { ...identity, chunk_id }),
     );
   }
   if (index < 0) {
@@ -269,7 +263,7 @@ export function withoutRecordings(
 
 function sourceIdentity(event: SourceIdentity): SourceIdentity {
   return {
-    source_key: event.source_key ?? "microphone",
+    source_key: sourceKey(event),
     source_label: event.source_label ?? "Mic",
     microphone_slot: event.microphone_slot ?? null,
   };
@@ -280,9 +274,16 @@ function sameChunk(
   event: SourceIdentity & { chunk_id: number },
 ): boolean {
   return (
-    entry.chunk_id === event.chunk_id &&
-    (entry.source_key ?? "microphone") === (event.source_key ?? "microphone")
+    entry.chunk_id === event.chunk_id && sourceKey(entry) === sourceKey(event)
   );
+}
+
+/**
+ * Live events name app audio "system" and saved ones "system:zoom". They share
+ * one chunk numbering, so both mean the same source.
+ */
+function sourceKey({ source_key = "microphone" }: SourceIdentity): string {
+  return source_key.startsWith("system:") ? "system" : source_key;
 }
 
 function trimToLimit(entries: TranscriptEntry[]): TranscriptEntry[] {

@@ -35,6 +35,35 @@ describe("withoutRecordings", () => {
 });
 
 describe("reduceTranscriptLog", () => {
+  it("keeps one row for app audio when a preview arrives after the saved text", () => {
+    const preview: TranscriptEvent = {
+      type: "partial",
+      source_key: "system",
+      source_label: "System",
+      chunk_id: 4,
+      text: "Let us move",
+    };
+    const entries = apply([
+      preview,
+      {
+        type: "final",
+        source_key: "system:zoom",
+        source_label: "zoom",
+        chunk_id: 4,
+        audio_path: "/notes/4-zoom.m4a",
+        text: "Let us move on.",
+      },
+      preview,
+    ]);
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      status: "final",
+      source_label: "zoom",
+      text: "Let us move on.",
+    });
+  });
+
   it("keeps equal local chunk ids from distinct microphones", () => {
     const entries = apply([
       {
