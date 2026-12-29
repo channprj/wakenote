@@ -1,4 +1,3 @@
-import { LanguageHintsControl } from "@/components/LanguageHintsControl";
 import { Button } from "@/components/ui/button";
 import {
   type HotkeyRecorder,
@@ -20,11 +19,12 @@ import type {
 import { AutomaticEditing } from "./AutomaticEditing";
 import { DictationBubble, DictationSounds } from "./DictationFeedback";
 import { HotkeyRow } from "./DictationHotkeys";
+import { LanguageHintsRow } from "./LanguageHintsRow";
 import { DictionarySettingsCard } from "./DictionarySettingsCard";
 import { RecentDictations } from "./RecentDictations";
 import { settingId } from "./setting-id";
 import {
-  OpenSectionButton,
+  OpenSettingButton,
   ProviderNotice,
   SettingNotice,
 } from "./SettingNotice";
@@ -84,49 +84,46 @@ export function DictationSettings({ snapshot, actions }: SectionProps) {
   });
 
   return (
-    // Positioned, so that hidden status texts scroll with the page.
-    <div className="relative">
-      <SettingsStack>
-        <DictationShortcuts
+    <SettingsStack>
+      <DictationShortcuts
+        snapshot={snapshot}
+        actions={actions}
+        recorder={recorder}
+      />
+      <TypedText snapshot={snapshot} actions={actions} />
+      <AutomaticEditing snapshot={snapshot} actions={actions} />
+      <SettingsGroup title="Translate">
+        <TranslationControls
+          scope="dictation"
           snapshot={snapshot}
-          actions={actions}
-          recorder={recorder}
-        />
-        <TypedText snapshot={snapshot} actions={actions} />
-        <AutomaticEditing snapshot={snapshot} actions={actions} />
-        <SettingsGroup title="Translate">
-          <TranslationControls
-            scope="dictation"
-            snapshot={snapshot}
-            disabled={!settings.dictation_enabled}
-            onPatch={actions.onPatch}
-          />
-        </SettingsGroup>
-        <EnhancedPrompt
-          snapshot={snapshot}
-          actions={actions}
-          recorder={recorder}
-        />
-        <DictionarySettingsCard
-          settings={settings}
-          status={snapshot.dictionary_file_status}
-          onPatch={savePatch}
-          onOpenFile={actions.onOpenDictionaryFile}
-          onReloadFile={actions.onReloadDictionaryFile}
-        />
-        <RecentDictations
-          snapshot={snapshot}
-          onOpenHistory={actions.onOpenDictationHistory}
-        />
-        <DictationSounds settings={settings} onPatch={actions.onPatch} />
-        <DictationBubble settings={settings} onPatch={actions.onPatch} />
-        <TextOutputSettings
-          settings={settings}
-          models={snapshot.models}
+          disabled={!settings.dictation_enabled}
           onPatch={actions.onPatch}
         />
-      </SettingsStack>
-    </div>
+      </SettingsGroup>
+      <EnhancedPrompt
+        snapshot={snapshot}
+        actions={actions}
+        recorder={recorder}
+      />
+      <DictionarySettingsCard
+        settings={settings}
+        status={snapshot.dictionary_file_status}
+        onPatch={savePatch}
+        onOpenFile={actions.onOpenDictionaryFile}
+        onReloadFile={actions.onReloadDictionaryFile}
+      />
+      <RecentDictations
+        snapshot={snapshot}
+        onOpenHistory={actions.onOpenDictationHistory}
+      />
+      <DictationSounds settings={settings} onPatch={actions.onPatch} />
+      <DictationBubble settings={settings} onPatch={actions.onPatch} />
+      <TextOutputSettings
+        settings={settings}
+        models={snapshot.models}
+        onPatch={actions.onPatch}
+      />
+    </SettingsStack>
   );
 }
 
@@ -233,7 +230,7 @@ function TypedText({ snapshot, actions }: SectionProps) {
           data-setting={settingId("Dictation language")}
           className="data-[flash=true]:animate-flash"
         >
-          <LanguageHintsControl
+          <LanguageHintsRow
             label="Dictation language hints"
             description="Shared with Transcription and Meetings. Without hints, the language is detected."
             value={settings.transcription_language_hints}
@@ -275,7 +272,9 @@ function TypedText({ snapshot, actions }: SectionProps) {
         description={`${microphones.description} · ${microphones.label}`}
         help="Dictation uses the Primary and optional Secondary microphone chosen in Audio. With two, it keeps the cleaner signal by itself."
       >
-        <OpenSectionButton section="audio" label="Change in Audio" />
+        <OpenSettingButton section="audio" setting="Primary microphone">
+          Change in Audio
+        </OpenSettingButton>
       </SettingRow>
       <SettingSwitch
         label="Copy result to clipboard"

@@ -11,6 +11,10 @@ export const modelsEntries: readonly SettingEntry[] = [
     keywords: "korean english japanese chinese 언어 한국어 영어",
   },
   {
+    label: "Transcription language hints",
+    keywords: "soniox multiple expected languages 언어 힌트 여러 언어",
+  },
+  {
     label: "Translate transcripts",
     keywords: "translation 번역",
   },

@@ -1,12 +1,12 @@
 import { useMemo } from "react";
-import { LanguageHintsControl } from "@/components/LanguageHintsControl";
 import { type ModelActions, ModelManager } from "@/components/ModelManager";
 import { Button } from "@/components/ui/button";
 import { modelSupportsMultipleLanguageHints } from "@/lib/models";
 import { textRoute } from "@/lib/text-route";
 import type { AppSnapshot } from "@/lib/types";
-import { openIntegration } from "./open-integration";
-import { SettingNotice } from "./SettingNotice";
+import { LanguageHintsRow } from "./LanguageHintsRow";
+import { ProviderNotice } from "./SettingNotice";
+import { settingId } from "./setting-id";
 import { SettingTextInput } from "./SettingTextInput";
 import {
   SettingsDisclosure,
@@ -39,20 +39,17 @@ export function ModelsSettings({
       onDownload: actions.onDownloadModel,
       onCancelDownload: actions.onCancelModelDownload,
       onDelete: actions.onDeleteModel,
-      onConnect: openIntegration,
+      onConnect: (provider) => actions.onOpenSetting("integrations", provider),
     }),
     [actions],
   );
   const languageHints = (
-    // The control brings no side padding of its own.
-    <div className="@container/field-group has-[>[data-slot=field]]:px-4 has-[>[data-slot=field]]:py-1">
-      <LanguageHintsControl
-        value={settings.transcription_language_hints}
-        onChange={(transcription_language_hints) =>
-          actions.onPatch({ transcription_language_hints })
-        }
-      />
-    </div>
+    <LanguageHintsRow
+      value={settings.transcription_language_hints}
+      onChange={(transcription_language_hints) =>
+        actions.onPatch({ transcription_language_hints })
+      }
+    />
   );
   return (
     <SettingsStack>
@@ -65,7 +62,9 @@ export function ModelsSettings({
 
       <SettingsGroup title="Language and translation">
         {usesSoniox ? (
-          languageHints
+          <div data-setting={settingId("Transcription language")}>
+            {languageHints}
+          </div>
         ) : (
           <SettingSelect
             label="Transcription language"
@@ -112,20 +111,10 @@ export function ModelsSettings({
         />
         {settings.transcription_post_processing_enabled &&
         editing.blockedReason ? (
-          <SettingNotice
-            action={
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => openIntegration("Text processing provider")}
-              >
-                Open Integrations
-              </Button>
-            }
-          >
-            Automatic editing is on but cannot run. {editing.blockedReason}.
-          </SettingNotice>
+          <ProviderNotice
+            feature="Automatic editing"
+            reason={editing.blockedReason}
+          />
         ) : null}
         <SettingSwitch
           label="Hide low-confidence transcripts"

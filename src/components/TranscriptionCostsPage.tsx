@@ -4,7 +4,7 @@ import {
   RefreshCwIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { SettingsDisclosure } from "@/components/settings/settings-controls";
 import { Page } from "@/components/shell/Page";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -14,7 +14,6 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Spinner } from "@/components/ui/spinner";
 import { useTranscriptionCostDetails } from "@/hooks/use-transcription-cost-details";
 import { formatModelLabel } from "@/lib/models";
-import { loadSnapshot } from "@/lib/tauri-client";
 import {
   aggregateCosts,
   costDateError,
@@ -40,25 +39,15 @@ type NamedModel = Pick<ModelDescriptor, "id" | "display_name">;
 let lastQuery: CostQuery | null = null;
 
 export default function TranscriptionCostsPage({
+  models,
   onBack,
 }: {
+  /** Records hold model ids only; this names them. */
+  models: NamedModel[];
   onBack: () => void;
 }) {
   const { data, loading, error, refresh } = useTranscriptionCostDetails();
   const [query, setQuery] = useState(() => lastQuery ?? defaultCostQuery());
-  // Records hold model ids only. Without the names the ids are still readable.
-  const [models, setModels] = useState<NamedModel[]>([]);
-  useEffect(() => {
-    let disposed = false;
-    loadSnapshot()
-      .then((snapshot) => {
-        if (!disposed) setModels(snapshot.models);
-      })
-      .catch(() => {});
-    return () => {
-      disposed = true;
-    };
-  }, []);
   return (
     <TranscriptionCostsView
       details={data}

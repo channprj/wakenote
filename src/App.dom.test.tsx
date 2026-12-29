@@ -11,7 +11,11 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "./lib/app-state";
-import type { AppSnapshot, AppStatus } from "./lib/types";
+import type {
+  AppSnapshot,
+  AppStatus,
+  LlmReportHistoryItem,
+} from "./lib/types";
 
 const mocks = vi.hoisted(() => ({
   loadSnapshot: vi.fn<() => Promise<AppSnapshot>>(),
@@ -28,6 +32,9 @@ const mocks = vi.hoisted(() => ({
   }),
   loadDictationState: vi.fn().mockResolvedValue({ state: "idle", error: null }),
   loadPermissionSnapshot: vi.fn(),
+  listLlmReportHistory: vi.fn().mockResolvedValue([]),
+  listLlmReportRuns: vi.fn().mockResolvedValue([]),
+  loadLlmReportHistoryDetail: vi.fn(),
   saveSettingsPatch: vi.fn(),
   startLiveCapture: vi.fn(),
   listen: vi.fn().mockResolvedValue(() => {}),
@@ -48,6 +55,9 @@ vi.mock("./lib/tauri-client", async (importOriginal) => {
     loadListVisibility: mocks.loadListVisibility,
     loadDictationState: mocks.loadDictationState,
     loadPermissionSnapshot: mocks.loadPermissionSnapshot,
+    listLlmReportHistory: mocks.listLlmReportHistory,
+    listLlmReportRuns: mocks.listLlmReportRuns,
+    loadLlmReportHistoryDetail: mocks.loadLlmReportHistoryDetail,
     saveSettingsPatch: mocks.saveSettingsPatch,
     startLiveCapture: mocks.startLiveCapture,
   };
@@ -374,6 +384,64 @@ describe("dictation history navigation", () => {
     expect(
       screen.getByRole("combobox", { name: "Transcript source" }).textContent,
     ).toContain("Dictations (1)");
+  });
+});
+
+describe("report source navigation", () => {
+  it("opens the day a report was written from, with every source shown", async () => {
+    const user = userEvent.setup();
+    const item: LlmReportHistoryItem = {
+      report_id: "report-1",
+      kind: "summary",
+      created_at: "2026-05-11T09:00:00+09:00",
+      file_name: "20260511-summary.md",
+      report_path: "/tmp/20260511-summary.md",
+      model: null,
+      iterations_used: null,
+      max_iterations: null,
+      success_criteria_met: null,
+      completion_reason: null,
+      quality_feedback: null,
+      selected_count: 1,
+      date_range: "2026-05-10",
+      usage: null,
+      legacy: false,
+    };
+    mocks.loadSnapshot.mockResolvedValue(nativeSnapshot(true, null));
+    mocks.listLlmReportHistory.mockResolvedValue([item]);
+    mocks.loadLlmReportHistoryDetail.mockResolvedValue({
+      item,
+      content: "# Launch notes",
+    });
+    mocks.loadTranscriptDays.mockResolvedValue([
+      { day: "2026-05-10", count: 1 },
+    ]);
+    mocks.loadTranscriptsForDay.mockResolvedValue([
+      {
+        transcript_path: "/tmp/20260510/090000.txt",
+        audio_path: null,
+        recorded_at: "2026-05-10T09:00:00+09:00",
+        source: "microphone",
+        source_label: null,
+        text: "The capture behind the report",
+      },
+    ]);
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Reports" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Launch notes" }),
+    );
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(
+      screen.getByRole("menuitem", { name: /Open transcripts from/ }),
+    );
+    expect(
+      await screen.findByText("The capture behind the report"),
+    ).toBeTruthy();
+    expect(mocks.loadTranscriptsForDay).toHaveBeenCalledWith(
+      "2026-05-10",
+      false,
+    );
   });
 });
 

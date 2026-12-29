@@ -147,6 +147,7 @@ function renderPanel(
       meetingModelId="whisper-medium"
       selectedModelId="whisper-medium"
       onMeetingModelChange={vi.fn()}
+      onOpenModelSettings={vi.fn()}
       {...overrides}
     />,
   );

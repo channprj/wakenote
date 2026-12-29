@@ -3,13 +3,19 @@ import {
   type NativePermissionGuidancePayload,
   PERMISSION_GUIDANCE_EVENT,
 } from "@/lib/permission-guidance";
-import { loadDictationState } from "@/lib/tauri-client";
+import {
+  loadDictationState,
+  loadManualMeetingRecordingStatus,
+} from "@/lib/tauri-client";
 import {
   reduceTranscriptLog,
   type TranscriptEntry,
   type TranscriptEvent,
 } from "@/lib/transcript-log";
-import type { DictationStatePayload } from "@/lib/types";
+import type {
+  DictationStatePayload,
+  ManualMeetingRecordingStatus,
+} from "@/lib/types";
 
 type EventFields<Type extends TranscriptEvent["type"]> = Omit<
   Extract<TranscriptEvent, { type: Type }>,
@@ -78,6 +84,7 @@ export function useBackendEvents(handlers: BackendEventHandlers) {
     state: "idle",
     error: null,
   });
+  const [meetingRecording, setMeetingRecording] = useState(false);
   const current = useRef(handlers);
   current.current = handlers;
 
@@ -86,6 +93,11 @@ export function useBackendEvents(handlers: BackendEventHandlers) {
     void loadDictationState()
       .then((state) => {
         if (!cancelled) setDictation(state);
+      })
+      .catch(() => {});
+    void loadManualMeetingRecordingStatus()
+      .then(({ state }) => {
+        if (!cancelled) setMeetingRecording(state === "recording");
       })
       .catch(() => {});
     if (!window.__TAURI_INTERNALS__) {
@@ -128,6 +140,10 @@ export function useBackendEvents(handlers: BackendEventHandlers) {
         current.current.onSnapshotStale();
         current.current.onTranscriptSaved();
       });
+      await on<ManualMeetingRecordingStatus>(
+        "manual-meeting-recording-state",
+        ({ state }) => setMeetingRecording(state === "recording"),
+      );
       await on<NativePermissionGuidancePayload>(PERMISSION_GUIDANCE_EVENT, () =>
         current.current.onPermissionRequired(),
       );
@@ -139,5 +155,5 @@ export function useBackendEvents(handlers: BackendEventHandlers) {
     };
   }, []);
 
-  return { transcriptLog, dictation, setDictation };
+  return { transcriptLog, dictation, setDictation, meetingRecording };
 }

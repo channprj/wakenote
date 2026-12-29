@@ -35,7 +35,6 @@ describe("Dictation settings", () => {
     render(
       <SettingsPage
         section="dictation"
-        onSectionChange={() => {}}
         snapshot={mockSnapshot()}
         actions={actions}
       />,
@@ -85,7 +84,6 @@ describe("Dictation settings", () => {
   });
 
   it("shows the microphones from Audio and goes there to change them", async () => {
-    const onSectionChange = vi.fn();
     const actions = makeActions();
     const snapshot = mockSnapshot();
     snapshot.settings.capture_microphones = [
@@ -96,7 +94,6 @@ describe("Dictation settings", () => {
     render(
       <SettingsPage
         section="dictation"
-        onSectionChange={onSectionChange}
         snapshot={snapshot}
         actions={actions}
       />,
@@ -108,7 +105,10 @@ describe("Dictation settings", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Change in Audio" }),
     );
-    expect(onSectionChange).toHaveBeenCalledExactlyOnceWith("audio");
+    expect(actions.onOpenSetting).toHaveBeenCalledExactlyOnceWith(
+      "audio",
+      "Primary microphone",
+    );
     expect(actions.onPatch).not.toHaveBeenCalled();
   });
 
@@ -128,7 +128,6 @@ describe("Dictation settings", () => {
     const view = render(
       <SettingsPage
         section="dictation"
-        onSectionChange={() => {}}
         snapshot={snapshot}
         actions={actions}
       />,
@@ -205,7 +204,6 @@ describe("Dictation settings", () => {
     view.rerender(
       <SettingsPage
         section="dictation"
-        onSectionChange={() => {}}
         snapshot={snapshot}
         actions={actions}
       />,
@@ -228,7 +226,6 @@ describe("Dictation settings", () => {
     render(
       <SettingsPage
         section="dictation"
-        onSectionChange={() => {}}
         snapshot={snapshot}
         actions={actions}
       />,
@@ -287,7 +284,6 @@ describe("Dictation settings", () => {
     render(
       <SettingsPage
         section="dictation"
-        onSectionChange={() => {}}
         snapshot={snapshot}
         actions={actions}
       />,
@@ -314,7 +310,6 @@ describe("Dictation settings", () => {
     render(
       <SettingsPage
         section="dictation"
-        onSectionChange={() => {}}
         snapshot={snapshot}
         actions={actions}
       />,
@@ -353,7 +348,6 @@ describe("Dictation settings", () => {
     render(
       <SettingsPage
         section="dictation"
-        onSectionChange={() => {}}
         snapshot={snapshot}
         actions={actions}
       />,
@@ -377,7 +371,6 @@ describe("Dictation settings", () => {
     const view = render(
       <SettingsPage
         section="dictation"
-        onSectionChange={() => {}}
         snapshot={snapshot}
         actions={actions}
       />,
@@ -400,7 +393,6 @@ describe("Dictation settings", () => {
     const view = render(
       <SettingsPage
         section="dictation"
-        onSectionChange={() => {}}
         snapshot={snapshot}
         actions={actions}
       />,
@@ -439,7 +431,6 @@ describe("Dictation settings", () => {
     view.rerender(
       <SettingsPage
         section="dictation"
-        onSectionChange={() => {}}
         snapshot={snapshot}
         actions={actions}
       />,
@@ -466,7 +457,6 @@ describe("Dictation settings", () => {
     render(
       <SettingsPage
         section="dictation"
-        onSectionChange={() => {}}
         snapshot={snapshot}
         actions={actions}
       />,
@@ -611,7 +601,6 @@ describe("Dictation settings", () => {
     render(
       <SettingsPage
         section="dictation"
-        onSectionChange={() => {}}
         snapshot={mockSnapshot()}
         actions={actions}
       />,
@@ -629,12 +618,7 @@ describe("Dictation settings", () => {
     const snapshot = mockSnapshot();
     const actions = makeActions();
     const page = () => (
-      <SettingsPage
-        section="dictation"
-        onSectionChange={() => {}}
-        snapshot={snapshot}
-        actions={actions}
-      />
+      <SettingsPage section="dictation" snapshot={snapshot} actions={actions} />
     );
     const view = render(page());
     const finalOnly = () =>
@@ -682,7 +666,6 @@ describe("Dictation settings", () => {
     render(
       <SettingsPage
         section="dictation"
-        onSectionChange={() => {}}
         snapshot={snapshot}
         actions={actions}
       />,
@@ -706,7 +689,6 @@ describe("Dictation settings", () => {
     render(
       <SettingsPage
         section="dictation"
-        onSectionChange={() => {}}
         snapshot={snapshot}
         actions={actions}
       />,
@@ -757,11 +739,9 @@ describe("Dictation settings", () => {
     snapshot.settings.dictation_enabled = true;
     snapshot.openrouter_key_configured = false;
     const actions = makeActions();
-    const onSectionChange = vi.fn();
     const page = () => (
       <SettingsPage
         section="dictation"
-        onSectionChange={onSectionChange}
         snapshot={{ ...snapshot }}
         actions={actions}
       />
@@ -818,7 +798,10 @@ describe("Dictation settings", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Open Integrations" }),
     );
-    expect(onSectionChange).toHaveBeenCalledExactlyOnceWith("integrations");
+    expect(actions.onOpenSetting).toHaveBeenCalledExactlyOnceWith(
+      "integrations",
+      "Text processing provider",
+    );
 
     snapshot.openrouter_key_configured = true;
     rerender(page());
@@ -896,7 +879,6 @@ describe("Dictation settings", () => {
     render(
       <SettingsPage
         section="dictation"
-        onSectionChange={() => {}}
         snapshot={snapshot}
         actions={actions}
       />,
@@ -936,12 +918,7 @@ describe("Dictation settings", () => {
 
     cleanup();
     render(
-      <SettingsPage
-        section="models"
-        onSectionChange={() => {}}
-        snapshot={snapshot}
-        actions={actions}
-      />,
+      <SettingsPage section="models" snapshot={snapshot} actions={actions} />,
     );
     expect(screen.queryByText("Dictionary")).toBeNull();
   });
@@ -957,7 +934,6 @@ describe("Dictation settings", () => {
     render(
       <SettingsPage
         section="dictation"
-        onSectionChange={() => {}}
         snapshot={snapshot}
         actions={makeActions()}
       />,

@@ -1,6 +1,6 @@
+import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
-import { Button } from "./ui/button";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -8,16 +8,17 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "./ui/dropdown-menu";
+} from "@/components/ui/dropdown-menu";
 import { TRANSCRIPTION_LANGUAGE_OPTIONS } from "@/lib/transcription-languages";
 import type { TranscriptionLanguage } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { SettingRow } from "./settings-controls";
 
-export function LanguageHintsControl({
+/** Languages Soniox should expect. Several can be chosen at once. */
+export function LanguageHintsRow({
   value,
   onChange,
   label = "Transcription language hints",
-  description = "Soniox can use several expected languages. Hints guide recognition without restricting it. Clear all hints for automatic detection.",
+  description = "Soniox can use several expected languages. Hints guide recognition without restricting it. Without hints, the language is detected.",
   disabled = false,
 }: {
   value: readonly TranscriptionLanguage[];
@@ -31,6 +32,7 @@ export function LanguageHintsControl({
   const selected = TRANSCRIPTION_LANGUAGE_OPTIONS.filter((option) =>
     value.includes(option.value),
   );
+  // One save at a time, so the next choice adds to the saved hints.
   const change = async (languages: TranscriptionLanguage[]) => {
     setSaving(true);
     setError(null);
@@ -43,33 +45,33 @@ export function LanguageHintsControl({
     }
   };
   return (
-    // Looks like the setting rows around it inside a settings group, and like a
-    // plain form field elsewhere.
-    <div className="flex min-w-0 flex-col items-start gap-x-6 gap-y-2 in-data-[slot=settings-group]:min-h-12 in-data-[slot=settings-group]:flex-row in-data-[slot=settings-group]:items-center in-data-[slot=settings-group]:px-4 in-data-[slot=settings-group]:py-2.5">
-      <div className={cn("min-w-0 flex-1", disabled && "opacity-55")}>
-        <div className="text-sm font-medium">{label}</div>
-        <p className="mt-0.5 text-xs text-muted-foreground prose-text">
-          {description}
-        </p>
-        {error ? (
-          <p role="alert" className="text-xs text-destructive">
+    <SettingRow
+      label={label}
+      disabled={disabled}
+      description={
+        error ? (
+          <span role="alert" className="text-destructive">
             {error}
-          </p>
-        ) : null}
-      </div>
+          </span>
+        ) : (
+          description
+        )
+      }
+    >
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
+            type="button"
             variant="outline"
             aria-label={label}
             disabled={disabled || saving}
-            className="max-w-full min-w-40 justify-between in-data-[slot=settings-group]:max-w-[60%]"
+            className="max-w-56 min-w-40 justify-between"
           >
             <span className="truncate">
               {selected.map((option) => option.label).join(", ") ||
                 "Auto-detect"}
             </span>
-            <ChevronDown className="text-muted-foreground" />
+            <ChevronDownIcon className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" aria-label={label}>
@@ -99,6 +101,6 @@ export function LanguageHintsControl({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
+    </SettingRow>
   );
 }

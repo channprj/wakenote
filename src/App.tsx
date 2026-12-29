@@ -40,7 +40,6 @@ import {
 } from "./components/shell/CommandPalette";
 import { LiveCapsule } from "./components/shell/LiveCapsule";
 import { TranscriptsPanel } from "./components/TranscriptsPanel";
-import { EmptyState } from "./components/ui/empty-state";
 import { Toaster } from "./components/ui/sonner";
 import { WebhooksPanel } from "./components/WebhooksPanel";
 import { useActivityAttention } from "./hooks/use-activity-attention";
@@ -100,7 +99,8 @@ export default function App() {
     null,
   );
   const [commandsOpen, setCommandsOpen] = useState(false);
-  const [dictationHistory, setDictationHistory] = useState<{
+  const [transcriptsLink, setTranscriptsLink] = useState<{
+    source: "all" | "dictation";
     day: string | null;
   } | null>(null);
   const routeBeforeSettings = useRef<PrimaryRoute>("capture");
@@ -123,7 +123,7 @@ export default function App() {
   const attention = useActivityAttention(queue.jobs);
 
   const navigate = useCallback((next: PrimaryRoute) => {
-    setDictationHistory(null);
+    setTranscriptsLink(null);
     setSettingsTarget(null);
     setRoute((current) => {
       if (
@@ -155,20 +155,21 @@ export default function App() {
     onToggleCommands: () => setCommandsOpen((open) => !open),
   });
 
-  const { transcriptLog, dictation, setDictation } = useBackendEvents({
-    onSnapshotStale: () => void refreshQuietly(),
-    onTranscriptSaved: () => void refreshTranscripts(),
-    onError: reportError,
-    onPermissionRequired: () => {
-      openSettings("audio");
-      void (async () => {
-        const { getCurrentWindow } = await import("@tauri-apps/api/window");
-        const current = getCurrentWindow();
-        await current.show();
-        await current.setFocus();
-      })().catch(reportError);
-    },
-  });
+  const { transcriptLog, dictation, setDictation, meetingRecording } =
+    useBackendEvents({
+      onSnapshotStale: () => void refreshQuietly(),
+      onTranscriptSaved: () => void refreshTranscripts(),
+      onError: reportError,
+      onPermissionRequired: () => {
+        openSettings("audio");
+        void (async () => {
+          const { getCurrentWindow } = await import("@tauri-apps/api/window");
+          const current = getCurrentWindow();
+          await current.show();
+          await current.setFocus();
+        })().catch(reportError);
+      },
+    });
 
   async function refresh() {
     await perform(async () => {
@@ -322,6 +323,7 @@ export default function App() {
       onPatch: patchSettings,
       onSavePatch: saveSettings,
       onOpenTranscriptionCosts: () => navigate("costs"),
+      onOpenSetting: openSettings,
       onPermissionRequired: ensurePermission,
       onPreviewSubtitle: backend.previewSubtitle,
       onSetMicrophoneInputVolume: (deviceId, volumePercent) =>
@@ -333,7 +335,8 @@ export default function App() {
       onPressedModifierShortcut: backend.pressedModifierShortcut,
       onOpenDictationHistory: (entry) => {
         navigate("transcripts");
-        setDictationHistory({
+        setTranscriptsLink({
+          source: "dictation",
           day: entry
             ? formatLocalTimestamp(entry.recorded_at).slice(0, 10)
             : null,
@@ -377,6 +380,7 @@ export default function App() {
   }, [
     ensurePermission,
     navigate,
+    openSettings,
     patchSettings,
     runAction,
     saveSettings,
@@ -486,12 +490,13 @@ export default function App() {
         onMeetingModelChange={(meeting_model) =>
           void patchSettings({ meeting_model })
         }
+        onOpenModelSettings={() => openSettings("models")}
       />
     ),
     transcripts: () => (
       <TranscriptsPanel
-        initialSourceFilter={dictationHistory ? "dictation" : "all"}
-        initialActiveDay={dictationHistory?.day}
+        initialSourceFilter={transcriptsLink?.source}
+        initialActiveDay={transcriptsLink?.day}
         translation={{
           enabled: settings.transcription_translation_enabled,
           language: settings.transcription_translation_language,
@@ -522,6 +527,10 @@ export default function App() {
         routes={reportRoutes}
         maxIterations={settings.llm_max_iterations}
         onOpenIntegrationSettings={() => openSettings("integrations")}
+        onOpenSourceDay={(day) => {
+          navigate("transcripts");
+          setTranscriptsLink({ source: "all", day });
+        }}
       />
     ),
     activity: () => (
@@ -561,8 +570,11 @@ export default function App() {
       />
     ),
     costs: () => (
-      <Suspense fallback={<EmptyState title="Loading API usage…" />}>
-        <TranscriptionCostsPage onBack={() => openSettings("models")} />
+      <Suspense fallback={null}>
+        <TranscriptionCostsPage
+          models={models}
+          onBack={() => openSettings("models")}
+        />
       </Suspense>
     ),
     settings: () => (
@@ -579,13 +591,18 @@ export default function App() {
     <LiveCapsule
       status={status}
       dictation={dictation.state}
+      meetingRecording={meetingRecording}
       latestText={route === "capture" ? "" : latestText}
       busy={busy}
       startDisabledReason={startDisabledReason}
       onStart={() => void startCapture()}
       onStop={stopCapture}
+      onStopMeeting={() =>
+        void backend.stopManualMeetingRecording().catch(reportError)
+      }
       onCancelDictation={() => void cancelDictation()}
       onOpenCapture={() => navigate("capture")}
+      onOpenMeetings={() => navigate("meetings")}
     />
   );
 

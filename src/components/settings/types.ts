@@ -1,5 +1,6 @@
 import type { AppSettings, RecentTranscript } from "@/lib/types";
 import type { PermissionFeature } from "@/lib/permission-guidance";
+import type { OpenSetting } from "./open-setting";
 
 export interface SettingsActions {
   onPatch: (patch: Partial<AppSettings>) => void | Promise<void>;
@@ -16,6 +17,7 @@ export interface SettingsActions {
   onPressedModifierShortcut: () => Promise<string | null>;
   onOpenDictationHistory?: (entry?: RecentTranscript) => void;
   onOpenTranscriptionCosts?: () => void;
+  onOpenSetting: OpenSetting;
   onChooseSaveRoot: () => void;
   onRevealSaveFolder: () => void;
   onChooseModelDirectory: () => void;

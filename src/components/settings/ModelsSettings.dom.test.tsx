@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/lib/app-state";
+import type { SettingsTarget } from "@/components/settings/SettingsPage";
 import type { SettingsSection } from "@/lib/navigation";
 import {
   installSettingsDom,
@@ -157,12 +158,18 @@ describe("Transcription settings", () => {
     snapshot.soniox_key_configured = false;
     const Page = () => {
       const [section, setSection] = useState<SettingsSection>("models");
+      const [target, setTarget] = useState<SettingsTarget | null>(null);
+      const actions = makeActions();
+      actions.onOpenSetting = (next, label) => {
+        setSection(next);
+        setTarget(label ? { label, key: 1 } : null);
+      };
       return (
         <SettingsPage
           section={section}
+          target={target}
           snapshot={snapshot}
-          actions={makeActions()}
-          onSectionChange={setSection}
+          actions={actions}
         />
       );
     };

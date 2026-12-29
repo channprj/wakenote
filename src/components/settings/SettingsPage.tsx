@@ -8,6 +8,7 @@ import { DictationSettings } from "./DictationSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { IntegrationsSettings } from "./IntegrationsSettings";
 import { ModelsSettings } from "./ModelsSettings";
+import { OpenSettingContext } from "./open-setting";
 import { settingsSectionLabel } from "./search";
 import { revealSetting } from "./setting-id";
 import { StorageSettings } from "./StorageSettings";
@@ -49,11 +50,13 @@ export function SettingsPage({
         bodyRef={bodyRef}
       >
         <div data-slot="settings-section" data-section={section}>
-          <SettingsSectionContent
-            section={section}
-            snapshot={snapshot}
-            actions={actions}
-          />
+          <OpenSettingContext value={actions.onOpenSetting}>
+            <SettingsSectionContent
+              section={section}
+              snapshot={snapshot}
+              actions={actions}
+            />
+          </OpenSettingContext>
         </div>
       </Page>
     </Tabs.Content>

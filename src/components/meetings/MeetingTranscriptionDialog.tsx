@@ -56,6 +56,7 @@ export interface MeetingTranscriptionDialogProps {
   /** Finished parts that a new transcription throws away. */
   savedParts?: number;
   error?: string | null;
+  onOpenModelSettings?(): void;
   onSubmit(request: MeetingTranscriptionRequest): Promise<boolean>;
 }
 
@@ -105,6 +106,7 @@ function TranscriptionForm({
   error,
   submitting,
   onCancel,
+  onOpenModelSettings,
   onSubmit,
 }: Omit<MeetingTranscriptionDialogProps, "open" | "onOpenChange"> & {
   submitting: boolean;
@@ -253,10 +255,22 @@ function TranscriptionForm({
             </MoreOptions>
           </>
         ) : (
-          <p className="text-sm text-muted-foreground prose-text">
-            No model can transcribe meetings yet. Download one or add an API key
-            in Settings, then come back.
-          </p>
+          <div className="flex flex-col items-start gap-3">
+            <p className="text-sm text-muted-foreground prose-text">
+              No model can transcribe meetings yet. Download one or add an API
+              key, then come back.
+            </p>
+            {onOpenModelSettings ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onOpenModelSettings}
+              >
+                Choose a model in Settings
+              </Button>
+            ) : null}
+          </div>
         )}
         {savedParts > 0 ? (
           <p className="text-xs text-warning prose-text">

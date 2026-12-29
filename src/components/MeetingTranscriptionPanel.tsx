@@ -51,6 +51,7 @@ export function MeetingTranscriptionPanel({
   selectedModelId,
   transcriptionLanguageHints,
   onMeetingModelChange,
+  onOpenModelSettings,
 }: {
   onPermissionRequired: (feature: PermissionFeature) => Promise<boolean>;
   models: ModelDescriptor[];
@@ -58,6 +59,7 @@ export function MeetingTranscriptionPanel({
   selectedModelId: string;
   transcriptionLanguageHints?: TranscriptionLanguage[];
   onMeetingModelChange: (modelId: string) => void;
+  onOpenModelSettings: () => void;
 }) {
   const library = useMeetings();
   const { meetings, detail, open, close, refresh, reload, setStatus } = library;
@@ -327,6 +329,7 @@ export function MeetingTranscriptionPanel({
           onSelectionChange={setSelection}
           onTranscribeSelected={transcribeSelected}
           onMeetingModelChange={onMeetingModelChange}
+          onOpenModelSettings={onOpenModelSettings}
           onOpen={openMeeting}
           onTranscribe={transcribe}
           onResume={resume}
@@ -343,6 +346,7 @@ export function MeetingTranscriptionPanel({
           onOpenChange={setDialogOpen}
           models={models}
           error={dialogError}
+          onOpenModelSettings={onOpenModelSettings}
           onSubmit={start}
         />
       ) : null}

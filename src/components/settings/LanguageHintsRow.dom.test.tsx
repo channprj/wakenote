@@ -4,7 +4,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TranscriptionLanguage } from "@/lib/types";
-import { LanguageHintsControl } from "./LanguageHintsControl";
+import { LanguageHintsRow } from "./LanguageHintsRow";
 
 afterEach(cleanup);
 Object.defineProperties(HTMLElement.prototype, {
@@ -21,7 +21,7 @@ function Harness({
 }) {
   const [value, setValue] = useState<TranscriptionLanguage[]>(["en", "ko"]);
   return (
-    <LanguageHintsControl
+    <LanguageHintsRow
       value={value}
       onChange={async (next) => {
         await save(next);
@@ -31,7 +31,7 @@ function Harness({
   );
 }
 
-describe("LanguageHintsControl", () => {
+describe("LanguageHintsRow", () => {
   it("selects multiple hints and can clear them for automatic detection", async () => {
     const user = userEvent.setup();
     const save = vi.fn();

@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -84,6 +85,7 @@ export interface MeetingListProps extends Omit<MeetingActions, "onSelect"> {
   onSelectionChange: (selection: ReadonlySet<string>) => void;
   onTranscribeSelected: (meetings: MeetingSummary[]) => void;
   onMeetingModelChange: (modelId: string) => void;
+  onOpenModelSettings: () => void;
 }
 
 export function MeetingList({
@@ -108,6 +110,7 @@ export function MeetingList({
   onSelectionChange,
   onTranscribeSelected,
   onMeetingModelChange,
+  onOpenModelSettings,
   ...actions
 }: MeetingListProps) {
   const today = localDateKey(new Date());
@@ -186,6 +189,7 @@ export function MeetingList({
               models,
             )}
             onChange={onMeetingModelChange}
+            onOpenSettings={onOpenModelSettings}
           />
           <Button
             type="button"
@@ -472,10 +476,12 @@ function DefaultModelMenu({
   models,
   value,
   onChange,
+  onOpenSettings,
 }: {
   models: ModelDescriptor[];
   value: string;
   onChange: (modelId: string) => void;
+  onOpenSettings: () => void;
 }) {
   const groups = groupModelsByLocation(meetingTranscriptionModels(models));
   return (
@@ -488,10 +494,14 @@ function DefaultModelMenu({
       <DropdownMenuContent align="end" className="w-auto min-w-60">
         <DropdownMenuLabel>Default model for meetings</DropdownMenuLabel>
         {groups.length === 0 ? (
-          <p className="max-w-60 px-2 pb-2 text-xs text-muted-foreground">
-            No model can transcribe meetings yet. Download one or add an API key
-            in Settings.
-          </p>
+          <>
+            <p className="max-w-60 px-2 pb-2 text-xs text-muted-foreground">
+              No model can transcribe meetings yet.
+            </p>
+            <DropdownMenuItem onSelect={onOpenSettings}>
+              Choose a model in Settings
+            </DropdownMenuItem>
+          </>
         ) : (
           <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
             {groups.flatMap((group) =>

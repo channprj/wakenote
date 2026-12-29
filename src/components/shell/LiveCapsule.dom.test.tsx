@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/lib/app-state";
 import type { AppStatus, DictationStage } from "@/lib/types";
@@ -64,6 +65,7 @@ describe("LiveCapsule", () => {
     patch: Partial<AppStatus>,
     dictation: DictationStage = "idle",
     reason: string | null = null,
+    meeting: Partial<ComponentProps<typeof LiveCapsule>> = {},
   ) {
     const handlers = {
       onStart: vi.fn(),
@@ -79,6 +81,7 @@ describe("LiveCapsule", () => {
         busy={false}
         startDisabledReason={reason}
         {...handlers}
+        {...meeting}
       />,
     );
     return handlers;
@@ -101,6 +104,26 @@ describe("LiveCapsule", () => {
     expect(
       screen.queryByRole("button", { name: "Stop microphone" }),
     ).toBeNull();
+  });
+
+  it("shows and stops a meeting recording from any page", () => {
+    const onStopMeeting = vi.fn();
+    const onOpenMeetings = vi.fn();
+    const handlers = mount({ live_input_active: true }, "idle", null, {
+      meetingRecording: true,
+      onStopMeeting,
+      onOpenMeetings,
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Recording meeting. Open Meetings" }),
+    );
+    expect(onOpenMeetings).toHaveBeenCalledOnce();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Stop and save meeting" }),
+    );
+    expect(onStopMeeting).toHaveBeenCalledOnce();
+    expect(handlers.onStop).not.toHaveBeenCalled();
   });
 
   it("explains why input cannot start", () => {

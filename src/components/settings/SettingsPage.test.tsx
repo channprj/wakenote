@@ -9,6 +9,7 @@ import type { SettingsActions } from "./types";
 
 const actions: SettingsActions = {
   onPatch: vi.fn(),
+  onOpenSetting: vi.fn(),
   onPermissionRequired: vi.fn().mockResolvedValue(true),
   onPreviewSubtitle: vi.fn(),
   onSetMicrophoneInputVolume: vi.fn(),

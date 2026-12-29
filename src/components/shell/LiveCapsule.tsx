@@ -24,12 +24,20 @@ export function liveCapsuleState(
     "tray_state" | "live_input_active" | "runtime_warning"
   >,
   dictation: DictationStage,
+  meetingRecording = false,
 ): { label: string; tone: StatusTone; waveform: LiveWaveformState } {
   if (dictation === "recording") {
     return { label: "Dictating", tone: "primary", waveform: "recording" };
   }
   if (dictation === "transcribing") {
     return { label: "Writing dictation", tone: "primary", waveform: "idle" };
+  }
+  if (meetingRecording) {
+    return {
+      label: "Recording meeting",
+      tone: "primary",
+      waveform: "recording",
+    };
   }
   if (isInputRunning(status)) {
     return status.tray_state === "recording"
@@ -52,27 +60,33 @@ export function liveCapsuleState(
 export function LiveCapsule({
   status,
   dictation,
+  meetingRecording = false,
   latestText,
   busy,
   startDisabledReason,
   onStart,
   onStop,
+  onStopMeeting,
   onCancelDictation,
   onOpenCapture,
+  onOpenMeetings,
 }: {
   status: Parameters<typeof liveCapsuleState>[0];
   dictation: DictationStage;
+  meetingRecording?: boolean;
   latestText: string;
   busy: boolean;
   startDisabledReason: string | null;
   onStart: () => void;
   onStop: () => void;
+  onStopMeeting?: () => void;
   onCancelDictation: () => void;
   onOpenCapture: () => void;
+  onOpenMeetings?: () => void;
 }) {
-  const state = liveCapsuleState(status, dictation);
+  const state = liveCapsuleState(status, dictation, meetingRecording);
   const dictating = dictation === "recording" || dictation === "transcribing";
-  const live = isInputRunning(status);
+  const live = meetingRecording || isInputRunning(status);
   const text = latestText.trim();
   return (
     <section
@@ -85,8 +99,8 @@ export function LiveCapsule({
       <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-3 max-[900px]:group-data-[rail=true]/sidebar:justify-center max-[900px]:group-data-[rail=true]/sidebar:p-1.5">
         <button
           type="button"
-          aria-label={`${state.label}. Open Capture`}
-          onClick={onOpenCapture}
+          aria-label={`${state.label}. Open ${meetingRecording ? "Meetings" : "Capture"}`}
+          onClick={meetingRecording ? onOpenMeetings : onOpenCapture}
           className={cn(
             "flex min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
             railHiddenClass,
@@ -120,10 +134,12 @@ export function LiveCapsule({
             type="button"
             size="icon-sm"
             variant="secondary"
-            aria-label="Stop microphone"
-            title="Stop input"
+            aria-label={
+              meetingRecording ? "Stop and save meeting" : "Stop microphone"
+            }
+            title={meetingRecording ? "Stop and save meeting" : "Stop input"}
             disabled={busy}
-            onClick={onStop}
+            onClick={meetingRecording ? onStopMeeting : onStop}
           >
             <SquareIcon className="size-3! fill-current" />
           </Button>

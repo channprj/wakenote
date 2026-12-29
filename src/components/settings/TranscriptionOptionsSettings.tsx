@@ -6,8 +6,7 @@ import {
   normalizeTranscriptionOptions,
 } from "@/lib/models";
 import type { AppSettings, ModelDescriptor } from "@/lib/types";
-import { openIntegration } from "./open-integration";
-import { SettingNotice } from "./SettingNotice";
+import { OpenSettingButton, SettingNotice } from "./SettingNotice";
 import {
   SettingsDisclosure,
   SettingSelect,
@@ -134,14 +133,12 @@ export function TranscriptionOptionsSettings({
       {missingProvider && fallbackModel ? (
         <SettingNotice
           action={
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => openIntegration(missingProvider.name)}
+            <OpenSettingButton
+              section="integrations"
+              setting={missingProvider.name}
             >
               Set up
-            </Button>
+            </OpenSettingButton>
           }
         >
           {fallbackModel.display_name} needs {missingProvider.needs} to take

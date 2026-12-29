@@ -2,27 +2,27 @@ import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { SettingsSection } from "@/lib/navigation";
-import { settingsSectionLabel } from "./search";
+import { useOpenSetting } from "./open-setting";
 
-/** Goes to another settings page through its tab, which also moves focus there. */
-export function OpenSectionButton({
+/** Goes to a setting on another settings page. */
+export function OpenSettingButton({
   section,
-  label = `Open ${settingsSectionLabel(section)}`,
+  setting,
+  children,
 }: {
   section: SettingsSection;
-  label?: string;
+  setting: string;
+  children: ReactNode;
 }) {
+  const openSetting = useOpenSetting();
   return (
     <Button
+      type="button"
       size="sm"
       variant="outline"
-      onClick={() =>
-        document
-          .querySelector<HTMLElement>(`[role="tab"][id$="-trigger-${section}"]`)
-          ?.focus()
-      }
+      onClick={() => openSetting(section, setting)}
     >
-      {label}
+      {children}
     </Button>
   );
 }
@@ -67,7 +67,16 @@ export function ProviderNotice({
   reason: string;
 }) {
   return (
-    <SettingNotice action={<OpenSectionButton section="integrations" />}>
+    <SettingNotice
+      action={
+        <OpenSettingButton
+          section="integrations"
+          setting="Text processing provider"
+        >
+          Open Integrations
+        </OpenSettingButton>
+      }
+    >
       {feature} is on but cannot run. {reason}.
     </SettingNotice>
   );
