@@ -14,7 +14,7 @@ function Checkbox({
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer relative size-4 shrink-0 after:absolute after:-inset-1.5 rounded-[4px] border border-control bg-card outline-none transition-[background-color,border-color,opacity] duration-120 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus data-checked:border-primary data-checked:bg-primary data-indeterminate:border-primary data-indeterminate:bg-primary disabled:opacity-50",
+        "peer relative size-4 shrink-0 after:absolute after:-inset-1.5 rounded-[4px] border border-control bg-card outline-none transition-[background-color,border-color,opacity] duration-120 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus data-checked:border-primary data-checked:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary disabled:opacity-50",
         className
       )}
       {...props}
@@ -24,11 +24,11 @@ function Checkbox({
         className="group/indicator grid place-items-center text-primary-foreground"
       >
         <CheckIcon
-          className="size-3.5 group-data-indeterminate/indicator:hidden"
+          className="size-3.5 group-data-[state=indeterminate]/indicator:hidden"
           aria-hidden="true"
         />
         <MinusIcon
-          className="hidden size-3.5 group-data-indeterminate/indicator:block"
+          className="hidden size-3.5 group-data-[state=indeterminate]/indicator:block"
           aria-hidden="true"
         />
       </CheckboxPrimitive.Indicator>
