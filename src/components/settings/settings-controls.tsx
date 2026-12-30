@@ -214,7 +214,7 @@ export function SettingRow({
             stacked === true
               ? "w-full"
               : "flex max-w-[60%] shrink-0 items-center gap-2",
-            stacked === "narrow" && "max-[920px]:max-w-full",
+            stacked === "narrow" && "max-w-[75%] max-[920px]:max-w-full",
           )}
         >
           {children}

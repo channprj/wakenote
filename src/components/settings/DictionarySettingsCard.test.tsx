@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -330,6 +331,59 @@ describe("DictionarySettingsCard", () => {
     // Folding and opening the list again is not a new entry.
     await user.click(screen.getByRole("button", { name: "Show fewer" }));
     await user.click(screen.getByRole("button", { name: "Show all 9" }));
+    expect(reveal).toHaveBeenCalledOnce();
+  });
+
+  it("forgets the entry just added once it is deleted", async () => {
+    const user = userEvent.setup();
+    const reveal = vi.fn();
+    HTMLElement.prototype.scrollIntoView = reveal;
+    let fromFile = () => {};
+    function Card() {
+      const [settings, setSettings] = useState<AppSettings>(() => ({
+        ...dictionarySettings(),
+        dictionary: [],
+      }));
+      const patch = (next: Partial<AppSettings>) =>
+        setSettings((current) => ({ ...current, ...next }));
+      // The file gives a new term the lowest free id.
+      fromFile = () =>
+        patch({
+          dictionary: settings.dictionary.concat({
+            id: added,
+            term: "Loki",
+            aliases: [],
+            enabled: true,
+          }),
+        });
+      return (
+        <DictionarySettingsCard
+          settings={settings}
+          status={syncedStatus}
+          onPatch={async (next) => {
+            if (next.dictionary?.[0]) added = next.dictionary[0].id;
+            patch(next);
+          }}
+          onOpenFile={vi.fn()}
+          onReloadFile={vi.fn()}
+        />
+      );
+    }
+    let added = "";
+    render(<Card />);
+    await user.click(
+      screen.getByRole("button", { name: "Add Dictionary entry" }),
+    );
+    await user.type(screen.getByLabelText("Canonical term"), "Grafana{Enter}");
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Delete Dictionary entry Grafana",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Delete entry" }));
+    expect(screen.getByRole("status").textContent).toBe("");
+    act(() => fromFile());
+    expect(await screen.findByText("Loki")).toBeTruthy();
     expect(reveal).toHaveBeenCalledOnce();
   });
 });

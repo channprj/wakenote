@@ -275,6 +275,8 @@ export function DictionarySettingsCard({
               variant="destructive"
               onClick={() => {
                 deleted.current = true;
+                // Its id is free for another entry now.
+                setAdded(null);
                 void perform(() =>
                   onPatch({
                     dictionary: dictionary.filter(
