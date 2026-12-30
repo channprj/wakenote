@@ -8026,6 +8026,18 @@ fn wire_live_transcription(
                 "[wakenote] handler: submit live partial chunk_id={chunk_id} preview_model={preview_model_id} final_model={model_id} samples={} rate={sample_rate}",
                 samples.len()
             );
+            let (dictionary, language_hints) = app_for_handler
+                .try_state::<BackendState>()
+                .and_then(|state| {
+                    state.lock().ok().map(|backend| {
+                        let settings = backend.settings();
+                        (
+                            DictionaryContext::from_settings(&settings),
+                            settings.transcription_language_hints,
+                        )
+                    })
+                })
+                .unwrap_or_default();
             service_for_handler.submit(LivePartialRequest {
                 source_key,
                 source_label,
@@ -8033,16 +8045,9 @@ fn wire_live_transcription(
                 chunk_id,
                 model_id: preview_model_id,
                 language,
+                language_hints,
                 suppress_low_confidence_transcripts,
-                dictionary: app_for_handler
-                    .try_state::<BackendState>()
-                    .and_then(|state| {
-                        state
-                            .lock()
-                            .ok()
-                            .map(|backend| DictionaryContext::from_settings(&backend.settings()))
-                    })
-                    .unwrap_or_default(),
+                dictionary,
                 sample_rate,
                 samples,
             });
