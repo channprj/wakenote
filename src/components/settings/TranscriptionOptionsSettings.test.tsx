@@ -216,7 +216,7 @@ describe("FallbackModelSetting", () => {
     [
       "openai-gpt-4o-transcribe-diarize",
       "tiny-asr",
-      "Tiny ASR cannot tell speakers apart, so it does not take over for OpenAI · GPT-4o Transcribe Diarize.",
+      "Tiny ASR cannot tell speakers apart, so it does not take over for meetings with speaker labels.",
     ],
     [
       "openai-gpt-transcribe",

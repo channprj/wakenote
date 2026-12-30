@@ -97,6 +97,23 @@ export function modelExtras({ capabilities }: ModelDescriptor): string[] {
   ];
 }
 
+/** How a model marks who is speaking in a meeting. */
+export interface SpeakerLabels {
+  /** Someone keeps the same letter from start to end, not only in one part. */
+  wholeMeeting: boolean;
+  onByDefault: boolean;
+}
+
+/** Null for a model that cannot tell speakers apart. */
+export function speakerLabels(
+  model: Pick<ModelDescriptor, "provider_runtime" | "capabilities"> | undefined,
+): SpeakerLabels | null {
+  if (!model?.capabilities.diarization) return null;
+  const wholeMeeting = model.provider_runtime === "soniox-async-stt";
+  // The other one is chosen for its speakers.
+  return { wholeMeeting, onByDefault: !wholeMeeting };
+}
+
 export function isModelBusy(status: ModelStatus): boolean {
   return ["downloading", "verifying", "extracting"].includes(status);
 }

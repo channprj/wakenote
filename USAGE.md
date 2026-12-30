@@ -397,7 +397,7 @@ The model picker filters by context. A model that is valid for a saved file is n
 | OpenAI · GPT Transcribe | `gpt-transcribe` | File, Realtime, Dictation, Meeting | OpenAI key |
 | OpenAI · GPT Live Transcribe | `gpt-live-transcribe` | Realtime, Dictation | OpenAI key; streaming required |
 | OpenAI · GPT-4o Transcribe Diarize | `gpt-4o-transcribe-diarize` | File, Meeting | OpenAI key; supports speaker labels |
-| Soniox · Async V6 | `stt-async-v6` | File, Dictation, Meeting | Soniox key |
+| Soniox · Async V6 | `stt-async-v6` | File, Dictation, Meeting | Soniox key; supports speaker labels |
 | Soniox · Real-time V6 | `stt-rt-v6` | Realtime, Dictation | Soniox key; streaming required |
 | OpenAI-compatible speech server | the model name you enter | File, Dictation, Meeting | Base URL and model in Integrations |
 
@@ -413,7 +413,7 @@ Plain `cargo test` leaves the optional `asr-sherpa` feature disabled to keep loc
 
 - A local model never falls back to a cloud model.
 - A cloud fallback must use another provider than the chosen model, because one account usually fails for all of its models.
-- A model that labels speakers only falls back to one that does too.
+- For a meeting with **Speaker labels** on, only a model that labels speakers too takes over.
 - A queued recording whose own model is being downloaded waits for it.
 - A waiting recording follows the fallback as it is set when its turn comes.
 
@@ -713,10 +713,17 @@ WakeNote writes separate source-labelled files and interleaves their transcript 
 
 1. Open **Meetings**, choose **Import meeting**, and pick an `mp3`, `m4a`, or `wav` file. Leave the source file in place until WakeNote has copied it into the meeting directory.
 2. Choose **Transcribe** in the meeting's row, then a **Model**. **Default model for meetings**, the button beside **Import meeting**, sets the one offered first. It starts as **Same as transcription**.
-3. For speaker turns, turn on **Speaker labels** under **More options**. The switch works only with a model that supports it.
+3. **Speaker labels**, under **More options**, marks who is speaking with a letter. It is on from the start for OpenAI GPT-4o Transcribe Diarize and off for Soniox Async V6. No other model has it. See [Speaker labels](#speaker-labels).
 4. Choose **Start transcription**.
 
 Progress is checkpointed to `meeting.json` after each segment so **Resume** can continue interrupted work.
+
+#### Speaker labels
+
+- **OpenAI GPT-4o Transcribe Diarize** gets the recording in parts, and the letters start over in each part. Speaker A can be someone else further down.
+- **Soniox Async V6** gets the whole recording at once, so everyone keeps the same letter from start to end. A meeting can be up to 5 hours long. WakeNote shows the time that has passed instead of a percentage, and the transcript appears when the whole meeting is done. **Cancel** works at any time. **Resume** sends the whole recording again.
+
+WakeNote deletes the recording and the transcript at Soniox after success, failure, or cancellation. If you quit WakeNote before that, Soniox deletes them after 30 days.
 
 Open a finished meeting to read it. The transcript follows playback, and clicking a line plays from there. The time beside the passage that is playing pauses it, and goes on when you press it again. **K** plays and pauses from anywhere on the page, while **Space** scrolls. If you scroll away, **Back to now** returns to the spoken line. **Find in transcript** (**Command+F**) searches the text. **Escape** returns to the list, where **Command+F** goes to the search field.
 

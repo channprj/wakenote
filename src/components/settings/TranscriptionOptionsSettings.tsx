@@ -5,6 +5,7 @@ import {
   modelAction,
   modelProvider,
   type ProviderCredentials,
+  speakerLabels,
 } from "@/lib/model-choice";
 import {
   billingProvider,
@@ -63,11 +64,20 @@ export function FallbackModelSetting({
 }: OptionProps & { credentials: ProviderCredentials }) {
   const requested = settings.transcription_options;
   const chosen = requested.fallback_model_id;
+  const fallback = models.find((model) => model.id === chosen);
+  // Speaker labels start off with these models, so this is no warning.
+  const canLabelSpeakers = [settings.selected_model, settings.meeting_model]
+    .map((id) => speakerLabels(models.find((model) => model.id === id)))
+    .some((labels) => labels && !labels.onByDefault);
   return (
     <>
       <SettingSelect
         label="Fallback model"
-        description="Transcribes instead when the chosen model can't, for example when its server is unreachable or a budget runs out."
+        description={`Transcribes instead when the chosen model can't, for example when its server is unreachable or a budget runs out.${
+          canLabelSpeakers && fallback && !speakerLabels(fallback)
+            ? ` Not for meetings with speaker labels, because ${fallback.display_name} cannot tell speakers apart.`
+            : ""
+        }`}
         value={chosen ?? NO_FALLBACK}
         options={fallbackOptions(models, chosen)}
         onValueChange={(choice) =>
@@ -203,11 +213,11 @@ function fallbackProblem(
   }
   if (
     fallback &&
-    primary?.capabilities.diarization &&
-    !fallback.capabilities.diarization
+    speakerLabels(primary)?.onByDefault &&
+    !speakerLabels(fallback)
   ) {
     return {
-      text: `${name} cannot tell speakers apart, so it does not take over for ${feature ?? primaryName}.`,
+      text: `${name} cannot tell speakers apart, so it does not take over for meetings with speaker labels.`,
     };
   }
   const provider = fallback && modelProvider(fallback);

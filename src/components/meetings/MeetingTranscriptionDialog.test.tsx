@@ -27,6 +27,27 @@ Object.defineProperties(HTMLElement.prototype, {
   },
 });
 
+/** Soniox tells speakers apart too. */
+function modelsWithSpeakers() {
+  return readyModels().map((model) =>
+    model.id === "soniox-async-v5"
+      ? {
+          ...model,
+          capabilities: { ...model.capabilities, diarization: true },
+        }
+      : model,
+  );
+}
+
+const labelsOn = () =>
+  screen
+    .getByRole("switch", { name: "Speaker labels" })
+    .getAttribute("aria-checked") === "true";
+const chooseModel = async (name: string) => {
+  await userEvent.click(screen.getByRole("combobox", { name: "Model" }));
+  await userEvent.click(screen.getByRole("option", { name }));
+};
+
 function readyModels() {
   return mockModels().map((model) =>
     model.id === "whisper-medium"
@@ -60,9 +81,6 @@ describe("MeetingTranscriptionDialog", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "Language" }));
     await userEvent.click(screen.getByRole("option", { name: "Korean" }));
     await userEvent.click(screen.getByRole("button", { name: "More options" }));
-    await userEvent.click(
-      screen.getByRole("switch", { name: "Speaker labels" }),
-    );
     await userEvent.click(screen.getByRole("switch", { name: "Streaming" }));
 
     rerender(<MeetingTranscriptionDialog {...props} models={[...models]} />);
@@ -138,9 +156,6 @@ describe("MeetingTranscriptionDialog", () => {
       }),
     );
     await userEvent.click(screen.getByRole("button", { name: "More options" }));
-    await userEvent.click(
-      screen.getByRole("switch", { name: "Speaker labels" }),
-    );
     await userEvent.click(screen.getByRole("switch", { name: "Streaming" }));
 
     rerender(
@@ -185,10 +200,6 @@ describe("MeetingTranscriptionDialog", () => {
         name: "OpenAI · GPT-4o Transcribe Diarize",
       }),
     );
-    await userEvent.click(screen.getByRole("button", { name: "More options" }));
-    await userEvent.click(
-      screen.getByRole("switch", { name: "Speaker labels" }),
-    );
     await userEvent.click(
       screen.getByRole("button", { name: "Start 3 transcriptions" }),
     );
@@ -231,6 +242,77 @@ describe("MeetingTranscriptionDialog", () => {
       streaming_enabled: true,
       speaker_separation_enabled: false,
     });
+  });
+
+  it("starts each model with its own speaker labels and says what they mean", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(true);
+    render(
+      <MeetingTranscriptionDialog
+        open
+        onOpenChange={vi.fn()}
+        models={modelsWithSpeakers()}
+        initialModelId="soniox-async-v5"
+        initialLanguage="auto"
+        targetCount={1}
+        onSubmit={onSubmit}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "More options" }));
+    expect(labelsOn()).toBe(false);
+    expect(
+      screen.getByText(/Everyone keeps theirs for the whole meeting/),
+    ).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("switch", { name: "Speaker labels" }),
+    );
+
+    await chooseModel("OpenAI · GPT-4o Transcribe Diarize");
+    expect(labelsOn()).toBe(true);
+    expect(
+      screen.getByText(/Letters start over in each part of the recording/),
+    ).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("switch", { name: "Speaker labels" }),
+    );
+
+    // Every model keeps what was chosen for it.
+    await chooseModel("Whisper Medium");
+    expect(
+      screen.getByText(
+        "Needs OpenAI · GPT-4o Transcribe Diarize or Soniox · Async V6",
+      ),
+    ).toBeTruthy();
+    await chooseModel("OpenAI · GPT-4o Transcribe Diarize");
+    expect(labelsOn()).toBe(false);
+    await chooseModel("Soniox · Async V6");
+    expect(labelsOn()).toBe(true);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Start transcription" }),
+    );
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model_id: "soniox-async-v5",
+        speaker_separation_enabled: true,
+      }),
+    );
+  });
+
+  it("starts with what the meeting had before", async () => {
+    render(
+      <MeetingTranscriptionDialog
+        open
+        onOpenChange={vi.fn()}
+        models={modelsWithSpeakers()}
+        initialModelId="soniox-async-v5"
+        initialLanguage="auto"
+        initialSpeakerLabels
+        targetCount={1}
+        onSubmit={vi.fn()}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "More options" }));
+    expect(labelsOn()).toBe(true);
   });
 
   it("stays open while it is starting", async () => {
