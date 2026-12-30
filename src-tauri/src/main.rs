@@ -1855,8 +1855,20 @@ fn maybe_show_debug_overlay_caption_from_env(app: &AppHandle) {
     }
 }
 
-fn emit_dictation_state(app: &AppHandle, payload: DictationStatePayload) {
-    let _ = app.emit(DICTATION_STATE_EVENT, payload);
+/// Escape cancels on its own thread, so a step can report itself after it was
+/// cancelled. The window must end with the state that is true now.
+fn emit_dictation_state(app: &AppHandle, mut payload: DictationStatePayload) {
+    loop {
+        let emitted = payload.state;
+        let _ = app.emit(DICTATION_STATE_EVENT, payload);
+        let current = app
+            .try_state::<DictationState>()
+            .and_then(|state| Some(state.lock().ok()?.payload(None)));
+        match current {
+            Some(current) if current.state != emitted => payload = current,
+            _ => break,
+        }
+    }
     refresh_dictation_cancel_keys(app);
 }
 
@@ -2411,6 +2423,15 @@ fn show_dictation_overlay(
 ) {
     OVERLAY_SHOW_REQUESTS.fetch_add(1, Ordering::SeqCst);
     *dictation_bubble() = Some((state, message.clone()));
+    // Escape cancels on its own thread, so a step can get here after it.
+    if matches!(
+        state,
+        overlay::DictationOverlayState::Recording | overlay::DictationOverlayState::Transcribing
+    ) && dictation_is_idle(app)
+    {
+        restore_overlay_after_dictation(app);
+        return;
+    }
     let (position, style) = app
         .try_state::<BackendState>()
         .and_then(|state| {
@@ -2425,6 +2446,10 @@ fn show_dictation_overlay(
         .unwrap_or_default();
     let app_for_task = app.clone();
     if let Err(error) = app.run_on_main_thread(move || {
+        // The bubble may have changed or ended while this waited.
+        if *dictation_bubble() != Some((state, message.clone())) {
+            return;
+        }
         if let Err(error) =
             overlay::show_dictation_overlay(&app_for_task, state, message, position, style)
         {
@@ -2719,7 +2744,15 @@ fn refresh_tray_from_backend(app: &AppHandle) {
 /// caption to show, the window closes after the bubble has faded out.
 fn restore_overlay_after_dictation(app: &AppHandle) {
     *dictation_bubble() = None;
-    let _ = overlay::hide_dictation_overlay_state(app);
+    // On the main thread like every bubble, or one that waits there comes last.
+    let app_for_task = app.clone();
+    if let Err(error) = app.run_on_main_thread(move || {
+        if dictation_bubble().is_none() {
+            let _ = overlay::hide_dictation_overlay_state(&app_for_task);
+        }
+    }) {
+        log_error!("[dictation] overlay scheduling failed: {error}");
+    }
     let caption = current_caption_snapshot(app).filter(|snapshot| {
         snapshot.visible
             && !snapshot.text.is_empty()
@@ -2817,14 +2850,14 @@ fn transform_dictation_output(
     else {
         return Ok(text.into());
     };
-    if !dictation_operation_is_active(app, operation_id) {
-        return Err("Dictation cancelled".into());
-    }
     let target = app
         .state::<BackendState>()
         .lock()
         .map_err(|error| error.to_string())?
         .chat_target(settings.text_transform_provider)?;
+    if !dictation_operation_is_active(app, operation_id) {
+        return Err("Dictation cancelled".into());
+    }
     show_dictation_overlay(
         app,
         overlay::DictationOverlayState::Transcribing,
@@ -3543,6 +3576,9 @@ fn finish_dictation_capture(
         overlay::DictationOverlayState::Transcribing,
         Some("Transcribing…".to_string()),
     );
+    if !dictation_operation_is_active(app, operation_id) {
+        return Ok(false);
+    }
     refresh_tray_from_backend(app);
     play_dictation_cue_nonblocking_on_failure(app, DictationCue::Stop, &result.settings);
     spawn_dictation_processing_task(app.clone(), operation_id, result.settings, result.recording)?;
@@ -3571,6 +3607,9 @@ fn finish_exhausted_dictation(
             overlay::DictationOverlayState::Transcribing,
             Some("Transcribing…".to_string()),
         );
+        if !dictation_operation_is_active(app, result.operation_id) {
+            return Ok(());
+        }
         refresh_tray_from_backend(app);
         spawn_dictation_processing_task(
             app.clone(),
@@ -3699,7 +3738,6 @@ fn handle_dictation_shortcut_event(
             let started = start_dictation_capture(app, state.inner(), settings);
             // Opening a microphone takes long enough to cancel meanwhile.
             if state.lock().map_err(|error| error.to_string())?.stage() == DictationStage::Idle {
-                restore_overlay_after_dictation(app);
                 return Ok(());
             }
             let recording_id = started.map_err(DictationFailure::microphone)?;
