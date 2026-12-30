@@ -155,6 +155,51 @@ describe("Recent Dictations", () => {
     await waitFor(() => expect(screen.getByRole("list")).toBeTruthy());
   });
 
+  it("adds the typed text to an opened row without closing it", async () => {
+    const user = userEvent.setup();
+    const snapshot = mockSnapshot();
+    mocks.loadRecentDictations.mockResolvedValueOnce([entry]);
+    const view = render(<RecentDictations snapshot={snapshot} />);
+    await user.click(
+      await screen.findByRole("button", { name: new RegExp(entry.text) }),
+    );
+    let resolve!: (entries: RecentTranscript[]) => void;
+    mocks.loadRecentDictations.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    const refreshed = {
+      ...snapshot,
+      recent_transcripts: [...snapshot.recent_transcripts],
+    };
+    view.rerender(<RecentDictations snapshot={refreshed} />);
+    expect(screen.getByText(entry.text)).toBeTruthy();
+    await act(async () =>
+      resolve([{ ...entry, typed: { text: "Typed words.", mode: "Business" } }]),
+    );
+    expect(
+      screen
+        .getByRole("button", { name: /Typed words/ })
+        .getAttribute("aria-expanded"),
+    ).toBe("true");
+    expect(screen.getByText("You said")).toBeTruthy();
+  });
+
+  it("keeps the empty state while it looks again", async () => {
+    const snapshot = mockSnapshot();
+    mocks.loadRecentDictations.mockResolvedValueOnce([]);
+    const view = render(<RecentDictations snapshot={snapshot} />);
+    expect(screen.getByRole("status").textContent).toContain("Loading");
+    await screen.findByText(/No recent dictations/);
+    mocks.loadRecentDictations.mockReturnValueOnce(new Promise(() => {}));
+    view.rerender(
+      <RecentDictations snapshot={{ ...snapshot, recent_transcripts: [] }} />,
+    );
+    expect(screen.getByText(/No recent dictations/)).toBeTruthy();
+    expect(screen.queryByText(/Loading/)).toBeNull();
+  });
+
   it("reports clipboard errors without claiming a copy succeeded", async () => {
     const user = userEvent.setup();
     vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(

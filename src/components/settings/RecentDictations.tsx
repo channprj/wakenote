@@ -31,13 +31,13 @@ export function RecentDictations({
   onOpenHistory?: (entry?: RecentTranscript) => void;
 }) {
   const saveRoot = snapshot.settings.save_root;
-  const [entries, setEntries] = useState<RecentTranscript[]>([]);
+  const [entries, setEntries] = useState<RecentTranscript[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  useEffect(() => setEntries([]), [saveRoot]);
+  useEffect(() => setEntries(null), [saveRoot]);
 
   useEffect(() => {
     let active = true;
@@ -74,7 +74,7 @@ export function RecentDictations({
             size="sm"
             variant="ghost"
             aria-label="View all dictations"
-            onClick={() => onOpenHistory(entries[0])}
+            onClick={() => onOpenHistory(entries?.[0])}
           >
             View all
           </Button>
@@ -97,7 +97,7 @@ export function RecentDictations({
           Could not load recent dictations: {error}
         </SettingNotice>
       ) : null}
-      {entries.length > 0 ? (
+      {entries?.length ? (
         <ol aria-label="Recent dictations" className="divide-y">
           {entries.map((entry) => {
             const timestamp = formatLocalTimestamp(entry.recorded_at);
@@ -182,13 +182,13 @@ export function RecentDictations({
             );
           })}
         </ol>
-      ) : loading ? (
-        <p role="status" className="px-4 py-3 text-sm text-muted-foreground">
-          Loading recent dictations…
-        </p>
-      ) : error ? null : (
+      ) : error ? null : entries ? (
         <p className="px-4 py-3 text-sm text-muted-foreground">
           No recent dictations. What you dictate appears here, ready to copy.
+        </p>
+      ) : (
+        <p role="status" className="px-4 py-3 text-sm text-muted-foreground">
+          Loading recent dictations…
         </p>
       )}
     </SettingsGroup>

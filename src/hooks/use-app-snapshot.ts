@@ -146,9 +146,14 @@ export function useAppSnapshot({
     coalescedRunner(async () => {
       try {
         const recent_transcripts = await loadRecentTranscripts();
-        setSnapshot((current) =>
-          reconcile(current, { ...current, recent_transcripts }),
-        );
+        // Always a new list, even with equal rows: Recent dictations loads
+        // again on it, and the typed text it shows is not part of these rows.
+        setSnapshot((current) => ({
+          ...current,
+          recent_transcripts: [
+            ...reconcile(current.recent_transcripts, recent_transcripts),
+          ],
+        }));
       } catch (caught) {
         reportError(caught);
       }
