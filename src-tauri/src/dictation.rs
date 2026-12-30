@@ -210,7 +210,11 @@ impl From<&TranscriptionError> for DictationFailure {
             }
             QueueIssueCode::Transport => "No connection to the provider",
             QueueIssueCode::EmptyTranscript => "The model returned no text",
-            QueueIssueCode::Model => "Model not downloaded",
+            QueueIssueCode::Model => {
+                // The error names a path that nobody can use.
+                failure.error = "The model is not downloaded".into();
+                "Model not downloaded"
+            }
             _ => return failure,
         };
         failure.bubble = bubble.into();

@@ -1911,6 +1911,14 @@ fn a_failed_dictation_can_be_retried_in_activity() {
     let notice = failure.window_notice().unwrap();
     assert!(notice.ends_with(" Retry it in Activity."), "{notice}");
     assert_eq!(
+        DictationFailure::from(&TranscriptionError::ModelMissing("/models/a.bin".into()))
+            .window_notice()
+            .as_deref(),
+        Some(
+            "The dictation was not transcribed. The model is not downloaded. Retry it in Activity."
+        )
+    );
+    assert_eq!(
         DictationFailure::saving_text("disk full".into())
             .activity_issue()
             .map(|issue| issue.code),
