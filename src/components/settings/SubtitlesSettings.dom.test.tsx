@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { mockSnapshot } from "@/lib/app-state";
+import { defaultSettings, mockSnapshot } from "@/lib/app-state";
 import {
   installSettingsDom,
   makeActions,
@@ -65,6 +65,50 @@ describe("Subtitles settings", () => {
     expect(actions.onPatch).toHaveBeenCalledWith({
       subtitle_translation_language: "ja",
     });
+  });
+
+  it("puts the style back to its defaults only after confirmation", async () => {
+    const user = userEvent.setup();
+    const actions = makeActions();
+    const snapshot = mockSnapshot();
+    const page = () => (
+      <SettingsPage section="subtitles" snapshot={snapshot} actions={actions} />
+    );
+    const { rerender } = render(page());
+    const reset = () =>
+      screen.getByRole<HTMLButtonElement>("button", { name: "Reset" });
+    expect(reset().disabled).toBe(true);
+
+    snapshot.settings = {
+      ...snapshot.settings,
+      floating_overlay_font_size_px: 40,
+      floating_overlay_position: "bottom_right",
+      subtitle_max_width_px: 900,
+    };
+    rerender(page());
+    await user.click(reset());
+    expect(actions.onPatch).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Reset values" }));
+
+    const defaults = defaultSettings();
+    expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith({
+      floating_overlay_font_size_px: defaults.floating_overlay_font_size_px,
+      floating_overlay_background_color:
+        defaults.floating_overlay_background_color,
+      floating_overlay_background_opacity:
+        defaults.floating_overlay_background_opacity,
+      floating_overlay_text_color: defaults.floating_overlay_text_color,
+      subtitle_animation: defaults.subtitle_animation,
+      subtitle_padding_horizontal_px: defaults.subtitle_padding_horizontal_px,
+      subtitle_padding_vertical_px: defaults.subtitle_padding_vertical_px,
+      subtitle_border_width_px: defaults.subtitle_border_width_px,
+      subtitle_border_radius_px: defaults.subtitle_border_radius_px,
+      subtitle_max_width_px: defaults.subtitle_max_width_px,
+      subtitle_min_height_px: defaults.subtitle_min_height_px,
+      subtitle_max_height_px: defaults.subtitle_max_height_px,
+      subtitle_border_color: defaults.subtitle_border_color,
+    });
+    await waitFor(() => expect(actions.onPreviewSubtitle).toHaveBeenCalled());
   });
 
   it("only emits solid caption colors and both opacity boundaries", async () => {

@@ -2,6 +2,7 @@ import { Command } from "cmdk";
 import {
   ArrowLeftIcon,
   AudioLinesIcon,
+  BookAIcon,
   CaptionsIcon,
   HardDriveIcon,
   KeyboardIcon,
@@ -26,6 +27,7 @@ import { useFindShortcut } from "@/hooks/use-find-shortcut";
 import { isComposingKey } from "@/lib/composition";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/navigation";
 import {
+  isSettingsSection,
   searchSettings,
   settingsSectionLabel,
   type SettingsSearchEntry,
@@ -36,6 +38,7 @@ const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
   audio: MicIcon,
   models: AudioLinesIcon,
   dictation: KeyboardIcon,
+  dictionary: BookAIcon,
   subtitles: CaptionsIcon,
   storage: HardDriveIcon,
   integrations: PlugIcon,
@@ -150,7 +153,9 @@ export function SettingsSidebar({
               >
                 <span className="block text-sm font-medium">{entry.label}</span>
                 <span className="block text-xs text-muted-foreground">
-                  {settingsSectionLabel(entry.section)}
+                  {isSettingsSection(entry)
+                    ? "Section"
+                    : settingsSectionLabel(entry.section)}
                 </span>
               </Command.Item>
             ))}

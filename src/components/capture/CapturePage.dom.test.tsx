@@ -320,6 +320,15 @@ describe("input options", () => {
   });
 });
 
+describe("sensitivity", () => {
+  it("leads to the threshold itself for more settings", () => {
+    const { onOpenSettings } = capture();
+    fireEvent.click(screen.getByRole("button", { name: /^Sensitivity:/ }));
+    fireEvent.click(screen.getByRole("button", { name: "More settings" }));
+    expect(onOpenSettings).toHaveBeenCalledWith("audio", "Threshold");
+  });
+});
+
 describe("calibration", () => {
   function openCalibration(snapshot = listening(true)) {
     vi.useFakeTimers();

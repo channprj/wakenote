@@ -18,14 +18,26 @@ export function commandFilter(
   if (!words.every((word) => hasWord(name, word) || hasWord(other, word))) {
     return 0;
   }
-  if (name.startsWith(query)) return 1;
+  if (name === query) return 1;
   return words.every((word) => hasWord(name, word)) ? 0.8 : 0.4;
 }
 
 function hasWord(text: string, word: string): boolean {
   if (/[^\x00-\x7f]/.test(word)) return text.includes(word);
+  if (startsWord(text, word)) return true;
+  // "sounds" finds "sound"; its start alone would make "rounds" find "rounded".
+  return /^[a-z]{4,}s$/.test(word) && startsWord(text, word.slice(0, -1), true);
+}
+
+function startsWord(text: string, word: string, whole = false): boolean {
   for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) {
-    if (at === 0 || !/[a-z0-9]/.test(text[at - 1])) return true;
+    const end = at + word.length;
+    if (
+      !/[a-z0-9]/.test(text.charAt(at - 1)) &&
+      !(whole && /[a-z0-9]/.test(text.charAt(end)))
+    ) {
+      return true;
+    }
   }
   return false;
 }

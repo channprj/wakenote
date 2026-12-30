@@ -2,6 +2,7 @@ import { commandFilter } from "@/lib/command-filter";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/navigation";
 import { audioEntries } from "./audio";
 import { dictationEntries } from "./dictation";
+import { dictionaryEntries } from "./dictionary";
 import { generalEntries } from "./general";
 import { integrationsEntries } from "./integrations";
 import { modelsEntries } from "./models";
@@ -26,6 +27,7 @@ const entriesBySection: Record<SettingsSection, readonly SettingEntry[]> = {
   audio: audioEntries,
   models: modelsEntries,
   dictation: dictationEntries,
+  dictionary: dictionaryEntries,
   subtitles: subtitlesEntries,
   storage: storageEntries,
   integrations: integrationsEntries,
@@ -37,9 +39,37 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] =
     entriesBySection[id].map((entry) => ({ ...entry, section: id })),
   );
 
-/** Settings that match a typed text, best first, then in page order. */
+/** The sections by name. No row has that name, so a jump stays at the top. */
+const SECTION_SEARCH: readonly SettingsSearchEntry[] = SETTINGS_SECTIONS.map(
+  ({ id, label, keywords }) => ({ section: id, label, keywords }),
+);
+
+/** The sections, then every setting. */
+export const SETTINGS_INDEX = [...SECTION_SEARCH, ...SETTINGS_SEARCH];
+
+/** Say what to do with a setting, not which one. */
+const FILLERS = new Set(
+  "변경 설정 선택 수정 끄기 켜기 추가 change set choose select edit turn on off to the in at if my setting settings".split(
+    " ",
+  ),
+);
+
+/**
+ * Sections and settings that match a typed text, best first, then in page
+ * order. When nothing has every word, words such as "change" do not count.
+ */
 export function searchSettings(query: string): SettingsSearchEntry[] {
-  return SETTINGS_SEARCH.map((entry) => ({
+  const found = match(query);
+  if (found.length > 0) return found;
+  const words = query.trim().split(/\s+/);
+  const named = words.filter((word) => !FILLERS.has(word.toLowerCase()));
+  return named.length > 0 && named.length < words.length
+    ? match(named.join(" "))
+    : [];
+}
+
+function match(query: string): SettingsSearchEntry[] {
+  return SETTINGS_INDEX.map((entry) => ({
     entry,
     rank: commandFilter(entry.label, query, entry.keywords?.split(" ")),
   }))
@@ -51,3 +81,6 @@ export function searchSettings(query: string): SettingsSearchEntry[] {
 export function settingsSectionLabel(section: SettingsSection): string {
   return SETTINGS_SECTIONS.find(({ id }) => id === section)!.label;
 }
+
+export const isSettingsSection = ({ section, label }: SettingsSearchEntry) =>
+  label === settingsSectionLabel(section);

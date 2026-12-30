@@ -139,7 +139,9 @@ describe("SettingsPage ownership", () => {
     expect(markup).toContain("Cue volume");
     expect(markup).toContain("Bubble position");
     expect(markup).toContain("Hold while you speak. Let go to type.");
-    expect(markup).toContain("Press once to start, and again to type.");
+    expect(markup).toContain(
+      "Press once to start, and again to type. Up to 10 minutes.",
+    );
   });
 
   it("separates integrations, subtitles, and auto-typing", () => {

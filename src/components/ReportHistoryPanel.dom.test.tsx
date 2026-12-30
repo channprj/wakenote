@@ -1260,4 +1260,13 @@ describe("writing a report", () => {
     );
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
+
+  it("leads from the header to the report settings", async () => {
+    const onOpenReportSettings = vi.fn();
+    await renderPanel({ onOpenReportSettings });
+    await userEvent.click(
+      screen.getByRole("button", { name: "Report settings" }),
+    );
+    expect(onOpenReportSettings).toHaveBeenCalledOnce();
+  });
 });

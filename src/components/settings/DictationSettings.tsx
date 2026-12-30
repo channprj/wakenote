@@ -23,7 +23,6 @@ import { HotkeyRow } from "./DictationHotkeys";
 import { LanguageHintsRow } from "./LanguageHintsRow";
 import { ModeEditor, type ModeEditorTarget } from "./ModeEditor";
 import { OutputModeSettings } from "./OutputModeSettings";
-import { DictionarySettingsCard } from "./DictionarySettingsCard";
 import { RecentDictations } from "./RecentDictations";
 import { settingId } from "./setting-id";
 import {
@@ -108,30 +107,28 @@ export function DictationSettings({ snapshot, actions }: SectionProps) {
           onPatch={actions.onPatch}
         />
       </SettingsGroup>
+      <DictationSounds settings={settings} onPatch={actions.onPatch} />
+      <DictationBubble settings={settings} onPatch={actions.onPatch} />
       <EnhancedPrompt
         snapshot={snapshot}
         actions={actions}
         recorder={recorder}
         onEdit={setEditing}
       />
-      <DictionarySettingsCard
-        settings={settings}
-        status={snapshot.dictionary_file_status}
-        onPatch={savePatch}
-        onOpenFile={actions.onOpenDictionaryFile}
-        onReloadFile={actions.onReloadDictionaryFile}
-      />
-      <RecentDictations
-        snapshot={snapshot}
-        onOpenHistory={actions.onOpenDictationHistory}
-      />
-      <DictationSounds settings={settings} onPatch={actions.onPatch} />
-      <DictationBubble settings={settings} onPatch={actions.onPatch} />
       <TextOutputSettings
         settings={settings}
         models={snapshot.models}
         onPatch={actions.onPatch}
       />
+      <div
+        data-setting={settingId("Recent dictations")}
+        className="rounded-xl data-[flash=true]:animate-flash"
+      >
+        <RecentDictations
+          snapshot={snapshot}
+          onOpenHistory={actions.onOpenDictationHistory}
+        />
+      </div>
       <ModeEditor
         target={editing}
         settings={settings}
@@ -209,7 +206,7 @@ function DictationShortcuts({
       <HotkeyRow
         field="dictation_toggle_shortcut"
         label="Toggle dictation shortcut"
-        description="Press once to start, and again to type."
+        description="Press once to start, and again to type. Up to 10 minutes."
         value={settings.dictation_toggle_shortcut}
         resetTo=""
         recorder={recorder}

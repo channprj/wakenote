@@ -104,12 +104,48 @@ describe("settings search index", () => {
     ["글자 크기", "Text size"],
     ["크게", "Subtitle font size"],
     ["type in english", "Dictation translation language"],
-    ["meeting", "Capture system audio"],
+    ["meeting", "Meeting model"],
+    ["recent dictations", "Recent dictations"],
+    ["dictation history", "Recent dictations"],
+    ["받아쓰기 기록", "Recent dictations"],
     ["spelling", "Add Dictionary entry"],
     ["correct", "Add Dictionary entry"],
     ["typo", "Add Dictionary entry"],
     ["오타", "Add Dictionary entry"],
     ["맞춤법", "Add Dictionary entry"],
+    ["단어", "Add Dictionary entry"],
+    ["glossary", "Add Dictionary entry"],
+    ["폰트", "Text size"],
+    ["autostart", "Launch at login"],
+    ["마이크", "Primary microphone"],
+    ["마이크 권한", "Permissions"],
+    ["airpods", "Primary microphone"],
+    ["민감도", "Threshold"],
+    ["first word cut off", "Keep before the start"],
+    ["silence duration", "End after silence of"],
+    ["auto capture", "Capture system audio"],
+    ["위스퍼", "Transcription model"],
+    ["환각", "Hide low-confidence transcripts"],
+    ["출력 모드", "Output mode"],
+    ["존댓말", "Output mode"],
+    ["통역", "Translate dictation"],
+    ["핸즈프리", "Toggle dictation shortcut"],
+    ["알림음", "Cue volume"],
+    ["floating window", "Bubble position"],
+    ["captions", "Show subtitles"],
+    ["icloud", "Save folder"],
+    ["슬랙", "Enable webhook"],
+    ["speaker labels", "Meeting model"],
+    // Named by the start of another setting, too.
+    ["microphone", "Primary microphone"],
+    ["model", "Transcription model"],
+    ["menu bar", "Show menu bar icon"],
+    ["sounds", "Start sound"],
+    ["reports", "Detailed report provider"],
+    // Words that only say what to do with a setting.
+    ["change microphone", "Primary microphone"],
+    ["모델 변경", "Transcription model"],
+    ["turn on captions", "Show subtitles"],
   ])("answers %j with %j first", (text, label) => {
     expect(found(text)[0]).toBe(label);
   });
@@ -130,20 +166,37 @@ describe("settings search index", () => {
     ["language", "Transcription language"],
     ["언어", "Transcription language"],
     ["save", "Save folder"],
-    ["storage", "Save folder"],
     ["background", "Bubble background"],
     ["배경", "Bubble background"],
     ["sound", "Start sound"],
     ["volume", "Primary input volume"],
     ["noise", "Threshold"],
     ["translate", "Translate transcripts"],
-    ["audio", "Audio format"],
     ["server", "OpenAI-compatible speech server"],
     ["limit", "Fallback model"],
     ["rounds", "Maximum report passes"],
   ])("still answers %j with %j first", (text, label) => {
     expect(found(text)[0]).toBe(label);
   });
+
+  it.each([
+    ["general", "General", "general"],
+    ["일반", "General", "general"],
+    ["audio", "Audio", "audio"],
+    ["storage", "Storage", "storage"],
+    ["integrations", "Integrations", "integrations"],
+    ["받아쓰기", "Dictation", "dictation"],
+    ["dictionary", "Dictionary", "dictionary"],
+  ])("answers %j with the section first", (text, label, section) => {
+    expect(searchSettings(text)[0]).toMatchObject({ label, section });
+  });
+
+  it.each(["변경", "turn on", "change zzqq"])(
+    "finds nothing for %j, which names no setting",
+    (text) => {
+      expect(found(text)).toEqual([]);
+    },
+  );
 
   it.each(["Hold-to-dictate shortcut", "Toggle dictation shortcut"])(
     "finds %j by hotkey",

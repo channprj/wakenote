@@ -7,15 +7,16 @@ export const generalEntries: readonly SettingEntry[] = [
   },
   {
     label: "Transcription",
-    keywords: "speech to text 전사 받아쓰기",
+    keywords: "speech to text 전사",
   },
   {
     label: "Pause all",
-    keywords: "stop suspend 일시정지 멈춤",
+    keywords: "stop suspend 일시정지 멈춤 중지 녹음 recording",
   },
   {
     label: "Start input on launch",
-    keywords: "auto start 자동 시작 실행",
+    keywords:
+      "auto start 자동 시작 실행 녹음 시작할 때 record recording startup",
   },
   {
     label: "Autoplay next transcript",
@@ -23,11 +24,12 @@ export const generalEntries: readonly SettingEntry[] = [
   },
   {
     label: "Launch at login",
-    keywords: "startup boot 로그인 자동 실행",
+    keywords: "startup boot 로그인 자동 실행 시작 프로그램 부팅 autostart open",
   },
   {
     label: "Theme",
-    keywords: "appearance dark light system 테마 다크 라이트 모드",
+    keywords:
+      "appearance dark light system 테마 다크 라이트 모드 밝게 어둡게 밝은 화면 bright mode",
   },
   {
     label: "Accent color",
@@ -35,15 +37,16 @@ export const generalEntries: readonly SettingEntry[] = [
   },
   {
     label: "Text size",
-    keywords: "zoom font larger bigger scale 글자 크기 글씨 확대 배율",
+    keywords:
+      "zoom font larger bigger scale 글자 크기 글씨 확대 배율 글꼴 폰트 interface",
   },
   {
     label: "Show Dock icon",
-    keywords: "hide 독 아이콘",
+    keywords: "hide 독 아이콘 도크",
   },
   {
     label: "Show menu bar icon",
-    keywords: "tray 메뉴바 아이콘",
+    keywords: "tray 메뉴바 아이콘 메뉴 막대 status bar",
   },
   {
     label: "Menu bar icon left click",

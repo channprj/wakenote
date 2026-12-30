@@ -3,7 +3,8 @@ import type { SettingEntry } from ".";
 export const dictationEntries: readonly SettingEntry[] = [
   {
     label: "Dictate with a shortcut",
-    keywords: "enable hotkey voice typing cancel escape 받아쓰기 단축키 취소",
+    keywords:
+      "enable hotkey voice typing cancel escape 받아쓰기 단축키 취소 음성 입력 핫키 keyboard binding fn",
   },
   {
     label: "Hold-to-dictate shortcut",
@@ -11,7 +12,7 @@ export const dictationEntries: readonly SettingEntry[] = [
   },
   {
     label: "Toggle dictation shortcut",
-    keywords: "hotkey hands free key 토글 단축키",
+    keywords: "hotkey hands free key 토글 단축키 핸즈프리",
   },
   {
     label: "Dictation language",
@@ -36,7 +37,7 @@ export const dictationEntries: readonly SettingEntry[] = [
   {
     label: "Output mode",
     keywords:
-      "writing tone rewrite edit clean up business casual custom instructions add mode ai 출력 모드 프롬프트 자동 편집 교정 문체 말투",
+      "writing tone rewrite edit clean up business casual custom instructions add mode ai 출력 모드 프롬프트 자동 편집 교정 문체 말투 존댓말 어조 비즈니스 필러 제거 나만의 사용자 지정 style formal polite filler words prompt",
   },
   {
     label: "Next mode shortcut",
@@ -48,33 +49,12 @@ export const dictationEntries: readonly SettingEntry[] = [
   },
   {
     label: "Translate dictation",
-    keywords: "translation 번역",
+    keywords: "translation 번역 받아쓰기 통역",
   },
   {
     label: "Dictation translation language",
     keywords:
       "target 번역 언어 type in another english korean japanese chinese 한국어 영어 일본어",
-  },
-  {
-    label: "Use the Enhanced Prompt shortcut",
-    keywords: "ai coding 프롬프트",
-  },
-  {
-    label: "Enhanced Prompt shortcut",
-    keywords: "hotkey key 프롬프트 단축키",
-  },
-  {
-    label: "Prompt mode instructions",
-    keywords: "enhanced prompt system 프롬프트 지시문",
-  },
-  {
-    label: "Add Dictionary entry",
-    keywords:
-      "spelling correct correction typo misspelled misheard wrong word fix vocabulary names terms 사전 단어 오타 맞춤법 철자 교정 용어 이름",
-  },
-  {
-    label: "Enable shared Dictionary",
-    keywords: "words vocabulary names 사전 단어",
   },
   {
     label: "Start sound",
@@ -90,11 +70,13 @@ export const dictationEntries: readonly SettingEntry[] = [
   },
   {
     label: "Cue volume",
-    keywords: "sound 효과음 음량 muted silent beep 음소거 무음",
+    keywords:
+      "sound 효과음 음량 muted silent beep 음소거 무음 알림음 소리 비프음 effects notification",
   },
   {
     label: "Bubble position",
-    keywords: "overlay 말풍선 위치",
+    keywords:
+      "overlay 말풍선 위치 버블 플로팅 오버레이 표시 floating window pill indicator",
   },
   {
     label: "Bubble background",
@@ -103,6 +85,18 @@ export const dictationEntries: readonly SettingEntry[] = [
   {
     label: "Bubble background opacity",
     keywords: "transparent 투명도",
+  },
+  {
+    label: "Use the Enhanced Prompt shortcut",
+    keywords: "ai coding 프롬프트",
+  },
+  {
+    label: "Enhanced Prompt shortcut",
+    keywords: "hotkey key 프롬프트 단축키",
+  },
+  {
+    label: "Prompt mode instructions",
+    keywords: "enhanced prompt system 프롬프트 지시문",
   },
   {
     label: "Auto-type transcripts into cursor",
@@ -119,5 +113,9 @@ export const dictationEntries: readonly SettingEntry[] = [
   {
     label: "Add trailing space after auto-type",
     keywords: "공백",
+  },
+  {
+    label: "Recent dictations",
+    keywords: "history last copy 받아쓰기 기록 최근 내역",
   },
 ];

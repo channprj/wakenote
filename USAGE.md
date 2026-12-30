@@ -177,9 +177,9 @@ The shelf follows System Settings and closes when the permission is granted, Sys
 | Reports | Summary or detailed-report composition, progress, history, and rendered Markdown |
 | Activity | Per-day queue status, an all-dates review of failures and warnings, audio import, retry, skip, safe running-job cancellation, transcribing again in bulk, and Trash actions |
 | Webhooks | Webhook deliveries from the last 24 hours and retries |
-| Settings | General, Audio, Transcription, Dictation, Subtitles, Storage, and Integrations |
+| Settings | General, Audio, Transcription, Dictation, Dictionary, Subtitles, Storage, and Integrations |
 
-**Search** at the top of the sidebar (**Command+K**) opens the command palette. It opens any page or setting, finds meetings by title and both meetings and transcripts by what was said on any day, and runs actions such as **New report**, **Record meeting**, and **Start input** or **Stop input**. Inside Settings, **Search settings** finds an option by name, in English or Korean, and jumps to it.
+**Search** at the top of the sidebar (**Command+K**) opens the command palette. It opens any page or setting, finds meetings by title and both meetings and transcripts by what was said on any day, and runs actions such as **New report**, **Record meeting**, and **Start input** or **Stop input**. Inside Settings, **Search settings** finds a section or an option by its name or by what it is about, in English or Korean, and jumps to it. You can also type what you want to do, such as `change microphone`.
 
 The status at the bottom of the sidebar shows the recording state on every screen, with a button to start or stop input. Outside Capture it also shows the latest text. **Settings › General › Theme** offers **Light**, **Dark**, and **System**, which follows macOS.
 
@@ -187,7 +187,7 @@ The status at the bottom of the sidebar shows the recording state on every scree
 
 ### Capture lifecycle
 
-The speech gate starts a chunk only after the input remains above Threshold for the Attack duration. It closes only after the input remains below Threshold for Release, while Pre-roll, Lead-in, and Post-roll protect the edges. **Max chunk** splits continuous audio into bounded recordings. These timing values are under **Settings › Audio › Recording timing**.
+The speech gate starts a chunk only after the input remains above Threshold for the **Start after speech of** duration. It closes only after the input remains below Threshold for **End after silence of**, while **Keep before the start**, **Silence added at the start**, and **Keep after the end** protect the edges. **Longest recording** splits continuous audio into bounded recordings. These timing values are under **Settings › Audio › Recording timing**.
 
 With two configured microphones, **Microphone processing** offers three modes. **Keep separate** writes independent Primary and Secondary artifacts. **Blend both** is the default: it buffers up to 220 ms, estimates fractional delay and clock drift, corrects gain and polarity, and blends only while alignment confidence is sufficient. **Use the clearest** instead writes one sufficiently loud, clean source at a time, using switching hysteresis and a 50 ms equal-power crossfade so two room responses are never summed. Every mode retains physical-device identity in metadata and transcript filters. Either slot may follow System Default, and both slots may name the same physical microphone. That device is opened and leveled once, and both slots use that capture.
 
@@ -333,13 +333,13 @@ Settings patches are clamped or normalized by the Rust backend.
 | Threshold | `-40 dBFS` | `-90 … -10` |
 | Voice-aware auto level | `on` | Local RNN speech detection, adaptive digital gain, and digital peak limiting |
 | Primary / Secondary input volume | Current macOS value | `0 … 100%`; system-authoritative and not reset with recording defaults |
-| Attack | `200 ms` | `50 … 2,000 ms` |
-| Release | `1,000 ms` | `250 … 5,000 ms` |
-| Pre-roll | `400 ms` | `0 … 1,500 ms` |
-| Lead-in | `200 ms` | `0 … 2,000 ms` |
-| Post-roll | `400 ms` | `0 … 2,000 ms` |
-| Min chunk | `800 ms` | `100 … 5,000 ms` |
-| Max chunk | `180 sec` | `10 … 900 sec` |
+| Start after speech of | `200 ms` | `50 … 2,000 ms` |
+| End after silence of | `1,000 ms` | `250 … 5,000 ms` |
+| Keep before the start | `400 ms` | `0 … 1,500 ms` |
+| Silence added at the start | `200 ms` | `0 … 2,000 ms` |
+| Keep after the end | `400 ms` | `0 … 2,000 ms` |
+| Shortest recording | `800 ms` | `100 … 5,000 ms` |
+| Longest recording | `180 sec` | `10 … 900 sec` |
 | Audio format | `m4a` | `m4a`, `mp3`, `wav` |
 | Compressed bitrate | `96 kbps` | `64`, `96`, `128 kbps`; ignored for WAV |
 | Save folder | `~/Documents/WakeNote` | user-selected directory |
@@ -513,7 +513,7 @@ failures and charges without usage records are excluded.
 
 When a name or term comes out wrong, right-click the word in **Transcripts** and choose **Correct a word…**. The dialog opens with that word under **Heard as** and asks for the **Correct spelling**. The menu button of the row, and the one of an open meeting, do the same with a word you selected, and **Command+K** finds **Correct a word…** from any page. If the Dictionary has that spelling already, the heard form is added to it. The correction applies to what WakeNote transcribes from now on, in dictation, transcripts, meetings and subtitles; text you already have stays as it is. When the Dictionary is off, the dialog says so and offers **Save and turn on**.
 
-All entries are in **Settings › Dictation › Dictionary**, where **Add entry** adds one and a click on an entry changes it or turns it off. To edit `dictionary.txt` directly, open **Edit as a text file** there and choose **Open dictionary.txt**; saved changes load by themselves. In the file, the correct spelling comes first and the heard forms are its aliases. The text format is:
+All entries are in **Settings › Dictionary**, where **Add entry** adds one and a click on an entry changes it or turns it off. To edit `dictionary.txt` directly, open **Edit as a text file** there and choose **Open dictionary.txt**; saved changes load by themselves. In the file, the correct spelling comes first and the heard forms are its aliases. The text format is:
 
 ```text
 # Canonical term = aliases
@@ -530,7 +530,7 @@ WakeNote sends canonical terms as native provider context where supported, then 
 
 Turn on **Settings › Subtitles › Show subtitles** and choose any top/bottom × left/center/right **Subtitle position**. Corner positions use a smaller display-edge margin than the recording waveform, while the centered positions keep their existing anchor.
 
-Padding, border width/color/radius, maximum width, and minimum/maximum height are numeric pixel settings. Short subtitles remain content-sized; long subtitles never grow beyond the configured maximum width. The backend balances long lines from the current full caption, softly preferring sentence endings when the visual result is otherwise similar. The same explicit lines size the native window and render in the web content. Unbreakable URLs and long tokens remain intact and may wrap anywhere only as an overflow safeguard.
+Padding, border width/color/radius, maximum width, and minimum/maximum height are numeric pixel settings. Short subtitles remain content-sized; long subtitles never grow beyond the configured maximum width. **Reset subtitle style**, at the end of **Style**, restores size, colors, opacity, animation, and the layout and border values. The backend balances long lines from the current full caption, softly preferring sentence endings when the visual result is otherwise similar. The same explicit lines size the native window and render in the web content. Unbreakable URLs and long tokens remain intact and may wrap anywhere only as an overflow safeguard.
 
 The example at the top of the page follows each change, and changing a presentation option also shows the real overlay as a preview. **Show on screen** repeats that preview. Each edit restarts the preview for at least the configured 1–10 second minimum. Longer live, dictation, and preview text stays visible for its estimated reading time, capped at 30 seconds. All caption sources share the same generation-safe expiry, so an older timer cannot hide newer text and a final subtitle does not remain on screen indefinitely.
 
@@ -644,7 +644,7 @@ A fresh install uses **As spoken** and **Keep as transcribed**, which call no mo
 
 **Make a mode your own.** **Edit…** opens a mode's instructions, and **Reset to default** brings the original back. **Add mode** creates one from your own instructions, such as "Rewrite the text as short meeting notes." The **⋯** menu also duplicates a mode, moves it up or down, and deletes one you added. Whatever the instructions say, WakeNote tells the model to treat your words as text to rewrite rather than answer, and to keep names, code, numbers, and the languages you mixed. Instructions that name a language, such as "Write in English", decide the language, so one mode can write in another language while the rest keep yours.
 
-**Natural wording** is off by default. Turn it on to simplify stiff phrases and remove unnecessary introductions and closing summaries. It applies to every mode except **As spoken**. When **Translate dictation** is on as well, WakeNote combines the instructions in one request, and the translation language takes priority for dictation only.
+**Natural wording** is off by default. Turn it on to simplify stiff phrases and remove unnecessary introductions and closing summaries. It applies to every mode except **As spoken**, in dictation and in **Transcript mode**. When **Translate dictation** is on as well, WakeNote combines the instructions in one request, and the translation language takes priority for dictation only.
 
 **Try a mode** lets you test a mode without enabling shortcuts or recording audio. Pick the mode, enter **Sample text**, then select **Run preview**. WakeNote applies the shared Dictionary and sends the corrected sample to the model shown in the panel. It displays the result without typing it, copying it to the clipboard or adding a transcript. **Cancel preview** stops the request.
 
@@ -671,7 +671,7 @@ Prompt editors keep a local draft. **Save** persists the complete value; **Cance
 
 ### Reports
 
-Choose **Summary provider** and **Detailed report provider** independently under **Settings › Integrations › Reports**. The selected model handles drafting, evaluation, and revisions. Start from **Reports › New report**, pick **Summary** or **Detailed report** and the days to cover, then choose **Write summary** or **Write report**. You can also open the menu of a transcript or of a whole day in **Transcripts** and choose **Summarize** or **Create detailed report**. When a run started there finishes, a notice links to the result with **Open summary** or **Open report**. The days in **New report** hold transcripts only; for a meeting, choose **Summarize** [in the meeting itself](#import-and-transcribe-a-meeting).
+Choose **Summary provider** and **Detailed report provider** independently under **Settings › Integrations › Reports**. The selected model handles drafting, evaluation, and revisions. **Report settings**, the button beside **Refresh** on **Reports**, opens these settings. Start from **Reports › New report**, pick **Summary** or **Detailed report** and the days to cover, then choose **Write summary** or **Write report**. You can also open the menu of a transcript or of a whole day in **Transcripts** and choose **Summarize** or **Create detailed report**. When a run started there finishes, a notice links to the result with **Open summary** or **Open report**. The days in **New report** hold transcripts only; for a meeting, choose **Summarize** [in the meeting itself](#import-and-transcribe-a-meeting).
 
 - Summary produces a concise Markdown structure with key points, decisions, actions, and open questions.
 - Detailed report adds context, chronology, risks, and evidence notes, with grading/refinement up to **Maximum report passes**.
@@ -714,7 +714,7 @@ WakeNote writes separate source-labelled files and interleaves their transcript 
 ### Import and transcribe a meeting
 
 1. Open **Meetings**, choose **Import meeting**, and pick an `mp3`, `m4a`, or `wav` file. Leave the source file in place until WakeNote has copied it into the meeting directory.
-2. Choose **Transcribe** in the meeting's row, then a **Model**. **Default model for meetings**, the button beside **Import meeting**, sets the one offered first. It starts as **Same as transcription**.
+2. Choose **Transcribe** in the meeting's row, then a **Model**. **Default model for meetings**, the button beside **Import meeting**, sets the one offered first; **Settings › Transcription › Meeting model** is the same setting. It starts as **Same as transcription**.
 3. **Speaker labels**, under **More options**, marks who is speaking with a letter. It is on from the start for OpenAI GPT-4o Transcribe Diarize and off for Soniox Async V6. No other model has it. See [Speaker labels](#speaker-labels).
 4. Choose **Start transcription**.
 
@@ -797,7 +797,7 @@ Use the actual path if WakeNote is installed somewhere other than `/Applications
 - Choose **Calibrate** in **Settings › Audio** and compare your speech level with **Room noise**.
 - A more negative Threshold is more sensitive and may capture background noise.
 - In **Settings › General**, confirm **Recording** is on and **Pause all** is off.
-- Check **Attack** and **Min chunk** under **Recording timing** if short utterances are missing.
+- Check **Start after speech of** and **Shortest recording** under **Recording timing** if short utterances are missing.
 
 ### A queue job stays pending
 

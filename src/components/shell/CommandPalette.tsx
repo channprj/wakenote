@@ -15,7 +15,10 @@ import {
   useTextSearch,
 } from "@/components/meetings/use-text-search";
 import {
-  SETTINGS_SEARCH,
+  isSettingsSection,
+  searchSettings,
+  SETTINGS_INDEX,
+  type SettingsSearchEntry,
   settingsSectionLabel,
 } from "@/components/settings/search";
 import {
@@ -36,7 +39,6 @@ import {
   PAGE_KEYWORDS,
   PRIMARY_NAV,
   type PrimaryRoute,
-  SETTINGS_SECTIONS,
   type SettingsSection,
 } from "@/lib/navigation";
 import { searchSavedMeetings, searchTranscripts } from "@/lib/tauri-client";
@@ -131,10 +133,13 @@ interface Choice {
   detail?: string;
   shortcut?: string;
   disabled?: boolean;
+  /** Replaces the name for an entry that is found in another way. */
+  value?: string;
   run: () => void;
 }
 
-const choiceValue = ({ label, kind }: Choice) => `${label}${NAME_END}${kind}`;
+const choiceValue = ({ value, label, kind }: Choice) =>
+  value ?? `${label}${NAME_END}${kind}`;
 
 function Commands({
   actions,
@@ -180,29 +185,21 @@ function Commands({
     keywords: action.keywords?.split(" "),
     detail: action.hint,
   }));
-  const settingChoices = [
-    ...SETTINGS_SECTIONS.map(({ id, label }): Choice => ({
-      id,
-      label,
-      kind: "Settings",
+  const setting = (entry: SettingsSearchEntry): Choice => {
+    const place = isSettingsSection(entry)
+      ? "Settings"
+      : settingsSectionLabel(entry.section);
+    return {
+      id: `${entry.section}:${entry.label}`,
+      label: entry.label,
+      kind: place,
       icon: Settings2Icon,
-      keywords: ["settings", "설정"],
-      detail: "Settings",
-      run: () => onOpenSettings(id),
-    })),
-    ...SETTINGS_SEARCH.map((entry): Choice => {
-      const section = settingsSectionLabel(entry.section);
-      return {
-        id: `${entry.section}:${entry.label}`,
-        label: entry.label,
-        kind: section,
-        icon: Settings2Icon,
-        keywords: entry.keywords?.split(" "),
-        detail: section,
-        run: () => onOpenSettings(entry.section, entry.label, entry.fallback),
-      };
-    }),
-  ];
+      keywords: entry.keywords?.split(" "),
+      detail: place,
+      run: () => onOpenSettings(entry.section, entry.label, entry.fallback),
+    };
+  };
+  const settingChoices = SETTINGS_INDEX.map(setting);
 
   // Text that matches nothing yet is often only a syllable on its way to a
   // word, so the list of the last text stays until the recordings are searched.
@@ -215,15 +212,22 @@ function Commands({
       [title, passage ?? ""].some((said) => findInText(said, text).length > 0),
     ) ?? [];
   const [listed, setListed] = useState("");
-  const current =
-    !searching ||
-    transcriptsWith(words).length > 0 ||
-    meetingsWith(words).length > 0 ||
+  const matches = (text: string) =>
+    transcriptsWith(text).length > 0 ||
+    meetingsWith(text).length > 0 ||
     [...pageChoices, ...actionChoices, ...settingChoices].some(
-      (choice) =>
-        commandFilter(choiceValue(choice), words, choice.keywords) > 0,
+      (choice) => commandFilter(choiceValue(choice), text, choice.keywords) > 0,
     );
-  if (current && listed !== words) setListed(words);
+  if ((!searching || matches(words)) && listed !== words) setListed(words);
+  // Only when nobody said these words, so that no setting hides a transcript.
+  const loosely =
+    searching || failed || listed !== words || matches(listed)
+      ? []
+      : searchSettings(listed).map((entry) => ({
+          ...setting(entry),
+          value: `${NAME_END}${listed}${entry.section}:${entry.label}`,
+          keywords: [listed],
+        }));
   const transcripts = transcriptsWith(listed);
   const meetings = meetingsWith(listed);
   const beyond = (group: { total: number } | undefined, shown: number) =>
@@ -339,7 +343,7 @@ function Commands({
         {listed ? pages : null}
         {settingsFirst ? null : actionEntries}
         {listed ? null : pages}
-        {group("Settings", settingChoices)}
+        {group("Settings", loosely.length > 0 ? loosely : settingChoices)}
         {settingsFirst ? actionEntries : null}
         {meetings.length > 0 ? (
           <CommandGroup heading="Meetings">

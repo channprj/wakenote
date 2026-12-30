@@ -647,14 +647,14 @@ export default function App() {
           id: "stop",
           label: "Stop input",
           icon: SquareIcon,
-          keywords: "microphone recording capture 녹음 중지 정지 마이크",
+          keywords: "microphone recording capture 녹음 중지 정지",
           run: stopCapture,
         }
       : {
           id: "start",
           label: "Start input",
           icon: MicIcon,
-          keywords: "microphone recording capture listen 녹음 시작 마이크",
+          keywords: "microphone recording capture listen 녹음 시작",
           hint: startDisabledReason ?? undefined,
           disabled: startDisabledReason !== null,
           run: () => void startCapture(),
@@ -733,17 +733,17 @@ export default function App() {
     },
     ...(
       [
-        ["light", "Light", SunIcon],
-        ["dark", "Dark", MoonIcon],
-        ["system", "System", MonitorIcon],
+        ["light", "Light", SunIcon, "라이트"],
+        ["dark", "Dark", MoonIcon, "다크"],
+        ["system", "System", MonitorIcon, "시스템"],
       ] as const
     )
       .filter(([mode]) => mode !== settings.theme_mode)
-      .map(([mode, label, icon]) => ({
+      .map(([mode, label, icon, korean]) => ({
         id: `theme-${mode}`,
         label: `Use ${label} appearance`,
         icon,
-        keywords: "theme mode 테마 다크 라이트",
+        keywords: `theme mode ${korean}`,
         run: () => void patchSettings({ theme_mode: mode }),
       })),
   ];
@@ -842,6 +842,9 @@ export default function App() {
         routes={reportRoutes}
         maxIterations={settings.llm_max_iterations}
         onOpenIntegrationSettings={() => openSettings("integrations")}
+        onOpenReportSettings={() =>
+          openSettings("integrations", "Summary provider")
+        }
         onOpenSourceDay={(day) => openTranscripts({ source: "all", day })}
         onOpenMeetings={() => openMeetings(null)}
         onOpenMeeting={openMeetings}
