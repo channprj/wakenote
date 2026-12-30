@@ -21,7 +21,7 @@ WakeNote records speech in three ways: **VOR note taking** listens in the backgr
 VOR (voice-operated recording) records only while the input is louder than a threshold. Leave WakeNote running and every stretch of sound above the threshold becomes a short recording, while long silences are never written to disk.
 
 - **Skips silence** — A dBFS threshold with attack and release timing starts a recording only when the input gets loud enough, and pre-roll, lead-in, and post-roll keep the first and last words intact. **Calibrate** finds a threshold that sits above your room noise.
-- **Transcribes automatically** — Each finished recording joins the transcription queue right away. Run Whisper, sherpa-onnx, or Qwen3-ASR on your Mac, or choose a cloud provider after saving its API key or endpoint.
+- **Transcribes automatically** — Each finished recording joins the transcription queue right away. The built-in Tiny ASR runs on your Mac; you can also download a Whisper, sherpa-onnx, or Qwen3-ASR model, or choose a cloud provider after saving its API key or endpoint.
 - **Keeps a daily record** — Results collect by date in **Transcripts**, where you can search a day, play the audio with speed and skip controls, or export the whole day.
 - **Turns the day into notes** — Choose **Summarize** or **Create detailed report** for transcripts in **Transcripts**, or start from **Reports › New report**, to get Markdown notes with key points, decisions, action items, and open questions. Reports run only when you start them. You can choose a different provider for each report type.
 - **Shows the level in the menu bar** — Turn on **Settings › General › Show input level in menu bar** to see the current input level in dB beside the menu bar icon. It is off by default.
@@ -66,7 +66,9 @@ Record and transcribe long meetings in **Meetings**, separately from VOR note ta
 - **Automatic capture** — a calibrated dBFS gate, attack/release timing, pre-roll, lead-in, and post-roll preserve speech without continuously writing silence.
 - **Flexible dual microphones** — Keep Primary and Secondary separate, adaptively synchronize and merge them, or record whichever input is currently cleanest without summing both microphones. The three modes are **Keep separate**, **Blend both**, and **Use the clearest**.
 - **Text models** — Save a base URL, model ID, and optional API key for an [OpenAI-compatible chat server](USAGE.md#openai-compatible-chat-server) in **Settings › Integrations**. Choose **Chat server** or **OpenRouter** independently for text processing (automatic editing, translation, and Enhanced Prompt), summaries, and detailed reports. The audio transcription server has its own credentials.
-- **Local and opt-in cloud ASR** — Whisper, sherpa-onnx, and Qwen3-ASR run locally; OpenRouter, OpenAI, and Soniox are available only after their API keys are saved. Enter a Base URL and model name to use an [OpenAI-compatible transcription server](USAGE.md#openai-compatible-endpoint), such as one you run yourself.
+- **Built-in Tiny ASR** — Transcribes Korean, English, Japanese, Chinese, Spanish, French, and German offline, with nothing to download, and the audio stays on your Mac. It is the default model for recordings, dictation, and meetings, and it also works for live text while someone speaks and for **Auto-type**.
+- **Local and opt-in cloud ASR** — Downloaded Whisper, sherpa-onnx, and Qwen3-ASR models also run locally; OpenRouter, OpenAI, and Soniox are available only after their API keys are saved. Enter a Base URL and model name to use an [OpenAI-compatible transcription server](USAGE.md#openai-compatible-endpoint), such as one you run yourself.
+- **[Fallback model](USAGE.md#fallback-model)** — When the chosen model cannot transcribe, for example because its server is unreachable, a billing limit is reached, or it is not downloaded yet, the **Fallback model** takes over. It is Tiny ASR by default, and you can turn it off.
 - **Live and archival workflows** — Customizable Subtitles, independent hold and toggle dictation hotkeys, Recent dictations with copy and history actions, a dedicated Dictations filter, paged daily transcript and Activity history, M4A meeting recordings, and Markdown reports share the same model and Dictionary contracts.
 - **Focused-cursor tools** — Realtime auto-type has its own model selection. Opt-in translation supports Subtitles, Transcripts, and Dictation. A separate Enhanced Prompt shortcut turns spoken drafts into structured prompts with an editable system prompt.
 - **Quick access** — Press **Command+K** to open any page or setting and to start a report, a meeting recording, or input. **Search settings** finds an option by name, and the theme can be light, dark, or follow macOS.
@@ -96,6 +98,8 @@ pnpm install
 pnpm tauri dev
 ```
 
+The first build downloads the Tiny ASR model files that go into the app (about 242 MB) and keeps them in `~/.cache/wakenote/tinyasr`.
+
 See [Usage](USAGE.md#installation) for macOS permissions, optional model prerequisites, release builds, local installation, and DMG packaging.
 
 ## Local releases
@@ -113,11 +117,11 @@ Commit synchronized versions and push the branch and annotated version tag befor
 
 1. Open **Settings › Audio**, allow Microphone access, and select the Primary input. Add a distinct Secondary input only when needed.
 2. Open **Settings › Storage** and keep the shown **Save folder** with **Use this folder**, or pick another one with **Change…**.
-3. Open **Settings › Transcription**, download or choose a model. Add cloud keys only under **Settings › Integrations**.
+3. The default model, Tiny ASR, is ready to use. To use another one, download or choose it under **Settings › Transcription**. Add cloud keys only under **Settings › Integrations**.
 4. Return to **Capture**, start input, and confirm that the live level crosses the configured threshold while speaking.
 5. Review completed work in **Transcripts** and queue outcomes in **Activity**.
 
-The default save folder is `~/Documents/WakeNote`; the default local model is `whisper-medium`.
+The default save folder is `~/Documents/WakeNote`; the default model is `tiny-asr`.
 
 ## More documentation
 
@@ -126,4 +130,4 @@ The default save folder is `~/Documents/WakeNote`; the default local model is `w
 
 ## License
 
-WakeNote is licensed under the [MIT License](LICENSE). Bundled third-party components retain their own licenses.
+WakeNote is licensed under the [MIT License](LICENSE). Bundled third-party components retain their own licenses. [Tiny ASR](https://github.com/dkaraush/tinyasr) and its [models](https://huggingface.co/TelegramMessenger/TinyASR) are [Apache-2.0](src-tauri/resources/tinyasr/LICENSE-tinyasr.txt); Silero VAD is [MIT](src-tauri/resources/tinyasr/LICENSE-silero-vad.txt).
