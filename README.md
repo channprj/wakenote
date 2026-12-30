@@ -1,133 +1,214 @@
-# WakeNote
-
-[English README](README.en.md)
-
-![WakeNote — macOS를 위한 로컬 우선 음성 기록·전사 앱](assets/readme/featured.ko.jpg)
-
-**macOS를 위한 로컬 우선 음성 캡처 및 전사 앱입니다.**
-
-WakeNote는 마이크 한두 개, 지원되는 시스템 오디오 소스, 가져온 녹음 파일, 누르고 말하거나 토글 단축키로 시작·종료하는 받아쓰기를 다루는 메뉴 막대 녹음 앱입니다. 음성을 오래 보존할 수 있는 오디오·메타데이터·전사·보고서 파일로 만들며, 온디바이스 ASR과 명시적으로 설정한 클라우드 provider 중에서 선택할 수 있습니다.
-
-데스크톱 앱은 캡처·영속성·전사를 위해 Tauri 2와 Rust를 사용하고, Capture·Transcripts·Meetings·Reports·Activity·Webhooks·Settings 작업 공간은 React 19와 TypeScript로 구성합니다.
-
-## 핵심 기능
-
-WakeNote는 음성을 세 가지 방식으로 기록합니다. 켜 두면 소리가 임계값을 넘을 때만 녹음해 노트로 남기는 **VOR AI 노트**, 단축키를 누르고 말하면 커서 위치에 글이 입력되는 **받아쓰기**, 긴 회의를 통째로 녹음하고 전사하는 **회의**입니다. 아래 앱 화면은 `pnpm dev` 브라우저 미리보기에서 샘플 데이터로 찍었습니다.
-
-### VOR AI 노트
-
-![VOR AI 노트: 임계값을 넘는 소리만 녹음하고 전사한 뒤 AI 요약으로 정리하는 흐름](assets/readme/vor-note-taking.ko.jpg)
-
-VOR(Voice-Operated Recording)은 소리가 임계값을 넘을 때만 녹음하는 방식입니다. WakeNote를 켜 두면 소리가 난 구간은 짧은 녹음 파일로 저장되고, 긴 무음 구간은 파일로 남지 않습니다.
-
-- **무음은 건너뛰고 녹음** — dBFS 임계값과 attack·release 시간으로 소리가 임계값을 넘는 구간만 녹음하고, pre-roll·lead-in·post-roll로 첫 단어와 마지막 단어가 잘리지 않게 합니다. **Calibrate**로 주변 소음보다 높은 임계값을 찾을 수 있습니다.
-- **자동 전사** — 녹음이 끝난 구간은 바로 전사 대기열에 들어갑니다. Whisper, sherpa-onnx, Qwen3-ASR로 Mac 안에서 처리하거나, API key나 엔드포인트를 저장한 클라우드 provider를 고를 수 있습니다.
-- **날짜별 기록** — 결과는 **Transcripts**에 날짜별로 쌓이며, 여기서 그날의 기록을 검색하거나, 속도를 바꾸고 건너뛰며 오디오를 듣거나, 하루치를 한꺼번에 내보낼 수 있습니다.
-- **AI 노트** — **Transcripts**에서 기록을 골라 **Summarize**나 **Create detailed report**를 누르거나 **Reports › New report**에서 만들면, 핵심 내용, 결정 사항, 할 일, 남은 질문을 정리한 Markdown 노트가 생깁니다. 요약과 상세 리포트는 직접 실행할 때만 생성되며, 각각 다른 제공자를 선택할 수 있습니다.
-- **메뉴 막대 레벨** — **Settings › General**에서 **Show input level in menu bar**를 켜면 메뉴 막대 아이콘 옆에 현재 입력 레벨이 dB로 표시됩니다. 기본적으로 꺼져 있습니다.
-
 <p align="center">
-  <img src="assets/readme/screen-transcripts.ko.png" alt="Transcripts 화면: 날짜별로 쌓인 전사 기록" width="49%">
-  <img src="assets/readme/screen-reports.ko.png" alt="Reports 화면: 전사 기록으로 만든 AI 요약" width="49%">
+  <img src="assets/readme/icon.webp" width="104" alt="WakeNote 앱 아이콘">
 </p>
 
-### 받아쓰기
+<h1 align="center">WakeNote</h1>
 
-![받아쓰기: Control+Shift를 누른 채로 말하고 손을 떼면 커서 위치에 글이 입력되는 흐름](assets/readme/dictation.ko.jpg)
+<p align="center">
+  <strong>말하면 깨어나는 노트.</strong><br>
+  말을 시작하면 녹음하고, 멈추면 글로 남기는 macOS 앱입니다.
+</p>
 
-어느 앱에서든 단축키를 누르고 말하면, 전사한 글이 지금 커서가 있는 곳에 바로 입력됩니다.
+<p align="center">
+  <a href="https://github.com/channprj/wakenote/releases/latest"><strong>다운로드</strong></a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="#설치">설치</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="USAGE.md">사용법</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="ARCHITECTURE.md">아키텍처</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="README.en.md">English</a>
+</p>
 
-- **Hold to dictate** — 기본 **Hold-to-dictate hotkey**인 **Control+Shift**를 누르고 있는 동안 녹음하고, 손을 떼면 전사해 입력합니다. 이전에 저장해 둔 단축키가 있으면 그 단축키를 그대로 씁니다.
-- **토글 단축키와 취소** — 한 번 눌러 시작하고 다시 눌러 끝내는 **Toggle dictation hotkey**도 따로 정할 수 있습니다. 취소하려면 WakeNote 창에서 **Escape**를 누르거나, 전사 중에 받아쓰기 단축키를 다시 누르거나, 메뉴 막대의 **Cancel Current Operation**을 고르세요.
-- **더 깨끗한 마이크 선택** — Primary와 Secondary 마이크 중 신호가 더 깨끗한 쪽을 자동으로 씁니다. 받아쓰기 중에도 VOR 녹음은 이어지지만, 겹친 구간은 한 번만 전사합니다.
-- **최근 기록** — **Recent dictations**에서 최근 5개 결과를 다시 읽고 복사할 수 있습니다. 나머지는 **View all**로 열고, **Transcripts**에서는 받아쓰기만 골라 볼 수 있습니다.
-- **[자동 후처리](USAGE.md#writing-style)** — 녹음과 가져온 파일은 **Settings › Transcription**의 **Auto-process transcriptions**로, 받아쓰기는 **Settings › Dictation**의 **Auto-process dictation**으로 따로 켤 수 있습니다. 새로 설치하면 둘 다 꺼져 있습니다. 켜면 선택한 모델에 전사문을 보냅니다. 일반 전사는 다듬은 글을 저장하고, 받아쓰기는 원문을 **Transcripts**에 남긴 채 다듬은 글을 커서에 입력합니다.
-- **문체 선택** — 두 기능 모두 **Settings › Dictation › Writing style**의 설정을 따릅니다. 기본값인 **Clean up**은 추임새를 지웁니다. **Writing**으로 문단을 나누거나 **Custom**으로 직접 지시할 수 있고, **Natural wording**을 함께 켜면 딱딱한 표현도 다듬습니다. 후처리를 꺼도 문체와 지시문은 그대로 남습니다.
-- **예문으로 시험하기** — 문체를 고른 뒤 **Try writing style**에 예문을 넣고 **Run preview**를 누르면 저장된 설정으로 결과를 확인할 수 있습니다. 단축키를 켤 필요가 없고, 결과는 커서에 입력되거나 전사 기록에 저장되지 않습니다.
-- **번역과 Enhanced Prompt(선택)** — 받아쓴 내용을 번역해 입력하거나, 별도 단축키(기본값 **Control+Option+Space**)로 말한 초안을 정리된 프롬프트로 바꿔 입력합니다. 두 기능은 기본적으로 꺼져 있습니다.
+<p align="center">
+  <sub>무료 오픈소스 · macOS 15.5 이상 · Apple Silicon</sub>
+</p>
 
-받아쓰기는 **Settings › Dictation**에서 **Dictate with a shortcut**을 켜야 동작하고, 커서 위치에 글을 입력하려면 손쉬운 사용(Accessibility) 권한이 필요합니다. Control+Shift는 수정 키만으로 된 단축키라 Control+Shift+T 같은 다른 단축키를 누를 때도 녹음이 시작됩니다. 불편하면 일반 키가 들어간 조합으로 바꾸세요. 글자, 숫자, **Space**를 쓰려면 Control, Option, Command 중 하나를 함께 눌러야 합니다.
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero.ko.dark.webp">
+    <img src="assets/readme/hero.ko.light.webp" width="100%" alt="WakeNote Capture 화면. 말하는 동안 파형이 청록색으로 바뀌고, 방금 한 말이 바로 아래에 글로 쌓입니다.">
+  </picture>
+</p>
 
-![Settings › Dictation 화면: 받아쓰기 단축키, 입력 방식, 자동 후처리 설정](assets/readme/screen-dictation.png)
+## 말할 때만 녹음합니다
 
-### 회의
+소리가 기준선을 넘으면 녹음을 시작하고, 조용해지면 멈춥니다. 켜 두기만 하면 하루 동안 한 말이 짧은 녹음과 글로 쌓이고, 긴 침묵은 파일로 남지 않습니다. 이런 녹음 방식을 VOR(Voice-Operated Recording)이라고 합니다.
 
-![회의: 마이크와 시스템 오디오를 함께 녹음해 화자별로 전사하는 흐름](assets/readme/meetings.ko.jpg)
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/gate.ko.dark.webp">
+    <img src="assets/readme/gate.ko.light.webp" width="100%" alt="시간에 따른 소리 크기 그래프. 기준선 −40 dBFS를 넘은 두 구간만 앞 0.4초와 뒤 약 1.4초를 더해 저장하고, 구간마다 글이 하나씩 생깁니다. 사이의 긴 침묵은 저장하지 않습니다.">
+  </picture>
+</p>
 
-긴 회의는 **Meetings**에서 따로 녹음하고 전사합니다. 온라인 회의라면 내 목소리와 상대방 목소리를 한 파일에 함께 남길 수 있습니다.
+- **첫마디가 잘리지 않습니다.** 소리가 커지기 0.4초 전부터 저장하고, 말이 끝난 뒤에도 약 1.4초를 더 담습니다.
+- **기준선은 10초 만에 맞춥니다.** **Calibrate**를 누르고 조용히 기다리면 주변 소음보다 높은 값을 찾아 줍니다.
+- **글은 저절로 생깁니다.** 녹음이 끝난 구간부터 차례로 글로 옮깁니다(전사). 앱을 껐다 켜도 남은 전사를 이어서 합니다.
 
-- **마이크와 시스템 오디오 함께 녹음** — **Record meeting**을 누르면 마이크와 시스템 오디오를 함께 녹음해 `audio.m4a` 하나로 저장합니다. 한 번에 최대 5시간까지 녹음할 수 있습니다. 회의 녹음에는 마이크 권한과 화면 및 시스템 오디오 녹음 권한이 모두 필요하며, 둘 중 하나라도 없으면 녹음이 시작되지 않습니다.
-- **원할 때 전사, 중단돼도 이어서** — 녹음을 마친 뒤 원하는 모델을 골라 전사합니다. 구간마다 진행 상황을 `meeting.json`에 저장하므로, 중간에 멈춘 전사는 **Resume**으로 이어서 처리할 수 있습니다.
-- **들으면서 읽기** — 재생 위치를 따라 전사문이 움직이고, 문장을 누르면 그 부분부터 재생합니다. **Find in transcript**로 내용을 찾을 수도 있습니다.
-- **기존 녹음 가져오기** — **Import audio**로 `mp3`, `m4a`, `wav` 파일을 가져와 같은 방식으로 전사합니다.
-- **화자 분리(선택)** — 화자 분리를 지원하는 모델(현재는 OpenAI GPT-4o Transcribe Diarize뿐)을 고르고 전사를 시작할 때 **More options**에서 **Speaker labels**를 켜면 전사 결과를 화자별로 나눕니다. 기본적으로 꺼져 있습니다.
+### 하루가 한 화면에 모입니다
 
-![Meetings 화면: 전사 중인 회의와 날짜별 지난 회의](assets/readme/screen-meetings.png)
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/transcripts.ko.dark.webp">
+    <img src="assets/readme/transcripts.ko.light.webp" width="100%" alt="Transcripts 화면. 오늘 한 말이 시각과 함께 시간순으로 모여 있고, 아래쪽 재생기로 원래 목소리를 듣습니다.">
+  </picture>
+</p>
 
-## 기능 요약
+**Transcripts**에는 한 말이 날짜별로 쌓입니다. 그날의 기록을 검색하고, 원래 목소리로 다시 듣고, 하루치를 한꺼번에 내보낼 수 있습니다.
 
-- **자동 캡처** — 보정 가능한 dBFS gate와 attack/release timing, pre-roll, lead-in, post-roll로 긴 무음 구간을 계속 저장하지 않으면서 발화를 보존합니다.
-- **유연한 듀얼 마이크** — Primary와 Secondary를 따로 저장하거나 적응형 동기화 후 합칠 수 있으며, 두 입력을 섞지 않고 현재 가장 깨끗한 입력만 녹음할 수도 있습니다. 각각 **Keep separate**, **Blend both**, **Use the clearest**입니다.
-- **실시간 입력과 프롬프트 변환** — 오토타입 모델을 별도로 선택하고, 자막·전사·딕테이션의 번역 언어를 지정할 수 있습니다. Enhanced Prompt의 별도 단축키로 말한 초안을 프롬프트로 정리하며, 시스템 프롬프트도 수정할 수 있습니다.
-- **텍스트 처리 모델** — **Settings › Integrations**에서 [OpenAI 호환 채팅 서버](USAGE.md#openai-compatible-chat-server)의 Base URL, 모델 이름, 필요한 경우 API 키를 저장하세요. 텍스트 처리(자동 후처리·번역·Enhanced Prompt), 요약, 상세 리포트에서 각각 **Chat server** 또는 **OpenRouter**를 고릅니다. 음성 전사 서버와 키는 따로 관리합니다.
-- **로컬 및 opt-in 클라우드 ASR** — Whisper, sherpa-onnx, Qwen3-ASR는 로컬에서 실행되며 OpenRouter, OpenAI, Soniox는 해당 API key를 저장한 뒤에만 사용할 수 있습니다. Base URL과 모델 이름을 입력하면 직접 운영하는 서버 같은 [OpenAI 호환 전사 서버](USAGE.md#openai-compatible-endpoint)도 쓸 수 있습니다.
-- **받아쓰기와 기록 확인** — Hold-to-dictate hotkey와 Toggle dictation hotkey를 따로 지정할 수 있습니다. Recent dictations에서 최근 결과를 읽고 복사하거나 해당 날짜로 이동하며, Transcripts의 Dictations 필터로 받아쓰기만 모아 볼 수 있습니다.
-- **실시간 및 보관 workflow** — 커스터마이징 가능한 Subtitles, 페이지 처리된 날짜별 Transcripts·Activity 기록, M4A 회의 녹음, Markdown 보고서가 동일한 model 및 Dictionary 계약을 공유합니다.
-- **빠른 이동** — **Command+K**를 누르면 원하는 페이지나 설정을 바로 열고, 보고서 작성, 회의 녹음, 입력 시작을 실행할 수 있습니다. 설정 화면의 **Search settings**는 옵션을 이름으로 찾아 주며, 테마는 라이트, 다크, 시스템 설정 중에서 고릅니다.
-- **지속 가능한 복구** — queue job은 재시작 후에도 유지되고, running 작업은 안전하게 취소할 수 있으며, 선택한 녹음 bundle은 텍스트·JSON·오디오를 빠뜨리지 않고 macOS 휴지통으로 함께 이동합니다.
-- **확인 가능한 저장 구조** — 오디오, 메타데이터, 전사, 복구 가능한 오류, 회의, 보고서가 사용자가 선택한 저장 폴더에 남습니다.
+## 회의는 한 파일로 남깁니다
+
+**Record meeting**을 누르면 내 마이크와 상대방 소리(시스템 오디오)를 함께 녹음해 `audio.m4a` 하나로 저장합니다. 한 번에 최대 5시간까지 녹음할 수 있습니다.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/meeting.ko.dark.webp">
+    <img src="assets/readme/meeting.ko.light.webp" width="100%" alt="내 마이크와 시스템 오디오가 한 녹음으로 합쳐집니다. 아래 Meetings 화면에서는 재생 위치에 맞춰 전사문의 현재 구간이 표시됩니다.">
+  </picture>
+</p>
+
+- **누른 곳부터 들려줍니다.** 전사문에서 듣고 싶은 구간을 누르면 거기서부터 재생하고, 재생 중인 구간은 색으로 표시합니다.
+- **전사가 멈춰도 이어서 합니다.** 녹음이 끝나면 모델을 골라 전사하세요. 중간에 멈추면 **Resume**을 눌러 멈춘 곳부터 이어 갑니다.
+- **가지고 있던 녹음도 됩니다.** **Import audio**로 `mp3`, `m4a`, `wav` 파일을 가져와 같은 방식으로 전사합니다.
+
+> [!NOTE]
+> 회의 녹음에는 마이크 권한과 화면 및 시스템 오디오 녹음 권한이 모두 필요합니다. 하나라도 없으면 녹음이 시작되지 않습니다. 화자별로 나누는 **Speaker labels**는 OpenAI GPT-4o Transcribe Diarize 모델에서만 쓸 수 있습니다.
+
+## 말하면 커서에 글이 들어갑니다
+
+어느 앱에서든 **Control+Shift**를 누른 채 말하고 손을 떼면, 말한 내용이 커서 자리에 글로 들어갑니다.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dictate.ko.dark.webp">
+    <img src="assets/readme/dictate.ko.light.webp" width="100%" alt="받아쓰기 과정. Control과 Shift를 누른 채 “음, 첫 화면 디자인 링크 보내드려요. 어, 저는 두 번째가 제일 좋습니다.”라고 말하면 “음”과 “어”를 뺀 글이 메일 본문에 입력됩니다.">
+  </picture>
+</p>
+
+- **군말을 덜어 냅니다.** **Auto-process dictation**을 켜면 직접 연결한 AI 모델이 “음”, “어” 같은 군말을 지운 뒤 커서에 입력합니다. 원문은 **Transcripts**에 그대로 남습니다.
+- **문체를 정합니다.** 문단을 나누거나, 말투를 다듬거나, 직접 쓴 지시문을 따르게 할 수 있습니다. [문체 설정](USAGE.md#writing-style)에서 예문으로 먼저 시험해 보세요.
+- **번역하거나 AI에 줄 프롬프트로 바꿉니다.** 한국어로 말하고 다른 언어로 입력하거나, 떠오르는 대로 말한 내용을 AI에 바로 줄 수 있는 프롬프트로 정리합니다. 설정 방법은 [번역과 Enhanced Prompt](USAGE.md#translation-and-enhanced-prompt)에 있습니다.
+
+받아쓰기를 쓰려면 **Settings › Dictation**에서 **Dictate with a shortcut**을 켜고 손쉬운 사용(Accessibility) 권한을 허용하세요. 단축키를 바꾸거나 한 번 눌러 시작하는 방식으로 쓰는 법은 [받아쓰기 사용법](USAGE.md#shortcut-dictation)에 있습니다.
+
+## 하루치 말이 노트가 됩니다
+
+**Transcripts**에서 기록을 고르고 **⋯** 메뉴에서 **Summarize**를 누르면 핵심 내용, 결정 사항, 할 일, 남은 질문을 정리한 Markdown 노트가 생깁니다. 배경과 시간 순서, 근거까지 필요하면 **Create detailed report**를 고르세요.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/notes.ko.dark.webp">
+    <img src="assets/readme/notes.ko.light.webp" width="100%" alt="하루 동안 한 말 세 문장이 Reports 화면의 요약에서 각각 할 일, 결정 사항, 남은 질문으로 정리된 모습입니다.">
+  </picture>
+</p>
+
+노트는 직접 실행할 때만 만듭니다. OpenRouter나 [OpenAI 호환 채팅 서버](USAGE.md#openai-compatible-chat-server)를 먼저 연결하세요. 요약과 상세 리포트에 서로 다른 모델을 쓸 수도 있습니다.
+
+## 녹음과 글은 Mac에 남습니다
+
+기본 설정에서는 녹음도 전사도 Mac 안에서 끝나고, 결과는 직접 고른 폴더에 파일로 저장됩니다. 클라우드 모델과 AI 기능은 직접 고르거나 켤 때만 씁니다.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/local.ko.dark.webp">
+    <img src="assets/readme/local.ko.light.webp" width="100%" alt="데이터 흐름. 소리, 말할 때만 녹음, Mac에서 전사, 내 폴더에 저장까지 모두 Mac 안에서 일어납니다. 클라우드 전사는 고르고 키를 넣었을 때만, AI 다듬기·번역·리포트·웹훅은 켜거나 실행했을 때만 쓰고 음성은 보내지 않으며, 업데이트 확인은 자동이지만 녹음이나 글을 보내지 않습니다.">
+  </picture>
+</p>
+
+| 전사하는 곳 | 고를 수 있는 모델 |
+| --- | --- |
+| **내 Mac** | Whisper Small · **Medium(기본값)** · Turbo · Large<br>Parakeet TDT 0.6B V3 · SenseVoice Small · Nemotron 3.5 ASR Streaming 0.6B<br>Qwen3-ASR 0.6B · 1.7B |
+| **클라우드** (API 키 필요) | OpenAI GPT Transcribe · GPT Live Transcribe · GPT-4o Transcribe Diarize<br>Soniox Async V6 · Real-time V6<br>OpenRouter Qwen3 ASR Flash |
+| **내 서버** | [OpenAI 호환 전사 서버](USAGE.md#openai-compatible-endpoint) |
+
+모델마다 할 수 있는 일은 [모델 표](USAGE.md#model-capabilities)에서, 클라우드로 보내는 내용은 [네트워크 동작](USAGE.md#cloud-credentials-and-network-behavior)에서 확인할 수 있습니다.
+
+저장 폴더는 Finder에서 바로 열어 볼 수 있습니다.
+
+```text
+~/Documents/WakeNote/
+├── 20261230/
+│   ├── 261230-091204.m4a             말한 구간의 녹음
+│   ├── 261230-091204.txt             전사문
+│   └── 261230-091204.json            시각, 모델, 처리 상태
+├── meetings/20261230-140000-…/
+│   ├── audio.m4a                     내 목소리와 상대방 소리
+│   ├── meeting.json                  구간별 전사 상태
+│   └── transcript.txt
+└── reports/
+    └── 20261230-183000-summary.md    AI 노트
+```
+
+## 이런 것도 할 수 있습니다
+
+| 기능 | 하는 일 |
+| --- | --- |
+| [마이크 두 개](USAGE.md#keep-two-microphone-identities-separate) | 따로 저장하거나, 하나로 합치거나, 더 깨끗한 쪽만 녹음합니다. |
+| 시스템 오디오 | **Settings › Audio**에서 **Capture system audio**를 켜면 Meet, Zoom, YouTube 소리도 자동으로 녹음하고 전사합니다. |
+| [자막](USAGE.md#subtitle-presentation) | 지금 하는 말을 화면 위에 자막으로 띄웁니다. 번역한 자막도 볼 수 있습니다. |
+| [실시간 입력](USAGE.md#realtime-auto-type) | 단축키를 누르지 않아도 전사문을 커서에 이어서 입력합니다. |
+| [Dictionary](USAGE.md#shared-dictionary) | 이름이나 전문 용어를 자주 틀리는 표기와 함께 등록해 두면, 전사할 때 올바른 표기로 바꿉니다. |
+| [Webhook](USAGE.md#live-transcription-webhook) | 새 전사문을 정해 둔 주소로 보냅니다. |
+| [Command+K](USAGE.md#workspace) | 페이지와 설정을 바로 열고 회의 녹음, 노트 작성을 시작합니다. |
+| [휴지통](USAGE.md#history-navigation-and-trash) | 녹음과 글, 메타데이터를 묶어서 macOS 휴지통으로 옮깁니다. |
 
 ## 설치
 
-### 릴리스로 설치
-
-1. [최신 GitHub 릴리스](https://github.com/channprj/wakenote/releases/latest)에서 `WakeNote_<version>_aarch64.dmg`를 내려받으세요. 게시된 빌드는 macOS 15.5 이상의 Apple Silicon Mac용입니다.
+1. [최신 릴리스](https://github.com/channprj/wakenote/releases/latest)에서 `WakeNote_<version>_aarch64.dmg`를 내려받으세요.
 2. DMG를 열고 **WakeNote**를 **Applications**로 드래그하세요.
-3. 처음 설치했다면 앱을 열기 전에 터미널에서 다음 명령을 한 번 실행하세요.
+3. 처음 설치했다면 앱을 열기 전에 터미널에서 아래 명령을 한 번 실행하세요.
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/WakeNote.app
 ```
 
-WakeNote는 ad-hoc 서명만 되어 있고 공증을 받지 않았습니다. 그래서 웹 브라우저로 내려받은 앱에는 macOS의 격리(quarantine) 표시가 붙고, Gatekeeper가 첫 실행을 막습니다. 이 표시를 한 번 지우면 정상적으로 열립니다. WakeNote 안에서 설치한 업데이트는 이 표시를 남기지 않으므로 명령을 다시 실행할 필요가 없습니다. DMG를 직접 내려받아 앱을 교체했을 때만 이 명령을 다시 실행하세요. 내려받은 파일을 `SHA256SUMS.txt`로 먼저 확인하려면 [릴리스 설치 절차](USAGE.md#install-a-published-release)를 참고하세요.
+macOS는 웹 브라우저로 내려받은 앱에 표시를 남기고, Apple 공증을 받지 않은 앱이면 첫 실행을 막습니다. WakeNote는 ad-hoc 서명만 되어 있고 공증을 받지 않아서, 위 명령으로 이 표시를 지워야 열립니다. 앱 안에서 업데이트할 때는 다시 실행하지 않아도 됩니다. 내려받은 파일을 체크섬으로 확인하려면 [릴리스 설치 절차](USAGE.md#install-a-published-release)를 참고하세요.
 
-### 소스에서 빌드
+## 빠른 시작
 
-Node.js 20+, `pnpm` 10, stable Rust toolchain, Xcode Command Line Tools, CMake를 설치하세요. macOS에서는 `brew install cmake`로 CMake를 설치한 뒤 다음을 실행하세요.
+1. **마이크** — **Settings › Audio**에서 마이크 접근을 허용하고 쓸 마이크를 고르세요.
+2. **저장 폴더** — **Settings › Storage**에서 **Use this folder**를 누르거나 <strong>Change…</strong>로 다른 폴더를 고르세요. 기본 폴더는 `~/Documents/WakeNote`입니다.
+3. **모델** — **Settings › Transcription**에서 모델을 내려받으세요. 기본 모델인 Whisper Medium은 약 1.5 GB입니다. 전사 언어의 기본값은 한국어입니다.
+4. **녹음** — **Capture**로 돌아가 말해 보세요. 입력이 꺼져 있다면 **Start input**을 누르세요. 회색 파형이 청록색으로 바뀌면 녹음 중입니다.
+5. **확인** — 결과는 **Transcripts**에, 처리 중이거나 실패한 작업은 **Activity**에 있습니다.
+
+## 개발
+
+Tauri 2와 Rust로 녹음, 저장, 전사를 처리하고 화면은 React 19와 TypeScript로 만들었습니다.
+
+<details>
+<summary><strong>소스에서 빌드</strong></summary>
+
+<br>
+
+Node.js 20.19 이상 또는 22.12 이상, `pnpm` 10, stable Rust, Xcode Command Line Tools, CMake가 필요합니다. CMake는 `brew install cmake`로 설치할 수 있습니다.
 
 ```bash
 pnpm install
 pnpm tauri dev
 ```
 
-macOS 권한, 선택 모델별 추가 요구사항, release build, 로컬 설치, DMG packaging은 [사용법](USAGE.md#installation)을 참고하세요.
+macOS 권한, 모델별 추가 준비, 앱 설치와 DMG 만들기는 [사용법](USAGE.md#installation)에 있습니다.
 
-## 로컬 릴리스
+</details>
 
-이 저장소의 GitHub Actions는 비활성화되어 있습니다. Mac에서 직접 게시하세요. 게시 명령은 현재 소스와 맞는 검증된 빌드가 있으면 그대로 쓰고, 없으면 먼저 빌드합니다.
+<details>
+<summary><strong>릴리스 게시</strong></summary>
+
+<br>
+
+이 저장소는 GitHub Actions를 쓰지 않고 Mac에서 직접 릴리스를 게시합니다. 버전을 커밋하고 브랜치와 annotated 태그를 푸시한 뒤 실행하세요.
 
 ```bash
 pnpm release:publish --dry-run
 pnpm release:publish
 ```
 
-게시 전에 동기화한 버전을 커밋하고, 브랜치와 annotated 버전 태그를 푸시하세요. `--dry-run`은 빌드하거나 게시하지 않고 빌드가 필요한지만 알려 줍니다. 산출물만 따로 준비하려면 `pnpm release:build`를 쓰세요. 산출물은 `release/v<version>/<architecture>/`에 저장되며, 각 빌드는 현재 Mac의 아키텍처용으로만 만들어집니다. 앱은 ad-hoc 서명을 사용하고 공증되지 않습니다. 필요한 도구, 초안 릴리스와 실패 시 처리 방법은 [릴리스 절차](USAGE.md#local-build-and-manual-github-release)를 참고하세요.
+`--dry-run`은 빌드가 필요한지만 알려 주고 아무것도 게시하지 않습니다. 게시 명령은 현재 소스와 맞는 빌드가 있으면 그대로 쓰고, 없으면 먼저 빌드합니다. 산출물만 만들려면 `pnpm release:build`를 쓰세요. 결과는 `release/v<version>/<architecture>/`에 저장되며 현재 Mac의 아키텍처용입니다. 자세한 절차는 [릴리스 절차](USAGE.md#local-build-and-manual-github-release)를 참고하세요.
 
-## 빠른 시작
+</details>
 
-1. **Settings › Audio**에서 Microphone 접근을 허용하고 Primary 입력을 선택하세요. 필요할 때만 서로 다른 Secondary 입력을 추가하세요.
-2. **Settings › Storage**의 **Save folder**에서 **Use this folder**를 눌러 표시된 폴더를 그대로 쓰거나, **Change…**로 다른 폴더를 고르세요.
-3. **Settings › Transcription**에서 모델을 내려받거나 선택하세요. 클라우드 key는 **Settings › Integrations**에서만 추가하세요.
-4. **Capture**로 돌아가 입력을 시작하고, 말할 때 live level이 설정한 threshold를 넘는지 확인하세요.
-5. 완료된 결과는 **Transcripts**, queue 결과는 **Activity**에서 검토하세요.
+## 문서
 
-기본 저장 폴더는 `~/Documents/WakeNote`이고 기본 local model은 `whisper-medium`입니다.
+- [사용법](USAGE.md) — 설치, 설정, 모델, 예제, 문제 해결
+- [아키텍처](ARCHITECTURE.md) — 구성 요소, 데이터 흐름, 저장 구조, 설계 결정
 
-## 자세한 문서
-
-- [사용법](USAGE.md) — 설치, 명령, 설정, model capability, 예제, 문제 해결
-- [아키텍처](ARCHITECTURE.md) — component, data flow, 영속성 경계, 설계 결정
+이 문서의 앱 화면은 합성 음성으로 만든 예시 대화를 실제 앱으로 녹음해 찍었습니다.
 
 ## 라이선스
 
-WakeNote는 [MIT 라이선스](LICENSE)로 배포됩니다. 포함된 외부 구성 요소에는 각각의 라이선스가 적용됩니다.
+[MIT 라이선스](LICENSE)로 배포합니다. 포함된 외부 구성 요소에는 각각의 라이선스가 적용됩니다.

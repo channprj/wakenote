@@ -1,83 +1,154 @@
-# WakeNote
+<p align="center">
+  <img src="assets/readme/icon.webp" width="104" alt="WakeNote app icon">
+</p>
 
-[한국어 README](README.md)
+<h1 align="center">WakeNote</h1>
 
-![WakeNote — local-first voice capture and transcription for macOS](assets/readme/featured.en.jpg)
+<p align="center">
+  <strong>The note that wakes when you speak.</strong><br>
+  A macOS app that starts recording when you talk, stops when you pause, and writes it down.
+</p>
 
-**Local-first voice capture and transcription for macOS.**
+<p align="center">
+  <a href="https://github.com/channprj/wakenote/releases/latest"><strong>Download</strong></a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="#installation">Install</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="USAGE.md">Usage</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="ARCHITECTURE.md">Architecture</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="README.md">한국어</a>
+</p>
 
-WakeNote is a menu-bar recorder for one or two microphones, supported system-audio sources, imported recordings, and dictation with hold or toggle hotkeys. It turns speech into durable audio, metadata, transcript, and report files while letting you choose between on-device ASR and explicitly configured cloud providers.
+<p align="center">
+  <sub>Free and open source · macOS 15.5 or later · Apple Silicon</sub>
+</p>
 
-The desktop app uses Tauri 2 and Rust for capture, persistence, and transcription, with a React 19 and TypeScript workspace for Capture, Transcripts, Meetings, Reports, Activity, Webhooks, and Settings.
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero.en.dark.webp">
+    <img src="assets/readme/hero.en.light.webp" width="100%" alt="The WakeNote Capture screen. The waveform turns teal while someone speaks, and the words they just said appear as text below it.">
+  </picture>
+</p>
 
-## Core features
+## It records only while you speak
 
-WakeNote records speech in three ways: **VOR note taking** listens in the background and keeps only the moments when the input rises above a threshold, **Dictation** types what you say at the cursor after you hold a hotkey and speak, and **Meetings** records and transcribes long conversations in one piece. The app screenshots below were taken in the `pnpm dev` browser preview with its sample data.
+Recording starts when the sound rises above a threshold and stops when the room goes quiet. Leave WakeNote running and the day's speech collects as short recordings with text, while long silences never become files. This way of recording is called VOR, for voice-operated recording.
 
-### VOR note taking
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/gate.en.dark.webp">
+    <img src="assets/readme/gate.en.light.webp" width="100%" alt="Loudness over time. Only the two stretches above the −40 dBFS threshold are saved, with 0.4 seconds added before each and about 1.4 seconds after, and each becomes one line of text. The long silence between them is not saved.">
+  </picture>
+</p>
 
-![VOR note taking: only sound above the threshold is recorded, transcribed, and summarized by AI](assets/readme/vor-note-taking.en.jpg)
+- **First words stay whole.** Each recording begins 0.4 seconds before the sound rises and runs about 1.4 seconds past the end.
+- **Setting the threshold takes ten seconds.** Press **Calibrate**, stay quiet, and WakeNote finds a level above your room noise.
+- **Text appears on its own.** Each recording is transcribed in turn as soon as it ends. Quit and reopen the app, and it finishes whatever was left.
 
-VOR (voice-operated recording) records only while the input is louder than a threshold. Leave WakeNote running and every stretch of sound above the threshold becomes a short recording, while long silences are never written to disk.
+### A whole day on one screen
 
-- **Skips silence** — A dBFS threshold with attack and release timing starts a recording only when the input gets loud enough, and pre-roll, lead-in, and post-roll keep the first and last words intact. **Calibrate** finds a threshold that sits above your room noise.
-- **Transcribes automatically** — Each finished recording joins the transcription queue right away. Run Whisper, sherpa-onnx, or Qwen3-ASR on your Mac, or choose a cloud provider after saving its API key or endpoint.
-- **Keeps a daily record** — Results collect by date in **Transcripts**, where you can search a day, play the audio with speed and skip controls, or export the whole day.
-- **Turns the day into notes** — Choose **Summarize** or **Create detailed report** for transcripts in **Transcripts**, or start from **Reports › New report**, to get Markdown notes with key points, decisions, action items, and open questions. Reports run only when you start them. You can choose a different provider for each report type.
-- **Shows the level in the menu bar** — Turn on **Settings › General › Show input level in menu bar** to see the current input level in dB beside the menu bar icon. It is off by default.
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/transcripts.en.dark.webp">
+    <img src="assets/readme/transcripts.en.light.webp" width="100%" alt="The Transcripts screen. Everything said today is listed by time, and the player at the bottom plays back the original voice.">
+  </picture>
+</p>
 
-![Transcripts: a day of captured speech, organized by time and source](assets/readme/screen-transcripts.en.png)
+**Transcripts** keeps what you said, day by day. Search a day, hear any line in the original voice, or export the whole day at once.
 
-### Dictation
+## Both sides of a meeting, in one file
 
-![Dictation: hold Control+Shift, speak, and release to type at your cursor](assets/readme/dictation.en.jpg)
+**Record meeting** captures your microphone and the other side of the call (system audio) together and saves a single `audio.m4a`. One recording can run for up to five hours.
 
-Hold a hotkey in any app, speak, and the transcript is typed wherever your cursor is.
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/meeting.en.dark.webp">
+    <img src="assets/readme/meeting.en.light.webp" width="100%" alt="Your microphone and system audio join into one recording. On the Meetings screen below, the passage being played is marked in the transcript.">
+  </picture>
+</p>
 
-- **Hold to dictate** — Hold **Control+Shift**, the default **Hold-to-dictate hotkey**, to record, then release it to transcribe and type. A hotkey you saved earlier keeps working.
-- **Toggle and cancel** — You can also set a separate **Toggle dictation hotkey**: press it once to start recording and again to stop. To cancel, press **Escape** in the WakeNote window, press a dictation hotkey again while it is transcribing, or choose **Cancel Current Operation** from the menu bar.
-- **Picks the cleaner microphone** — Dictation uses the Primary and optional Secondary microphones and keeps whichever signal is cleaner. VOR recording continues during Dictation, but overlapping speech is transcribed only once.
-- **Recent results** — **Recent dictations** shows the five latest results to reread or copy, **View all** opens the rest, and **Transcripts** can filter to dictations only.
-- **[Automatic editing](USAGE.md#writing-style)** — Turn on **Auto-process transcriptions** (recordings and imported files) in **Settings › Transcription** and **Auto-process dictation** in **Settings › Dictation** separately. Both are off on a fresh install. When on, they send the text to the model you chose. Transcriptions are saved as edited text; dictation keeps the original in **Transcripts** and types the edited text at the cursor.
-- **Writing style** — Both follow **Settings › Dictation › Writing style**. The default, **Clean up**, removes filler words. Choose **Writing** to split speech into paragraphs or **Custom** to give your own instructions, and add **Natural wording** to smooth stiff phrasing. Turning automatic editing off keeps your style and instructions.
-- **Try writing style** — Choose a style, enter a sample, and select **Run preview** to try your saved settings without enabling hotkeys. WakeNote displays the result without typing it or saving it to Transcripts.
-- **Translation and Enhanced Prompt (optional)** — Have WakeNote type a translation instead of the original transcript, or use the separate Enhanced Prompt shortcut (default **Control+Option+Space**) to turn a spoken draft into a structured prompt. Both are off by default.
+- **Click a passage to hear it.** Playback starts from there, and the transcript highlights the passage being played.
+- **A stopped transcription picks up where it left off.** When the recording ends, choose a model and transcribe it. If it stops partway, press **Resume**.
+- **Existing recordings work too.** Bring in `mp3`, `m4a`, or `wav` files with **Import audio** and transcribe them the same way.
 
-Turn on **Dictate with a shortcut** in **Settings › Dictation**. Typing at the cursor requires the Accessibility permission. Because Control+Shift uses modifier keys only, it also starts recording when you begin another shortcut such as Control+Shift+T; choose a combination with a regular key if that gets in the way. A letter, digit, or **Space** needs Control, Option, or Command with it.
+> [!NOTE]
+> Recording a meeting needs both the Microphone permission and the Screen & System Audio Recording permission. Without either one, it does not start. **Speaker labels** work only with the OpenAI GPT-4o Transcribe Diarize model.
 
-![Settings › Dictation: dictation hotkeys, typed text, and automatic editing](assets/readme/screen-dictation.png)
+## Speak, and it types at your cursor
 
-### Meetings
+In any app, hold **Control+Shift**, talk, and let go. What you said is typed where your cursor is.
 
-![Meetings: microphone and system audio recorded together and transcribed by speaker](assets/readme/meetings.en.jpg)
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dictate.en.dark.webp">
+    <img src="assets/readme/dictate.en.light.webp" width="100%" alt="Dictation. Holding Control and Shift and saying “Okay, so here's the link to the onboarding designs. I like, you know, the second one best.” types it into an email without “you know”.">
+  </picture>
+</p>
 
-Record and transcribe long meetings in **Meetings**, separately from VOR note taking. For online calls, your voice and the other participants' voices end up in the same file.
+- **It drops the filler.** Turn on **Auto-process dictation** and the AI model you connect removes words like “um” and “you know” before typing. The original stays in **Transcripts**.
+- **You set the style.** Split speech into paragraphs, smooth the wording, or give your own instructions. Try it on a sample first in [Writing style](USAGE.md#writing-style).
+- **Translate it, or turn it into a prompt.** Speak one language and type another, or turn a spoken draft into a clean prompt. See [Translation and Enhanced Prompt](USAGE.md#translation-and-enhanced-prompt).
 
-- **Microphone and system audio together** — **Record meeting** captures the microphone and system audio into a single `audio.m4a`, for up to five hours per recording. Meeting recording needs both the Microphone and the Screen Recording permissions; without either one, it does not begin.
-- **Transcribe when ready, resume after interruptions** — Choose a model and transcribe after the recording ends. Progress is saved to `meeting.json` after each segment, so **Resume** continues interrupted work from where it stopped.
-- **Read along** — The transcript follows playback, clicking a line plays from there, and **Find in transcript** searches the text.
-- **Import existing recordings** — Use **Import audio** to bring in `mp3`, `m4a`, or `wav` files and transcribe them the same way.
-- **Speaker labels (optional)** — Choose a model that supports it (currently only OpenAI GPT-4o Transcribe Diarize) and turn on **Speaker labels** under **More options** when you start transcription to split the transcript into speaker turns. It is off by default.
+To use dictation, turn on **Dictate with a shortcut** in **Settings › Dictation** and allow the Accessibility permission. [Shortcut dictation](USAGE.md#shortcut-dictation) explains how to change the keys or press once to start.
 
-![Meetings: a meeting being transcribed above past meetings by day](assets/readme/screen-meetings.png)
+## A day of talk becomes a note
 
-## Feature summary
+Select recordings in **Transcripts** and choose **Summarize** from the **⋯** menu to get a Markdown note with key points, decisions, action items, and open questions. Choose **Create detailed report** when you also need background, chronology, and evidence.
 
-- **Automatic capture** — a calibrated dBFS gate, attack/release timing, pre-roll, lead-in, and post-roll preserve speech without continuously writing silence.
-- **Flexible dual microphones** — Keep Primary and Secondary separate, adaptively synchronize and merge them, or record whichever input is currently cleanest without summing both microphones. The three modes are **Keep separate**, **Blend both**, and **Use the clearest**.
-- **Text models** — Save a base URL, model ID, and optional API key for an [OpenAI-compatible chat server](USAGE.md#openai-compatible-chat-server) in **Settings › Integrations**. Choose **Chat server** or **OpenRouter** independently for text processing (automatic editing, translation, and Enhanced Prompt), summaries, and detailed reports. The audio transcription server has its own credentials.
-- **Local and opt-in cloud ASR** — Whisper, sherpa-onnx, and Qwen3-ASR run locally; OpenRouter, OpenAI, and Soniox are available only after their API keys are saved. Enter a Base URL and model name to use an [OpenAI-compatible transcription server](USAGE.md#openai-compatible-endpoint), such as one you run yourself.
-- **Live and archival workflows** — Customizable Subtitles, independent hold and toggle dictation hotkeys, Recent dictations with copy and history actions, a dedicated Dictations filter, paged daily transcript and Activity history, M4A meeting recordings, and Markdown reports share the same model and Dictionary contracts.
-- **Focused-cursor tools** — Realtime auto-type has its own model selection. Opt-in translation supports Subtitles, Transcripts, and Dictation. A separate Enhanced Prompt shortcut turns spoken drafts into structured prompts with an editable system prompt.
-- **Quick access** — Press **Command+K** to open any page or setting and to start a report, a meeting recording, or input. **Search settings** finds an option by name, and the theme can be light, dark, or follow macOS.
-- **Durable recovery** — queued jobs survive restarts, running work can be cancelled safely, and selected recording bundles move to macOS Trash together instead of leaving text, JSON, or audio behind.
-- **Inspectable storage** — audio, metadata, transcripts, recoverable errors, meetings, and reports stay in a save folder you choose.
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/notes.en.dark.webp">
+    <img src="assets/readme/notes.en.light.webp" width="100%" alt="Three things said during the day, each joined to the line it became in the summary on the Reports screen: an action item, a decision, and an open question.">
+  </picture>
+</p>
+
+Notes are written only when you ask. Connect OpenRouter or an [OpenAI-compatible chat server](USAGE.md#openai-compatible-chat-server) first. Summaries and detailed reports can use different models.
+
+## Recordings and text stay on your Mac
+
+By default, recording and transcription both happen on the Mac, and the results are saved as files in a folder you choose. Cloud models and AI features are used only when you pick them or turn them on.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/local.en.dark.webp">
+    <img src="assets/readme/local.en.light.webp" width="100%" alt="Data flow. Sound, speech-only recording, local transcription, and saving to your folder all happen inside the Mac. Cloud transcription runs only if you pick a model and add a key. AI editing, translation, reports, and webhooks run only when you turn them on or start them, and never send audio. The update check is automatic and carries no recordings or text.">
+  </picture>
+</p>
+
+| Where it runs | Models you can pick |
+| --- | --- |
+| **Your Mac** | Whisper Small · **Medium (default)** · Turbo · Large<br>Parakeet TDT 0.6B V3 · SenseVoice Small · Nemotron 3.5 ASR Streaming 0.6B<br>Qwen3-ASR 0.6B · 1.7B |
+| **Cloud** (API key required) | OpenAI GPT Transcribe · GPT Live Transcribe · GPT-4o Transcribe Diarize<br>Soniox Async V6 · Real-time V6<br>OpenRouter Qwen3 ASR Flash |
+| **Your server** | [OpenAI-compatible transcription server](USAGE.md#openai-compatible-endpoint) |
+
+The [model table](USAGE.md#model-capabilities) lists what each one can do, and [Network behavior](USAGE.md#cloud-credentials-and-network-behavior) lists what goes to the cloud.
+
+You can open the save folder in Finder at any time.
+
+```text
+~/Documents/WakeNote/
+├── 20261230/
+│   ├── 261230-091204.m4a             one stretch of speech
+│   ├── 261230-091204.txt             its transcript
+│   └── 261230-091204.json            time, model, status
+├── meetings/20261230-140000-…/
+│   ├── audio.m4a                     your voice and the other side
+│   ├── meeting.json                  transcription state by segment
+│   └── transcript.txt
+└── reports/
+    └── 20261230-183000-summary.md    AI note
+```
+
+## More it can do
+
+| Feature | What it does |
+| --- | --- |
+| [Two microphones](USAGE.md#keep-two-microphone-identities-separate) | Keep them separate, blend them, or record whichever is clearer. |
+| Automatic system audio | Turn on **Capture system audio** in **Settings › Audio** to record and transcribe Meet, Zoom, and YouTube automatically. |
+| [Subtitles](USAGE.md#subtitle-presentation) | Show what is being said as captions on screen, translated if you like. |
+| [Realtime auto-type](USAGE.md#realtime-auto-type) | Keep typing the transcript at your cursor without holding a shortcut. |
+| [Dictionary](USAGE.md#shared-dictionary) | List a name or term with its common misspellings, and transcripts use the right one. |
+| [Webhook](USAGE.md#live-transcription-webhook) | Send each new transcript to an address you choose. |
+| [Command+K](USAGE.md#workspace) | Open any page or setting, record a meeting, or start a note. |
+| [Trash](USAGE.md#history-navigation-and-trash) | Move a recording, its text, and its metadata to the macOS Trash together. |
 
 ## Installation
 
-### Install a release
-
-1. Download `WakeNote_<version>_aarch64.dmg` from the [latest GitHub release](https://github.com/channprj/wakenote/releases/latest). Published builds target Apple Silicon Macs running macOS 15.5 or later.
+1. Download `WakeNote_<version>_aarch64.dmg` from the [latest release](https://github.com/channprj/wakenote/releases/latest).
 2. Open the DMG and drag **WakeNote** into **Applications**.
 3. On the first install, run this once in Terminal before opening the app:
 
@@ -85,45 +156,59 @@ Record and transcribe long meetings in **Meetings**, separately from VOR note ta
 xattr -dr com.apple.quarantine /Applications/WakeNote.app
 ```
 
-WakeNote is ad-hoc signed and not notarized, so Gatekeeper blocks the first launch of a copy downloaded in a web browser, which carries the macOS quarantine flag. Removing the flag once lets it open. Updates installed from inside WakeNote do not add the flag, so they do not need this step again; repeat it only after replacing the app with a DMG you downloaded yourself. To verify the download against `SHA256SUMS.txt` first, see [Install a published release](USAGE.md#install-a-published-release).
+macOS marks apps downloaded in a web browser and blocks the first launch if Apple has not notarized them. WakeNote is ad-hoc signed and not notarized, so the command above removes that mark. Updates installed inside the app do not need it again. To check the download against its checksum, see [Install a published release](USAGE.md#install-a-published-release).
 
-### Build from source
+## Quick start
 
-Install Node.js 20+, `pnpm` 10, the stable Rust toolchain, Xcode Command Line Tools, and CMake. On macOS, install CMake with `brew install cmake`, then run:
+1. **Microphone** — In **Settings › Audio**, allow microphone access and pick the microphone to use.
+2. **Save folder** — In **Settings › Storage**, choose **Use this folder** or pick another with **Change…**. The default is `~/Documents/WakeNote`.
+3. **Model** — In **Settings › Transcription**, download a model. The default, Whisper Medium, is about 1.5 GB. The default transcription language is Korean, so change it if you speak another one.
+4. **Record** — Go back to **Capture** and talk. If input is off, press **Start input**. When the gray waveform turns teal, it is recording.
+5. **Check** — Results are in **Transcripts**. Work that is running or has failed is in **Activity**.
+
+## Development
+
+Tauri 2 and Rust handle recording, storage, and transcription. The interface is React 19 and TypeScript.
+
+<details>
+<summary><strong>Build from source</strong></summary>
+
+<br>
+
+You need Node.js 20.19 or later (or 22.12 or later), `pnpm` 10, stable Rust, the Xcode Command Line Tools, and CMake. Install CMake with `brew install cmake`.
 
 ```bash
 pnpm install
 pnpm tauri dev
 ```
 
-See [Usage](USAGE.md#installation) for macOS permissions, optional model prerequisites, release builds, local installation, and DMG packaging.
+[Usage](USAGE.md#installation) covers macOS permissions, extra steps for some models, installing the app, and building a DMG.
 
-## Local releases
+</details>
 
-GitHub Actions is disabled for this repository. Publish from your Mac; the command reuses a verified current build or builds it first:
+<details>
+<summary><strong>Publish a release</strong></summary>
+
+<br>
+
+This repository does not use GitHub Actions; releases are published from a Mac. Commit the version, push the branch and its annotated tag, then run:
 
 ```bash
 pnpm release:publish --dry-run
 pnpm release:publish
 ```
 
-Commit synchronized versions and push the branch and annotated version tag before publishing. `--dry-run` reports whether a build is needed without building or publishing. Use `pnpm release:build` to prepare artifacts separately. Artifacts go to `release/v<version>/<architecture>/`; each build targets the current Mac only. The app is ad-hoc signed and not notarized. See the [release procedure](USAGE.md#local-build-and-manual-github-release) for prerequisites, draft releases, and recovery.
+`--dry-run` only reports whether a build is needed. The publish command reuses a build that matches the current source, or builds first. To prepare the files without publishing, use `pnpm release:build`. They go to `release/v<version>/<architecture>/` and target the current Mac's architecture. See the [release procedure](USAGE.md#local-build-and-manual-github-release) for details.
 
-## Quick start
+</details>
 
-1. Open **Settings › Audio**, allow Microphone access, and select the Primary input. Add a distinct Secondary input only when needed.
-2. Open **Settings › Storage** and keep the shown **Save folder** with **Use this folder**, or pick another one with **Change…**.
-3. Open **Settings › Transcription**, download or choose a model. Add cloud keys only under **Settings › Integrations**.
-4. Return to **Capture**, start input, and confirm that the live level crosses the configured threshold while speaking.
-5. Review completed work in **Transcripts** and queue outcomes in **Activity**.
+## Documentation
 
-The default save folder is `~/Documents/WakeNote`; the default local model is `whisper-medium`.
+- [Usage](USAGE.md) — installation, settings, models, examples, and troubleshooting
+- [Architecture](ARCHITECTURE.md) — components, data flow, storage, and design decisions
 
-## More documentation
-
-- [Usage](USAGE.md) — installation, commands, configuration, model capabilities, examples, and troubleshooting
-- [Architecture](ARCHITECTURE.md) — components, data flows, persistence boundaries, and design decisions
+The app screens show the real app recording sample conversations spoken by synthetic voices.
 
 ## License
 
-WakeNote is licensed under the [MIT License](LICENSE). Bundled third-party components retain their own licenses.
+[MIT License](LICENSE). Bundled third-party components keep their own licenses.
