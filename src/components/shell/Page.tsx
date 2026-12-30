@@ -5,6 +5,8 @@ import { PageHeader } from "./PageHeader";
 const WIDTHS = {
   /** Reading and settings: one column people read top to bottom. */
   narrow: "max-w-[760px]",
+  /** A reading column that Compact opens to the width of a list. */
+  adaptive: "max-w-[760px] compact:max-w-[1200px]",
   /** Lists and overviews. */
   default: "max-w-[960px] compact:max-w-[1200px]",
   full: "max-w-none",
@@ -70,7 +72,10 @@ export function Page({
           className={column}
         />
         {toolbar ? (
-          <div data-slot="page-toolbar" className={cn(column, "pb-3 compact:pb-2")}>
+          <div
+            data-slot="page-toolbar"
+            className={cn(column, "pb-3 compact:pb-2")}
+          >
             {toolbar}
           </div>
         ) : null}

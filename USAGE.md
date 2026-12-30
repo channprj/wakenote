@@ -185,7 +185,7 @@ The status at the bottom of the sidebar shows the recording state on every scree
 
 **Text size**, in the same place, shows the whole window at 100, 110, 125, or 150%. **Command++** and **Command+-** step through the sizes on any screen, and **Command+0** returns to 100%; the **View** menu has the same three. A narrow window uses the largest size that still fits and grows when you widen it. Subtitles and the dictation bubble keep their own sizes. With **Increase contrast** turned on in the Accessibility settings of macOS, borders, fields, and quiet text become stronger.
 
-**Density**, right below, switches between **Comfortable** and **Compact**. Compact takes space from the margins and gaps, so Capture, Transcripts, and the other lists show more rows at once; **Command+K** finds it as **Use compact layout**.
+**Density**, right below, switches between **Comfortable** and **Compact**. Compact takes space from the margins and gaps, so Capture, Transcripts, and the other lists show more rows at once. **Capture › Latest** then lists the newest 20 phrases instead of 5; **Command+K** finds it as **Use compact layout**.
 
 ### Capture lifecycle
 

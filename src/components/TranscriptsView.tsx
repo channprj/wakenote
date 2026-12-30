@@ -935,12 +935,12 @@ export function TranscriptsView({
           ) : null
         }
       >
-        <div className="flex flex-wrap items-center gap-x-3 pt-3 pb-4">
-          <h2 className="text-2xl font-semibold tracking-[-0.018em]">
+        <div className="flex flex-wrap items-center gap-x-3 pt-3 pb-4 compact:py-1">
+          <h2 className="text-2xl font-semibold tracking-[-0.018em] compact:text-base compact:tracking-normal">
             {heading.title}
           </h2>
           {heading.detail ? (
-            <p className="pt-1.5 text-sm text-muted-foreground">
+            <p className="pt-1.5 text-sm text-muted-foreground compact:pt-0">
               {heading.detail}
             </p>
           ) : null}
@@ -1049,7 +1049,7 @@ export function TranscriptsView({
         {page.pageCount > 1 ? (
           <nav
             aria-label="Transcript pages"
-            className="mt-8 flex items-center gap-1 text-sm text-muted-foreground tabular-nums"
+            className="mt-8 flex items-center gap-1 text-sm text-muted-foreground tabular-nums compact:mt-3"
           >
             <span className="mr-auto">
               {page.start}–{page.end} of {page.total}
@@ -1122,7 +1122,7 @@ function LoadingLines() {
   return (
     <div
       role="status"
-      className="grid animate-in gap-5 pt-2 pl-14 delay-150 duration-180 fill-mode-backwards fade-in"
+      className="grid animate-in gap-5 pt-2 pl-14 delay-150 duration-180 fill-mode-backwards fade-in compact:gap-3 compact:pl-10"
     >
       <span className="sr-only">Loading transcripts</span>
       {["w-4/5", "w-3/5", "w-2/3"].map((width) => (

@@ -96,7 +96,8 @@ export const TranscriptRow = memo(function TranscriptRow({
       onPointerEnter={() => actions.paint(path)}
       className={cn(
         "group/row relative -mx-3 grid grid-cols-[4.25rem_minmax(0,68ch)_minmax(6.5rem,1fr)] rounded-lg py-1.5 pr-3 text-md transition-colors max-[900px]:grid-cols-[4.25rem_minmax(0,1fr)_6rem]",
-        startsPassage && "not-first:mt-7",
+        "compact:grid-cols-[3.5rem_minmax(0,1fr)_5rem] compact:rounded-md compact:py-0.5 compact:pr-2 compact:text-base/5",
+        startsPassage && "not-first:mt-7 compact:not-first:mt-2",
         "hover:bg-accent has-[[aria-expanded=true]]:bg-accent",
         menuOpen && "bg-accent",
         playback && "bg-foreground/6 hover:bg-foreground/8",
@@ -108,7 +109,7 @@ export const TranscriptRow = memo(function TranscriptRow({
       <div
         data-control
         title={`${named} · ${source.title}\n${path}`}
-        className="relative flex h-6.5 items-center pl-3 select-none"
+        className="relative flex h-6.5 items-center pl-3 select-none compact:h-5"
         onPointerDown={(event) => {
           if (event.button === 0 && !event.ctrlKey && selectable) {
             actions.press(path, event.shiftKey);
@@ -132,7 +133,7 @@ export const TranscriptRow = memo(function TranscriptRow({
         <time
           dateTime={timestamp ? entry.recorded_at : undefined}
           className={cn(
-            "translate-y-px text-sm text-muted-foreground tabular-nums transition-opacity",
+            "translate-y-px text-sm text-muted-foreground tabular-nums transition-opacity compact:text-xs",
             playback && "text-primary",
             showsTime
               ? "group-hover/row:opacity-0 group-data-[selecting=true]/list:opacity-0 peer-focus-visible:opacity-0"
@@ -146,7 +147,7 @@ export const TranscriptRow = memo(function TranscriptRow({
         {namesSource ? (
           <p
             title={source.title}
-            className="flex h-6.5 items-center gap-1.5 text-xs font-medium text-muted-foreground"
+            className="flex h-6.5 items-center gap-1.5 text-xs font-medium text-muted-foreground compact:float-left compact:mr-2 compact:h-5 compact:gap-1"
           >
             <SourceIcon aria-hidden="true" className="size-3.5 shrink-0" />
             <span className="truncate">{source.label}</span>
@@ -166,7 +167,7 @@ export const TranscriptRow = memo(function TranscriptRow({
       </div>
       <div
         className={cn(
-          "flex h-6.5 items-center justify-end gap-0.5 pl-3 opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-[[aria-expanded=true]]:opacity-100",
+          "flex h-6.5 items-center justify-end gap-0.5 pl-3 opacity-0 transition-opacity compact:h-5 compact:gap-0 compact:pl-1 compact:**:data-[slot=button]:size-6 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-[[aria-expanded=true]]:opacity-100",
           playback && "opacity-100",
         )}
       >

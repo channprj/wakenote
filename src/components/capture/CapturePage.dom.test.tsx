@@ -473,6 +473,21 @@ describe("latest transcripts", () => {
     expect(oldest?.hasAttribute("inert")).toBe(true);
   });
 
+  it("shows more rows in compact density", () => {
+    const snapshot = listening(false);
+    snapshot.settings.interface_density = "compact";
+    capture({
+      snapshot,
+      transcriptEntries: Array.from({ length: 30 }, (_, index) => ({
+        ...transcript,
+        chunk_id: index,
+        status: "final" as const,
+        text: `문장 ${index}`,
+      })),
+    });
+    expect(rows()).toHaveLength(20);
+  });
+
   it("puts rows in place at once while nobody can see the window", () => {
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
     const waiting = (chunk_id: number): TranscriptEntry => ({

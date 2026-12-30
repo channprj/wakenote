@@ -67,7 +67,7 @@ export function TranscriptTranslation({
     <>
       <span
         title={`${languageName} translation`}
-        className="flex h-6.5 items-center justify-self-end pr-3 text-muted-foreground"
+        className="flex h-6.5 items-center justify-self-end pr-3 text-muted-foreground compact:h-5"
       >
         <LanguagesIcon
           aria-hidden="true"
@@ -84,7 +84,7 @@ export function TranscriptTranslation({
             {current.text}
           </p>
         ) : current?.error ? (
-          <p className="flex min-h-6.5 flex-wrap items-center gap-x-2 text-xs">
+          <p className="flex min-h-6.5 flex-wrap items-center gap-x-2 text-xs compact:min-h-5">
             <span className="overflow-wrap-anywhere">
               Could not translate. {current.error}
             </span>
@@ -99,10 +99,10 @@ export function TranscriptTranslation({
             </Button>
           </p>
         ) : (
-          <p className="flex h-6.5 items-center text-xs">Translating…</p>
+          <p className="flex h-6.5 items-center text-xs compact:h-5">Translating…</p>
         )}
       </div>
-      <div className="flex h-6.5 items-center justify-end opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">
+      <div className="flex h-6.5 items-center justify-end opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 compact:h-5 compact:**:data-[slot=button]:size-6">
         {current?.text ? (
           <CopyButton
             iconOnly

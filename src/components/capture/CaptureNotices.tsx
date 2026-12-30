@@ -35,7 +35,7 @@ export function CaptureNotices({
   return (
     <ul
       aria-label="Needs your attention"
-      className="mb-8 divide-y rounded-xl bg-card ring-1 ring-border"
+      className="mb-8 divide-y rounded-xl bg-card ring-1 ring-border compact:mb-2 compact:rounded-lg"
     >
       {notices.map((notice) => {
         const { target } = notice;
@@ -46,13 +46,13 @@ export function CaptureNotices({
             key={notice.key}
             data-tone={notice.tone}
             role={notice.tone === "neutral" ? undefined : "alert"}
-            className="flex items-center gap-3 px-4 py-3"
+            className="flex items-center gap-3 px-4 py-3 compact:py-1 compact:pr-1 compact:pl-3"
           >
             <Icon
               aria-hidden="true"
               className={cn("size-4 shrink-0", TONE[notice.tone])}
             />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 compact:flex compact:flex-wrap compact:gap-x-2">
               <p className="overflow-wrap-anywhere font-medium">
                 {notice.title}
               </p>

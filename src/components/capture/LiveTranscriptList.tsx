@@ -4,10 +4,7 @@ import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { dayLabel } from "@/lib/day-label";
-import {
-  newestLiveTranscriptEntries,
-  RECENT_TRANSCRIPT_LIMIT,
-} from "@/lib/live-transcripts";
+import { newestLiveTranscriptEntries } from "@/lib/live-transcripts";
 import { formatLocalTimestamp } from "@/lib/transcript-history";
 import type {
   TranscriptEntry,
@@ -33,10 +30,13 @@ const PLACEHOLDER: Partial<Record<TranscriptEntryStatus, string>> = {
 /** Newest first, so words being spoken appear right under the waveform. */
 export function LiveTranscriptList({
   entries,
+  limit,
   liveActive,
   onSetUpDictation,
 }: {
   entries: readonly TranscriptEntry[];
+  /** How many rows show. */
+  limit: number;
   liveActive: boolean;
   /** Given while dictation is off, so a new user learns that it exists. */
   onSetUpDictation?: () => void;
@@ -44,11 +44,8 @@ export function LiveTranscriptList({
   // One row more than the list shows stays closed at the end. The row that a
   // new one pushes out closes as the new one opens, so the page keeps its
   // height and someone at its end keeps their place.
-  const rows = newestLiveTranscriptEntries(
-    entries,
-    RECENT_TRANSCRIPT_LIMIT + 1,
-  ).reverse();
-  const visible = rows.slice(0, RECENT_TRANSCRIPT_LIMIT);
+  const rows = newestLiveTranscriptEntries(entries, limit + 1).reverse();
+  const visible = rows.slice(0, limit);
   const opened = useRef(false);
   useEffect(() => {
     opened.current = true;
@@ -99,7 +96,7 @@ export function LiveTranscriptList({
           }
           entry={entry}
           showSource={sources.size > 1}
-          closed={index >= RECENT_TRANSCRIPT_LIMIT}
+          closed={index >= limit}
           moves={moves}
         />
       ))}
@@ -145,12 +142,17 @@ function TranscriptRow({
       <div className="min-h-0 overflow-hidden">
         <div
           className={cn(
-            "group/row mb-1 flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-accent",
+            "group/row mb-1 flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-accent compact:mb-0 compact:rounded-md compact:py-0.5",
             entering && "animate-row-in",
           )}
         >
-          <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+          <div className="min-w-0 flex-1 compact:flex">
+            <p
+              className={cn(
+                "flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums compact:h-5 compact:shrink-0 compact:pr-3 compact:whitespace-nowrap",
+                showSource ? "compact:w-30" : "compact:w-24",
+              )}
+            >
               {inProgress ? (
                 <span
                   aria-hidden="true"
@@ -176,7 +178,7 @@ function TranscriptRow({
             </p>
             <p
               className={cn(
-                "mt-0.5 max-w-[68ch] text-md prose-text transition-colors duration-180",
+                "mt-0.5 max-w-[68ch] text-md prose-text transition-colors duration-180 compact:mt-0 compact:max-w-none compact:min-w-0 compact:text-base/5",
                 (inProgress || !text) && "text-muted-foreground",
                 entry.status === "partial" && text && "text-foreground",
               )}
@@ -190,7 +192,7 @@ function TranscriptRow({
               size="icon-sm"
               text={text}
               label={`Copy transcript from ${recorded.slice(11, 16)}`}
-              className="opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100"
+              className="opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 compact:-my-0.5 compact:size-6"
             />
           ) : null}
         </div>
