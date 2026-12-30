@@ -1398,7 +1398,21 @@ fn transcribe_with_tiny_asr(
         request.language_hints,
         request.dictionary,
     )?;
-    Ok(TranscriptionExecution::direct(text, request.model_id))
+    Ok(TranscriptionExecution::direct(
+        close_last_sentence(text),
+        request.model_id,
+    ))
+}
+
+/// The engine ends audio that stops right after the last word with "...", as if
+/// the speaker went on.
+fn close_last_sentence(text: String) -> String {
+    let Some(sentence) = text.strip_suffix("...") else {
+        return text;
+    };
+    let is_cjk = sentence
+        .ends_with(|last| matches!(last, '\u{3040}'..='\u{30ff}' | '\u{4e00}'..='\u{9fff}'));
+    format!("{sentence}{}", if is_cjk { '。' } else { '.' })
 }
 
 fn qwen3_asr_language_name(language: TranscriptionLanguage) -> Option<&'static str> {
@@ -2311,6 +2325,18 @@ pub fn resample_linear(samples: &[f32], source_rate: u32, target_rate: u32) -> V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_finished_recording_ends_with_a_full_stop() {
+        for (text, expected) in [
+            ("Sounds good...", "Sounds good."),
+            ("今日はここまで...", "今日はここまで。"),
+            ("정말요?", "정말요?"),
+            ("", ""),
+        ] {
+            assert_eq!(close_last_sentence(text.into()), expected);
+        }
+    }
 
     #[test]
     fn whisper_rejects_untrusted_bytes_before_calling_the_native_loader() {

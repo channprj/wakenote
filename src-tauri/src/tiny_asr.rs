@@ -50,21 +50,20 @@ const MAX_LOADED_MODELS: usize = 2;
 /// Audio handed over at once. The engine drops what it has finished with, so an
 /// hour-long recording needs no second copy in memory.
 const FEED_SAMPLES: usize = 30 * tinyasr::SAMPLE_RATE as usize;
-/// On FLEURS clips cut to 0.7–3 seconds, detections above this were right 97% of
-/// the time or more; below it, about half.
-const CONFIDENT_LANGUAGE: f32 = 0.5;
+/// How sure the detector must be of a language the user did not list. A short
+/// Korean word can pass for Japanese at up to 0.67. On one-second FLEURS clips a
+/// higher bar gained Korean and English 1% and cost the other languages a fifth.
+const CONFIDENT_UNLISTED_LANGUAGE: f32 = 0.7;
 
 struct Loaded {
     /// The most recently used comes first.
     models: Vec<(&'static str, Arc<Models>)>,
     detector: Option<Arc<LanguageDetector>>,
-    last_language: Option<TranscriptionLanguage>,
 }
 
 static LOADED: Mutex<Loaded> = Mutex::new(Loaded {
     models: Vec::new(),
     detector: None,
-    last_language: None,
 });
 
 /// Whether every model file is in place. Only a source checkout that has not
@@ -123,44 +122,40 @@ fn detect_language(
     hints: &[TranscriptionLanguage],
 ) -> Result<TranscriptionLanguage, TranscriptionError> {
     let detector = load_detector()?;
-    let detected = detector
-        .detect(samples, &LANGUAGES.map(|language| recognizer(language).1))
-        .and_then(|(code, confidence)| {
-            LANGUAGES
-                .into_iter()
-                .find(|language| recognizer(*language).1 == code)
-                .map(|language| (language, confidence))
-        });
-    let mut loaded = lock_loaded();
-    let (language, is_confident) = choose_language(detected, loaded.last_language, hints);
-    if is_confident {
-        loaded.last_language = Some(language);
-    }
-    Ok(language)
+    let detect = |candidates: &[TranscriptionLanguage]| {
+        let codes = candidates
+            .iter()
+            .map(|language| recognizer(*language).1)
+            .collect::<Vec<_>>();
+        let (code, confidence) = detector.detect(samples, &codes)?;
+        let index = codes.iter().position(|candidate| *candidate == code)?;
+        Some((candidates[index], confidence))
+    };
+    Ok(choose_language(detect, hints))
 }
 
-/// A word or two is too short to tell languages apart, and people rarely switch
-/// between two recordings, so an unsure detection yields to the last sure one.
+/// The languages the user listed win unless the detector is sure of another one.
 fn choose_language(
-    detected: Option<(TranscriptionLanguage, f32)>,
-    last: Option<TranscriptionLanguage>,
+    detect: impl Fn(&[TranscriptionLanguage]) -> Option<(TranscriptionLanguage, f32)>,
     hints: &[TranscriptionLanguage],
-) -> (TranscriptionLanguage, bool) {
-    if let Some((language, confidence)) = detected
-        && confidence >= CONFIDENT_LANGUAGE
-    {
-        return (language, true);
+) -> TranscriptionLanguage {
+    let listed = hints
+        .iter()
+        .copied()
+        .filter(|hint| *hint != TranscriptionLanguage::Auto)
+        .collect::<Vec<_>>();
+    match detect(&LANGUAGES) {
+        Some((language, confidence))
+            if listed.is_empty()
+                || listed.contains(&language)
+                || confidence >= CONFIDENT_UNLISTED_LANGUAGE =>
+        {
+            language
+        }
+        // Nobody speaks, so any language gives the same empty text.
+        None => TranscriptionLanguage::En,
+        Some((language, _)) => detect(&listed).map_or(language, |(language, _)| language),
     }
-    let language = last
-        .or(detected.map(|(language, _)| language))
-        .or_else(|| {
-            hints
-                .iter()
-                .copied()
-                .find(|hint| *hint != TranscriptionLanguage::Auto)
-        })
-        .unwrap_or(TranscriptionLanguage::En);
-    (language, false)
 }
 
 fn load_models(file: &'static str) -> Result<Arc<Models>, TranscriptionError> {
@@ -243,19 +238,25 @@ mod tests {
     use crate::transcription::{RuntimeTranscriber, Transcriber, TranscriptionRequest};
 
     #[test]
-    fn an_unsure_detection_yields_to_the_last_sure_language() {
-        use TranscriptionLanguage::{Auto, En, Fr, Ja, Ko};
-        assert_eq!(
-            choose_language(Some((Ja, 0.9)), Some(Ko), &[En]),
-            (Ja, true)
-        );
-        assert_eq!(
-            choose_language(Some((Ja, 0.3)), Some(Ko), &[En]),
-            (Ko, false)
-        );
-        assert_eq!(choose_language(Some((Ja, 0.3)), None, &[En]), (Ja, false));
-        assert_eq!(choose_language(None, None, &[Auto, Fr]), (Fr, false));
-        assert_eq!(choose_language(None, None, &[]), (En, false));
+    fn a_language_the_user_did_not_list_must_be_certain() {
+        use TranscriptionLanguage::{Auto, En, Ja, Ko};
+        let choose = |confidence: f32, hints: &[TranscriptionLanguage]| {
+            choose_language(
+                |candidates| {
+                    if candidates.contains(&Ja) {
+                        Some((Ja, confidence))
+                    } else {
+                        Some((*candidates.last()?, 0.9))
+                    }
+                },
+                hints,
+            )
+        };
+        assert_eq!(choose(0.67, &[En, Ko]), Ko);
+        assert_eq!(choose(0.9, &[En, Ko]), Ja);
+        assert_eq!(choose(0.3, &[En, Ja]), Ja);
+        assert_eq!(choose(0.3, &[Auto]), Ja);
+        assert_eq!(choose_language(|_| None, &[Ko]), En);
     }
 
     /// `say` speaks, so this needs macOS and the fetched models.
