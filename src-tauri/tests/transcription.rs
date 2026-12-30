@@ -1093,7 +1093,7 @@ fn custom_endpoint_model_without_a_saved_endpoint_points_to_settings() {
     assert_eq!(failure.category, FailureCategory::Authentication);
     assert_eq!(
         failure.safe_message,
-        "Custom endpoint is not configured; add its URL and model in Settings > Integrations"
+        "OpenAI-compatible speech server is not configured; add its URL and model in Settings > Integrations"
     );
 }
 

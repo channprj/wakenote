@@ -429,7 +429,7 @@ fn replace_missing_default_model(settings: &mut AppSettings) {
         settings.selected_model = TINY_ASR_MODEL_ID.to_string();
     }
     if settings.meeting_model == FORMER_DEFAULT {
-        settings.meeting_model = settings.selected_model.clone();
+        settings.meeting_model = String::new();
     }
 }
 

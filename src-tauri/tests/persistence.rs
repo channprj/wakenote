@@ -170,11 +170,11 @@ fn the_built_in_model_replaces_only_a_default_that_was_never_installed() {
 
     assert_eq!(
         load("whisper-medium", "whisper-medium", older.clone()),
-        ["tiny-asr", "tiny-asr"]
+        ["tiny-asr", ""]
     );
     assert_eq!(
         load("custom-endpoint", "whisper-medium", older.clone()),
-        ["custom-endpoint", "custom-endpoint"]
+        ["custom-endpoint", ""]
     );
     assert_eq!(
         load("whisper-large", "soniox-async-v5", older.clone()),

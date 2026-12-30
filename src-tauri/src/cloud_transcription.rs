@@ -278,7 +278,9 @@ pub enum CloudTranscriptionError {
     Failure(TranscriptionFailure),
     #[error("{0} API key is not configured; add it in Settings > Integrations")]
     MissingKey(&'static str),
-    #[error("Custom endpoint is not configured; add its URL and model in Settings > Integrations")]
+    #[error(
+        "OpenAI-compatible speech server is not configured; add its URL and model in Settings > Integrations"
+    )]
     MissingEndpoint,
     #[error("could not read audio for {provider}: {message}")]
     Audio {
