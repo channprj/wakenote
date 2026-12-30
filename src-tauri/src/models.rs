@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
+use crate::tiny_asr::{self, TINY_ASR_MODEL_ID, TINY_ASR_RUNTIME};
+
 pub const OPENROUTER_QWEN3_ASR_MODEL: &str = "qwen/qwen3-asr-flash-2026-02-10";
 pub const OPENAI_GPT_LIVE_TRANSCRIBE_MODEL: &str = "gpt-live-transcribe";
 pub const OPENAI_GPT_TRANSCRIBE_MODEL: &str = "gpt-transcribe";
@@ -837,7 +839,7 @@ impl ModelStore {
         } else {
             default_model_registry()
         };
-        merge_builtin_cloud_models(&mut registry);
+        merge_builtin_models(&mut registry);
         // Older user registries may retain built-in URLs without a checksum.
         // Refresh pins only for official downloads; custom sources stay explicit.
         for (id, builtin) in default_model_registry() {
@@ -921,6 +923,14 @@ impl ModelStore {
 
         if model.provider_runtime == "qwen3-asr" {
             return Ok(if self.qwen3_asr_model_ready(&model.id) {
+                ModelStatus::Ready
+            } else {
+                ModelStatus::Missing
+            });
+        }
+
+        if model.provider_runtime == TINY_ASR_RUNTIME {
+            return Ok(if tiny_asr::is_ready() {
                 ModelStatus::Ready
             } else {
                 ModelStatus::Missing
@@ -1462,8 +1472,11 @@ impl ModelStore {
     }
 }
 
-fn merge_builtin_cloud_models(registry: &mut BTreeMap<String, ModelDescriptor>) {
+fn merge_builtin_models(registry: &mut BTreeMap<String, ModelDescriptor>) {
     let mut defaults = default_model_registry();
+    if let Some(model) = defaults.remove(TINY_ASR_MODEL_ID) {
+        registry.insert(TINY_ASR_MODEL_ID.to_string(), model);
+    }
     for id in [
         "openrouter-qwen3-asr-flash",
         "openai-gpt-live-transcribe",
@@ -1732,6 +1745,29 @@ fn humanize_local_model_id(model_id: &str) -> String {
 
 pub fn default_model_registry() -> BTreeMap<String, ModelDescriptor> {
     let mut registry = BTreeMap::new();
+
+    registry.insert(
+        TINY_ASR_MODEL_ID.to_string(),
+        ModelDescriptor {
+            id: TINY_ASR_MODEL_ID.to_string(),
+            display_name: "Tiny ASR".to_string(),
+            engine: "tinyasr".to_string(),
+            provider_runtime: TINY_ASR_RUNTIME.to_string(),
+            download_url: None,
+            checksum_sha256: None,
+            size_mb: 242,
+            languages: ["ko", "en", "ja", "zh", "es", "fr", "de"]
+                .map(str::to_string)
+                .to_vec(),
+            speed_score: 10,
+            accuracy_score: 7,
+            offline: true,
+            status: ModelStatus::Missing,
+            download_progress: None,
+            download_error: None,
+            capabilities: capabilities_for_model(TINY_ASR_MODEL_ID, TINY_ASR_RUNTIME, true),
+        },
+    );
 
     registry.insert(
         "whisper-small".to_string(),

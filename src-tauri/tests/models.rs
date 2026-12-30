@@ -2,7 +2,7 @@ use std::io::{Cursor, Read};
 
 use wakenote::models::{
     ModelDescriptor, ModelDownloadRecord, ModelStatus, ModelStore, ModelStoreError,
-    capabilities_for_model,
+    capabilities_for_model, default_model_registry,
 };
 
 struct CancelAfterFirstRead {
@@ -79,6 +79,30 @@ fn model_store_loads_metadata_only_json_registry() {
     assert_eq!(model.download_error, None);
     assert!(registry.contains_key("openrouter-qwen3-asr-flash"));
     assert!(registry.contains_key("openai-gpt-transcribe"));
+}
+
+#[test]
+fn the_built_in_model_is_the_app_s_own_in_every_registry() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let store = ModelStore::new(tmp.path());
+    let built_in = default_model_registry()["tiny-asr"].clone();
+    assert!(built_in.offline);
+    assert_eq!(built_in.download_url, None);
+
+    for registry in [
+        "[]",
+        r#"[{
+          "id": "tiny-asr", "display_name": "Other", "engine": "whisper.cpp",
+          "provider_runtime": "whisper-rs", "download_url": "https://example.com/other.bin",
+          "checksum_sha256": null, "size_mb": 1, "languages": ["en"],
+          "speed_score": 1, "accuracy_score": 1, "offline": true
+        }]"#,
+    ] {
+        std::fs::write(tmp.path().join("model-registry.json"), registry).expect("registry json");
+        let loaded = store.load_model_registry().expect("load registry");
+        assert_eq!(loaded["tiny-asr"], built_in);
+    }
+    assert!(store.delete_model("tiny-asr").is_err());
 }
 
 #[test]

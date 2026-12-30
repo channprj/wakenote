@@ -48,6 +48,7 @@ use crate::storage::copy_uploaded_audio_file;
 use crate::text_transform::{
     TextTransformRequest, edit_recording_text, transcription_transform_request,
 };
+use crate::tiny_asr::TINY_ASR_RUNTIME;
 use crate::transcription::{
     FallbackTranscriber, RuntimeTranscriber, Transcriber, TranscriptionJobOutcome,
     TranscriptionWorker, TranscriptionWorkerOptions, apply_outcome, model_supports_live_partials,
@@ -4785,7 +4786,7 @@ fn model_has_selectable_runtime(store: &ModelStore, model: &ModelDescriptor) -> 
         | "custom-endpoint-stt"
         | "soniox-async-stt"
         | "soniox-realtime" => true,
-        "sherpa-onnx" | "external-command" | "qwen3-asr" => store
+        "sherpa-onnx" | "external-command" | "qwen3-asr" | TINY_ASR_RUNTIME => store
             .verify_model(model)
             .is_ok_and(|status| matches!(status, ModelStatus::Ready | ModelStatus::Installed)),
         _ => store.model_path(&model.id).exists(),

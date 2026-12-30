@@ -3,6 +3,9 @@ dist/
 release/
 src-tauri/gen/
 src-tauri/target/
+# Downloaded by scripts/fetch-tinyasr-models.mjs; the licenses beside them are tracked.
+src-tauri/resources/tinyasr/*
+!src-tauri/resources/tinyasr/LICENSE-*.txt
 .DS_Store
 .worktrees/
 .superpowers/

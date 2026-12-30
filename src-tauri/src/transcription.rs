@@ -33,6 +33,7 @@ use crate::recorder::{
 };
 use crate::settings::{TranscriptionLanguage, expand_user_path};
 use crate::soniox_async::SonioxAsyncClient;
+use crate::tiny_asr::{self, TINY_ASR_RUNTIME};
 use crate::transcription_cost::estimated_provider_cost_usd;
 
 const WHISPER_SAMPLE_RATE: usize = 16_000;
@@ -991,14 +992,7 @@ impl Transcriber for WhisperTranscriber {
 
         let samples = decode_audio_for_whisper(request.audio_path)?;
         if should_skip_low_signal_audio(&samples) {
-            return Ok(TranscriptionExecution::direct_with_issue(
-                String::new(),
-                request.model_id,
-                Some(QueueJobIssue::warning(
-                    QueueIssueCode::NoSpeech,
-                    "No speech detected",
-                )),
-            ));
+            return Ok(no_speech_execution(request.model_id));
         }
         let decoded = run_whisper_with_quality(
             &model_path,
@@ -1167,6 +1161,9 @@ impl Transcriber for RuntimeTranscriber {
             match runtime.as_str() {
                 "sherpa-onnx" => transcribe_with_sherpa(&self.model_directory, request),
                 "qwen3-asr" => Qwen3AsrTranscriber::new(&self.model_directory).transcribe(request),
+                TINY_ASR_RUNTIME => {
+                    transcribe_with_tiny_asr(request).map(|execution| execution.text)
+                }
                 "external-command" => {
                     ExternalCommandTranscriber::new(&self.model_directory).transcribe(request)
                 }
@@ -1229,6 +1226,9 @@ impl Transcriber for RuntimeTranscriber {
             let mut transcriber = WhisperTranscriber::new(&self.model_directory);
             transcriber.suppress_low_confidence_decode = self.suppress_low_confidence_decode;
             return transcriber.transcribe_execution(request);
+        }
+        if runtime == TINY_ASR_RUNTIME && !command_path.exists() {
+            return transcribe_with_tiny_asr(request);
         }
         if matches!(
             runtime.as_str(),
@@ -1344,6 +1344,22 @@ impl Transcriber for RuntimeTranscriber {
         self.transcribe(request)
             .map(|text| TranscriptionExecution::direct(text, &model_id))
     }
+}
+
+fn transcribe_with_tiny_asr(
+    request: TranscriptionRequest<'_>,
+) -> Result<TranscriptionExecution, TranscriptionError> {
+    let samples = decode_audio_for_whisper(request.audio_path)?;
+    if should_skip_low_signal_audio(&samples) {
+        return Ok(no_speech_execution(request.model_id));
+    }
+    let text = tiny_asr::transcribe(
+        &samples,
+        request.language,
+        request.language_hints,
+        request.dictionary,
+    )?;
+    Ok(TranscriptionExecution::direct(text, request.model_id))
 }
 
 fn qwen3_asr_language_name(language: TranscriptionLanguage) -> Option<&'static str> {
@@ -1742,14 +1758,18 @@ fn silent_audio_execution(audio_path: &Path, model_id: &str) -> Option<Transcrip
     if !should_skip_low_signal_audio(&samples) {
         return None;
     }
-    Some(TranscriptionExecution::direct_with_issue(
+    Some(no_speech_execution(model_id))
+}
+
+fn no_speech_execution(model_id: &str) -> TranscriptionExecution {
+    TranscriptionExecution::direct_with_issue(
         String::new(),
         model_id,
         Some(QueueJobIssue::warning(
             QueueIssueCode::NoSpeech,
             "No speech detected",
         )),
-    ))
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
