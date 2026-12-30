@@ -1600,6 +1600,23 @@ impl ModelStore {
         Ok(())
     }
 
+    /// A download ends with the app. A record that says otherwise would block its
+    /// model, and every recording that waits for it, until someone cancels it.
+    pub fn forget_interrupted_downloads(&self) -> Result<(), ModelStoreError> {
+        let mut state = self.load_download_state()?;
+        let count = state.downloads.len();
+        state.downloads.retain(|_, record| {
+            !matches!(
+                record.status,
+                ModelStatus::Downloading | ModelStatus::Verifying | ModelStatus::Extracting
+            )
+        });
+        if state.downloads.len() < count {
+            self.save_download_state(&state)?;
+        }
+        Ok(())
+    }
+
     fn clear_download_record(&self, model_id: &str) -> Result<bool, ModelStoreError> {
         let mut state = self.load_download_state()?;
         let removed = state.downloads.remove(model_id).is_some();

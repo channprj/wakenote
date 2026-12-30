@@ -849,7 +849,11 @@ impl AppBackend {
         let persistence = AppPersistence::new(root);
         persistence.protect_private_storage()?;
         let mut settings = persistence.load_settings()?.unwrap_or_default();
-        let models = model_registry_snapshot(expand_user_path(&settings.model_directory));
+        let model_directory = expand_user_path(&settings.model_directory);
+        if let Err(error) = ModelStore::new(&model_directory).forget_interrupted_downloads() {
+            crate::log_error!("[models] cannot clean up interrupted downloads: {error}");
+        }
+        let models = model_registry_snapshot(model_directory);
         settings.transcription_options = saved_transcription_options(&models, &settings);
         Ok(Self {
             live_webhook: None,
@@ -2514,6 +2518,8 @@ impl AppBackend {
                 .map_err(|error| error.to_string())?;
         }
         self.queue.retry(id)?;
+        self.queue
+            .set_transcription_options(id, self.settings.transcription_options.clone())?;
         self.persist_queue();
         Ok(self.queue.snapshot())
     }

@@ -4426,7 +4426,9 @@ fn verify_model(
 
 #[tauri::command]
 fn download_model(
+    app: AppHandle,
     state: State<'_, BackendState>,
+    transcription_state: State<'_, AutoTranscriptionState>,
     model_id: String,
 ) -> Result<Vec<ModelDescriptor>, String> {
     let update_activity = RESTART_GATE.long_activity()?;
@@ -4436,6 +4438,8 @@ fn download_model(
     };
     let model_directory = prepared.model_directory.clone();
     let model = prepared.model.clone();
+    let backend_state = state.inner().clone();
+    let transcription_state = transcription_state.inner().clone();
     thread::spawn(move || {
         let _update_activity = update_activity;
         let store = ModelStore::new(model_directory);
@@ -4451,6 +4455,8 @@ fn download_model(
         if let Err(error) = result {
             log_error!("[models] download {} failed: {error}", model.id);
         }
+        // Recordings wait while their model downloads, whichever way that ends.
+        kick_transcription_worker_if_needed(app, backend_state, transcription_state);
     });
 
     Ok(prepared.registry)

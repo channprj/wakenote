@@ -3385,13 +3385,73 @@ fn a_job_starts_on_the_fallback_unless_its_own_model_is_being_installed() {
     assert!(!backend.should_process_transcriptions());
     assert!(backend.start_next_transcription_job().is_none());
 
-    std::fs::remove_file(store.download_state_path()).expect("download abandoned");
+    store
+        .forget_interrupted_downloads()
+        .expect("the app was restarted");
     assert!(backend.should_process_transcriptions());
     assert_eq!(backend.app_status().runtime_warning, None);
     let started = backend
         .start_next_transcription_job()
         .expect("the fallback can take the job");
     assert_eq!(started.job.model_id, "whisper-medium");
+    assert_eq!(
+        started.transcription_options.fallback_model_id.as_deref(),
+        Some("whisper-small")
+    );
+}
+
+#[test]
+fn a_restart_forgets_the_downloads_it_interrupted() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let model_directory = tmp.path().join("models");
+    write_ready_local_models(&model_directory, &["whisper-small"]);
+    let store = ModelStore::new(&model_directory);
+    store
+        .record_download_progress("whisper-small", 1, Some(2))
+        .expect("downloading");
+    std::fs::write(
+        tmp.path().join("settings.json"),
+        serde_json::json!({ "model_directory": model_directory }).to_string(),
+    )
+    .expect("settings");
+
+    AppBackend::load_from_dir(tmp.path()).expect("backend");
+
+    let state = store.load_download_state().expect("download state");
+    assert!(state.downloads.is_empty());
+}
+
+#[test]
+fn a_retry_uses_the_fallback_chosen_by_then() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let model_directory = tmp.path().join("models");
+    write_ready_local_models(&model_directory, &["whisper-small", "whisper-medium"]);
+    let audio_path = tmp.path().join("failed.wav");
+    std::fs::write(&audio_path, b"wav bytes").expect("audio");
+    let mut backend = AppBackend::default();
+    backend.update_settings(SettingsPatch {
+        model_directory: Some(model_directory.to_string_lossy().to_string()),
+        transcription_options: Some(without_fallback()),
+        ..SettingsPatch::default()
+    });
+    let id = backend
+        .enqueue_audio_file(&audio_path, Some("whisper-medium".to_string()))
+        .jobs[0]
+        .id;
+    backend.start_next_transcription_job().expect("first run");
+    backend
+        .finish_transcription_job(TranscriptionJobOutcome::failed(id, "no context"))
+        .expect("fail job");
+    backend.update_settings(SettingsPatch {
+        transcription_options: Some(TranscriptionOptions {
+            fallback_model_id: Some("whisper-small".into()),
+            ..TranscriptionOptions::default()
+        }),
+        ..SettingsPatch::default()
+    });
+
+    backend.retry_job(id).expect("retry");
+    let started = backend.start_next_transcription_job().expect("second run");
     assert_eq!(
         started.transcription_options.fallback_model_id.as_deref(),
         Some("whisper-small")
