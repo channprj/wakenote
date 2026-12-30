@@ -85,6 +85,17 @@ describe("level meter", () => {
     expect(canvas.dataset.hearing).toBeUndefined();
   });
 
+  it("creates no motion query per frame", () => {
+    const matchMedia = vi.fn(() => ({ matches: false }));
+    vi.stubGlobal("matchMedia", matchMedia);
+    const meter = createLevelMeter();
+    meter.attach(canvas);
+    meter.show("busy");
+    vi.advanceTimersByTime(1_000);
+    expect(roundRect.mock.calls.length).toBeGreaterThan(11 * 10);
+    expect(matchMedia).toHaveBeenCalledTimes(1);
+  });
+
   it("does not ripple when reduced motion is requested", () => {
     reducedMotion = true;
     const meter = createLevelMeter();

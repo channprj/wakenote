@@ -446,6 +446,19 @@ describe("cleanup", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("asks WebKit to collect once the bubble has left", async () => {
+    await open();
+    const construct = vi.spyOn(Reflect, "construct");
+    const requests = () =>
+      construct.mock.calls.filter(([target]) => target === ArrayBuffer).length;
+    dictation("recording", "Listening…");
+    dictation("transcribing", "Transcribing…");
+    expect(requests()).toBe(0);
+    dictation("hidden");
+    advance(1_000);
+    expect(requests()).toBe(1);
+  });
+
   it("releases listeners that attach after it has closed", async () => {
     const { unmount } = render(<RecordingOverlay />);
     unmount();

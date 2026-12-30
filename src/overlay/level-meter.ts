@@ -51,6 +51,8 @@ export function createLevelMeter(): LevelMeter {
   let heardAt = 0;
   let bars: number[] = [];
   let targets: number[] = [];
+  // Asked for once: a query for every frame piles up until WebKit collects.
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 
   const rest = () => {
     bars = Array(BARS).fill(0);
@@ -90,14 +92,12 @@ export function createLevelMeter(): LevelMeter {
 
   function tick(now: number) {
     frame = 0;
-    const reducedMotion = window.matchMedia?.(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
+    const still = reducedMotion?.matches ?? false;
     const elapsed = Math.min(50, Math.max(0, now - lastFrameAt));
     lastFrameAt = now;
     if (mode === "busy") {
       targets = targets.map((_, index) =>
-        reducedMotion ? 0 : rippleLevel(index, now),
+        still ? 0 : rippleLevel(index, now),
       );
     } else if (now - heardAt > STALE_MS) {
       targets.fill(0);
@@ -106,7 +106,7 @@ export function createLevelMeter(): LevelMeter {
     let moving = targets.some((target) => target > SETTLED);
     bars = bars.map((bar, index) => {
       const distance = targets[index] - bar;
-      if (reducedMotion || Math.abs(distance) < SETTLED) return targets[index];
+      if (still || Math.abs(distance) < SETTLED) return targets[index];
       moving = true;
       const response = distance > 0 ? RISE_MS : FALL_MS;
       return bar + distance * (1 - Math.exp(-elapsed / response));
