@@ -27,6 +27,15 @@ const PLACEHOLDER: Partial<Record<TranscriptEntryStatus, string>> = {
   failed: "This recording has no transcript yet.",
 };
 
+/** Fits the narrow column of compact rows. The tooltip has the whole date. */
+const MONTH_DAY = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+});
+
+const recordedAt = (entry: TranscriptEntry) =>
+  formatLocalTimestamp(entry.recorded_at || entry.started_at);
+
 /** Newest first, so words being spoken appear right under the waveform. */
 export function LiveTranscriptList({
   entries,
@@ -85,6 +94,10 @@ export function LiveTranscriptList({
   // in the meantime would then open at once when the window is back.
   const moves = opened.current && !document.hidden;
   const sources = new Set(visible.map((entry) => entry.source_label));
+  const today = formatLocalTimestamp(new Date()).slice(0, 10);
+  const showDay = visible.some(
+    (entry) => recordedAt(entry).slice(0, 10) !== today,
+  );
   return (
     <ol aria-label="Latest transcripts" className="grid">
       {rows.map((entry, index) => (
@@ -95,6 +108,8 @@ export function LiveTranscriptList({
               : `${entry.source_key ?? "microphone"}:${entry.chunk_id}:${entry.started_at}`
           }
           entry={entry}
+          today={today}
+          showDay={showDay}
           showSource={sources.size > 1}
           closed={index >= limit}
           moves={moves}
@@ -106,11 +121,16 @@ export function LiveTranscriptList({
 
 function TranscriptRow({
   entry,
+  today,
+  showDay,
   showSource,
   closed,
   moves,
 }: {
   entry: TranscriptEntry;
+  today: string;
+  /** Some row is from another day, so the column has room for a date. */
+  showDay: boolean;
   showSource: boolean;
   closed: boolean;
   /** Whether the row may ease open or closed. */
@@ -121,9 +141,8 @@ function TranscriptRow({
   );
   if (closed && entering) setEntering(false);
   const text = entry.text.trim();
-  const recorded = formatLocalTimestamp(entry.recorded_at || entry.started_at);
+  const recorded = recordedAt(entry);
   const day = recorded.slice(0, 10);
-  const today = formatLocalTimestamp(new Date()).slice(0, 10);
   const inProgress = !["final", "failed"].includes(entry.status);
   return (
     <li
@@ -150,7 +169,11 @@ function TranscriptRow({
             <p
               className={cn(
                 "flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums compact:h-5 compact:shrink-0 compact:pr-3 compact:whitespace-nowrap",
-                showSource ? "compact:w-30" : "compact:w-24",
+                !showSource
+                  ? "compact:w-24"
+                  : showDay
+                    ? "compact:w-38"
+                    : "compact:w-30",
               )}
             >
               {inProgress ? (
@@ -161,7 +184,16 @@ function TranscriptRow({
               ) : null}
               {entry.status === "final" ? (
                 <time dateTime={entry.recorded_at} title={recorded}>
-                  {day === today ? null : `${dayLabel(day, today).title} `}
+                  {day === today ? null : (
+                    <>
+                      <span className="compact:hidden">
+                        {dayLabel(day, today).title}{" "}
+                      </span>
+                      <span className="hidden compact:inline">
+                        {MONTH_DAY.format(new Date(`${day}T12:00:00`))}{" "}
+                      </span>
+                    </>
+                  )}
                   {recorded.slice(11, 16)}
                 </time>
               ) : (
@@ -173,7 +205,9 @@ function TranscriptRow({
                 </span>
               )}
               {showSource && entry.source_label ? (
-                <span className="truncate">{entry.source_label}</span>
+                <span className="truncate" title={entry.source_label}>
+                  {entry.source_label}
+                </span>
               ) : null}
             </p>
             <p
@@ -192,7 +226,7 @@ function TranscriptRow({
               size="icon-sm"
               text={text}
               label={`Copy transcript from ${recorded.slice(11, 16)}`}
-              className="opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 compact:-my-0.5 compact:size-6"
+              className="opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 compact:-my-0.5 compact:size-6 compact:focus-visible:ring-inset"
             />
           ) : null}
         </div>
