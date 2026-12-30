@@ -425,7 +425,7 @@ export function MeetingTranscriptionPanel({
     close();
   };
 
-  const { offered, blockers, reportsOf, onReport, reportState } =
+  const { offered, blockers, reportsOf, onReport, summarizeAll, reportState } =
     useMeetingReports(reports);
   // The open meeting shows how its report is doing, so a row opens it.
   const report = useStable((id: string, kind: LlmReportKind) => {
@@ -440,6 +440,10 @@ export function MeetingTranscriptionPanel({
         : null,
     [blockers, offered, openReport, report, reportsOf],
   );
+  const summarizeSelected = async (chosen: MeetingSummary[]) => {
+    const failed = await summarizeAll(chosen.map(({ id }) => id));
+    setSelection((current) => new Set(failed.filter((id) => current.has(id))));
+  };
   // A meeting that finished, or started again, is no longer being canceled.
   const cancelingNow = useMemo(
     () =>
@@ -505,6 +509,7 @@ export function MeetingTranscriptionPanel({
           }}
           onSelectionChange={setSelection}
           onTranscribeSelected={transcribeSelected}
+          onSummarizeSelected={(chosen) => void summarizeSelected(chosen)}
           onMeetingModelChange={onMeetingModelChange}
           onOpenModelSettings={onOpenModelSettings}
           onOpen={openMeeting}

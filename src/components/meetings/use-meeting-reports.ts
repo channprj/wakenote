@@ -6,11 +6,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { toast } from "sonner";
 import type { TranscriptNotice } from "@/components/transcripts/TranscriptNotices";
 import { reportNotice } from "@/components/transcripts/use-transcript-actions";
 import { errorMessage, reportError } from "@/hooks/use-app-snapshot";
 import { useLlmReportRuns } from "@/hooks/use-llm-report-runs";
 import { isActiveLlmReportRun, mergeLlmReportRun } from "@/lib/llm-report-runs";
+import { reportKindLabel } from "@/lib/report-text";
 import {
   cancelLlmReport,
   meetingDetail,
@@ -23,8 +25,8 @@ import { meetingReportEntries } from "./meeting-report";
 export interface MeetingReportAccess {
   /** Why the provider of each kind cannot run, or null when it can. */
   blockers: Readonly<Record<LlmReportKind, string | null>>;
-  /** Shows a report. */
-  onOpen: (runId: string) => void;
+  /** Shows one report, or all of them. */
+  onOpen: (runId?: string) => void;
   /** Leads to where a provider is set up. */
   onOpenSettings: () => void;
 }
@@ -108,17 +110,57 @@ export function useMeetingReports(access: MeetingReportAccess | undefined) {
     if (blocked) return;
     starting.current = true;
     try {
-      // Read again, because the transcript is also a file people can edit.
-      const detail = await meetingDetail(id);
-      const transcripts = meetingReportEntries(detail);
-      if (transcripts.length === 0) return;
-      const meeting = { id, title: detail.record.title };
-      await startLlmReport({ kind, transcripts, meeting });
+      await startReport(id, kind);
     } catch (cause) {
       setFailure({ id, message: errorMessage(cause) });
     } finally {
       starting.current = false;
     }
+  };
+
+  /** Lines up a summary of each meeting. Resolves to those without one. */
+  const summarizeAll = async (ids: readonly string[]): Promise<string[]> => {
+    if (starting.current || !access) return [...ids];
+    if (summary) {
+      toast.error("No provider is set up for summaries", {
+        description: `${summary}.`,
+        action: { label: "Open settings", onClick: access.onOpenSettings },
+      });
+      return [...ids];
+    }
+    starting.current = true;
+    let started = 0;
+    let silent = 0;
+    let reason = "";
+    const failed: string[] = [];
+    for (const id of ids) {
+      try {
+        if (await startReport(id, "summary")) started += 1;
+        else silent += 1;
+      } catch (cause) {
+        failed.push(id);
+        reason = errorMessage(cause);
+      }
+    }
+    starting.current = false;
+    const description =
+      [
+        silent > 0 &&
+          `${counted(silent, "meeting has", "meetings have")} no speech.`,
+        failed.length > 0 &&
+          `${counted(failed.length, "meeting", "meetings")} could not be summarized. ${reason}`,
+      ]
+        .filter(Boolean)
+        .join(" ") || undefined;
+    if (started === 0) {
+      toast.error("No summary was started", { description });
+    } else {
+      toast(`${counted(started, "summary", "summaries")} started`, {
+        description,
+        action: { label: "Open reports", onClick: () => access.onOpen() },
+      });
+    }
+    return failed;
   };
 
   const reportState = (id: string): MeetingReportState => {
@@ -156,7 +198,18 @@ export function useMeetingReports(access: MeetingReportAccess | undefined) {
     return { notices, running: reports.summary.unfinished !== undefined };
   };
 
-  return { offered, blockers, reportsOf, onReport, reportState };
+  return { offered, blockers, reportsOf, onReport, summarizeAll, reportState };
+}
+
+/** False when nothing was said in the meeting. */
+async function startReport(id: string, kind: LlmReportKind): Promise<boolean> {
+  // Read again, because the transcript is also a file people can edit.
+  const detail = await meetingDetail(id);
+  const transcripts = meetingReportEntries(detail);
+  if (transcripts.length === 0) return false;
+  const meeting = { id, title: detail.record.title };
+  await startLlmReport({ kind, transcripts, meeting });
+  return true;
 }
 
 /** `runs` begin with the newest. */
@@ -194,6 +247,12 @@ function runNotice(
   };
   switch (run.status) {
     case "queued":
+      return {
+        ...notice,
+        title: `${reportKindLabel(run.kind)} is waiting`,
+        detail: "It starts when the report before it is done.",
+        action: cancel,
+      };
     case "running":
       return { ...notice, action: cancel };
     case "stopping":
@@ -214,4 +273,8 @@ function runNotice(
     case "cancelled":
       return null;
   }
+}
+
+function counted(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
 }

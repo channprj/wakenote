@@ -2,6 +2,7 @@ import {
   AudioLinesIcon,
   EyeIcon,
   EyeOffIcon,
+  FileTextIcon,
   MessagesSquareIcon,
   MicIcon,
   SearchIcon,
@@ -103,6 +104,7 @@ export interface MeetingListProps extends Omit<MeetingActions, "onSelect"> {
   onModeChange: (mode: ListVisibilityMode) => void;
   onSelectionChange: (selection: ReadonlySet<string>) => void;
   onTranscribeSelected: (meetings: MeetingSummary[]) => void;
+  onSummarizeSelected: (meetings: MeetingSummary[]) => void;
   onMeetingModelChange: (modelId: string) => void;
   onOpenModelSettings: () => void;
 }
@@ -128,6 +130,7 @@ export function MeetingList({
   onModeChange,
   onSelectionChange,
   onTranscribeSelected,
+  onSummarizeSelected,
   onMeetingModelChange,
   onOpenModelSettings,
   ...actions
@@ -224,6 +227,17 @@ export function MeetingList({
     canStartMeetingTranscription(meeting.status),
   );
   const reports = useContext(MeetingReportContext);
+  const summarizable = reports
+    ? selectedMeetings.filter(
+        ({ id, status }) =>
+          status === "completed" && !reports.reportsOf(id).summary.unfinished,
+      )
+    : [];
+  const unsummarized = summarizable.filter(
+    ({ id }) => !reports?.reportsOf(id).summary.finished,
+  );
+  /** Only when every chosen one has a summary are they written again. */
+  const toSummarize = unsummarized.length > 0 ? unsummarized : summarizable;
 
   return (
     <Page
@@ -350,6 +364,19 @@ export function MeetingList({
                 <AudioLinesIcon data-icon="inline-start" />
                 Transcribe{" "}
                 {ready.length === 1 ? "1 meeting" : `${ready.length} meetings`}
+              </Button>
+            ) : toSummarize.length > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => onSummarizeSelected(toSummarize)}
+              >
+                <FileTextIcon data-icon="inline-start" />
+                Summarize{" "}
+                {toSummarize.length === 1
+                  ? "1 meeting"
+                  : `${toSummarize.length} meetings`}
+                {unsummarized.length === 0 ? " again" : null}
               </Button>
             ) : (
               <span className="px-2 text-xs text-muted-foreground">
@@ -515,7 +542,11 @@ export function MeetingList({
 }
 
 function summaryLabel(summary: MeetingReportRuns | undefined): string | null {
-  if (summary?.unfinished) return "Writing summary";
+  if (summary?.unfinished) {
+    return summary.unfinished.status === "queued"
+      ? "Summary waiting"
+      : "Writing summary";
+  }
   return summary?.finished ? "Summary" : null;
 }
 

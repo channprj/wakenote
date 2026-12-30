@@ -34,6 +34,7 @@ import { meetingReportsPlace } from "./meetings/use-meeting-reports";
 
 const mocks = vi.hoisted(() => {
   const backend = {
+    cancelLlmReport: vi.fn(),
     cancelMeeting: vi.fn(),
     importMeetingRecording: vi.fn(),
     isTauriRuntime: vi.fn(),
@@ -2006,18 +2007,110 @@ describe("reports on meetings", () => {
     expect(reports.onOpenSettings).toHaveBeenCalled();
   });
 
-  it("does not call a report on something else its own", async () => {
+  it("waits in line behind another report, and can be canceled", async () => {
     backend.listLlmReportRuns.mockResolvedValue([
       report({ run_id: "other", meeting: null }),
     ]);
+    backend.startLlmReport.mockImplementation(async ({ kind }) => {
+      const run = report({ kind, status: "queued", stage: null });
+      publishRun(run);
+      return run;
+    });
+    backend.cancelLlmReport.mockResolvedValue({});
     renderPanel({ reports });
     await openSync();
     expect(screen.queryByText("Summary in progress")).toBeNull();
     await userEvent.click(button("Summarize"));
-    expect(backend.startLlmReport).toHaveBeenCalledOnce();
+    expect(await screen.findByText("Summary is waiting")).toBeTruthy();
+    await openMenu("More actions");
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Create detailed report" }),
+    );
+    expect(backend.startLlmReport).toHaveBeenCalledTimes(2);
+
+    publishRun(report({ status: "queued", stage: null, revision: 2 }));
+    await userEvent.click(button("Cancel"));
+    expect(backend.cancelLlmReport).toHaveBeenCalledWith("run-1");
     publishRun(report({ status: "cancelled", revision: 3 }));
     expect(screen.queryByText(/^Summary/)).toBeNull();
     expect(button("Summarize").getAttribute("aria-disabled")).toBe("false");
+  });
+
+  it("summarizes the chosen meetings that have no summary yet", async () => {
+    const more = ["a", "b", "c"].map((id) =>
+      meetingSummary({ id, title: id.toUpperCase(), status: "completed" }),
+    );
+    backend.listMeetings.mockResolvedValue([...more, sync, call]);
+    backend.listLlmReportRuns.mockResolvedValue([finished(longAgo)]);
+    backend.meetingDetail.mockImplementation(async (id: string) => {
+      if (id === "c") throw new Error("The disk is gone");
+      return meetingDetailOf(
+        more.find((meeting) => meeting.id === id) ?? sync,
+        id === "b" ? [] : ["Text."],
+      );
+    });
+    let number = 0;
+    backend.startLlmReport.mockImplementation(async ({ meeting }) => {
+      number += 1;
+      const run = report({
+        run_id: `run-${number}`,
+        status: number === 1 ? "running" : "queued",
+        meeting,
+      });
+      publishRun(run);
+      return run;
+    });
+    renderPanel({ reports });
+    await select("Zoom");
+    expect(screen.queryByRole("button", { name: /^Summarize/ })).toBeNull();
+    await select("Zoom");
+    for (const title of ["Design sync", "C", "B", "A"]) await select(title);
+    await userEvent.click(button("Summarize 3 meetings"));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledOnce());
+    const [message, { description, action }] = mocks.toast.mock.calls[0];
+    expect(message).toBe("1 summary started");
+    expect(description).toBe(
+      "1 meeting has no speech. 1 meeting could not be summarized. The disk is gone",
+    );
+    action.onClick();
+    expect(reports.onOpen).toHaveBeenCalledWith();
+    expect(checked()).toEqual(["C"]);
+    expect(screen.getByText("A").closest("li")?.textContent).toContain(
+      "Writing summary",
+    );
+
+    await select("C");
+    await select("Design sync");
+    // One that is being written is not asked for twice.
+    await select("A");
+    await userEvent.click(button("Summarize 1 meeting again"));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledTimes(2));
+    expect(mocks.toast.mock.calls[1][0]).toBe("1 summary started");
+    expect(checked()).toEqual([]);
+    expect(
+      screen.getByText("Design sync").closest("li")?.textContent,
+    ).toContain("Summary waiting");
+  });
+
+  it("says that several summaries need a provider first", async () => {
+    renderPanel({
+      reports: {
+        ...reports,
+        blockers: { summary: "Add a key", detailed_report: null },
+      },
+    });
+    await select("Design sync");
+    await userEvent.click(button("Summarize 1 meeting"));
+    const [message, { description, action }] = mocks.toast.error.mock.calls[0];
+    expect([message, description]).toEqual([
+      "No provider is set up for summaries",
+      "Add a key.",
+    ]);
+    action.onClick();
+    expect(reports.onOpenSettings).toHaveBeenCalled();
+    expect(backend.startLlmReport).not.toHaveBeenCalled();
+    expect(checked()).toEqual(["Design sync"]);
   });
 
   it("shows a failed start and a failed run until they are dismissed", async () => {

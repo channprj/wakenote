@@ -40,8 +40,12 @@ export function MeetingReportItems({
   const openSummary = !underButton && summary.finished;
   const summarize = canReport && !(underButton && !summary.finished);
   if (!openSummary && !detailed.finished && !canReport) return null;
-  const blocker = (kind: LlmReportKind, { unfinished }: MeetingReportRuns) =>
-    unfinished ? "It is being written" : reports.blockers[kind];
+  const blocker = (kind: LlmReportKind, { unfinished }: MeetingReportRuns) => {
+    if (!unfinished) return reports.blockers[kind];
+    return unfinished.status === "queued"
+      ? "It is waiting for the report before it"
+      : "It is being written";
+  };
   return (
     <>
       {openSummary ? (
