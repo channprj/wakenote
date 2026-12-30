@@ -15,7 +15,7 @@ export const dictationEntries: readonly SettingEntry[] = [
   },
   {
     label: "Dictation language",
-    keywords: "korean english hints soniox 언어",
+    keywords: "korean english hints soniox 언어 한국어 영어",
   },
   {
     label: "Dictation model",
@@ -56,7 +56,8 @@ export const dictationEntries: readonly SettingEntry[] = [
   },
   {
     label: "Dictation translation language",
-    keywords: "target 번역 언어",
+    keywords:
+      "target 번역 언어 type in another english korean japanese chinese 한국어 영어 일본어",
   },
   {
     label: "Enhanced Prompt mode",
@@ -72,19 +73,19 @@ export const dictationEntries: readonly SettingEntry[] = [
   },
   {
     label: "Start sound",
-    keywords: "cue 시작 소리 효과음",
+    keywords: "cue 시작 소리 효과음 beep 삐",
   },
   {
     label: "Stop sound",
-    keywords: "cue 정지 소리 효과음",
+    keywords: "cue 정지 소리 효과음 beep 삐",
   },
   {
     label: "End sound",
-    keywords: "cue 완료 소리 효과음",
+    keywords: "cue 완료 소리 효과음 beep 삐",
   },
   {
     label: "Cue volume",
-    keywords: "sound 효과음 음량",
+    keywords: "sound 효과음 음량 muted silent beep 음소거 무음",
   },
   {
     label: "Bubble position",

@@ -9,7 +9,7 @@ export const modelsEntries: readonly SettingEntry[] = [
   {
     label: "Fallback model",
     keywords:
-      "fallback backup replace offline server down unreachable budget cost limit 대체 모델 폴백 비상 비용 한도 서버 오류",
+      "fallback backup replace offline server down unreachable budget limit 대체 모델 폴백 비상 한도 서버 오류",
   },
   {
     label: "Transcription language",
@@ -25,7 +25,8 @@ export const modelsEntries: readonly SettingEntry[] = [
   },
   {
     label: "Transcripts translation language",
-    keywords: "target 번역 언어",
+    keywords:
+      "target 번역 언어 english korean japanese chinese 한국어 영어 일본어",
   },
   {
     label: "Transcript mode",
@@ -33,7 +34,12 @@ export const modelsEntries: readonly SettingEntry[] = [
   },
   {
     label: "Hide low-confidence transcripts",
-    keywords: "noise hallucination filter 신뢰도 잡음",
+    keywords: "noise hallucination filter 신뢰도 잡음 background 소음",
+  },
+  {
+    label: "Cloud usage",
+    keywords:
+      "cost price pricing spending spent money bill billing invoice 비용 요금 사용량 청구 지출",
   },
   {
     label: "Streaming",

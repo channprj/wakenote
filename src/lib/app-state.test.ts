@@ -132,7 +132,10 @@ describe("app state derivation", () => {
     expect(models.find((model) => model.id === "custom-endpoint")).toEqual({
       ...openRouter,
       id: "custom-endpoint",
-      display_name: "Custom endpoint · OpenAI-compatible",
+      display_name: "OpenAI-compatible speech server",
+      // Nobody has measured the user's own server.
+      speed_score: 0,
+      accuracy_score: 0,
       engine: "OpenAI-compatible",
       provider_runtime: "custom-endpoint-stt",
     });
@@ -415,7 +418,8 @@ describe("app state derivation", () => {
       // A new installation transcribes with the built-in model, which is also
       // what takes over when another choice cannot.
       selected_model: "tiny-asr",
-      meeting_model: "tiny-asr",
+      // Follows the transcription model.
+      meeting_model: "",
       transcription_options: {
         streaming_enabled: false,
         fallback_model_id: "tiny-asr",

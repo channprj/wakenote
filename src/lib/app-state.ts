@@ -125,7 +125,10 @@ export function pollPlan(
     );
 
   if (options.hidden) {
-    return { liveMs: capturing || working ? HIDDEN_POLL_MS : null, snapshotMs: null };
+    return {
+      liveMs: capturing || working ? HIDDEN_POLL_MS : null,
+      snapshotMs: null,
+    };
   }
   return {
     liveMs: capturing ? LEVEL_POLL_MS : null,
@@ -153,7 +156,9 @@ export function settleStatus(current: AppStatus, next: AppStatus): AppStatus {
  * follow-up run, so a slow backend cannot stack polls and a refresh requested
  * mid-load still sees the newer state.
  */
-export function coalescedRunner(load: () => Promise<void>): () => Promise<void> {
+export function coalescedRunner(
+  load: () => Promise<void>,
+): () => Promise<void> {
   let running = false;
   let again = false;
   return async () => {
@@ -196,7 +201,7 @@ export function defaultSettings(): AppSettings {
     ...RECORDING_DEFAULTS,
     calibration_completed: false,
     selected_model: "tiny-asr",
-    meeting_model: "tiny-asr",
+    meeting_model: "",
     transcription_options: {
       streaming_enabled: false,
       fallback_model_id: "tiny-asr",
@@ -685,15 +690,15 @@ export function mockModels(): ModelDescriptor[] {
     },
     {
       id: "custom-endpoint",
-      display_name: "Custom endpoint · OpenAI-compatible",
+      display_name: "OpenAI-compatible speech server",
       engine: "OpenAI-compatible",
       provider_runtime: "custom-endpoint-stt",
       download_url: null,
       checksum_sha256: null,
       size_mb: 0,
       languages: ["ko", "en", "ja", "zh", "es", "fr", "de", "multi"],
-      speed_score: 9,
-      accuracy_score: 9,
+      speed_score: 0,
+      accuracy_score: 0,
       offline: false,
       status: "ready",
       download_progress: null,

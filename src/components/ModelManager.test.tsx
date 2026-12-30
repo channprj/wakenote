@@ -4,6 +4,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { defaultSettings, mockModels } from "@/lib/app-state";
+import type { ProviderCredentials } from "@/lib/model-choice";
 import type { AppSettings, ModelDescriptor } from "@/lib/types";
 import { installSettingsDom } from "@/test-fixtures/settings-harness";
 import { ModelManager } from "./ModelManager";
@@ -14,7 +15,7 @@ const CONNECTED = {
   openrouter_key_configured: true,
   openai_key_configured: true,
   soniox_key_configured: true,
-  custom_endpoint: null,
+  custom_endpoint: null as ProviderCredentials["custom_endpoint"],
 };
 
 const NO_FALLBACK = { streaming_enabled: false, fallback_model_id: null };
@@ -158,6 +159,55 @@ describe("ModelManager", () => {
     );
     expect(actions.onConnect).toHaveBeenCalledExactlyOnceWith("Soniox");
     expect(actions.onUse).not.toHaveBeenCalled();
+  });
+
+  describe("your own speech server", () => {
+    const NAME = "OpenAI-compatible speech server";
+    const saved = {
+      custom_endpoint: {
+        base_url: "http://192.168.0.10:8000/v1",
+        model: "whisper-1",
+        api_key_configured: false,
+      },
+    };
+
+    it("shows its saved model and host, and claims nothing about it", async () => {
+      const { user } = renderManager({ credentials: saved });
+      await user.click(screen.getByRole("radio", { name: "Cloud" }));
+      const server = row(NAME);
+      expect(server.getByText("whisper-1 at 192.168.0.10:8000")).toBeTruthy();
+      expect(server.queryByText(/Speed|Accuracy|Korean/)).toBeNull();
+      expect(server.getByRole("button", { name: `Use ${NAME}` })).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Audio is sent to the provider or server you choose. Providers bill you by use.",
+        ),
+      ).toBeTruthy();
+    });
+
+    it("asks to be set up first", async () => {
+      const { actions, user } = renderManager();
+      await user.click(screen.getByRole("radio", { name: "Cloud" }));
+      expect(row(NAME).getByText("A server you run or choose")).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: `Set up ${NAME}` }));
+      expect(actions.onConnect).toHaveBeenCalledExactlyOnceWith(NAME);
+    });
+
+    it("says where audio goes while it is in use", () => {
+      renderManager({
+        settings: { selected_model: "custom-endpoint" },
+        credentials: saved,
+      });
+      const inUse = within(
+        screen.getByRole("region", { name: "Model in use" }),
+      );
+      expect(
+        inUse.getByText(
+          "Sends audio to your speech server: whisper-1 at 192.168.0.10:8000.",
+        ),
+      ).toBeTruthy();
+      expect(inUse.queryByText(/Speed|Accuracy|Korean/)).toBeNull();
+    });
   });
 
   it("says why the model in use cannot run", async () => {

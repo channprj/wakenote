@@ -15,7 +15,7 @@ export const subtitlesEntries: readonly SettingEntry[] = [
   },
   {
     label: "Subtitle font size",
-    keywords: "text 자막 글자 크기",
+    keywords: "text 자막 글자 크기 larger bigger smaller 크게 작게",
   },
   {
     label: "Subtitle background",
@@ -75,6 +75,7 @@ export const subtitlesEntries: readonly SettingEntry[] = [
   },
   {
     label: "Subtitles translation language",
-    keywords: "target 자막 번역 언어",
+    keywords:
+      "target 자막 번역 언어 english korean japanese chinese 한국어 영어 일본어",
   },
 ];

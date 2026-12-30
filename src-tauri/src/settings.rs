@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::models::{ModelDescriptor, can_transcribe_meetings};
 use crate::output_modes::{AS_SPOKEN_MODE, OutputMode};
 use crate::tiny_asr::TINY_ASR_MODEL_ID;
 
@@ -615,10 +616,9 @@ pub struct AppSettings {
     pub min_chunk_ms: u64,
     pub max_chunk_ms: u64,
     pub selected_model: String,
-    /// Default model for saved meeting transcription. An empty value keeps
-    /// legacy settings compatible by falling back to `selected_model` until a
-    /// meeting-capable model is chosen explicitly.
-    #[serde(default = "default_meeting_model")]
+    /// Default model for saved meeting transcription. Empty follows
+    /// `selected_model`.
+    #[serde(default)]
     pub meeting_model: String,
     #[serde(default)]
     pub transcription_options: TranscriptionOptions,
@@ -956,10 +956,6 @@ pub const fn default_merge_microphone_inputs() -> bool {
 
 pub fn default_dictation_shortcut() -> String {
     "ctrl+shift".to_string()
-}
-
-pub fn default_meeting_model() -> String {
-    TINY_ASR_MODEL_ID.to_string()
 }
 
 pub const fn default_dictation_language() -> TranscriptionLanguage {
@@ -1639,12 +1635,7 @@ impl AppSettings {
             self.selected_model = value;
         }
         if let Some(value) = patch.meeting_model {
-            let value = value.trim();
-            self.meeting_model = if value.is_empty() {
-                default_meeting_model()
-            } else {
-                value.to_string()
-            };
+            self.meeting_model = value.trim().to_string();
         }
         if let Some(mut value) = patch.transcription_options {
             value.fallback_model_id = value
@@ -1922,7 +1913,7 @@ impl Default for AppSettings {
             min_chunk_ms: 800,
             max_chunk_ms: 180_000,
             selected_model: TINY_ASR_MODEL_ID.to_string(),
-            meeting_model: default_meeting_model(),
+            meeting_model: String::new(),
             transcription_options: TranscriptionOptions::default(),
             model_directory: "~/Library/Application Support/WakeNote/models".to_string(),
             dictionary_enabled: true,
@@ -2011,12 +2002,21 @@ impl Default for AppSettings {
 
 impl AppSettings {
     pub fn effective_meeting_model(&self) -> &str {
-        let configured = self.meeting_model.trim();
-        if configured.is_empty() {
-            TINY_ASR_MODEL_ID
-        } else {
-            configured
-        }
+        self.meeting_model_among(&crate::commands::model_registry_snapshot(expand_user_path(
+            &self.model_directory,
+        )))
+    }
+
+    /// Mirrors `resolveMeetingModelId` in src/lib/models.ts.
+    fn meeting_model_among(&self, models: &[ModelDescriptor]) -> &str {
+        [self.meeting_model.trim(), self.selected_model.as_str()]
+            .into_iter()
+            .find(|id| {
+                models
+                    .iter()
+                    .any(|model| model.id == *id && can_transcribe_meetings(model))
+            })
+            .unwrap_or(TINY_ASR_MODEL_ID)
     }
 
     pub fn effective_dictation_model(&self) -> &str {
@@ -2137,6 +2137,7 @@ impl AppSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::{ModelStatus, TranscriptionContext, default_model_registry};
 
     #[test]
     fn transcript_translation_defaults_to_not_set_and_preserves_saved_targets() {
@@ -2553,23 +2554,84 @@ mod tests {
     }
 
     #[test]
-    fn meeting_model_patch_is_trimmed_and_independent() {
-        let mut settings = AppSettings::default();
+    fn meetings_follow_the_transcription_model_until_one_is_chosen() {
+        let models = tempfile::tempdir().expect("models");
+        std::fs::write(models.path().join("whisper-medium.bin"), b"model").expect("model");
+        let mut settings = AppSettings {
+            model_directory: models.path().to_string_lossy().into_owned(),
+            ..AppSettings::default()
+        };
+        assert_eq!(settings.meeting_model, "");
+        assert_eq!(settings.effective_meeting_model(), TINY_ASR_MODEL_ID);
+
+        settings.selected_model = "whisper-medium".into();
+        assert_eq!(settings.effective_meeting_model(), "whisper-medium");
+
         settings.apply_patch(SettingsPatch {
             meeting_model: Some("  soniox-async-v5  ".into()),
             ..Default::default()
         });
-
         assert_eq!(settings.meeting_model, "soniox-async-v5");
-        assert_eq!(settings.selected_model, TINY_ASR_MODEL_ID);
+        assert_eq!(settings.selected_model, "whisper-medium");
         assert_eq!(settings.effective_meeting_model(), "soniox-async-v5");
 
         settings.apply_patch(SettingsPatch {
             meeting_model: Some("   ".into()),
             ..Default::default()
         });
+        assert_eq!(settings.meeting_model, "");
+        assert_eq!(settings.effective_meeting_model(), "whisper-medium");
+    }
+
+    #[test]
+    fn a_stored_meeting_model_keeps_its_meaning() {
+        let mut saved = serde_json::to_value(AppSettings::default()).expect("settings");
+        saved["selected_model"] = "openai-gpt-transcribe".into();
+        saved["meeting_model"] = TINY_ASR_MODEL_ID.into();
+        let settings: AppSettings = serde_json::from_value(saved).expect("saved settings");
         assert_eq!(settings.meeting_model, TINY_ASR_MODEL_ID);
-        assert_eq!(settings.effective_meeting_model(), TINY_ASR_MODEL_ID);
+        let models: Vec<_> = default_model_registry()
+            .into_values()
+            .map(|model| ModelDescriptor {
+                status: ModelStatus::Ready,
+                ..model
+            })
+            .collect();
+        assert_eq!(settings.meeting_model_among(&models), TINY_ASR_MODEL_ID);
+    }
+
+    #[test]
+    fn a_model_that_cannot_do_meetings_gives_way_to_one_that_can() {
+        let resolve = |meeting: &str, selected: &str, models: &[ModelDescriptor]| {
+            AppSettings {
+                meeting_model: meeting.into(),
+                selected_model: selected.into(),
+                ..AppSettings::default()
+            }
+            .meeting_model_among(models)
+            .to_string()
+        };
+        let mut models: Vec<_> = default_model_registry().into_values().collect();
+        let model = |id: &str, models: &[ModelDescriptor]| {
+            models
+                .iter()
+                .position(|model| model.id == id)
+                .expect("model")
+        };
+        let medium = model("whisper-medium", &models);
+
+        // Not downloaded.
+        assert_eq!(resolve("", "whisper-medium", &models), TINY_ASR_MODEL_ID);
+        assert_eq!(
+            resolve("whisper-medium", "soniox-async-v5", &models),
+            "soniox-async-v5"
+        );
+        models[medium].status = ModelStatus::Unloaded;
+        assert_eq!(resolve("", "whisper-medium", &models), "whisper-medium");
+        // Reads files, but is not offered for meetings.
+        models[medium].capabilities.selectable_contexts = vec![TranscriptionContext::File];
+        assert_eq!(resolve("", "whisper-medium", &models), TINY_ASR_MODEL_ID);
+        assert_eq!(resolve("", "retired-model", &models), TINY_ASR_MODEL_ID);
     }
 
     #[test]
@@ -2911,8 +2973,7 @@ mod tests {
             DictationBubblePosition::TopCenter
         );
         assert_eq!(settings.dictation_model, "");
-        assert_eq!(settings.meeting_model, TINY_ASR_MODEL_ID);
-        assert_eq!(settings.effective_meeting_model(), TINY_ASR_MODEL_ID);
+        assert_eq!(settings.meeting_model, "");
         assert!(settings.dictation_copy_to_clipboard);
         assert!(!settings.dictation_remove_trailing_space);
         assert!(settings.source_auto_prompt.is_empty());

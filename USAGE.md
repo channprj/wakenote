@@ -199,7 +199,7 @@ To watch the input without opening WakeNote, turn on **Settings › General › 
 
 ### Output layout
 
-The default save folder is `~/Documents/WakeNote`.
+The default save folder is `~/Documents/WakeNote`. WakeNote shows only what is in the current save folder. Changing the folder moves nothing: earlier recordings stay where they are, and choosing that folder again shows them.
 
 ```text
 ~/Documents/WakeNote/
@@ -396,9 +396,9 @@ The model picker filters by context. A model that is valid for a saved file is n
 | OpenAI · GPT-4o Transcribe Diarize | `gpt-4o-transcribe-diarize` | File, Meeting | OpenAI key; supports speaker labels |
 | Soniox · Async V6 | `stt-async-v6` | File, Dictation, Meeting | Soniox key |
 | Soniox · Real-time V6 | `stt-rt-v6` | Realtime, Dictation | Soniox key; streaming required |
-| Custom endpoint · OpenAI-compatible | the model name you enter | File, Dictation, Meeting | Base URL and model in Integrations |
+| OpenAI-compatible speech server | the model name you enter | File, Dictation, Meeting | Base URL and model in Integrations |
 
-Tiny ASR ships inside the app: there is nothing to download, it works offline, and the audio stays on your Mac. It is the default model for recordings, Dictation, and meetings, and it transcribes Korean, English, Japanese, Chinese, Spanish, French, and German. Each recording is recognized in one language. With automatic detection, the first 30 seconds of speech decide which one, and when the detector is unsure, it chooses among the **Transcription language hints**. For a word too short to tell, it tries the two likeliest of them. Tiny ASR can be the **Auto-type model**, and it writes the live text while someone speaks when the model in use cannot.
+Tiny ASR ships inside the app: there is nothing to download, it works offline, and the audio stays on your Mac. It is the default model for recordings, and Dictation and Meetings follow that choice until you give them a model of their own. It transcribes Korean, English, Japanese, Chinese, Spanish, French, and German. Each recording is recognized in one language. With automatic detection, the first 30 seconds of speech decide which one, and when the detector is unsure, it chooses among the **Transcription language hints**. For a word too short to tell, it tries the two likeliest of them. Tiny ASR can be the **Auto-type model**, and it writes the live text while someone speaks when the model in use cannot.
 
 On an Apple silicon Mac, Tiny ASR had a 5.4% character error rate (13.7% word error rate) on Korean FLEURS test clips and an 8.3% word error rate on English ones, and transcribed an hour of speech in under a minute.
 
@@ -440,7 +440,7 @@ Use this to transcribe on your own server, or on any service that implements Ope
 2. Enter the **Base URL**, such as `https://api.example.com/v1`. Include the version path. A pasted URL that ends in `/audio/transcriptions` is shortened to the base URL. `http://` is accepted for servers on your own network, but it sends the audio and key unencrypted.
 3. Enter the **Model** name exactly as the server expects it.
 4. Enter the **API key** if the server needs one, then choose **Save server**. Saving does not contact the server.
-5. Open **Settings › Transcription**, choose **Cloud**, and use **Custom endpoint · OpenAI-compatible**.
+5. Choose **Use for transcription** in the same row. The server is also under **Settings › Transcription › Cloud** by the same name.
 
 When you edit a saved endpoint, a blank API key keeps the saved key only if the scheme, host, and port stay the same. Pointing the endpoint at a different server clears the key, so enter the new server's key when you change the URL. To remove only the key, choose **Remove server…** and save the server again without one.
 
@@ -701,7 +701,7 @@ WakeNote writes separate source-labelled files and interleaves their transcript 
 ### Import and transcribe a meeting
 
 1. Open **Meetings**, choose **Import meeting**, and pick an `mp3`, `m4a`, or `wav` file. Leave the source file in place until WakeNote has copied it into the meeting directory.
-2. Choose **Transcribe** in the meeting's row, then a **Model**.
+2. Choose **Transcribe** in the meeting's row, then a **Model**. **Default model for meetings**, the button beside **Import meeting**, sets the one offered first. It starts as **Same as transcription**.
 3. For speaker turns, turn on **Speaker labels** under **More options**. The switch works only with a model that supports it.
 4. Choose **Start transcription**.
 

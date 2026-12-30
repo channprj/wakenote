@@ -112,6 +112,42 @@ describe("transcription model capabilities", () => {
     ).not.toContain("whisper-medium");
   });
 
+  it("lets meetings follow the transcription model, or one that can do them", () => {
+    const change = (id: string, changes: Partial<ModelDescriptor>) =>
+      mockModels().map((model) =>
+        model.id === id ? { ...model, ...changes } : model,
+      );
+    const ready = change("whisper-medium", { status: "ready" });
+    expect(resolveMeetingModelId("", "whisper-medium", ready)).toBe(
+      "whisper-medium",
+    );
+    // A stored choice keeps its meaning.
+    expect(resolveMeetingModelId("tiny-asr", "whisper-medium", ready)).toBe(
+      "tiny-asr",
+    );
+    expect(
+      resolveMeetingModelId("whisper-large", "whisper-medium", ready),
+    ).toBe("whisper-medium");
+
+    // The first model in the list would send the audio to a cloud provider.
+    const cloudFirst = (models: ModelDescriptor[]) =>
+      [...models].sort((a, b) => Number(a.offline) - Number(b.offline));
+    const missing = change("whisper-medium", { status: "missing" });
+    const filesOnly = change("whisper-medium", {
+      status: "ready",
+      capabilities: {
+        ...ready[0].capabilities,
+        selectable_contexts: ["file"],
+      },
+    });
+    for (const models of [missing, filesOnly]) {
+      expect(
+        resolveMeetingModelId("", "whisper-medium", cloudFirst(models)),
+      ).toBe("tiny-asr");
+    }
+    expect(resolveMeetingModelId("", "whisper-medium", [])).toBe("");
+  });
+
   it("locks required streaming on and unsupported streaming off", () => {
     const models = mockModels();
     const base = {

@@ -114,7 +114,9 @@ describe("Integrations settings", () => {
     const row = (name: string) =>
       screen.getByRole("heading", { name }).closest("[data-setting]")!;
     expect(row("OpenAI").textContent).toContain("Key saved");
-    expect(row(SPEECH_SERVER).textContent).toContain("Server saved");
+    expect(row(SPEECH_SERVER).textContent).toContain(
+      "whisper-1 at speech.example · No API key",
+    );
     expect(row("Soniox").textContent).toContain("Not set up");
     expect(screen.queryByText(/connected/i)).toBeNull();
   });
@@ -223,6 +225,40 @@ describe("Integrations settings", () => {
       expect(field(`${name} API key`).value).toBe("");
     },
   );
+
+  it("offers a saved speech server for transcription until it is used", async () => {
+    const { actions, user, poll } = renderIntegrations({
+      custom_endpoint: savedEndpoint,
+      chat_endpoint: savedEndpoint,
+    });
+    expect(screen.getAllByText("Server saved")).toHaveLength(1);
+    await user.click(
+      screen.getByRole("button", { name: "Use for transcription" }),
+    );
+    expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith({
+      selected_model: "custom-endpoint",
+    });
+    poll({
+      custom_endpoint: savedEndpoint,
+      settings: {
+        ...mockSnapshot().settings,
+        selected_model: "custom-endpoint",
+      },
+    });
+    expect(
+      screen.queryByRole("button", { name: "Use for transcription" }),
+    ).toBeNull();
+    expect(screen.getByText("Used for transcription")).toBeTruthy();
+    // The pressed button is gone, so the one beside it has the focus.
+    expect(document.activeElement).toBe(button(`Edit for ${SPEECH_SERVER}`));
+  });
+
+  it("does not offer a server that is not saved", () => {
+    renderIntegrations({ custom_endpoint: null });
+    expect(
+      screen.queryByRole("button", { name: "Use for transcription" }),
+    ).toBeNull();
+  });
 
   it("keeps server edits across polling and a failed save", async () => {
     const actions = makeActions();

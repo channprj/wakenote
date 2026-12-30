@@ -124,7 +124,7 @@ describe("FallbackModelSetting", () => {
       "OpenAI · GPT Transcribe",
       "OpenAI · GPT-4o Transcribe Diarize",
       "Soniox · Async V6",
-      "Custom endpoint · OpenAI-compatible",
+      "OpenAI-compatible speech server",
     ]);
   });
 

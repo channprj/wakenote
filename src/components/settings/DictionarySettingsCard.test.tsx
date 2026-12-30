@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -332,6 +333,85 @@ describe("DictionarySettingsCard", () => {
     await user.click(screen.getByRole("button", { name: "Show fewer" }));
     await user.click(screen.getByRole("button", { name: "Show all 9" }));
     expect(reveal).toHaveBeenCalledOnce();
+  });
+
+  describe("after deleting an entry", () => {
+    function renderEntries(count: number, saves = true) {
+      function Card() {
+        const [settings, setSettings] = useState<AppSettings>(() => ({
+          ...dictionarySettings(),
+          dictionary: Array.from({ length: count }, (_, index) => ({
+            id: `dictionary-${index + 1}`,
+            term: `Term ${index + 1}`,
+            aliases: [],
+            enabled: true,
+          })),
+        }));
+        return (
+          <DictionarySettingsCard
+            settings={settings}
+            status={syncedStatus}
+            onPatch={(patch) => {
+              if (saves) setSettings((current) => ({ ...current, ...patch }));
+            }}
+            onOpenFile={vi.fn()}
+            onReloadFile={vi.fn()}
+          />
+        );
+      }
+      render(<Card />);
+      const user = userEvent.setup();
+      return {
+        user,
+        remove: async (term: string) => {
+          await user.click(
+            screen.getByRole("button", {
+              name: `Delete Dictionary entry ${term}`,
+            }),
+          );
+          await user.click(
+            screen.getByRole("button", { name: "Delete entry" }),
+          );
+        },
+      };
+    }
+    const focused = (name: string) =>
+      waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole("button", { name }),
+        ),
+      );
+
+    it("focuses the row that took its place, without scrolling", async () => {
+      const { user, remove } = renderEntries(9);
+      await user.click(screen.getByRole("button", { name: "Show all 9" }));
+      const focus = vi.spyOn(HTMLElement.prototype, "focus");
+      await remove("Term 7");
+      await focused("Edit Dictionary entry Term 8");
+      expect(focus.mock.lastCall).toEqual([{ preventScroll: true }]);
+      focus.mockRestore();
+
+      await remove("Term 9");
+      await focused("Edit Dictionary entry Term 8");
+    });
+
+    it("focuses the row a short list brings in", async () => {
+      const { remove } = renderEntries(8);
+      await remove("Term 6");
+      await focused("Edit Dictionary entry Term 7");
+    });
+
+    it("skips the deleted row while it is still being saved", async () => {
+      const { remove } = renderEntries(3, false);
+      await remove("Term 2");
+      await focused("Edit Dictionary entry Term 3");
+    });
+
+    it("offers a new entry when none is left", async () => {
+      const { remove } = renderEntries(1);
+      await remove("Term 1");
+      await focused("Add Dictionary entry");
+    });
   });
 
   it("forgets the entry just added once it is deleted", async () => {

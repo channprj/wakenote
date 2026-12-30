@@ -12,6 +12,27 @@ import {
 
 installSettingsDom();
 
+it.each(["background", "배경"])(
+  "leads with the best match for %j, however it was entered",
+  (text) => {
+    render(
+      <SettingsHarness
+        section="general"
+        snapshot={mockSnapshot()}
+        actions={makeActions()}
+      />,
+    );
+    const field = screen.getByPlaceholderText("Search settings");
+    for (const value of ["tray", text]) {
+      fireEvent.change(field, { target: { value } });
+    }
+    const [first, second] = screen.getAllByRole("option");
+    expect(first.textContent).toBe("Bubble backgroundDictation");
+    expect(first.getAttribute("aria-selected")).toBe("true");
+    expect(second.getAttribute("aria-selected")).toBe("false");
+  },
+);
+
 it("finds a setting from the keyboard", async () => {
   render(
     <SettingsHarness

@@ -262,6 +262,7 @@ function TypedText({ snapshot, actions }: SectionProps) {
       ) : (
         <SettingSelect
           label="Dictation language"
+          description="The language you speak."
           value={settings.dictation_language}
           options={DICTATION_LANGUAGES}
           disabled={disabled}

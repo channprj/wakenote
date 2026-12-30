@@ -903,7 +903,7 @@ describe("Dictation settings", () => {
     });
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        screen.getByRole("button", { name: "Add mode" }),
+        screen.getByRole("button", { name: "Robot actions" }),
       ),
     );
   });

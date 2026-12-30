@@ -9,6 +9,7 @@ import {
   plural,
   referenceNote,
 } from "@/lib/transcription-costs";
+import { settingId } from "./setting-id";
 import { SettingNotice } from "./SettingNotice";
 import { SettingsGroup } from "./settings-controls";
 
@@ -65,7 +66,10 @@ export function TranscriptionCostDashboardView({
         ) : null
       }
     >
-      <div className="grid grid-cols-3 divide-x">
+      <div
+        data-setting={settingId("Cloud usage")}
+        className="grid grid-cols-3 divide-x outline-none data-[flash=true]:animate-flash"
+      >
         <CostPeriod
           label="Today"
           total={summary?.today}

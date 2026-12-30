@@ -1,13 +1,25 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
 import { defaultSettings } from "@/lib/app-state";
 import type { AppSettings } from "@/lib/types";
+import { installSettingsDom } from "@/test-fixtures/settings-harness";
 import { StorageSettings } from "./StorageSettings";
 import type { SettingsActions } from "./types";
 
-afterEach(cleanup);
+installSettingsDom();
+afterEach(() => void toast.dismiss());
 
 function renderStorage(patch: Partial<AppSettings> = {}) {
   const onPatch = vi.fn();
@@ -106,5 +118,107 @@ describe("StorageSettings", () => {
     expect(
       screen.getByText("WAV files are not compressed, so this has no effect."),
     ).toBeTruthy();
+  });
+});
+
+describe("changing the save folder", () => {
+  /** Keeps the settings the way the app does; `choose` is the folder window. */
+  function renderFolder(
+    initial: Partial<AppSettings>,
+    choose: () => string | null = () => null,
+  ) {
+    let change!: (save_root: string) => void;
+    function Page() {
+      const [settings, setSettings] = useState<AppSettings>({
+        ...defaultSettings(),
+        save_root: "~/Notes",
+        save_root_confirmed: true,
+        ...initial,
+      });
+      change = (save_root) =>
+        setSettings((current) => ({
+          ...current,
+          save_root,
+          save_root_confirmed: save_root !== "",
+        }));
+      const actions = {
+        onPatch: (patch: Partial<AppSettings>) => change(patch.save_root!),
+        onChooseSaveRoot: () => {
+          const chosen = choose();
+          if (chosen !== null) change(chosen);
+        },
+      } as unknown as SettingsActions;
+      return (
+        <>
+          <StorageSettings settings={settings} actions={actions} />
+          <Toaster />
+        </>
+      );
+    }
+    render(<Page />);
+    return {
+      user: userEvent.setup(),
+      input: screen.getByLabelText("Save folder") as HTMLInputElement,
+      change: (save_root: string) => act(() => change(save_root)),
+    };
+  }
+  const notice = () => screen.queryByText(/Earlier recordings stay in/);
+
+  it("says before the change what the folder decides", () => {
+    renderFolder({});
+    expect(
+      screen.getByText(
+        "WakeNote saves here and shows only what is in this folder. Files already saved are not moved.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it.each(["typed", "chosen"])(
+    "names where earlier recordings stay after a %s path, and undoes it",
+    async (route) => {
+      const { user, input } = renderFolder({}, () => "/Volumes/Archive");
+      if (route === "typed") {
+        await user.clear(input);
+        await user.type(input, "/Volumes/Archive{Enter}");
+      } else {
+        await user.click(screen.getByRole("button", { name: "Change…" }));
+      }
+      expect(input.value).toBe("/Volumes/Archive");
+      expect(
+        await screen.findByText("Earlier recordings stay in ~/Notes."),
+      ).toBeTruthy();
+
+      await user.click(screen.getByRole("button", { name: "Undo" }));
+      expect(input.value).toBe("~/Notes");
+      await waitFor(() => expect(notice()).toBeNull());
+    },
+  );
+
+  it("takes the notice back when the change could not be saved", async () => {
+    const { change } = renderFolder({});
+    change("/Volumes/Gone");
+    expect(await screen.findByText(/stay in ~\/Notes/)).toBeTruthy();
+    change("~/Notes");
+    await waitFor(() => expect(notice()).toBeNull());
+  });
+
+  it.each([
+    ["the folder WakeNote picked", { save_root_confirmed: false }, "/Other"],
+    ["no folder", { save_root: "" }, "/Other"],
+    ["the same folder", {}, "~/Notes/"],
+    ["the same folder, spelled out", {}, "/Users/me/Notes"],
+    ["a closed folder window", {}, null],
+  ] as const)("says nothing after %s", async (_, initial, chosen) => {
+    const { user } = renderFolder(initial, () => chosen);
+    await user.click(screen.getByRole("button", { name: "Change…" }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(notice()).toBeNull();
+  });
+
+  it("says nothing when the picked folder is kept", async () => {
+    const { user } = renderFolder({ save_root_confirmed: false });
+    await user.click(screen.getByRole("button", { name: "Use this folder" }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(notice()).toBeNull();
   });
 });

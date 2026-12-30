@@ -85,6 +85,9 @@ pub struct ModelDescriptor {
     pub capabilities: ModelCapabilities,
 }
 
+/// The score of a model that WakeNote knows nothing about.
+const UNRATED: u8 = 0;
+
 pub fn capabilities_for_model(
     model_id: &str,
     provider_runtime: &str,
@@ -213,6 +216,16 @@ pub fn model_supports_context(
 ) -> bool {
     model.capabilities.selectable_contexts.contains(&context)
         && (!diarization_required || model.capabilities.diarization)
+}
+
+/// Can transcribe a saved meeting now, although it may have to load first.
+pub fn can_transcribe_meetings(model: &ModelDescriptor) -> bool {
+    model_supports_context(model, TranscriptionContext::Meeting, false)
+        && (model.capabilities.file_transcription || model.capabilities.realtime)
+        && matches!(
+            model.status,
+            ModelStatus::Ready | ModelStatus::Installed | ModelStatus::Unloaded
+        )
 }
 
 pub fn model_supports_reprocessing(model: &ModelDescriptor) -> bool {
@@ -1476,8 +1489,10 @@ impl ModelStore {
 
 fn merge_builtin_models(registry: &mut BTreeMap<String, ModelDescriptor>) {
     let mut defaults = default_model_registry();
-    if let Some(model) = defaults.remove(TINY_ASR_MODEL_ID) {
-        registry.insert(TINY_ASR_MODEL_ID.to_string(), model);
+    for id in [TINY_ASR_MODEL_ID, "custom-endpoint"] {
+        if let Some(model) = defaults.remove(id) {
+            registry.insert(id.to_string(), model);
+        }
     }
     for id in [
         "openrouter-qwen3-asr-flash",
@@ -1486,7 +1501,6 @@ fn merge_builtin_models(registry: &mut BTreeMap<String, ModelDescriptor>) {
         "openai-gpt-4o-transcribe-diarize",
         "soniox-async-v5",
         "soniox-realtime-v5",
-        "custom-endpoint",
     ] {
         if let Some(model) = defaults.remove(id) {
             registry.entry(id.to_string()).or_insert(model);
@@ -2072,10 +2086,10 @@ pub fn default_model_registry() -> BTreeMap<String, ModelDescriptor> {
         ),
         (
             "custom-endpoint",
-            "Custom endpoint · OpenAI-compatible",
+            "OpenAI-compatible speech server",
             "OpenAI-compatible",
             "custom-endpoint-stt",
-            9,
+            UNRATED,
         ),
     ] {
         registry.insert(
@@ -2098,7 +2112,11 @@ pub fn default_model_registry() -> BTreeMap<String, ModelDescriptor> {
                     "de".to_string(),
                     "multi".to_string(),
                 ],
-                speed_score: 9,
+                speed_score: if accuracy_score == UNRATED {
+                    UNRATED
+                } else {
+                    9
+                },
                 accuracy_score,
                 offline: false,
                 status: ModelStatus::Ready,
@@ -2210,6 +2228,27 @@ mod tests {
         );
         assert!(diarize.capabilities.diarization);
         assert_eq!(diarize.capabilities.maximum_request_bytes, Some(25_000_000));
+    }
+
+    #[test]
+    fn a_speech_server_has_the_name_of_its_connection_and_no_rating() {
+        let models = tempfile::tempdir().expect("models");
+        let store = ModelStore::new(models.path());
+        // An older registry file does not bring its old name back.
+        std::fs::write(
+            store.registry_path(),
+            r#"[{
+                "id": "custom-endpoint", "display_name": "Custom endpoint",
+                "engine": "OpenAI-compatible", "provider_runtime": "custom-endpoint-stt",
+                "download_url": null, "checksum_sha256": null, "size_mb": 0,
+                "languages": ["en"], "speed_score": 9, "accuracy_score": 9, "offline": false
+            }]"#,
+        )
+        .expect("registry");
+        let registry = store.load_model_registry().expect("models");
+        let server = &registry["custom-endpoint"];
+        assert_eq!(server.display_name, "OpenAI-compatible speech server");
+        assert_eq!([server.speed_score, server.accuracy_score], [0, 0]);
     }
 
     #[test]

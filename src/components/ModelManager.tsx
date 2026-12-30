@@ -28,7 +28,8 @@ import {
   modelsByQuality,
   modelUses,
   type ProviderCredentials,
-  SPEECH_SERVER,
+  serverSummary,
+  SPEECH_SERVER_MODEL,
   speedWord,
   withConnections,
 } from "@/lib/model-choice";
@@ -68,12 +69,16 @@ const LOCATIONS = [
     value: "cloud",
     label: "Cloud",
     icon: CloudIcon,
-    description: "Audio is sent to the provider, which bills you by use.",
+    description:
+      "Audio is sent to the provider or server you choose. Providers bill you by use.",
   },
 ] as const;
 
 const BUILT_IN_MISSING =
   "Its files are missing from the app. Install WakeNote again.";
+
+/** Nobody has measured the user's own server, so it has no speed or accuracy. */
+const isSpeechServer = ({ id }: ModelDescriptor) => id === SPEECH_SERVER_MODEL;
 
 /** The model in use, then every model to choose from. */
 export function ModelManager({
@@ -109,6 +114,9 @@ export function ModelManager({
   }, []);
   const isConnected = (model: ModelDescriptor) =>
     modelProvider(model)?.isConnected(credentials) ?? true;
+  const server = credentials.custom_endpoint
+    ? serverSummary(credentials.custom_endpoint)
+    : null;
 
   return (
     <>
@@ -117,6 +125,7 @@ export function ModelManager({
           model={selected}
           modelId={settings.selected_model}
           connected={selected ? isConnected(selected) : true}
+          server={server}
           fallback={fallbackFor(
             settings.selected_model,
             withConnections(models, credentials),
@@ -156,6 +165,7 @@ export function ModelManager({
                 model={model}
                 selected={model.id === settings.selected_model}
                 connected={isConnected(model)}
+                server={server}
                 uses={joinWords(modelUses(settings, (id) => id === model.id))}
                 actions={actions}
                 onDelete={askToDelete}
@@ -181,12 +191,15 @@ function ModelInUse({
   model,
   modelId,
   connected,
+  server,
   fallback,
   actions,
 }: {
   model: ModelDescriptor | undefined;
   modelId: string;
   connected: boolean;
+  /** The model and host of the saved speech server. */
+  server: string | null;
   fallback: ModelDescriptor | undefined;
   actions: ModelActions;
 }) {
@@ -221,21 +234,25 @@ function ModelInUse({
         <div className="-ml-3 min-w-48 flex-1">
           <p className="text-base font-semibold">{model.display_name}</p>
           <p className="text-xs text-muted-foreground prose-text">
-            {provider
-              ? `Sends audio to ${provider.name === SPEECH_SERVER ? "your speech server" : provider.name}`
-              : "Runs on this Mac, so audio stays here"}
-            {". "}
-            {languageSummary(model.languages)}.
+            {isSpeechServer(model)
+              ? `Sends audio to your speech server${server ? `: ${server}` : ""}.`
+              : `${
+                  provider
+                    ? `Sends audio to ${provider.name}`
+                    : "Runs on this Mac, so audio stays here"
+                }. ${languageSummary(model.languages)}.`}
           </p>
         </div>
-        <div className="flex gap-5">
-          <Meter label="Speed" score={model.speed_score} word={speedWord} />
-          <Meter
-            label="Accuracy"
-            score={model.accuracy_score}
-            word={accuracyWord}
-          />
-        </div>
+        {isSpeechServer(model) ? null : (
+          <div className="flex gap-5">
+            <Meter label="Speed" score={model.speed_score} word={speedWord} />
+            <Meter
+              label="Accuracy"
+              score={model.accuracy_score}
+              word={accuracyWord}
+            />
+          </div>
+        )}
       </div>
       {action === "in_use" ? null : (
         <SettingNotice
@@ -351,6 +368,7 @@ const ModelRow = memo(function ModelRow({
   model,
   selected,
   connected,
+  server,
   uses,
   actions,
   onDelete,
@@ -358,6 +376,7 @@ const ModelRow = memo(function ModelRow({
   model: ModelDescriptor;
   selected: boolean;
   connected: boolean;
+  server: string | null;
   /** "Dictation and Meetings": features that need this model. */
   uses: string;
   actions: ModelActions;
@@ -369,6 +388,7 @@ const ModelRow = memo(function ModelRow({
   const problem = busy || selected ? null : modelProblem(model);
   const extras = modelExtras(model);
   const builtIn = isBuiltInModel(model);
+  const isServer = isSpeechServer(model);
   return (
     <li
       className={cn(
@@ -381,37 +401,41 @@ const ModelRow = memo(function ModelRow({
         <p className="text-sm font-medium">{model.display_name}</p>
         <p
           className="text-xs text-muted-foreground prose-text"
-          title={languageSummary(model.languages)}
+          title={isServer ? undefined : languageSummary(model.languages)}
         >
-          {[languageSummary(model.languages, 3), ...extras].join(" · ")}
+          {isServer
+            ? (server ?? "A server you run or choose")
+            : [languageSummary(model.languages, 3), ...extras].join(" · ")}
         </p>
       </div>
-      <div className="col-span-full row-start-2 flex flex-wrap gap-x-4 gap-y-1 @[540px]:contents">
-        <Meter
-          compact
-          label="Speed"
-          score={model.speed_score}
-          word={speedWord}
-        />
-        <Meter
-          compact
-          label="Accuracy"
-          score={model.accuracy_score}
-          word={accuracyWord}
-        />
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {builtIn ? (
-            <>
-              Included<span className="sr-only"> with WakeNote</span>
-            </>
-          ) : model.offline ? (
-            <>
-              <span className="sr-only">Size </span>
-              {formatModelSize(model.size_mb)}
-            </>
-          ) : null}
-        </span>
-      </div>
+      {isServer ? null : (
+        <div className="col-span-full row-start-2 flex flex-wrap gap-x-4 gap-y-1 @[540px]:contents">
+          <Meter
+            compact
+            label="Speed"
+            score={model.speed_score}
+            word={speedWord}
+          />
+          <Meter
+            compact
+            label="Accuracy"
+            score={model.accuracy_score}
+            word={accuracyWord}
+          />
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {builtIn ? (
+              <>
+                Included<span className="sr-only"> with WakeNote</span>
+              </>
+            ) : model.offline ? (
+              <>
+                <span className="sr-only">Size </span>
+                {formatModelSize(model.size_mb)}
+              </>
+            ) : null}
+          </span>
+        </div>
+      )}
       <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 @[540px]:col-start-5">
         {action === "in_use" ? (
           <span className="flex items-center gap-1 pr-1 text-sm font-medium text-primary">
@@ -494,7 +518,7 @@ function ActionButton({
     },
   }[action];
   const label =
-    action === "connect" && model.provider_runtime.startsWith("custom-endpoint")
+    action === "connect" && isSpeechServer(model)
       ? "Set up"
       : ACTION_LABELS[action];
   return (
