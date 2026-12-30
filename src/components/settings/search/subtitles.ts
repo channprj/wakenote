@@ -70,6 +70,10 @@ export const subtitlesEntries: readonly SettingEntry[] = [
     keywords: "자막 테두리 색상",
   },
   {
+    label: "Reset subtitle style",
+    keywords: "초기화 기본값 restore default",
+  },
+  {
     label: "Translate subtitles",
     keywords: "translation caption 자막 번역",
   },
