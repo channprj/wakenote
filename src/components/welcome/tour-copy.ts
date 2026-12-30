@@ -48,7 +48,7 @@ const en = {
   },
   meetings: {
     title: "Both sides of a meeting in one place",
-    body: "WakeNote records your microphone and the call together and writes them down.\nClick a line to hear it from there.",
+    body: "Choose Record meeting in Meetings to record your microphone and the call.\nOnce it is transcribed, click a line to hear it from there.",
     meeting: "Weekly sync",
     microphone: "My microphone",
     call: "Call audio",
@@ -60,6 +60,8 @@ const en = {
       "I can write them today and share them by noon.",
       "Then we publish on Thursday, after the last test.",
     ],
+    automatic:
+      "Turn on Capture system audio in Settings › Audio to record calls automatically.",
     decisions: "Decisions",
     decision: "Publish on Thursday, after the last test.",
     tasks: "To do",
@@ -172,7 +174,7 @@ const ko: TourCopy = {
   },
   meetings: {
     title: "회의는 양쪽 소리를 함께 담아요",
-    body: "내 마이크와 상대방 소리를 함께 녹음해 글로 옮겨요.\n문장을 누르면 그 부분부터 다시 들을 수 있어요.",
+    body: "Meetings에서 Record meeting을 누르면 내 마이크와 상대방 소리를 함께 녹음해요.\n글로 옮긴 뒤에는 문장을 눌러 그 부분부터 다시 들을 수 있어요.",
     meeting: "주간 회의",
     microphone: "내 마이크",
     call: "상대방 소리",
@@ -184,6 +186,8 @@ const ko: TourCopy = {
       "제가 오늘 써서 정오까지 공유할게요.",
       "그럼 마지막 테스트를 하고 목요일에 공개하죠.",
     ],
+    automatic:
+      "Settings › Audio에서 Capture system audio를 켜면 통화를 알아서 녹음해요.",
     decisions: "결정한 일",
     decision: "마지막 테스트를 마치고 목요일에 공개한다.",
     tasks: "할 일",
@@ -244,25 +248,3 @@ const ko: TourCopy = {
 };
 
 export const TOUR_COPY: Record<TourLanguage, TourCopy> = { en, ko };
-
-const STORAGE_KEY = "wakenote.tour-language";
-
-/** The language chosen last, or else the one of the Mac. */
-export function initialTourLanguage(): TourLanguage {
-  let stored: string | null = null;
-  try {
-    stored = localStorage.getItem(STORAGE_KEY);
-  } catch {
-    // Without storage the Mac's language is a good start.
-  }
-  if (stored === "en" || stored === "ko") return stored;
-  return navigator.language.toLowerCase().startsWith("ko") ? "ko" : "en";
-}
-
-export function rememberTourLanguage(language: TourLanguage) {
-  try {
-    localStorage.setItem(STORAGE_KEY, language);
-  } catch {
-    // The choice still holds while the tour is open.
-  }
-}

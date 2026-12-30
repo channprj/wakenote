@@ -15,16 +15,19 @@ import { LanguageStep, LookStep, ReadyStep } from "./ChoiceSteps";
 import { DictationDemo, shortcutKeys } from "./DictationDemo";
 import { FindDemo } from "./FindDemo";
 import { MeetingDemo } from "./MeetingDemo";
+import { TOUR_COPY } from "./tour-copy";
 import {
   initialTourLanguage,
   rememberTourLanguage,
-  TOUR_COPY,
-} from "./tour-copy";
+  rememberTourStep,
+  unfinishedTourStep,
+} from "./tour-memory";
 
 interface WelcomeTourProps {
   settings: AppSettings;
   permissions: AppPermissions;
-  inputRunning: boolean;
+  /** Input is off and nothing keeps it from starting. */
+  canStartInput: boolean;
   onPatch: (patch: Partial<AppSettings>) => void;
   onAllow: (permission: PermissionKind) => void;
   onStartInput: () => void;
@@ -58,14 +61,18 @@ export default function WelcomeTour({
 function Tour({
   settings,
   permissions,
-  inputRunning,
+  canStartInput,
   onPatch,
   onAllow,
   onStartInput,
   onClose,
 }: WelcomeTourProps) {
   const [language, setLanguage] = useState(initialTourLanguage);
-  const [{ index, forward }, setPlace] = useState({ index: 0, forward: true });
+  const [{ index, forward }, setPlace] = useState(() => {
+    const unfinished = unfinishedTourStep();
+    const index = STEPS.findIndex((id) => id === unfinished);
+    return { index: Math.max(0, index), forward: true };
+  });
   const contentRef = useRef<HTMLDivElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const copy = TOUR_COPY[language];
@@ -75,9 +82,14 @@ function Tour({
   const goTo = (next: number) => {
     if (next < 0 || next >= STEPS.length || next === index) return;
     setPlace({ index: next, forward: next > index });
+    rememberTourStep(STEPS[next]);
+  };
+  const end = (then: () => void) => {
+    rememberTourStep(null);
+    then();
   };
   const skip = () => {
-    onClose();
+    end(onClose);
     toast(copy.skipped);
   };
 
@@ -227,8 +239,13 @@ function Tour({
           ))}
         </ol>
         <div className="flex justify-end gap-2">
-          {last && !inputRunning ? (
-            <Button type="button" size="lg" variant="ghost" onClick={onClose}>
+          {last && canStartInput ? (
+            <Button
+              type="button"
+              size="lg"
+              variant="ghost"
+              onClick={() => end(onClose)}
+            >
               {copy.ready.later}
             </Button>
           ) : null}
@@ -237,19 +254,22 @@ function Tour({
             type="button"
             size="lg"
             className="min-w-28"
-            onClick={
-              !last
-                ? () => goTo(index + 1)
-                : inputRunning
-                  ? onClose
-                  : onStartInput
-            }
+            // The press that led to the last step must not end it as well, least
+            // of all by turning the microphone on.
+            onKeyDown={(event) => {
+              if (event.repeat) event.preventDefault();
+            }}
+            onClick={(event) => {
+              if (!last) goTo(index + 1);
+              else if (event.detail < 2)
+                end(canStartInput ? onStartInput : onClose);
+            }}
           >
             {!last
               ? copy.next
-              : inputRunning
-                ? copy.ready.done
-                : copy.ready.start}
+              : canStartInput
+                ? copy.ready.start
+                : copy.ready.done}
           </Button>
         </div>
       </footer>

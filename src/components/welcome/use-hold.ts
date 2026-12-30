@@ -65,6 +65,7 @@ export function useHold(onEnd: () => void) {
       },
       onKeyDown: onKey(start),
       onKeyUp: onKey(stop),
+      onBlur: stop,
       // VoiceOver presses a button without a pointer or a key.
       onClick: (event: MouseEvent) => {
         if (event.detail > 0) return;

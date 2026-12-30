@@ -989,7 +989,7 @@ export default function App() {
               open={touring}
               settings={settings}
               permissions={snapshot.permissions}
-              inputRunning={live}
+              canStartInput={!live && startDisabledReason === null}
               onPatch={(patch) => void patchSettings(patch)}
               onAllow={(permission) =>
                 ({

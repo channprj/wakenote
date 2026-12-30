@@ -84,6 +84,7 @@ export function MeetingDemo({ copy }: { copy: TourCopy["meetings"] }) {
               </li>
             ))}
           </ul>
+          <p className="mt-2 text-xs text-muted-foreground">{copy.automatic}</p>
         </TabsContent>
         <TabsContent value="summary" className="grid gap-1 pt-3 text-base">
           <h3 className="text-xs font-medium text-muted-foreground">

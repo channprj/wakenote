@@ -18,7 +18,7 @@ const title = () => screen.getByRole("heading", { level: 2 }).textContent;
 function open(
   settings: Partial<AppSettings> = {},
   permissions: AppPermissions = defaultPermissions(),
-  inputRunning = false,
+  canStartInput = true,
 ) {
   const actions = {
     onPatch: vi.fn(),
@@ -31,7 +31,7 @@ function open(
       open
       settings={{ ...defaultSettings(), ...settings }}
       permissions={permissions}
-      inputRunning={inputRunning}
+      canStartInput={canStartInput}
       {...actions}
     />,
   );
@@ -43,6 +43,7 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => stored.get(key) ?? null,
     setItem: (key: string, value: string) => stored.set(key, value),
+    removeItem: (key: string) => stored.delete(key),
   });
   vi.stubGlobal(
     "ResizeObserver",
@@ -68,6 +69,7 @@ describe("WelcomeTour", () => {
     expect(title()).toBe("언어를 골라 주세요");
     press("계속");
     expect(title()).toBe("말하면 깨어나요");
+    press("건너뛰기");
     cleanup();
 
     open();
@@ -161,8 +163,36 @@ describe("WelcomeTour", () => {
     expect(onStartInput).not.toHaveBeenCalled();
   });
 
-  it("ends with Done while input is already running", () => {
-    const { onClose, onStartInput } = open({}, undefined, true);
+  it("does not start input with the press that led to the last step", () => {
+    const { onStartInput } = open();
+    press(/^Step 6/);
+    const next = screen.getByRole("button", { name: "Continue" });
+    fireEvent.click(next, { detail: 1 });
+    fireEvent.click(next, { detail: 2 });
+    expect(fireEvent.keyDown(next, { key: "Enter", repeat: true })).toBe(false);
+    expect(title()).toBe("Allow what you want to use");
+    expect(onStartInput).not.toHaveBeenCalled();
+
+    fireEvent.click(next, { detail: 1 });
+    expect(onStartInput).toHaveBeenCalledOnce();
+  });
+
+  it("goes on where the app was restarted, and starts over once it was ended", () => {
+    open();
+    press(/^Step 7/);
+    cleanup();
+
+    open();
+    expect(title()).toBe("Allow what you want to use");
+    press("Look around first");
+    cleanup();
+
+    open();
+    expect(title()).toBe("Choose your language");
+  });
+
+  it("ends with Done while input cannot be started", () => {
+    const { onClose, onStartInput } = open({}, undefined, false);
     press(/^Step 7/);
     expect(screen.queryByRole("button", { name: "Start input" })).toBeNull();
     press("Done");
