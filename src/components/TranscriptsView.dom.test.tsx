@@ -633,15 +633,6 @@ describe("from a found sentence to its row", () => {
     expect(document.activeElement).toBe(checkbox("12:00").closest("li"));
   });
 
-  it("goes from the last button of the find field to the match", async () => {
-    const user = userEvent.setup();
-    render(<TranscriptsView {...viewProps({ [DAY]: threeEntries })} />);
-    await user.type(field(), "morning{Enter}");
-    screen.getByRole("button", { name: "Clear find" }).focus();
-    await user.tab();
-    expect(focusedLabel()).toBe(`Select transcript ${DAY} 09:00:00`);
-  });
-
   it("turns back to the page of the match", async () => {
     const user = userEvent.setup();
     render(<TranscriptsView {...viewProps({ [DAY]: lines(51) })} />);

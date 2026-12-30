@@ -95,12 +95,6 @@ export function FindField({
           <IconButton
             label="Clear find"
             className="size-6"
-            onKeyDown={(event) => {
-              // Tab goes on from what has the focus then.
-              if (event.key === "Tab" && !event.shiftKey && total > 0) {
-                onLeave();
-              }
-            }}
             onClick={() => {
               onQueryChange("");
               inputRef.current?.focus();
