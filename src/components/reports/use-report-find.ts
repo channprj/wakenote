@@ -12,7 +12,7 @@ const BLOCK = "p, li, h1, h2, h3, h4, h5, h6, th, td, pre, blockquote";
 
 /** Styles for the marks below, on the element around the text. */
 export const REPORT_MATCHES =
-  "[&_*::highlight(report-match)]:bg-warning/32 [&_*::highlight(report-match-current)]:bg-primary [&_*::highlight(report-match-current)]:text-primary-foreground";
+  "[&_*::highlight(report-match)]:bg-warning/32 [&_*::highlight(report-match)]:text-foreground [&_*::highlight(report-match-current)]:bg-primary [&_*::highlight(report-match-current)]:text-primary-foreground";
 
 /**
  * Find for rendered Markdown. The marks are CSS highlights over the text, so
@@ -26,7 +26,7 @@ export function useReportFind(
   const [blocks, setBlocks] = useState<TextBlock[]>([]);
   useLayoutEffect(() => setBlocks(textBlocks(text.current)), [content, text]);
 
-  const find = useFind(blocks, (match, stepped) => {
+  const find = useFind(blocks, body, (match, stepped) => {
     const range = rangeOf(blocks, match);
     scrollSideways(range);
     if (body.current) scrollToRead(body.current, range);

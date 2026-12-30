@@ -161,7 +161,7 @@ describe("MeetingReader find", () => {
       ?.getAttribute("data-line");
 
   it("highlights every match and moves between them from the keyboard", async () => {
-    render(<MeetingReader {...props()} />);
+    const view = render(<MeetingReader {...props()} />);
     press("KeyF");
     const field = screen.getByRole("textbox", { name: "Find in transcript" });
     expect(document.activeElement).toBe(field);
@@ -186,6 +186,10 @@ describe("MeetingReader find", () => {
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("search")).toBeNull();
     expect(document.querySelectorAll("mark")).toHaveLength(0);
+    // The keys scroll the text again.
+    expect(document.activeElement).toBe(
+      view.container.querySelector("[data-slot=page-body]"),
+    );
   });
 
   it("returns to the only match after the page has left it", async () => {
@@ -203,6 +207,16 @@ describe("MeetingReader find", () => {
     expect(scrollTo).toHaveBeenCalledTimes(1);
     press("KeyG");
     expect(scrollTo).toHaveBeenCalledTimes(2);
+
+    // In view, but an older scroll may still be carrying it away.
+    body.scrollTop = 700;
+    document.querySelector("mark")!.getBoundingClientRect = () =>
+      ({ top: 100 }) as DOMRect;
+    press("KeyG");
+    expect(scrollTo).toHaveBeenLastCalledWith({
+      top: 700,
+      behavior: "instant",
+    });
   });
 
   it("leaves Enter to the input method while a word is being composed", async () => {

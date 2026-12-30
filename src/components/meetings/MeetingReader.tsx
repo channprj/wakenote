@@ -122,7 +122,7 @@ export function MeetingReader({
     setPaused(false);
   };
 
-  const find = useFind(lines, () => {
+  const find = useFind(lines, body, () => {
     // Reading a match and following the playback cannot both hold the page.
     setFollowing(false);
     reveal("[data-current-match]");

@@ -837,7 +837,9 @@ describe("finding text", () => {
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("search")).toBeNull();
     expect(highlights.size).toBe(0);
-    expect(screen.getByRole("article")).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByRole("article").closest("[data-slot=page-body]"),
+    );
 
     // The menu offers it too, and leaving takes the marks along.
     await openMenu();

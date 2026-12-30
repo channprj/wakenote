@@ -14,7 +14,11 @@ export function scrollToRead(scroller: HTMLElement, target: Element | Range) {
   const top =
     target.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
   const height = scroller.clientHeight;
-  if (top >= 24 && top <= height * 0.6) return;
+  if (top >= 24 && top <= height * 0.6) {
+    // It may be on its way out with a scroll that has only begun.
+    scroller.scrollTo?.({ top: scroller.scrollTop, behavior: "instant" });
+    return;
+  }
   const reducedMotion = window.matchMedia?.(
     "(prefers-reduced-motion: reduce)",
   ).matches;
