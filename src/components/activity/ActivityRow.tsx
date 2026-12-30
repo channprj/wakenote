@@ -15,7 +15,7 @@ import {
   Trash2Icon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { memo } from "react";
+import { type MouseEvent, memo } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -272,6 +272,12 @@ function LineText({
   );
 }
 
+/** These clicks remove their row, so the second click of a double click would
+ *  land on the recording that takes its place. */
+const once = (action: () => void) => (event: MouseEvent) => {
+  if (event.detail < 2) action();
+};
+
 const isActive = (job: QueueJob) =>
   job.status === "running" || job.status === "pending";
 
@@ -313,7 +319,7 @@ function RowControls({
           size="sm"
           variant="ghost"
           aria-label={`Skip ${file}`}
-          onClick={() => actions.skip(job.id)}
+          onClick={once(() => actions.skip(job.id))}
         >
           Skip
         </Button>
@@ -335,7 +341,7 @@ function RowControls({
           size="sm"
           variant="outline"
           aria-label={`Retry ${file}`}
-          onClick={() => actions.retry(job.id)}
+          onClick={once(() => actions.retry(job.id))}
         >
           Retry
         </Button>

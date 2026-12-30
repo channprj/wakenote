@@ -251,6 +251,29 @@ describe("what Activity shows first", () => {
     expect(onSkip).toHaveBeenCalledExactlyOnceWith(1);
   });
 
+  it.each(["Retry", "Skip"] as const)(
+    "leaves the next recording alone when %s is double-clicked",
+    (action) => {
+      const limited = (id: number) =>
+        job(id, "failed", {
+          issue: {
+            severity: "error",
+            code: "rate_limit",
+            message: "x",
+            occurred_at: null,
+          },
+        });
+      const { update, ...handlers } = mount([limited(1)]);
+      // The row leaves on the first click, so the next one is under the pointer.
+      handlers[`on${action}`].mockImplementation(() => update([limited(2)]));
+      fireEvent.click(button(`${action} ${file(1)}`), { detail: 1 });
+      fireEvent.click(button(`${action} ${file(2)}`), { detail: 2 });
+      expect(handlers[`on${action}`]).toHaveBeenCalledExactlyOnceWith(1);
+      fireEvent.click(button(`${action} ${file(2)}`), { detail: 1 });
+      expect(handlers[`on${action}`]).toHaveBeenLastCalledWith(2);
+    },
+  );
+
   const failedWith = (
     code: "authentication" | "model",
     patch: Partial<QueueJob> = {},
