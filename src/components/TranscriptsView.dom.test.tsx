@@ -807,6 +807,20 @@ describe("selecting", () => {
     expect(checked()).toEqual([true, false, true]);
   });
 
+  it("leaves the row alone when a press on its margin or a button ends on the text", () => {
+    render(<TranscriptsView {...viewProps({ [DAY]: threeEntries })} />);
+    // The browser sends such a click to the row, which holds both.
+    const slideOntoText = (from: Element) => {
+      fireEvent.pointerDown(from, { button: 0 });
+      fireEvent.pointerUp(window);
+      fireEvent.click(row("noon notes"), { detail: 1 });
+    };
+    slideOntoText(row("noon notes").querySelector("time") as HTMLElement);
+    expect(checked()).toEqual([false, true, false]);
+    slideOntoText(screen.getByRole("button", { name: "Copy text from 12:00" }));
+    expect(checked()).toEqual([false, true, false]);
+  });
+
   it("selects with the mouse and with the keyboard, and Escape clears", async () => {
     const user = userEvent.setup();
     render(<TranscriptsView {...viewProps({ [DAY]: threeEntries })} />);

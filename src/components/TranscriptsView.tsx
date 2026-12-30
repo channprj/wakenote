@@ -251,6 +251,8 @@ export function TranscriptsView({
   /** The row of the match gets the keyboard once it is in view. */
   const landing = useRef(initialFind !== undefined);
   const textWasSelected = useRef(false);
+  /** The press began on a control of the row, wherever it ends. */
+  const pressedControl = useRef(false);
   /** The row that the last click turned over. */
   const clickedPath = useRef<string | null>(null);
   const correctWord = useContext(CorrectWordContext);
@@ -482,8 +484,9 @@ export function TranscriptsView({
   const selectClickedRow = (event: MouseEvent) => {
     const target = event.target as Element;
     const row = target.closest<HTMLElement>("[data-path]");
-    // The margin selects on the press already.
-    if (!row?.dataset.path || target.closest("button, a, [data-control]"))
+    // A press on a button or in the margin has done its work already, also when
+    // it ends on the text.
+    if (!row?.dataset.path || pressedControl.current || isControl(target))
       return;
     const { path } = row.dataset;
     // Dragging over words selects them, and a click lets go of them. A double
@@ -989,6 +992,7 @@ export function TranscriptsView({
                   const row = (event.target as Element).closest("[data-path]");
                   textWasSelected.current =
                     row !== null && hasSelectedText(row);
+                  pressedControl.current = isControl(event.target as Element);
                 }}
                 onMouseDown={(event) => {
                   // It extends the selected rows, not the selected words.
@@ -1095,6 +1099,10 @@ function focusRowOf(mark: Element | null | undefined) {
 }
 
 const pathOf = (entry: RecentTranscript) => entry.transcript_path;
+
+function isControl(target: Element): boolean {
+  return target.closest("button, a, [data-control]") !== null;
+}
 
 /** Text is selected, at least partly inside `node` when one is given. */
 function hasSelectedText(node?: Element): boolean {
