@@ -61,10 +61,10 @@ const CONFIDENT_UNLISTED_LANGUAGE: f32 = 0.7;
 /// recognizer of the wrong language mostly hears nothing in them, so a second one
 /// may be tried.
 const GUESSED_LANGUAGE: f32 = 0.1;
-/// How likely the second language must be, compared to the first. Among 178 Korean
-/// words cut from FLEURS, trying it raised the right ones from 54 to 99. Among 218
-/// English ones it left 89 and gave 5 a wrong word instead of none; with no such
-/// limit it was 104 and 27.
+/// How likely the second language must be, compared to the first. On single Korean
+/// words cut from FLEURS, trying it raised the right ones from half to 94% of those
+/// that Korean recognition gets. Up to 10 of 218 English ones got a wrong word
+/// instead of none; without this limit it was 27.
 const PLAUSIBLE_SECOND_LANGUAGE: f32 = 0.3;
 /// The speech the detector listens to.
 const DETECTED_SAMPLES: usize = 30 * tinyasr::SAMPLE_RATE as usize;
