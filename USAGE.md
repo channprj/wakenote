@@ -29,7 +29,7 @@ The rest of this section covers building from source.
 - The stable Rust toolchain; the crate uses Rust edition 2024.
 - Xcode Command Line Tools for Tauri builds and the native `/usr/bin/afconvert` M4A encoder.
 - CMake for compiling the bundled Whisper runtime (`brew install cmake` on macOS).
-- A network connection for the first app build. `pnpm native:preflight`, which `pnpm tauri dev` and app builds run, downloads the Tiny ASR model files that go into the app (about 242 MB), checks their SHA-256, and caches them in `~/.cache/wakenote/tinyasr`.
+- A network connection for the first app build. `pnpm native:preflight`, which `pnpm tauri dev` and app builds run, downloads the Tiny ASR model files that go into the app (about 282 MB), checks their SHA-256, and caches them in `~/.cache/wakenote/tinyasr`.
 - `ffmpeg` when recording MP3 or processing imported media that needs conversion. WakeNote checks common Homebrew and `~/.local/bin` locations before `PATH`.
 - Microphone permission for live microphone capture.
 - Screen Recording permission when system-audio capture is enabled.
@@ -401,7 +401,7 @@ The model picker filters by context. A model that is valid for a saved file is n
 | Soniox · Real-time V6 | `stt-rt-v6` | Realtime, Dictation | Soniox key; streaming required |
 | OpenAI-compatible speech server | the model name you enter | File, Dictation, Meeting | Base URL and model in Integrations |
 
-Tiny ASR ships inside the app: there is nothing to download, it works offline, and the audio stays on your Mac. It is the default model for recordings, and Dictation and Meetings follow that choice until you give them a model of their own. It transcribes Korean, English, Japanese, Chinese, Spanish, French, and German. Each recording is recognized in one language. With automatic detection, the first 30 seconds of speech decide which one, and when the detector is unsure, it chooses among the **Transcription language hints**. For a word too short to tell, it tries the two likeliest of them. Tiny ASR can be the **Auto-type model**, and it writes the live text while someone speaks when the model in use cannot.
+Tiny ASR ships inside the app: there is nothing to download, it works offline, and the audio stays on your Mac. It is the default model for recordings, and Dictation and Meetings follow that choice until you give them a model of their own. It transcribes Korean, English, Japanese, Chinese, Spanish, Vietnamese, French, and German. Each recording is recognized in one language. With automatic detection, the first 30 seconds of speech decide which one, and when the detector is unsure, it chooses among the **Transcription language hints**. For a word too short to tell, it tries the two likeliest of them. Tiny ASR can be the **Auto-type model**, and it writes the live text while someone speaks when the model in use cannot.
 
 On an Apple silicon Mac, Tiny ASR had a 5.4% character error rate (13.7% word error rate) on Korean FLEURS test clips and an 8.3% word error rate on English ones, and transcribed an hour of speech in under a minute.
 

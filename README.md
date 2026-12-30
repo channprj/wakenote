@@ -184,7 +184,7 @@ pnpm install
 pnpm tauri dev
 ```
 
-처음 빌드할 때는 앱에 넣을 Tiny ASR 모델 파일(약 242 MB)을 내려받아 `~/.cache/wakenote/tinyasr`에 보관합니다.
+처음 빌드할 때는 앱에 넣을 Tiny ASR 모델 파일(약 282 MB)을 내려받아 `~/.cache/wakenote/tinyasr`에 보관합니다.
 
 macOS 권한, 모델별 추가 준비, 앱 설치와 DMG 만들기는 [사용법](USAGE.md#installation)에 있습니다.
 
