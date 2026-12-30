@@ -632,6 +632,12 @@ export function TranscriptsView({
     setViewWeekStart(null);
   };
 
+  const showToday = () => {
+    chooseDay(todayDay);
+    // The button leaves with the other day. The keyboard goes on in the list.
+    bodyRef.current?.focus({ preventScroll: true });
+  };
+
   /** Shows the first match of another day, whatever this day was filtered by. */
   const openFoundDay = (next: string) => {
     chooseDay(next);
@@ -681,7 +687,7 @@ export function TranscriptsView({
         onShowList={() => setMode("visible")}
         onShowHidden={() => setMode("hidden")}
         onShowAllSources={() => setChosenSource(ALL_SOURCES)}
-        onShowToday={() => chooseDay(todayDay)}
+        onShowToday={showToday}
         onOpenCapture={onOpenCapture}
       />
     );
@@ -704,6 +710,11 @@ export function TranscriptsView({
         }
         actions={
           <>
+            {day === todayDay && weekStart === weekStartFor(todayDay) ? null : (
+              <Button type="button" variant="outline" onClick={showToday}>
+                Today
+              </Button>
+            )}
             <HiddenToggle
               mode={mode}
               hiddenCount={hiddenCount}

@@ -172,6 +172,31 @@ describe("reading a day", () => {
     expect(shownTexts()).toEqual(["evening notes"]);
   });
 
+  it("leads back to today from another day or another week", async () => {
+    const user = userEvent.setup();
+    const props = viewProps({ [DAY]: [morning], "2026-05-06": [transcript()] });
+    render(<TranscriptsView {...props} />);
+    const today = () => screen.queryByRole("button", { name: "Today" });
+    const thisDay = () =>
+      screen.getByRole("button", { name: `Go to ${DAY} transcripts` });
+    expect(today()).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Previous week" }));
+    expect(screen.getByText("morning notes")).toBeTruthy();
+    await user.click(today()!);
+    expect(thisDay().getAttribute("aria-current")).toBe("page");
+    expect(today()).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Previous week" }));
+    await user.click(
+      screen.getByRole("button", { name: "Go to 2026-05-06 transcripts" }),
+    );
+    expect(screen.queryByText("morning notes")).toBeNull();
+    await user.click(today()!);
+    expect(screen.getByText("morning notes")).toBeTruthy();
+    expect(document.activeElement).toBe(pageBody());
+  });
+
   it("pages long days and starts over when the page size changes", async () => {
     const user = userEvent.setup();
     const entries = Array.from({ length: 51 }, (_, index) =>
