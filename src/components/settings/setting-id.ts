@@ -14,6 +14,7 @@ const REVEAL_MS = 260;
 /** The row's own control, before a help or link button in its label. */
 const CONTROL =
   "input, textarea, [role=slider], [role=switch], [role=combobox], [role=radio]";
+const CURRENT_CHOICE = "[role=radio][aria-checked=true]";
 
 /**
  * Scrolls to a setting and flashes it. `fallback` names the setting that decides
@@ -33,13 +34,19 @@ export function revealSetting(
   row.dispatchEvent(new CustomEvent(SETTING_REVEAL_EVENT, { bubbles: true }));
   const timer = window.setTimeout(
     () => {
-      row.scrollIntoView?.({ block: "center" });
+      const page = row.closest('[data-slot="page-body"]');
+      const fits =
+        row.offsetHeight <= (page?.clientHeight ?? window.innerHeight);
+      row.scrollIntoView?.({ block: fits ? "center" : "start" });
       row.dataset.flash = "true";
       row.addEventListener("animationend", () => delete row.dataset.flash, {
         once: true,
       });
       const control =
-        row.querySelector<HTMLElement>(CONTROL) ?? row.querySelector("button");
+        row.querySelector<HTMLElement>(CURRENT_CHOICE) ??
+        row.querySelector<HTMLElement>(CONTROL) ??
+        row.querySelector("button");
+      if (!fits) control?.scrollIntoView?.({ block: "nearest" });
       control?.focus({ preventScroll: true });
       if (!row.contains(document.activeElement)) {
         // A control that is off or missing cannot take the focus.

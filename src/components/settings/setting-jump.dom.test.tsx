@@ -55,6 +55,33 @@ describe("jumping to a setting", () => {
     expect(document.activeElement?.tagName).toBe("INPUT");
   });
 
+  it("starts at the top of a setting taller than the page and shows its current value", () => {
+    vi.useFakeTimers();
+    const { container } = render(
+      <div data-setting="output-mode">
+        <button type="button" role="radio" aria-checked="false">
+          As spoken
+        </button>
+        <button type="button" role="radio" aria-checked="true">
+          Robot
+        </button>
+      </div>,
+    );
+    const row = container.querySelector<HTMLElement>("[data-setting]")!;
+    const current = screen.getByRole("radio", { name: "Robot" });
+    Object.defineProperty(row, "offsetHeight", {
+      value: window.innerHeight + 1,
+    });
+    row.scrollIntoView = vi.fn();
+    current.scrollIntoView = vi.fn();
+    revealSetting(container, "Output mode");
+    act(() => void vi.runAllTimers());
+
+    expect(row.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    expect(current.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    expect(document.activeElement).toBe(current);
+  });
+
   it("focuses the row when its control is turned off", () => {
     vi.useFakeTimers();
     const { container } = render(

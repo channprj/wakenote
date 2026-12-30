@@ -115,7 +115,7 @@ export function OutputModeSettings({
     >
       <div
         data-setting={settingId("Output mode")}
-        className="py-2 data-[flash=true]:animate-flash"
+        className="scroll-mt-24 py-2 data-[flash=true]:animate-flash"
       >
         <p className="grid grid-cols-[1rem_1fr] gap-x-3 px-4 pb-2 text-sm text-muted-foreground prose-text">
           <span className="col-start-2">You say: “{SPOKEN}”</span>
@@ -255,7 +255,7 @@ function ModeRow({
       >
         <span
           aria-hidden="true"
-          className="mt-0.5 grid size-4 place-items-center rounded-full border border-input transition-colors group-focus-visible:ring-3 group-focus-visible:ring-focus group-data-[state=checked]:border-primary group-data-[state=checked]:bg-primary"
+          className="mt-0.5 grid size-4 place-items-center rounded-full border border-input transition-colors group-data-[state=checked]:border-primary group-data-[state=checked]:bg-primary"
         >
           <RadioGroup.Indicator className="size-1.5 rounded-full bg-primary-foreground" />
         </span>
