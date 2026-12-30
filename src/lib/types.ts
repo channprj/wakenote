@@ -687,6 +687,8 @@ export interface MeetingRecord extends MeetingSummary {
   failed_segments?: number;
   transcription_request: MeetingTranscriptionRequest | null;
   speaker_turns: SpeakerTurn[];
+  /** The names people gave, by speaker id. */
+  speaker_names?: Record<string, string>;
   api_audio_duration_ms: number;
   api_cost_microusd: number;
   api_request_count: number;

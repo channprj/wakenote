@@ -77,6 +77,24 @@ describe("meetingReportEntries", () => {
     ]);
   });
 
+  it("sends the names of speakers who are the same throughout", () => {
+    const detail = meetingDetailOf(summary, ["a b"], {
+      speaker_turns: ["A", "B"].map((speaker_id, index) => ({
+        part_index: 0,
+        speaker_id,
+        start_ms: index * 1_000,
+        end_ms: index * 1_000 + 900,
+        text: `By ${speaker_id}.`,
+      })),
+      speaker_names: { A: "Minji" },
+    });
+    detail.transcript = "";
+    expect(meetingReportEntries(detail).map((entry) => entry.text)).toEqual([
+      "Minji: By A.",
+      "Speaker B: By B.",
+    ]);
+  });
+
   it("sends a transcript edited by hand as one text without made-up times", () => {
     const detail = meetingDetailOf(summary, ["Hello.", "Second minute."]);
     detail.transcript = "Hello, all.\nSecond minute.\n";

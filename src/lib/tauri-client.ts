@@ -2946,6 +2946,24 @@ export async function renameMeeting(
   return invoke<MeetingSummary>("rename_meeting", { id, title });
 }
 
+/** Names a speaker of a finished meeting. A blank `name` removes the name. */
+export async function nameMeetingSpeaker(
+  id: string,
+  speakerId: string,
+  name: string,
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    const detail = await meetingDetail(id);
+    const { [speakerId]: _old, ...names } = detail.record.speaker_names ?? {};
+    const next = name.trim().replace(/\s+/g, " ").slice(0, 60);
+    if (next) names[speakerId] = next;
+    const record = { ...detail.record, speaker_names: names };
+    browserMeetingDetails.set(id, { ...detail, record });
+    return;
+  }
+  await invoke("name_meeting_speaker", { id, speakerId, name });
+}
+
 /** Moves whole meetings to the Trash. One that has to stay says why. */
 export async function trashMeetings(
   ids: readonly string[],
@@ -3002,6 +3020,7 @@ export async function startMeetingTranscription(
         transcription_request: request,
         segments: [],
         speaker_turns: [],
+        speaker_names: {},
         api_audio_duration_ms: 0,
         api_cost_microusd: 0,
         api_request_count: 0,

@@ -103,6 +103,24 @@ describe("meetingTranscriptBlocks", () => {
     ]);
   });
 
+  it("shows the given name of a speaker, also when two have the same", () => {
+    const named = meetingTranscriptBlocks({
+      record: {
+        segments: [part(0, "a b c")],
+        speaker_turns: ["A", "B", "C"].map((id, at) => turn(0, at, id, id)),
+        speaker_names: { A: "Minji", B: "Minji" },
+        status: "completed",
+      } as unknown as MeetingRecord,
+      transcript: "",
+    });
+    expect(named.map(({ speaker, name }) => [speaker, name])).toEqual([
+      ["A", "Minji"],
+      ["B", "Minji"],
+      ["C", "Speaker C"],
+    ]);
+    expect(transcriptText(named)).toBe("Minji: A\n\nMinji: B\n\nSpeaker C: C");
+  });
+
   it("knows when each line ends", () => {
     const ends = blocks(
       [part(0, "a"), part(1, "nobody")],

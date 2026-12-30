@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AudioPlayerProps } from "@/components/audio/AudioPlayer";
 import { CorrectWordContext } from "@/components/dictionary/CorrectWord";
 import { mockModels } from "@/lib/app-state";
-import type { MeetingSummary } from "@/lib/types";
+import type { MeetingRecord, MeetingSummary } from "@/lib/types";
 
 const player = vi.hoisted(() => ({
   current: null as AudioPlayerProps | null,
@@ -72,6 +72,7 @@ function props(
     onRename: vi.fn(),
     onTrash: vi.fn(),
     onSetHidden: vi.fn(),
+    onNameSpeaker: vi.fn(async () => {}),
   };
 }
 
@@ -487,6 +488,129 @@ describe("MeetingReader leaving", () => {
 
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(reader.onBack).toHaveBeenCalledOnce();
+  });
+});
+
+describe("MeetingReader speakers", () => {
+  /** One turn of each speaker, all in one part unless `parts` says otherwise. */
+  function spoken(
+    speakers: string[],
+    {
+      parts = speakers.map(() => 0),
+      ...record
+    }: { parts?: number[] } & Partial<MeetingRecord> = {},
+    summary: Partial<MeetingSummary> = {},
+  ) {
+    const reader = props(summary, ["One.", "Two."], {
+      ...record,
+      speaker_turns: speakers.map((speaker_id, index) => ({
+        speaker_id,
+        part_index: parts[index],
+        start_ms: index * 1_000,
+        end_ms: index * 1_000 + 900,
+        text: `Turn ${index}.`,
+      })),
+    });
+    reader.detail.transcript = "";
+    return reader;
+  }
+  const names = () => screen.queryAllByRole("button", { name: /^Speaker/ });
+  const restarts = () => screen.queryByText(/^Speaker letters start over/);
+
+  it("offers names only while a letter is one person", () => {
+    const view = render(<MeetingReader {...spoken(["A", "B", "A"])} />);
+    expect(names()).toHaveLength(3);
+    expect(screen.getByText(/^Click a speaker/)).toBeTruthy();
+    expect(restarts()).toBeNull();
+
+    view.rerender(<MeetingReader {...spoken(["A", "A"], { parts: [0, 1] })} />);
+    expect(names()).toHaveLength(0);
+    expect(screen.getAllByText("Speaker A")).toHaveLength(2);
+    expect(restarts()).toBeTruthy();
+    expect(screen.queryByText(/^Click a speaker/)).toBeNull();
+
+    // The next part can give the same letter to someone else.
+    view.rerender(
+      <MeetingReader {...spoken(["A"], {}, { status: "processing" })} />,
+    );
+    expect(names()).toHaveLength(0);
+  });
+
+  it("names a speaker everywhere from the keyboard", async () => {
+    const reader = spoken(["A", "B", "A"]);
+    const view = render(<MeetingReader {...reader} />);
+    names()[2].focus();
+    await userEvent.keyboard("{Enter}");
+    const field = await screen.findByRole<HTMLInputElement>("textbox", {
+      name: "Name",
+    });
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe("Speaker A");
+    expect(screen.getByText("Changes 2 passages")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Reset/ })).toBeNull();
+
+    // The old name is selected, so typing replaces it.
+    await userEvent.keyboard("  Minji {Enter}");
+    expect(reader.onNameSpeaker).toHaveBeenCalledExactlyOnceWith("A", "Minji");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(names()[2]);
+
+    reader.detail = {
+      ...reader.detail,
+      record: { ...reader.detail.record, speaker_names: { A: "Minji" } },
+    };
+    view.rerender(<MeetingReader {...reader} />);
+    expect(screen.getAllByRole("button", { name: "Minji" })).toHaveLength(2);
+    // The text below must not move up under the reader.
+    expect(screen.getByText(/^Click a speaker/)).toBeTruthy();
+
+    await userEvent.click(screen.getAllByRole("button", { name: "Minji" })[0]);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Reset to Speaker A" }),
+    );
+    expect(reader.onNameSpeaker).toHaveBeenLastCalledWith("A", "");
+  });
+
+  it("closes with Escape and changes nothing without a new name", async () => {
+    const reader = spoken(["A"]);
+    render(<MeetingReader {...reader} />);
+    await userEvent.click(names()[0]);
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("Minji{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(names()[0]);
+    expect(reader.onBack).not.toHaveBeenCalled();
+
+    await userEvent.click(names()[0]);
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(reader.onNameSpeaker).not.toHaveBeenCalled();
+  });
+
+  it("keeps the typed name when it could not be saved", async () => {
+    const reader = spoken(["A"]);
+    reader.onNameSpeaker = vi.fn().mockRejectedValue("The disk is full.");
+    render(<MeetingReader {...reader} />);
+    await userEvent.click(names()[0]);
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("Minji{Enter}");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The disk is full.",
+    );
+    expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("Minji");
+  });
+
+  it("stops following the playback while a name is typed", async () => {
+    render(<MeetingReader {...spoken(["A", "B"])} />);
+    act(() => player.current?.onPausedChange(false));
+    playAt(0.5);
+    await userEvent.click(names()[0]);
+    await screen.findByRole("dialog");
+    scrollTo.mockClear();
+    playAt(1.5);
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(player.current?.paused).toBe(false);
   });
 });
 

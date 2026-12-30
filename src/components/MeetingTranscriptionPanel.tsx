@@ -20,6 +20,7 @@ import {
   cancelMeeting,
   importMeetingRecording,
   meetingDetail,
+  nameMeetingSpeaker,
   openTranscriptFolder,
   renameMeeting,
   resumeMeeting,
@@ -375,6 +376,11 @@ export function MeetingTranscriptionPanel({
     await Promise.all([refresh(), reload(id)]);
   };
 
+  const nameSpeaker = async (id: string, speaker: string, name: string) => {
+    await nameMeetingSpeaker(id, speaker, name);
+    await reload(id);
+  };
+
   const [trashing, setTrashing] = useState<TrashedMeeting[] | null>(null);
   /** The rows that can take the keyboard after a dialog, the best one first. */
   const nearby = useRef<string[]>([]);
@@ -474,6 +480,9 @@ export function MeetingTranscriptionPanel({
           onSetHidden={(hidden) => void setHidden([detail.record.id], hidden)}
           onRename={() => setRenaming(detail.record)}
           onTrash={() => setTrashing([detail.record])}
+          onNameSpeaker={(speaker, name) =>
+            nameSpeaker(detail.record.id, speaker, name)
+          }
         />
       ) : (
         <MeetingList

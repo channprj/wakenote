@@ -2,16 +2,23 @@ import { PauseIcon, PlayIcon } from "lucide-react";
 import { memo, type MouseEvent, useMemo } from "react";
 import {
   playbackStart,
-  speakerName,
   type TranscriptBlock,
   type TranscriptLine,
   type TranscriptMatch,
 } from "@/lib/meeting-transcript";
 import { formatClock } from "@/lib/meeting-progress";
 import { cn } from "@/lib/utils";
+import { SpeakerNameButton, type SpeakerNaming } from "./SpeakerName";
 
 /** Accent presets that tint speaker names, in order of first appearance. */
 const SPEAKER_TINTS = ["blue", "orange", "violet", "teal", "pink"];
+
+/**
+ * The accent hue, pulled toward the text color until it reads well in both
+ * themes.
+ */
+const SPEAKER =
+  "text-sm leading-[26px] font-semibold text-[color-mix(in_oklab,oklch(0.68_var(--accent-chroma)_var(--accent-hue)),var(--foreground)_35%)]";
 
 /**
  * The transcript as reading text. Everything with a time can be played: the
@@ -26,6 +33,7 @@ export function TranscriptDocument({
   playingLine,
   paused,
   live,
+  naming,
   onPlayFrom,
   onTogglePlay,
 }: {
@@ -37,6 +45,8 @@ export function TranscriptDocument({
   paused: boolean;
   /** More text is still being added. */
   live: boolean;
+  /** Null while speakers cannot be named. */
+  naming: SpeakerNaming | null;
   /** `line` was clicked in its text, so it is in view already. */
   onPlayFrom: (ms: number, line?: TranscriptLine) => void;
   onTogglePlay: () => void;
@@ -100,6 +110,7 @@ export function TranscriptDocument({
           <Block
             key={block.key}
             block={block}
+            naming={naming}
             tint={block.speaker ? tints.get(block.speaker) : undefined}
             matches={matchesByBlock.get(block.key)}
             currentMatch={within(currentMatch?.line) ? currentMatch : undefined}
@@ -125,6 +136,7 @@ function clickedOffset(
 
 const Block = memo(function Block({
   block,
+  naming,
   tint,
   matches,
   currentMatch,
@@ -132,6 +144,7 @@ const Block = memo(function Block({
   paused,
 }: {
   block: TranscriptBlock;
+  naming: SpeakerNaming | null;
   tint: string | undefined;
   matches: readonly TranscriptMatch[] | undefined;
   currentMatch: TranscriptMatch | undefined;
@@ -178,15 +191,20 @@ const Block = memo(function Block({
         </button>
       )}
       <div className="max-w-[68ch] min-w-0 text-md">
-        {block.speaker ? (
-          <p
-            data-accent={tint}
-            // The accent hue, pulled toward the text color until it reads well
-            // in both themes.
-            className="text-sm leading-[26px] font-semibold text-[color-mix(in_oklab,oklch(0.68_var(--accent-chroma)_var(--accent-hue)),var(--foreground)_35%)]"
-          >
-            {speakerName(block.speaker)}
-          </p>
+        {block.speaker && block.name ? (
+          naming ? (
+            <SpeakerNameButton
+              speaker={block.speaker}
+              name={block.name}
+              naming={naming}
+              data-accent={tint}
+              className={SPEAKER}
+            />
+          ) : (
+            <p data-accent={tint} className={SPEAKER}>
+              {block.name}
+            </p>
+          )
         ) : null}
         <p className="whitespace-pre-line prose-text">
           {block.lines.map((line, index) => (

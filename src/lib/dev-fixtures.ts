@@ -812,6 +812,17 @@ function fixtureMeetings(now: Date): MeetingDetail[] {
       parts: fixtureSpeakerParts,
     }),
     fixtureMeeting(now, {
+      id: "fixture-meeting-named",
+      title: "Pilot call with the Busan team",
+      daysAgo: 1,
+      hour: 9,
+      status: "completed",
+      durationMs: fixturePilotTurns.length * 32_000,
+      model: "soniox-async-v5",
+      language: "en",
+      parts: [fixturePilotTurns],
+    }),
+    fixtureMeeting(now, {
       id: "fixture-meeting-failed",
       title: "Release readiness retrospective",
       daysAgo: 2,
@@ -910,6 +921,49 @@ const fixtureSpeakerParts: Array<Array<[string, string]>> = [
       "Sounds good. I will bring two long recordings with several speakers.",
     ],
   ],
+];
+
+/** One part, so each letter is the same person throughout. */
+const fixturePilotTurns: Array<[string, string]> = [
+  [
+    "A",
+    "Thanks for joining. I would like to leave this call with a start date for the pilot and one person who answers questions.",
+  ],
+  [
+    "A",
+    "We have used it in our own team for three weeks, so most of the rough edges are known.",
+  ],
+  [
+    "B",
+    "On our side eight people want to try it. Two of them record in a room with one microphone on the table, and that worries me the most.",
+  ],
+  [
+    "A",
+    "That is a fair worry. Could you send us one recording from that room before we start?",
+  ],
+  ["C", "I can do that. 내일 오전 회의를 녹음해서 바로 보내 드릴게요."],
+  [
+    "C",
+    "녹음 파일은 회사 밖으로 나가면 안 되니까, 인터넷 없이 받아쓰는 설정으로 확인해 주세요.",
+  ],
+  [
+    "B",
+    "Then let us say the pilot starts on Monday the eleventh and runs for two weeks. We decide after that.",
+  ],
+  ["A", "Agreed. Monday the eleventh, two weeks, eight people."],
+  [
+    "B",
+    "I will be the one who collects the questions. Please do not let people write to you directly, or we lose track.",
+  ],
+  [
+    "C",
+    "One open point: who pays for the cloud model if somebody turns it on?",
+  ],
+  [
+    "A",
+    "I do not know yet. Until I have an answer, we leave it off for everybody.",
+  ],
+  ["A", "I will write this down and send it to you today."],
 ];
 
 const fixturePlanningNotes = [

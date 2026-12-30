@@ -79,6 +79,7 @@ import { FindBar } from "./FindBar";
 import { MeetingReportContext, MeetingReportItems } from "./MeetingReportMenu";
 import { useNow } from "./MeetingRow";
 import { focusPassage, passageInView } from "./passage";
+import type { SpeakerNaming } from "./SpeakerName";
 import { TranscriptDocument } from "./TranscriptDocument";
 import { useFind } from "./use-find";
 import { useFollowPlayback } from "./use-follow-playback";
@@ -104,6 +105,8 @@ export interface MeetingReaderProps {
   onSetHidden: (hidden: boolean) => void;
   onRename: () => void;
   onTrash: () => void;
+  /** An empty name brings the letter of the speaker back. */
+  onNameSpeaker: (speaker: string, name: string) => Promise<void>;
 }
 
 /** How far each recording was played, kept while the app is open. */
@@ -126,6 +129,7 @@ export function MeetingReader({
   onSetHidden,
   onRename,
   onTrash,
+  onNameSpeaker,
 }: MeetingReaderProps) {
   const { record, transcript } = detail;
   const active = isMeetingActive(record.status);
@@ -134,7 +138,16 @@ export function MeetingReader({
     [record, transcript],
   );
   const lines = useMemo(() => blocks.flatMap((block) => block.lines), [blocks]);
-  const speakers = blocks.some((block) => block.speaker);
+  const lettersRestart = blocks.some((block) => block.lettersRestart);
+  // Going on with a transcription can give the same letter to someone else.
+  const canName =
+    record.status === "completed" &&
+    !lettersRestart &&
+    blocks.some((block) => block.speaker);
+  // It stays after the first name, so that the text does not move.
+  const [namingHint] = useState(
+    () => Object.keys(record.speaker_names ?? {}).length === 0,
+  );
   const reports = useContext(MeetingReportContext);
   const correctWord = useContext(CorrectWordContext);
   const { copy } = useCopy();
@@ -190,6 +203,22 @@ export function MeetingReader({
   };
   const togglePlay = () => setPaused((current) => !current);
   usePlayKey(togglePlay);
+
+  const nameSpeaker = useRef(onNameSpeaker);
+  nameSpeaker.current = onNameSpeaker;
+  const naming = useMemo<SpeakerNaming | null>(() => {
+    if (!canName) return null;
+    const passages = new Map<string, number>();
+    for (const { speaker } of blocks) {
+      if (speaker) passages.set(speaker, (passages.get(speaker) ?? 0) + 1);
+    }
+    return {
+      passages,
+      // The page must not leave with the playback while a name is typed.
+      onOpen: () => setFollowing(false),
+      onName: (speaker, name) => nameSpeaker.current(speaker, name),
+    };
+  }, [blocks, canName, setFollowing]);
 
   const find = useFind(
     lines,
@@ -456,10 +485,14 @@ export function MeetingReader({
             />
           ) : null}
         </div>
-        {speakers ? (
+        {lettersRestart ? (
           <p className="mt-4 text-xs text-muted-foreground">
             Speaker letters start over after each divider, so the same letter
             further down can be someone else.
+          </p>
+        ) : canName && namingHint ? (
+          <p className="mt-4 text-xs text-muted-foreground">
+            Click a speaker to give them a name.
           </p>
         ) : null}
       </div>
@@ -472,6 +505,7 @@ export function MeetingReader({
           playingLine={playingLine}
           paused={paused}
           live={active}
+          naming={naming}
           onPlayFrom={playFrom}
           onTogglePlay={togglePlay}
         />

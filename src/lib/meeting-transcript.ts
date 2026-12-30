@@ -16,6 +16,8 @@ export interface TranscriptLine {
 export interface TranscriptBlock {
   key: string;
   speaker: string | null;
+  /** What the speaker is called: the given name, or one made of the id. */
+  name: string | null;
   /** Number of the part it belongs to. Null when only plain text was saved. */
   part: number | null;
   /** From here on, the same speaker letter can be someone else. */
@@ -58,6 +60,7 @@ export function meetingTranscriptBlocks({
       blocks.push({
         key: `${part.index}`,
         speaker: null,
+        name: null,
         part: part.index + 1,
         lettersRestart: false,
         lines: [line(text, part)],
@@ -73,6 +76,9 @@ export function meetingTranscriptBlocks({
         block = {
           key: `${part.index}-${position}`,
           speaker: turn.speaker_id,
+          name:
+            record.speaker_names?.[turn.speaker_id] ??
+            speakerName(turn.speaker_id),
           part: part.index + 1,
           lettersRestart: false,
           lines: [],
@@ -109,6 +115,7 @@ export function meetingTranscriptBlocks({
         .map((text, position) => ({
           key: `plain-${position}`,
           speaker: null,
+          name: null,
           part: null,
           lettersRestart: false,
           lines: [line(text)],
@@ -129,12 +136,12 @@ export function transcriptText(
   { times = false } = {},
 ): string {
   return blocks
-    .map(({ speaker, lettersRestart, lines }) => {
+    .map(({ name, lettersRestart, lines }) => {
       const [{ startMs }] = lines;
       return [
         lettersRestart ? "---\n\n" : "",
         times && startMs !== null ? `[${formatClock(startMs)}] ` : "",
-        speaker ? `${speakerName(speaker)}: ` : "",
+        name ? `${name}: ` : "",
         lines.map((line) => line.text).join(" "),
       ].join("");
     })
