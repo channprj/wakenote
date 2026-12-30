@@ -27,6 +27,7 @@ import { useFindShortcut } from "@/hooks/use-find-shortcut";
 import { isComposingKey } from "@/lib/composition";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/navigation";
 import {
+  isSettingsSection,
   searchSettings,
   settingsSectionLabel,
   type SettingsSearchEntry,
@@ -152,7 +153,9 @@ export function SettingsSidebar({
               >
                 <span className="block text-sm font-medium">{entry.label}</span>
                 <span className="block text-xs text-muted-foreground">
-                  {settingsSectionLabel(entry.section)}
+                  {isSettingsSection(entry)
+                    ? "Section"
+                    : settingsSectionLabel(entry.section)}
                 </span>
               </Command.Item>
             ))}

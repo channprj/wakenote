@@ -73,6 +73,7 @@ function Harness({
   onOpenTranscript = () => {},
   onZoomIn = () => {},
   onOpenMeeting = () => {},
+  onOpenSettings = () => {},
 }: {
   onNavigate: (route: string) => void;
   run: () => void;
@@ -80,6 +81,7 @@ function Harness({
   onOpenTranscript?: (entry: RecentTranscript, query: string) => void;
   onZoomIn?: () => void;
   onOpenMeeting?: (id: string | null, words: string) => void;
+  onOpenSettings?: (section: string, label?: string, fallback?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   useAppShortcuts({
@@ -116,7 +118,7 @@ function Harness({
         },
       ]}
       onNavigate={onNavigate}
-      onOpenSettings={() => {}}
+      onOpenSettings={onOpenSettings}
       onOpenTranscript={onOpenTranscript}
       onOpenMeeting={onOpenMeeting}
     />
@@ -195,7 +197,7 @@ describe("CommandPalette", () => {
     await user.keyboard("{Meta>}[KeyK]{/Meta}");
     const field = screen.getByRole("combobox");
     await user.type(field, "micro");
-    expect(first().textContent).toBe("Microphone processingAudio");
+    expect(first().textContent).toBe("Primary microphoneAudio");
     expect(first().getAttribute("aria-selected")).toBe("true");
     screen.getByRole("option", { name: /Start input/ });
 
@@ -231,6 +233,42 @@ describe("CommandPalette", () => {
     await user.keyboard("{Enter}");
 
     expect(onOpenTranscript).toHaveBeenCalledWith(said, "렌더링 마무리");
+  });
+
+  it("drops words like change only when nothing that was said has them", async () => {
+    const user = userEvent.setup();
+    const onOpenSettings = vi.fn();
+    searchTranscripts.mockImplementation(async (words) =>
+      answer(
+        words === "change the model"
+          ? [transcript({ text: "We change the model on Friday" })]
+          : [],
+      ),
+    );
+    render(
+      <Harness
+        onNavigate={vi.fn()}
+        run={vi.fn()}
+        onOpenSettings={onOpenSettings}
+      />,
+    );
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.click(screen.getByRole("combobox"));
+    await user.paste("change the model");
+    const said = await screen.findByRole("option", { name: /on Friday/ });
+    expect(screen.getAllByRole("option")).toEqual([said]);
+
+    await user.clear(screen.getByRole("combobox"));
+    await user.paste("change microphone");
+    await user.keyboard("{Enter}");
+    expect(onOpenSettings).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(onOpenSettings).toHaveBeenCalledExactlyOnceWith(
+        "audio",
+        "Primary microphone",
+        undefined,
+      ),
+    );
   });
 
   it("says that nothing matches only after the transcripts were searched", async () => {

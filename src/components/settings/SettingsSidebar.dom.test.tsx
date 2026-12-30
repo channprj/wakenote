@@ -50,6 +50,27 @@ it("finds a setting from the keyboard", async () => {
   expect(screen.getByRole("option", { name: /Launch at login/ })).toBeTruthy();
 });
 
+it("opens a section that has the typed name", async () => {
+  const onSectionChange = vi.fn();
+  render(
+    <SettingsHarness
+      section="general"
+      snapshot={mockSnapshot()}
+      actions={makeActions()}
+      onSectionChange={onSectionChange}
+    />,
+  );
+  await userEvent.type(
+    screen.getByPlaceholderText("Search settings"),
+    "integrations",
+  );
+  expect(screen.getAllByRole("option")[0].textContent).toBe(
+    "IntegrationsSection",
+  );
+  await userEvent.keyboard("{Enter}");
+  expect(onSectionChange).toHaveBeenCalledExactlyOnceWith("integrations");
+});
+
 it("scrolls the page with Page Down and End instead of opening a section", async () => {
   const onSectionChange = vi.fn();
   render(

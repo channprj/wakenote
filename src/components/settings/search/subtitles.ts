@@ -3,7 +3,7 @@ import type { SettingEntry } from ".";
 export const subtitlesEntries: readonly SettingEntry[] = [
   {
     label: "Show subtitles",
-    keywords: "caption overlay 자막",
+    keywords: "caption overlay 자막 캡션 실시간 live closed",
   },
   {
     label: "Subtitle source",
@@ -15,7 +15,8 @@ export const subtitlesEntries: readonly SettingEntry[] = [
   },
   {
     label: "Subtitle font size",
-    keywords: "text 자막 글자 크기 larger bigger smaller 크게 작게",
+    keywords:
+      "text 자막 글자 크기 larger bigger smaller 크게 작게 폰트 글씨 caption",
   },
   {
     label: "Subtitle background",
@@ -47,7 +48,7 @@ export const subtitlesEntries: readonly SettingEntry[] = [
   },
   {
     label: "Subtitle border width",
-    keywords: "자막 테두리",
+    keywords: "자막 테두리 layout",
   },
   {
     label: "Subtitle corner radius",

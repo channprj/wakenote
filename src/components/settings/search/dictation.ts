@@ -3,7 +3,8 @@ import type { SettingEntry } from ".";
 export const dictationEntries: readonly SettingEntry[] = [
   {
     label: "Dictate with a shortcut",
-    keywords: "enable hotkey voice typing cancel escape 받아쓰기 단축키 취소",
+    keywords:
+      "enable hotkey voice typing cancel escape 받아쓰기 단축키 취소 음성 입력 핫키 keyboard binding fn",
   },
   {
     label: "Hold-to-dictate shortcut",
@@ -11,7 +12,7 @@ export const dictationEntries: readonly SettingEntry[] = [
   },
   {
     label: "Toggle dictation shortcut",
-    keywords: "hotkey hands free key 토글 단축키",
+    keywords: "hotkey hands free key 토글 단축키 핸즈프리",
   },
   {
     label: "Dictation language",
@@ -36,7 +37,7 @@ export const dictationEntries: readonly SettingEntry[] = [
   {
     label: "Output mode",
     keywords:
-      "writing tone rewrite edit clean up business casual custom instructions add mode ai 출력 모드 프롬프트 자동 편집 교정 문체 말투",
+      "writing tone rewrite edit clean up business casual custom instructions add mode ai 출력 모드 프롬프트 자동 편집 교정 문체 말투 존댓말 어조 비즈니스 필러 제거 나만의 사용자 지정 style formal polite filler words prompt",
   },
   {
     label: "Next mode shortcut",
@@ -48,7 +49,7 @@ export const dictationEntries: readonly SettingEntry[] = [
   },
   {
     label: "Translate dictation",
-    keywords: "translation 번역",
+    keywords: "translation 번역 받아쓰기 통역",
   },
   {
     label: "Dictation translation language",
@@ -69,11 +70,13 @@ export const dictationEntries: readonly SettingEntry[] = [
   },
   {
     label: "Cue volume",
-    keywords: "sound 효과음 음량 muted silent beep 음소거 무음",
+    keywords:
+      "sound 효과음 음량 muted silent beep 음소거 무음 알림음 소리 비프음 effects notification",
   },
   {
     label: "Bubble position",
-    keywords: "overlay 말풍선 위치",
+    keywords:
+      "overlay 말풍선 위치 버블 플로팅 오버레이 표시 floating window pill indicator",
   },
   {
     label: "Bubble background",

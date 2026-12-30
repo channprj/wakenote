@@ -4,12 +4,12 @@ export const modelsEntries: readonly SettingEntry[] = [
   {
     label: "Transcription model",
     keywords:
-      "whisper parakeet qwen soniox openai download delete local cloud engine 모델 전사 다운로드 삭제 tiny asr built-in included 내장 기본",
+      "whisper parakeet qwen soniox openai download delete local cloud engine 모델 전사 다운로드 삭제 tiny asr built-in included 내장 기본 음성 인식 음성인식 위스퍼 speech recognition",
   },
   {
     label: "Fallback model",
     keywords:
-      "fallback backup replace offline server down unreachable budget limit 대체 모델 폴백 비상 한도 서버 오류",
+      "fallback backup replace offline server down unreachable budget limit 대체 모델 폴백 비상 한도 서버 오류 예비 백업 when fails",
   },
   {
     label: "Meeting model",
@@ -18,7 +18,8 @@ export const modelsEntries: readonly SettingEntry[] = [
   },
   {
     label: "Transcription language",
-    keywords: "korean english japanese chinese 언어 한국어 영어",
+    keywords:
+      "korean english japanese chinese 언어 한국어 영어 전사 인식 spoken",
   },
   {
     label: "Transcription language hints",
@@ -26,7 +27,7 @@ export const modelsEntries: readonly SettingEntry[] = [
   },
   {
     label: "Translate transcripts",
-    keywords: "translation 번역",
+    keywords: "translation 번역 전사 자동 auto",
   },
   {
     label: "Transcripts translation language",
@@ -35,16 +36,18 @@ export const modelsEntries: readonly SettingEntry[] = [
   },
   {
     label: "Transcript mode",
-    keywords: "output mode edit clean up ai 출력 모드 프롬프트 자동 편집 교정",
+    keywords:
+      "output mode edit clean up ai 모드 프롬프트 자동 편집 교정 다듬기 문장 전사 filler fillers remove post-processing",
   },
   {
     label: "Hide low-confidence transcripts",
-    keywords: "noise hallucination filter 신뢰도 잡음 background 소음",
+    keywords:
+      "noise hallucination filter 신뢰도 잡음 background 소음 환각 할루시네이션 엉뚱한 문장 wrong ghost",
   },
   {
     label: "Cloud usage",
     keywords:
-      "cost price pricing spending spent money bill billing invoice budget limit 비용 요금 사용량 청구 지출 한도",
+      "cost price pricing spending spent money bill billing invoice budget limit 비용 요금 사용량 청구 지출 한도 가격 얼마",
   },
   {
     label: "Streaming",

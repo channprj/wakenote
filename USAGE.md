@@ -179,7 +179,7 @@ The shelf follows System Settings and closes when the permission is granted, Sys
 | Webhooks | Webhook deliveries from the last 24 hours and retries |
 | Settings | General, Audio, Transcription, Dictation, Dictionary, Subtitles, Storage, and Integrations |
 
-**Search** at the top of the sidebar (**Command+K**) opens the command palette. It opens any page or setting, finds meetings by title and both meetings and transcripts by what was said on any day, and runs actions such as **New report**, **Record meeting**, and **Start input** or **Stop input**. Inside Settings, **Search settings** finds an option by name, in English or Korean, and jumps to it.
+**Search** at the top of the sidebar (**Command+K**) opens the command palette. It opens any page or setting, finds meetings by title and both meetings and transcripts by what was said on any day, and runs actions such as **New report**, **Record meeting**, and **Start input** or **Stop input**. Inside Settings, **Search settings** finds a section or an option by its name or by what it is about, in English or Korean, and jumps to it. You can also type what you want to do, such as `change microphone`.
 
 The status at the bottom of the sidebar shows the recording state on every screen, with a button to start or stop input. Outside Capture it also shows the latest text. **Settings › General › Theme** offers **Light**, **Dark**, and **System**, which follows macOS.
 

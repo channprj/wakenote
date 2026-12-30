@@ -45,13 +45,21 @@ export const PAGE_KEYWORDS: Record<PrimaryRoute, string> = {
   settings: "preferences options 설정",
 };
 
+/**
+ * `keywords` find the section in both searches. A word for one of its settings
+ * does not belong there: the section would come before that setting.
+ */
 export const SETTINGS_SECTIONS = [
-  { id: "general", label: "General" },
-  { id: "audio", label: "Audio" },
-  { id: "models", label: "Transcription" },
-  { id: "dictation", label: "Dictation" },
-  { id: "dictionary", label: "Dictionary" },
-  { id: "subtitles", label: "Subtitles" },
-  { id: "storage", label: "Storage" },
-  { id: "integrations", label: "Integrations" },
-] as const satisfies ReadonlyArray<{ id: SettingsSection; label: string }>;
+  { id: "general", label: "General", keywords: "settings 설정 일반" },
+  { id: "audio", label: "Audio", keywords: "settings 설정 오디오" },
+  { id: "models", label: "Transcription", keywords: "settings 설정 전사" },
+  { id: "dictation", label: "Dictation", keywords: "settings 설정 받아쓰기" },
+  { id: "dictionary", label: "Dictionary", keywords: "settings 설정 사전" },
+  { id: "subtitles", label: "Subtitles", keywords: "settings 설정 자막" },
+  { id: "storage", label: "Storage", keywords: "settings 설정 저장공간" },
+  { id: "integrations", label: "Integrations", keywords: "settings 설정 연동" },
+] as const satisfies ReadonlyArray<{
+  id: SettingsSection;
+  label: string;
+  keywords: string;
+}>;

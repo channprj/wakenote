@@ -3,15 +3,18 @@ import type { SettingEntry } from ".";
 export const integrationsEntries: readonly SettingEntry[] = [
   {
     label: "OpenRouter",
-    keywords: "api key provider llm qwen 키 연결",
+    keywords:
+      "api key provider llm qwen 키 연결 입력 인증키 계정 token credentials account 오픈라우터",
   },
   {
     label: "OpenAI",
-    keywords: "api key provider gpt transcribe 키 연결",
+    keywords:
+      "api key provider gpt transcribe 키 연결 입력 인증키 계정 token credentials account 오픈ai",
   },
   {
     label: "Soniox",
-    keywords: "api key provider 키 연결",
+    keywords:
+      "api key provider 키 연결 입력 인증키 계정 token credentials account 소니옥스",
   },
   {
     label: "OpenAI-compatible speech server",
@@ -51,15 +54,16 @@ export const integrationsEntries: readonly SettingEntry[] = [
   },
   {
     label: "Summary prompt",
-    keywords: "template instructions 요약 프롬프트",
+    keywords: "template instructions 요약 프롬프트 양식 템플릿 meeting notes",
   },
   {
     label: "Detailed report prompt",
-    keywords: "template instructions 보고서 프롬프트",
+    keywords: "template instructions 보고서 프롬프트 양식 템플릿 meeting notes",
   },
   {
     label: "Enable webhook",
-    keywords: "http post slack 웹훅",
+    keywords:
+      "http post slack 웹훅 슬랙 연동 외부 전송 노션 zapier notion integration",
   },
   {
     label: "Endpoint URL",
