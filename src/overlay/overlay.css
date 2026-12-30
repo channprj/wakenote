@@ -36,6 +36,33 @@ body {
   width: fit-content;
   border-style: solid;
   box-sizing: border-box;
+  text-align: center;
+}
+
+/* The window is as wide as a caption can get, plus 12px on each side. */
+.overlay-caption[data-position$="left"] {
+  margin: 0 auto 0 12px;
+}
+
+.overlay-caption[data-position$="right"] {
+  margin: 0 12px 0 auto;
+}
+
+.overlay-caption[data-position^="top"] {
+  align-self: flex-start;
+}
+
+.overlay-caption[data-position^="bottom"] {
+  align-self: flex-end;
+}
+
+/* Words are added to this one while people read it. The full width and the
+   fixed start keep the words already there where they are. */
+.overlay-caption[data-growing] {
+  align-items: flex-start;
+  justify-content: flex-start;
+  width: 100%;
+  text-align: start;
 }
 
 .overlay-caption[data-animation="fade"][data-visibility="visible"] {
@@ -63,7 +90,6 @@ body {
   white-space: pre-line;
   max-height: calc(1.25em * 3);
   overflow: hidden;
-  text-align: center;
   /* Unlike text-shadow, the filter is not cut off at the clipped box. */
   filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.8))
     drop-shadow(0 0 9px rgb(0 0 0 / 0.5));

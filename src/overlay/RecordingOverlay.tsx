@@ -33,7 +33,7 @@ export function RecordingOverlay() {
     initialOverlayState,
   );
   const [meter] = useState(createLevelMeter);
-  const { caption, captionExiting, dictation } = state;
+  const { caption, captionExiting, captionGrowing, dictation } = state;
 
   useEffect(() => {
     if (!window.__TAURI_INTERNALS__) return;
@@ -69,9 +69,10 @@ export function RecordingOverlay() {
   if (layer === "caption") {
     return (
       <Caption
-        key={`${caption.source}-${caption.generation}`}
+        key={caption.source}
         caption={caption}
         exiting={captionExiting}
+        growing={captionGrowing}
       />
     );
   }

@@ -66,6 +66,8 @@ export interface DictationView {
 export interface OverlayState {
   caption: OverlayCaptionSnapshot;
   captionExiting: boolean;
+  /** The text grew word by word, so its place on screen must not change. */
+  captionGrowing: boolean;
   dictation: DictationView | null;
 }
 
@@ -144,6 +146,7 @@ export function initialOverlayState(): OverlayState {
   return {
     caption: captionFromPayload(null),
     captionExiting: false,
+    captionGrowing: false,
     dictation: null,
   };
 }
@@ -194,6 +197,20 @@ function withoutCaption(state: OverlayState): OverlayState {
   };
 }
 
+/** A final text counts as growing when it completes the words on screen. */
+function captionGrows(
+  { caption, captionGrowing }: OverlayState,
+  next: OverlayCaptionSnapshot,
+): boolean {
+  if (next.phase !== "final") return true;
+  return (
+    captionGrowing &&
+    caption.visible &&
+    caption.source === next.source &&
+    caption.chunk_id === next.chunk_id
+  );
+}
+
 export function reduceOverlay(
   state: OverlayState,
   action: OverlayAction,
@@ -202,10 +219,12 @@ export function reduceOverlay(
     case "caption": {
       const { caption } = state;
       if (!action.hidden) {
+        const next = captionFromPayload(action.payload);
         return {
           ...state,
-          caption: captionFromPayload(action.payload),
+          caption: next,
           captionExiting: false,
+          captionGrowing: captionGrows(state, next),
         };
       }
       return caption.visible && caption.text && captionExitMs(caption.style) > 0

@@ -147,14 +147,45 @@ describe("captions", () => {
     expect(status()?.textContent).toBe("newer");
   });
 
-  it("animates again only for a new page or source", async () => {
+  it("keeps one plate through the pages of a source", async () => {
     await open();
     caption("first", { generation: 4 });
-    const page = status();
+    const plate = status();
     caption("first revised", { generation: 4 });
-    expect(status()).toBe(page);
-    caption("second", { generation: 5 });
-    expect(status()).not.toBe(page);
+    caption("second page", { generation: 5 });
+    expect(status()).toBe(plate);
+    expect(status()?.textContent).toBe("second page");
+
+    caption("typed", { generation: 6, source: "dictation" });
+    expect(status()).not.toBe(plate);
+  });
+
+  it("fades in again after it was hidden", async () => {
+    await open();
+    caption("one", { chunk_id: 1 });
+    const plate = status();
+    hideCaption();
+    advance(180);
+    caption("two", { generation: 2, chunk_id: 2 });
+    expect(status()).not.toBe(plate);
+    expect(status()?.dataset.visibility).toBe("visible");
+  });
+
+  it("holds the plate still from the first words to the final text", async () => {
+    const growing = () => status()?.dataset.growing !== undefined;
+    await open();
+    for (const phase of ["partial", "partial", "refining", "final"] as const) {
+      caption(`words ${phase}`, { phase, chunk_id: 1 });
+      expect(growing()).toBe(true);
+    }
+    caption("only a result", { phase: "final", chunk_id: 2 });
+    expect(growing()).toBe(false);
+
+    caption("words", { chunk_id: 3 });
+    hideCaption();
+    advance(180);
+    caption("late result", { phase: "final", chunk_id: 3 });
+    expect(growing()).toBe(false);
   });
 
   it("applies every caption setting", async () => {
