@@ -126,7 +126,7 @@ export function DictionaryEntryDialog({
     termHelp = `${known.term} is already in the Dictionary.`;
     if (!complete) termHelp += " This adds what was heard.";
     else if (known.term !== spelling) {
-      termHelp += " To change its capitals, edit it in Settings › Dictation.";
+      termHelp += " To change its capitals, edit it in Settings › Dictionary.";
     }
   }
   const ending = aliases
