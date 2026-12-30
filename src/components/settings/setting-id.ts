@@ -37,7 +37,11 @@ export function revealSetting(
   const find = (name: string) =>
     root.querySelector<HTMLElement>(`[data-setting="${settingId(name)}"]`);
   const row = find(label) ?? (fallback ? find(fallback) : null);
-  if (!row) return () => {};
+  if (!row) {
+    // A section has a name of its own. It may be open already, scrolled down.
+    if (root instanceof HTMLElement) root.scrollTop = 0;
+    return () => {};
+  }
   const folded = row.closest("[inert]") !== null;
   row.dispatchEvent(new CustomEvent(SETTING_REVEAL_EVENT, { bubbles: true }));
   const timer = window.setTimeout(

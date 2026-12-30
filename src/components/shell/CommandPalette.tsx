@@ -53,6 +53,8 @@ export interface CommandAction {
   label: string;
   icon: LucideIcon;
   keywords?: string;
+  /** Its keywords are the names of settings too, and those come first. */
+  behindSettings?: boolean;
   /** Shown on the right, and the reason when the action is disabled. */
   hint?: string;
   shortcut?: string;
@@ -133,6 +135,7 @@ interface Choice {
   detail?: string;
   shortcut?: string;
   disabled?: boolean;
+  behindSettings?: boolean;
   /** Replaces the name for an entry that is found in another way. */
   value?: string;
   run: () => void;
@@ -225,6 +228,9 @@ function Commands({
       ? []
       : searchSettings(listed).map((entry) => ({
           ...setting(entry),
+          // cmdk has moved the entries of the words before. New ones stand in
+          // the order of this search.
+          id: `${listed}:${entry.section}:${entry.label}`,
           value: `${NAME_END}${listed}${entry.section}:${entry.label}`,
           keywords: [listed],
         }));
@@ -277,8 +283,11 @@ function Commands({
     );
   // An action found by a word that it does not show must not come before a
   // setting with that name: Enter would run it.
+  const settingsRank = best(settingChoices);
   const settingsFirst =
-    listed !== "" && best(settingChoices) > best(actionChoices);
+    listed !== "" &&
+    settingsRank >= best(actionChoices) &&
+    settingsRank > best(actionChoices.filter((one) => !one.behindSettings));
   const today = formatLocalDay(new Date());
   return (
     <Command

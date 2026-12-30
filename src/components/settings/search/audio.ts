@@ -80,6 +80,6 @@ export const audioEntries: readonly SettingEntry[] = [
   {
     label: "Capture system audio",
     keywords:
-      "app sound google meet zoom youtube browser custom source window title 시스템 소리 앱 오디오 회의 구글 미트 줌 유튜브 사용자 지정 meeting call 음성 통화 녹음 화상회의 디스코드 팀즈 자동 캡처 record computer speaker discord teams webex auto capture sources",
+      "app sound google meet zoom youtube browser custom source window title 시스템 소리 앱 오디오 회의 구글 미트 줌 유튜브 사용자 지정 meeting call 음성 통화 녹음 화상회의 디스코드 팀즈 자동 캡처 record computer discord teams webex auto capture sources",
   },
 ];

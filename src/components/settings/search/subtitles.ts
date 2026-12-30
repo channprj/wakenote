@@ -72,7 +72,7 @@ export const subtitlesEntries: readonly SettingEntry[] = [
   },
   {
     label: "Reset subtitle style",
-    keywords: "초기화 기본값 restore default",
+    keywords: "자막 초기화 기본값 restore default",
   },
   {
     label: "Translate subtitles",

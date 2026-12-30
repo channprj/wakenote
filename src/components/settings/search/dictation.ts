@@ -16,7 +16,7 @@ export const dictationEntries: readonly SettingEntry[] = [
   },
   {
     label: "Dictation language",
-    keywords: "korean english hints soniox 언어 한국어 영어",
+    keywords: "korean english hints soniox 받아쓰기 언어 한국어 영어",
   },
   {
     label: "Dictation model",
@@ -28,11 +28,11 @@ export const dictationEntries: readonly SettingEntry[] = [
   },
   {
     label: "Copy result to clipboard",
-    keywords: "paste 복사 클립보드",
+    keywords: "paste 복사 붙여넣기 클립보드",
   },
   {
     label: "Remove trailing space",
-    keywords: "공백",
+    keywords: "공백 띄어쓰기",
   },
   {
     label: "Output mode",

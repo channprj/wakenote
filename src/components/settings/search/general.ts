@@ -29,16 +29,16 @@ export const generalEntries: readonly SettingEntry[] = [
   {
     label: "Theme",
     keywords:
-      "appearance dark light system 테마 다크 라이트 모드 밝게 어둡게 밝은 화면 bright mode",
+      "appearance dark light system 테마 다크 라이트 다크모드 라이트모드 밝게 어둡게 밝은 화면 bright mode",
   },
   {
     label: "Accent color",
-    keywords: "accent colour 강조 색상",
+    keywords: "accent colour 강조 색상 강조색",
   },
   {
     label: "Text size",
     keywords:
-      "zoom font larger bigger scale 글자 크기 글씨 확대 배율 글꼴 폰트 interface",
+      "zoom font larger bigger scale 글자 크기 글자크기 글씨 확대 배율 글꼴 폰트 interface",
   },
   {
     label: "Show Dock icon",

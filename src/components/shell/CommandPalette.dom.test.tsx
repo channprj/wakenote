@@ -116,6 +116,14 @@ function Harness({
           keywords: "복사 전사",
           run,
         },
+        {
+          id: "copy-last-dictation",
+          label: "Copy last dictation",
+          icon: MicIcon,
+          keywords: "복사 받아쓰기",
+          behindSettings: true,
+          run,
+        },
       ]}
       onNavigate={onNavigate}
       onOpenSettings={onOpenSettings}
@@ -206,6 +214,22 @@ describe("CommandPalette", () => {
     expect(first().textContent).toBe("Start input");
     await user.type(field, "{Enter}");
     expect(run).toHaveBeenCalledOnce();
+  });
+
+  it("opens the setting, not an action known by the same word", async () => {
+    const user = userEvent.setup();
+    const run = vi.fn();
+    const onOpenSettings = vi.fn();
+    render(
+      <Harness onNavigate={vi.fn()} run={run} onOpenSettings={onOpenSettings} />,
+    );
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    const field = screen.getByRole("combobox");
+    await user.type(field, "받아쓰기");
+    screen.getByRole("option", { name: "Copy last dictation" });
+    await user.type(field, "{Enter}");
+    expect(onOpenSettings.mock.calls[0][0]).toBe("dictation");
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("finds what was said and opens it with the words", async () => {

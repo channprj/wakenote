@@ -678,6 +678,7 @@ export default function App() {
       label: "Copy last dictation",
       icon: CopyIcon,
       keywords: "clipboard text typed voice 복사 받아쓰기 딕테이션 마지막",
+      behindSettings: true,
       run: () =>
         void backend
           .copyLastDictation()
@@ -744,6 +745,7 @@ export default function App() {
         label: `Use ${label} appearance`,
         icon,
         keywords: `theme mode ${korean}`,
+        behindSettings: mode === "system",
         run: () => void patchSettings({ theme_mode: mode }),
       })),
   ];

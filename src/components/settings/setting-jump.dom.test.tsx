@@ -110,9 +110,11 @@ describe("jumping to a setting", () => {
     expect(document.activeElement?.textContent).toBe("Chat server");
   });
 
-  it("does nothing for a setting that is not on the page", () => {
+  it("goes to the top for a section, which may be open and scrolled down", () => {
     const { container } = render(<SettingRow label="Threshold" />);
-    expect(() => revealSetting(container, "Missing")()).not.toThrow();
+    container.scrollTop = 400;
+    expect(() => revealSetting(container, "Audio")()).not.toThrow();
+    expect(container.scrollTop).toBe(0);
   });
 
   it("leaves the mark on the row out of reduced motion", () => {
