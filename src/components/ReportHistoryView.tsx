@@ -6,6 +6,7 @@ import {
   PlusIcon,
   RefreshCwIcon,
   SearchIcon,
+  Settings2Icon,
 } from "lucide-react";
 import { useCallback, useId, useMemo, useRef } from "react";
 import { HiddenToggle } from "@/components/HiddenToggle";
@@ -116,6 +117,7 @@ export function ReportHistoryView({
   bodyRef,
   onRefresh,
   onNewReport,
+  onOpenSettings,
 }: {
   visibleEntries: readonly ReportListEntry[];
   hiddenEntries: readonly ReportListEntry[];
@@ -134,6 +136,8 @@ export function ReportHistoryView({
   bodyRef: React.RefObject<HTMLDivElement | null>;
   onRefresh: () => void;
   onNewReport: () => void;
+  /** Leads to the model, passes, and prompts of reports. */
+  onOpenSettings?: () => void;
 }) {
   const listId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -225,6 +229,15 @@ export function ReportHistoryView({
               className={refreshing ? "animate-spin" : undefined}
             />
           </IconButton>
+          {onOpenSettings ? (
+            <IconButton
+              label="Report settings"
+              size="icon"
+              onClick={onOpenSettings}
+            >
+              <Settings2Icon />
+            </IconButton>
+          ) : null}
           {empty ? null : (
             <Button type="button" onClick={onNewReport}>
               <PlusIcon data-icon="inline-start" />

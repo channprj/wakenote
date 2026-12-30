@@ -1203,4 +1203,13 @@ describe("writing a report", () => {
     publishRun(run("live", { revision: 2, status: "cancelled" }));
     expect(screen.getByRole("button", { name: "Run again" })).toBeTruthy();
   });
+
+  it("leads from the header to the report settings", async () => {
+    const onOpenReportSettings = vi.fn();
+    await renderPanel({ onOpenReportSettings });
+    await userEvent.click(
+      screen.getByRole("button", { name: "Report settings" }),
+    );
+    expect(onOpenReportSettings).toHaveBeenCalledOnce();
+  });
 });

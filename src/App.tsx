@@ -813,6 +813,9 @@ export default function App() {
         routes={reportRoutes}
         maxIterations={settings.llm_max_iterations}
         onOpenIntegrationSettings={() => openSettings("integrations")}
+        onOpenReportSettings={() =>
+          openSettings("integrations", "Summary provider")
+        }
         onOpenSourceDay={(day) => openTranscripts({ source: "all", day })}
         onOpenMeetings={() => openMeetings(null)}
         onOpenMeeting={openMeetings}

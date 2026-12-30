@@ -75,6 +75,7 @@ export function ReportHistoryPanel({
   routes,
   maxIterations,
   onOpenIntegrationSettings,
+  onOpenReportSettings,
   onOpenSourceDay,
   onOpenMeetings,
   onOpenMeeting,
@@ -85,6 +86,7 @@ export function ReportHistoryPanel({
   routes: Record<LlmReportKind, TextRoute>;
   maxIterations: number;
   onOpenIntegrationSettings: () => void;
+  onOpenReportSettings?: () => void;
   /** Shows the transcripts a report was written from. */
   onOpenSourceDay?: (day: string) => void;
   onOpenMeetings?: () => void;
@@ -357,6 +359,7 @@ export function ReportHistoryPanel({
           bodyRef={bodyRef}
           onRefresh={() => void Promise.all([refreshHistory(), refreshRuns()])}
           onNewReport={composer.show}
+          onOpenSettings={onOpenReportSettings}
         />
       )}
       <ReportComposer
