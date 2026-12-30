@@ -251,7 +251,7 @@ const WebhooksScreen = memo(function WebhooksScreen({
                 ))}
               </TabsList>
             </Tabs>
-            <div className="ml-auto flex items-center gap-4">
+            <div className="ml-auto flex items-center gap-2">
               {filter === "needs_retry" && retryableIds.length > 1 ? (
                 <Button
                   type="button"
