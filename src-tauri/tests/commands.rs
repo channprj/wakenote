@@ -2412,7 +2412,7 @@ fn backend_logs_backfilled_jobs_when_enqueueing_backlog() {
     assert!(log.contains("diagnostic_logging_enabled"));
     assert!(log.contains("[queue] state=backfilled"));
     assert!(log.contains("job_id=1"));
-    assert!(log.contains("model=whisper-medium"));
+    assert!(log.contains("model=tiny-asr"));
     assert!(log.contains("20260506/230709.wav"));
 }
 
@@ -4055,7 +4055,7 @@ fn meet_system_capture_writes_continuous_meeting_record_on_stop() {
     let detail = meeting_detail(tmp.path(), &meetings[0].id).expect("meeting detail");
     assert_eq!(detail.record.audio_file, "audio.m4a");
     assert_eq!(detail.record.audio_format, "m4a");
-    assert_eq!(detail.record.model_id, "whisper-medium");
+    assert_eq!(detail.record.model_id, "tiny-asr");
     assert_eq!(detail.record.duration_ms, 400);
     assert!(std::path::Path::new(&detail.audio_path).is_file());
 }

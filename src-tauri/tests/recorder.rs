@@ -186,7 +186,7 @@ fn recorder_writes_wav_and_metadata_without_txt_when_transcription_is_off() {
     let metadata: ChunkMetadata =
         serde_json::from_slice(&std::fs::read(&chunk.metadata_path).expect("metadata bytes"))
             .expect("metadata json");
-    assert_eq!(metadata.model_id, "whisper-medium");
+    assert_eq!(metadata.model_id, "tiny-asr");
     assert_eq!(metadata.device_id, "builtin-input");
     assert_eq!(metadata.device_name, "Built-in Microphone");
     assert_eq!(metadata.sample_rate, 16_000);

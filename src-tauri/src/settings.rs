@@ -959,7 +959,7 @@ pub fn default_dictation_shortcut() -> String {
 }
 
 pub fn default_meeting_model() -> String {
-    "whisper-medium".to_string()
+    TINY_ASR_MODEL_ID.to_string()
 }
 
 pub const fn default_dictation_language() -> TranscriptionLanguage {
@@ -1914,7 +1914,7 @@ impl Default for AppSettings {
             post_roll_ms: 400,
             min_chunk_ms: 800,
             max_chunk_ms: 180_000,
-            selected_model: "whisper-medium".to_string(),
+            selected_model: TINY_ASR_MODEL_ID.to_string(),
             meeting_model: default_meeting_model(),
             transcription_options: TranscriptionOptions::default(),
             model_directory: "~/Library/Application Support/WakeNote/models".to_string(),
@@ -2004,7 +2004,7 @@ impl AppSettings {
     pub fn effective_meeting_model(&self) -> &str {
         let configured = self.meeting_model.trim();
         if configured.is_empty() {
-            "whisper-medium"
+            TINY_ASR_MODEL_ID
         } else {
             configured
         }
@@ -2552,15 +2552,15 @@ mod tests {
         });
 
         assert_eq!(settings.meeting_model, "soniox-async-v5");
-        assert_eq!(settings.selected_model, "whisper-medium");
+        assert_eq!(settings.selected_model, TINY_ASR_MODEL_ID);
         assert_eq!(settings.effective_meeting_model(), "soniox-async-v5");
 
         settings.apply_patch(SettingsPatch {
             meeting_model: Some("   ".into()),
             ..Default::default()
         });
-        assert_eq!(settings.meeting_model, "whisper-medium");
-        assert_eq!(settings.effective_meeting_model(), "whisper-medium");
+        assert_eq!(settings.meeting_model, TINY_ASR_MODEL_ID);
+        assert_eq!(settings.effective_meeting_model(), TINY_ASR_MODEL_ID);
     }
 
     #[test]
@@ -2583,7 +2583,7 @@ mod tests {
         assert_eq!(settings.dictation_bubble_background_color, "#000000");
         assert_eq!(settings.dictation_bubble_background_opacity, 88);
         assert_eq!(settings.dictation_model, "");
-        assert_eq!(settings.effective_dictation_model(), "whisper-medium");
+        assert_eq!(settings.effective_dictation_model(), TINY_ASR_MODEL_ID);
 
         settings.apply_patch(SettingsPatch {
             dictation_start_sound: Some(DictationCueSound::Alternative),
@@ -2902,8 +2902,8 @@ mod tests {
             DictationBubblePosition::TopCenter
         );
         assert_eq!(settings.dictation_model, "");
-        assert_eq!(settings.meeting_model, "whisper-medium");
-        assert_eq!(settings.effective_meeting_model(), "whisper-medium");
+        assert_eq!(settings.meeting_model, TINY_ASR_MODEL_ID);
+        assert_eq!(settings.effective_meeting_model(), TINY_ASR_MODEL_ID);
         assert!(settings.dictation_copy_to_clipboard);
         assert!(!settings.dictation_remove_trailing_space);
         assert!(settings.source_auto_prompt.is_empty());

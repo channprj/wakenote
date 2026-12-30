@@ -139,6 +139,61 @@ fn persistence_round_trips_each_provider_api_key_in_its_own_file() {
 }
 
 #[test]
+fn the_built_in_model_replaces_only_a_default_that_was_never_installed() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let store = AppPersistence::new(tmp.path());
+    let models = tmp.path().join("models");
+    std::fs::create_dir_all(&models).expect("model directory");
+    let load = |selected: &str, meeting: &str, options: serde_json::Value| {
+        std::fs::write(
+            tmp.path().join("settings.json"),
+            serde_json::json!({
+                "model_directory": models,
+                "selected_model": selected,
+                "meeting_model": meeting,
+                "dictation_model": "whisper-medium",
+                "transcription_options": options,
+            })
+            .to_string(),
+        )
+        .expect("settings");
+        let settings = store.load_settings().expect("load").expect("settings");
+        assert_eq!(settings.dictation_model, "whisper-medium");
+        [settings.selected_model, settings.meeting_model]
+    };
+    let older = serde_json::json!({
+        "streaming_enabled": false,
+        "cost_limit_fallback_enabled": false,
+        "cost_limit_fallback_model_id": null,
+    });
+    let current = serde_json::json!({ "fallback_model_id": null });
+
+    assert_eq!(
+        load("whisper-medium", "whisper-medium", older.clone()),
+        ["tiny-asr", "tiny-asr"]
+    );
+    assert_eq!(
+        load("custom-endpoint", "whisper-medium", older.clone()),
+        ["custom-endpoint", "custom-endpoint"]
+    );
+    assert_eq!(
+        load("whisper-large", "soniox-async-v5", older.clone()),
+        ["whisper-large", "soniox-async-v5"]
+    );
+    // From here on, a missing model is one the user picked.
+    assert_eq!(
+        load("whisper-medium", "whisper-medium", current),
+        ["whisper-medium", "whisper-medium"]
+    );
+
+    std::fs::write(models.join("whisper-medium.bin"), b"installed").expect("model");
+    assert_eq!(
+        load("whisper-medium", "whisper-medium", older),
+        ["whisper-medium", "whisper-medium"]
+    );
+}
+
+#[test]
 fn persistence_migrates_legacy_settings_with_missing_fields() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let store = AppPersistence::new(tmp.path());
@@ -174,7 +229,7 @@ fn persistence_migrates_legacy_settings_with_missing_fields() {
     assert_eq!(loaded.post_roll_ms, 400);
     assert_eq!(loaded.min_chunk_ms, 800);
     assert_eq!(loaded.max_chunk_ms, 180_000);
-    assert_eq!(loaded.selected_model, "whisper-medium");
+    assert_eq!(loaded.selected_model, "tiny-asr");
     assert!(loaded.start_live_input_on_launch);
     assert!(loaded.permission_onboarding_seen);
     assert!(loaded.suppress_low_confidence_transcripts);
