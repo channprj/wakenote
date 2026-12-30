@@ -183,6 +183,8 @@ The shelf follows System Settings and closes when the permission is granted, Sys
 
 The status at the bottom of the sidebar shows the recording state on every screen, with a button to start or stop input. Outside Capture it also shows the latest text. **Settings › General › Theme** offers **Light**, **Dark**, and **System**, which follows macOS.
 
+**Text size**, in the same place, shows the whole window at 100, 110, 125, or 150%. **Command++** and **Command+-** step through the sizes on any screen, and **Command+0** returns to 100%; the **View** menu has the same three. A narrow window uses the largest size that still fits and grows when you widen it. Subtitles and the dictation bubble keep their own sizes. With **Increase contrast** turned on in the Accessibility settings of macOS, borders, fields, and quiet text become stronger.
+
 ### Capture lifecycle
 
 The speech gate starts a chunk only after the input remains above Threshold for the Attack duration. It closes only after the input remains below Threshold for Release, while Pre-roll, Lead-in, and Post-roll protect the edges. **Max chunk** splits continuous audio into bounded recordings. These timing values are under **Settings › Audio › Recording timing**.
@@ -374,6 +376,7 @@ Settings patches are clamped or normalized by the Rust backend.
 | Minimum subtitle duration | `5 sec` | `1 … 10 sec` |
 | Subtitle animation | fade | instant / fade / dissolve |
 | Theme | dark | light / dark / system |
+| Text size | `100%` | 100 / 110 / 125 / 150% |
 | Text processing, summary, and detailed report providers | OpenRouter | OpenRouter or Chat server, selected independently |
 | OpenRouter report model | `z-ai/glm-5.2` | provider model ID |
 | Maximum report passes | `3` | `1 … 30` |

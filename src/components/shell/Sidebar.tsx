@@ -71,7 +71,7 @@ export function NavHighlight({ ref }: { ref: React.Ref<HTMLSpanElement> }) {
     <span
       ref={ref}
       aria-hidden="true"
-      className="absolute inset-x-0 top-0 rounded-md bg-foreground/8 opacity-0 transition-[transform,height] duration-180 ease-out-soft"
+      className="absolute inset-x-0 top-0 rounded-md bg-foreground/8 opacity-0 transition-[transform,height] duration-180 ease-out-soft contrast-more:inset-ring contrast-more:inset-ring-control"
     />
   );
 }

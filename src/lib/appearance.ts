@@ -17,6 +17,9 @@ export interface Appearance {
   accent: AccentId;
 }
 
+/** Percentages of the "Text size" setting, as in `INTERFACE_ZOOMS` of settings.rs. */
+export const INTERFACE_ZOOMS = [100, 110, 125, 150] as const;
+
 const STORAGE_KEY = "wakenote.appearance";
 const DEFAULT_APPEARANCE: Appearance = { mode: "dark", accent: "teal" };
 

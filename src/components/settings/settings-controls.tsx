@@ -361,6 +361,8 @@ export function SettingSegmented<T extends string>({
       description={description}
       help={help}
       disabled={disabled}
+      // Choices never shrink, so in a very narrow page they go underneath.
+      className="max-[680px]:flex-wrap max-[680px]:*:max-w-full max-[680px]:*:flex-initial"
     >
       <ToggleGroup.Root
         type="single"

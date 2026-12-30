@@ -774,6 +774,9 @@ pub struct AppSettings {
     pub subtitle_max_height_px: u32,
     pub theme_mode: ThemeMode,
     pub theme_primary_color: String,
+    /// Size of everything in the main window, in percent.
+    #[serde(default = "default_interface_zoom")]
+    pub interface_zoom: u16,
     /// Master switch for system-audio (Google Meet / YouTube …) capture.
     #[serde(default)]
     pub system_audio_enabled: bool,
@@ -909,6 +912,7 @@ pub struct SettingsPatch {
     pub subtitle_max_height_px: Option<u32>,
     pub theme_mode: Option<ThemeMode>,
     pub theme_primary_color: Option<String>,
+    pub interface_zoom: Option<u16>,
     pub system_audio_enabled: Option<bool>,
     pub autoplay_next_transcript: Option<bool>,
     pub openrouter_model: Option<String>,
@@ -1067,6 +1071,32 @@ pub fn default_lead_in_padding_ms() -> u64 {
 
 pub fn default_tray_left_click_action() -> TrayClickAction {
     TrayClickAction::OpenMenu
+}
+
+/// Percentages the main window can be shown at. Below 100 the window buttons
+/// would cover the sidebar.
+pub const INTERFACE_ZOOMS: [u16; 4] = [100, 110, 125, 150];
+
+pub fn default_interface_zoom() -> u16 {
+    INTERFACE_ZOOMS[0]
+}
+
+/// The next size up or down from what a window with room for `widest` percent
+/// shows. A size that would not fit is never reached.
+pub fn stepped_interface_zoom(current: u16, widest: u16, larger: bool) -> u16 {
+    let shown = current.min(widest);
+    if larger {
+        INTERFACE_ZOOMS
+            .into_iter()
+            .find(|zoom| (shown + 1..=widest).contains(zoom))
+            .unwrap_or(current)
+    } else {
+        INTERFACE_ZOOMS
+            .into_iter()
+            .rev()
+            .find(|zoom| *zoom < shown)
+            .unwrap_or_else(default_interface_zoom)
+    }
 }
 
 pub fn clamp_audio_bitrate_kbps(value: u32) -> u32 {
@@ -1835,6 +1865,11 @@ impl AppSettings {
         if let Some(value) = patch.theme_primary_color {
             self.theme_primary_color = value;
         }
+        if let Some(value) = patch.interface_zoom
+            && INTERFACE_ZOOMS.contains(&value)
+        {
+            self.interface_zoom = value;
+        }
         if let Some(value) = patch.system_audio_enabled {
             self.system_audio_enabled = value;
         }
@@ -1988,6 +2023,7 @@ impl Default for AppSettings {
             subtitle_max_height_px: default_subtitle_max_height_px(),
             theme_mode: ThemeMode::Dark,
             theme_primary_color: "#000".to_string(),
+            interface_zoom: default_interface_zoom(),
             system_audio_enabled: false,
             autoplay_next_transcript: false,
             openrouter_model: default_openrouter_model(),
@@ -2495,6 +2531,39 @@ mod tests {
             settings.tray_right_click_action(),
             TrayClickAction::TogglePause
         );
+    }
+
+    #[test]
+    fn text_size_steps_through_the_sizes_that_fit() {
+        for (current, widest, larger, expected) in [
+            (100, 200, true, 110),
+            (125, 200, true, 150),
+            (150, 200, true, 150),
+            (125, 126, true, 125),
+            (110, 200, false, 100),
+            (100, 200, false, 100),
+            // A narrow window shows 126% of the chosen 150%.
+            (150, 126, false, 125),
+            (150, 126, true, 150),
+        ] {
+            assert_eq!(
+                stepped_interface_zoom(current, widest, larger),
+                expected,
+                "{current} {widest} {larger}"
+            );
+        }
+
+        let mut settings = AppSettings::default();
+        settings.apply_patch(SettingsPatch {
+            interface_zoom: Some(125),
+            ..SettingsPatch::default()
+        });
+        assert_eq!(settings.interface_zoom, 125);
+        settings.apply_patch(SettingsPatch {
+            interface_zoom: Some(37),
+            ..SettingsPatch::default()
+        });
+        assert_eq!(settings.interface_zoom, 125);
     }
 
     #[test]

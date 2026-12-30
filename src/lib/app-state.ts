@@ -281,6 +281,7 @@ export function defaultSettings(): AppSettings {
     subtitle_max_height_px: 1_000,
     theme_mode: "dark",
     theme_primary_color: "#000",
+    interface_zoom: 100,
     system_audio_enabled: false,
     autoplay_next_transcript: false,
     openrouter_model: "z-ai/glm-5.2",

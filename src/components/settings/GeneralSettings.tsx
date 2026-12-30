@@ -1,5 +1,5 @@
 import { ToggleGroup } from "radix-ui";
-import { ACCENTS, accentFromColor } from "@/lib/appearance";
+import { ACCENTS, INTERFACE_ZOOMS, accentFromColor } from "@/lib/appearance";
 import type { AppSettings } from "@/lib/types";
 import {
   SettingRow,
@@ -56,6 +56,17 @@ export function GeneralSettings({
             ))}
           </ToggleGroup.Root>
         </SettingRow>
+        <SettingSelect
+          label="Text size"
+          description="Makes everything in the window larger. ⌘+, ⌘− and ⌘0 do the same."
+          help="A narrow window uses the largest size that fits and grows with it."
+          value={String(settings.interface_zoom)}
+          options={INTERFACE_ZOOMS.map((zoom) => ({
+            value: String(zoom),
+            label: `${zoom}%`,
+          }))}
+          onValueChange={(zoom) => onPatch({ interface_zoom: Number(zoom) })}
+        />
       </SettingsGroup>
 
       <SettingsGroup title="Recording">

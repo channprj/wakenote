@@ -2567,6 +2567,10 @@ export async function revealSaveFolder(): Promise<AppSnapshot> {
   return loadSnapshot();
 }
 
+export async function zoomIn(): Promise<void> {
+  if (isTauriRuntime()) await invoke("zoom_in");
+}
+
 export async function verifyModel(modelId: string): Promise<AppSnapshot> {
   if (!isTauriRuntime()) {
     const target = browserSnapshot.models.find((model) => model.id === modelId);

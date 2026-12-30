@@ -34,6 +34,10 @@ export const generalEntries: readonly SettingEntry[] = [
     keywords: "accent colour 강조 색상",
   },
   {
+    label: "Text size",
+    keywords: "zoom font larger bigger scale 글자 크기 글씨 확대 배율",
+  },
+  {
     label: "Show Dock icon",
     keywords: "hide 독 아이콘",
   },

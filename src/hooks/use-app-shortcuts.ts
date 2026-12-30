@@ -4,9 +4,10 @@ import { PRIMARY_NAV, type PrimaryRoute } from "@/lib/navigation";
 export interface AppShortcutHandlers {
   onNavigate: (route: PrimaryRoute) => void;
   onToggleCommands: () => void;
+  onZoomIn: () => void;
 }
 
-/** ⌘K commands, ⌘, settings, ⌘1–⌘6 pages. */
+/** ⌘K commands, ⌘, settings, ⌘1–⌘6 pages, ⌘= beside the menu's ⌘+. */
 export function useAppShortcuts(handlers: AppShortcutHandlers) {
   const current = useRef(handlers);
   current.current = handlers;
@@ -20,6 +21,8 @@ export function useAppShortcuts(handlers: AppShortcutHandlers) {
         current.current.onToggleCommands();
       } else if (event.code === "Comma") {
         current.current.onNavigate("settings");
+      } else if (event.code === "Equal") {
+        current.current.onZoomIn();
       } else if (digit && PRIMARY_NAV[Number(digit[1]) - 1]) {
         current.current.onNavigate(PRIMARY_NAV[Number(digit[1]) - 1].id);
       } else {

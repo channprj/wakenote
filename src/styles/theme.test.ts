@@ -10,13 +10,10 @@ const css: string = readFileSync(
 type Vars = Record<string, string>;
 type Rgb = [number, number, number];
 
-function declarations(selector: string): Vars {
-  const start = css.indexOf(`${selector} {`);
+function declarations(selector: string, from = 0): Vars {
+  const start = css.indexOf(`${selector} {`, from);
   expect(start, selector).toBeGreaterThan(-1);
-  const body = css.slice(
-    css.indexOf("{", start) + 1,
-    css.indexOf("\n}", start),
-  );
+  const body = css.slice(css.indexOf("{", start) + 1, css.indexOf("}", start));
   return Object.fromEntries(
     [...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((match) => [
       match[1],
@@ -87,6 +84,43 @@ function contrast(first: Rgb, second: Rgb): number {
   );
   return (high + 0.05) / (low + 0.05);
 }
+
+const increased = css.indexOf("@media (prefers-contrast: more)");
+const increasedThemes: Record<string, Vars> = {
+  light: { ...themes.light, ...declarations(":root", increased) },
+  dark: {
+    ...themes.dark,
+    ...declarations('[data-theme="dark"]', increased),
+  },
+};
+
+describe("increased contrast", () => {
+  for (const [theme, vars] of Object.entries(increasedThemes)) {
+    it(`strengthens quiet text and edges in ${theme}`, () => {
+      const failures: string[] = [];
+      for (const surface of [
+        "--background",
+        "--sidebar",
+        "--card",
+        "--popover",
+      ]) {
+        const backdrop = oklch(vars, surface);
+        for (const [name, minimum] of [
+          ["--muted-foreground", 7],
+          ["--faint-foreground", 7],
+          ["--input", 3],
+          ["--control", 3],
+        ] as const) {
+          const ratio = contrast(oklch(vars, name, backdrop), backdrop);
+          if (ratio < minimum) {
+            failures.push(`${name} on ${surface}: ${ratio.toFixed(2)}`);
+          }
+        }
+      }
+      expect(failures).toEqual([]);
+    });
+  }
+});
 
 describe("theme contrast", () => {
   for (const [theme, base] of Object.entries(themes)) {

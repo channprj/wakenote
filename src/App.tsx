@@ -261,6 +261,7 @@ export default function App() {
   useAppShortcuts({
     onNavigate: byKey(navigate),
     onToggleCommands: () => setCommandsOpen((open) => !open),
+    onZoomIn: () => void backend.zoomIn().catch(reportError),
   });
 
   const {

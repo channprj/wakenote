@@ -55,16 +55,19 @@ function Harness({
   run,
   disabled = false,
   onOpenTranscript = () => {},
+  onZoomIn = () => {},
 }: {
   onNavigate: (route: string) => void;
   run: () => void;
   disabled?: boolean;
   onOpenTranscript?: (entry: RecentTranscript, query: string) => void;
+  onZoomIn?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   useAppShortcuts({
     onNavigate,
     onToggleCommands: () => setOpen((value) => !value),
+    onZoomIn,
   });
   return (
     <CommandPalette
@@ -102,6 +105,17 @@ function Harness({
 }
 
 describe("CommandPalette", () => {
+  it("takes ⌘= and leaves ⌘+ to the View menu", async () => {
+    const user = userEvent.setup();
+    const onZoomIn = vi.fn();
+    render(<Harness onNavigate={vi.fn()} run={vi.fn()} onZoomIn={onZoomIn} />);
+
+    await user.keyboard("{Meta>}{Shift>}[Equal]{/Shift}{/Meta}");
+    expect(onZoomIn).not.toHaveBeenCalled();
+    await user.keyboard("{Meta>}[Equal]{/Meta}");
+    expect(onZoomIn).toHaveBeenCalledTimes(1);
+  });
+
   it("opens with ⌘K, finds an action by a Korean keyword, and closes after running it", async () => {
     const user = userEvent.setup();
     const run = vi.fn();

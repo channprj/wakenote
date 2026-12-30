@@ -4,7 +4,7 @@ use std::process::Command;
 use std::sync::mpsc;
 use std::sync::{
     Arc, Condvar, Mutex, PoisonError,
-    atomic::{AtomicBool, AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering},
 };
 use std::thread;
 use std::time::{Duration, Instant};
@@ -105,7 +105,7 @@ use wakenote::settings::{
     SettingsPatch, SubtitleAnimation, TranscriptionLanguage, TrayClickAction,
     clamp_llm_max_iterations, expand_user_path, launch_at_login_action_for_patch,
     live_capture_runtime_action_for_patch, live_capture_should_start_on_launch,
-    microphone_source_key, resolve_auto_prompt,
+    microphone_source_key, resolve_auto_prompt, stepped_interface_zoom,
 };
 use wakenote::soniox_realtime::SonioxRealtimeManager;
 use wakenote::source_watcher::{
@@ -852,6 +852,11 @@ const SOURCE_WATCH_INTERVAL: Duration = Duration::from_secs(5);
 const SOURCE_WATCH_DIAGNOSTIC_INTERVAL: Duration = Duration::from_secs(60);
 const MAIN_WINDOW_LABEL: &str = "main";
 const CLOSE_SETTINGS_WINDOW_MENU_ID: &str = "close-settings-window";
+const ZOOM_IN_MENU_ID: &str = "zoom-in";
+const ZOOM_OUT_MENU_ID: &str = "zoom-out";
+const ACTUAL_SIZE_MENU_ID: &str = "actual-size";
+/// The narrowest page every row still fits in.
+const MAIN_WINDOW_NARROWEST_PAGE: f64 = 600.0;
 const MAIN_WINDOW_WIDTH: f64 = 1040.0;
 const MAIN_WINDOW_HEIGHT: f64 = 922.0;
 const MAIN_WINDOW_MIN_WIDTH: f64 = 760.0;
@@ -3734,6 +3739,10 @@ fn update_settings(
         )
     {
         service.preload(settings.effective_auto_type_model());
+    }
+    if settings.interface_zoom != previous_settings.interface_zoom {
+        INTERFACE_ZOOM.store(settings.interface_zoom, Ordering::Relaxed);
+        apply_interface_zoom(&app);
     }
     if settings.show_dock_icon != previous_show_dock_icon {
         apply_dock_icon_visibility(&app, settings.show_dock_icon)
@@ -9070,6 +9079,7 @@ fn settings_window_should_open_on_launch(settings: &AppSettings) -> bool {
 enum AppMenuAction {
     HideSettingsWindow,
     IntentionalQuit,
+    Zoom(InterfaceZoomStep),
     Noop,
 }
 
@@ -9077,6 +9087,9 @@ fn app_menu_action(menu_id: &str) -> AppMenuAction {
     match menu_id {
         CLOSE_SETTINGS_WINDOW_MENU_ID => AppMenuAction::HideSettingsWindow,
         "quit" => AppMenuAction::IntentionalQuit,
+        ZOOM_IN_MENU_ID => AppMenuAction::Zoom(InterfaceZoomStep::Larger),
+        ZOOM_OUT_MENU_ID => AppMenuAction::Zoom(InterfaceZoomStep::Smaller),
+        ACTUAL_SIZE_MENU_ID => AppMenuAction::Zoom(InterfaceZoomStep::Actual),
         _ => AppMenuAction::Noop,
     }
 }
@@ -9131,8 +9144,67 @@ fn handle_app_menu_event(app: &AppHandle, menu_id: &str) {
             mark_intentional_quit(app, "app menu");
             app.exit(0);
         }
+        AppMenuAction::Zoom(step) => step_interface_zoom(app, step),
         AppMenuAction::Noop => {}
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InterfaceZoomStep {
+    Larger,
+    Smaller,
+    Actual,
+}
+
+/// The chosen size, kept here so a resize reads it without the settings lock.
+static INTERFACE_ZOOM: AtomicU16 = AtomicU16::new(100);
+
+/// The largest percentage at which a window this wide still shows whole rows.
+fn widest_interface_zoom(window_width: f64) -> u16 {
+    (window_width / MAIN_WINDOW_NARROWEST_PAGE * 100.0).max(100.0) as u16
+}
+
+fn main_window_widest_zoom(window: &tauri::WebviewWindow) -> tauri::Result<u16> {
+    let width = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
+    Ok(widest_interface_zoom(width.width))
+}
+
+/// Shows the main window at the chosen size, or at the largest one that fits.
+fn apply_interface_zoom(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+        return;
+    };
+    let chosen = INTERFACE_ZOOM.load(Ordering::Relaxed);
+    if let Err(error) = main_window_widest_zoom(&window)
+        .and_then(|widest| window.set_zoom(f64::from(chosen.clamp(100, widest)) / 100.0))
+    {
+        log_error!("[window] could not change the text size: {error}");
+    }
+}
+
+fn step_interface_zoom(app: &AppHandle, step: InterfaceZoomStep) {
+    let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+        return;
+    };
+    let widest = main_window_widest_zoom(&window).unwrap_or(100);
+    patch_from_tray(app, |settings| SettingsPatch {
+        interface_zoom: Some(match step {
+            InterfaceZoomStep::Larger => {
+                stepped_interface_zoom(settings.interface_zoom, widest, true)
+            }
+            InterfaceZoomStep::Smaller => {
+                stepped_interface_zoom(settings.interface_zoom, widest, false)
+            }
+            InterfaceZoomStep::Actual => 100,
+        }),
+        ..SettingsPatch::default()
+    });
+}
+
+/// ⌘= without Shift, which the menu's ⌘+ does not take.
+#[tauri::command]
+fn zoom_in(app: AppHandle) {
+    step_interface_zoom(&app, InterfaceZoomStep::Larger);
 }
 
 /// Save whatever is being recorded. Quit from the menu bar, ⌘Q, the Dock and
@@ -9328,6 +9400,7 @@ fn ensure_main_window_visible(app: &AppHandle, show_dock_icon: bool) -> tauri::R
     if window.is_minimized().unwrap_or(false) {
         window.unminimize()?;
     }
+    apply_interface_zoom(app);
     window.show()?;
     let size = window.inner_size()?;
     if main_window_needs_size_restore(size.width, size.height) {
@@ -9437,7 +9510,32 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                 app,
                 "View",
                 true,
-                &[&PredefinedMenuItem::fullscreen(app, None)?],
+                &[
+                    &MenuItem::with_id(
+                        app,
+                        ACTUAL_SIZE_MENU_ID,
+                        "Actual Size",
+                        true,
+                        Some("CmdOrCtrl+0"),
+                    )?,
+                    // The keypad code is what draws and matches a plain "+".
+                    &MenuItem::with_id(
+                        app,
+                        ZOOM_IN_MENU_ID,
+                        "Zoom In",
+                        true,
+                        Some("CmdOrCtrl+NumpadAdd"),
+                    )?,
+                    &MenuItem::with_id(
+                        app,
+                        ZOOM_OUT_MENU_ID,
+                        "Zoom Out",
+                        true,
+                        Some("CmdOrCtrl+-"),
+                    )?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::fullscreen(app, None)?,
+                ],
             )?,
             &window_menu,
             &help_menu,
@@ -9525,6 +9623,12 @@ fn main() {
                 api.prevent_close();
                 let _ = window.hide();
             }
+            if let tauri::WindowEvent::Resized(_) = event
+                && window.label() == MAIN_WINDOW_LABEL
+                && INTERFACE_ZOOM.load(Ordering::Relaxed) > 100
+            {
+                apply_interface_zoom(window.app_handle());
+            }
         })
         .setup(|app| {
             #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
@@ -9541,6 +9645,10 @@ fn main() {
                 app_data_dir.join("dictionary.txt"),
             );
             let initial_settings_for_runtime = backend.settings();
+            INTERFACE_ZOOM.store(
+                initial_settings_for_runtime.interface_zoom,
+                Ordering::Relaxed,
+            );
             let initial_dock_mode = dock_icon_runtime_mode(&initial_settings_for_runtime);
             let show_dock_icon = initial_dock_mode == DockIconRuntimeMode::Visible;
             prepare_main_window_for_launch(
@@ -9787,6 +9895,7 @@ fn main() {
         })
         .invoke_handler(with_command_logging(tauri::generate_handler![
             log_frontend_error,
+            zoom_in,
             app_updater::check_for_update,
             app_updater::update_install_readiness,
             app_updater::open_update_release,
@@ -10498,17 +10607,25 @@ fn patch_from_tray(app: &tauri::AppHandle, patch: impl FnOnce(AppSettings) -> Se
     let state = app.state::<BackendState>();
     let live_state = app.state::<LiveCaptureState>();
     let transcription_state = app.state::<AutoTranscriptionState>();
-    let (live_capture_action, handler, events, overlay_settings) =
+    let (live_capture_action, handler, events, interface_zoom, overlay_settings) =
         if let Ok(mut backend) = state.lock() {
             let current = backend.settings();
             let patch = patch(current.clone());
             let live_capture_action = live_capture_runtime_action_for_patch(&current, &patch);
             backend.update_settings(patch);
             let next = backend.settings();
+            let interface_zoom =
+                (next.interface_zoom != current.interface_zoom).then_some(next.interface_zoom);
             let overlay_settings =
                 overlay_presentation_settings_changed(&current, &next).then_some(next);
             let (handler, events) = live_events_for_dispatch(&mut backend);
-            (live_capture_action, handler, events, overlay_settings)
+            (
+                live_capture_action,
+                handler,
+                events,
+                interface_zoom,
+                overlay_settings,
+            )
         } else {
             return;
         };
@@ -10524,6 +10641,10 @@ fn patch_from_tray(app: &tauri::AppHandle, patch: impl FnOnce(AppSettings) -> Se
     let _ = apply_input_monitor_settings(app, state.inner());
     if let Some(settings) = overlay_settings {
         apply_overlay_settings_change(app, &settings);
+    }
+    if let Some(zoom) = interface_zoom {
+        INTERFACE_ZOOM.store(zoom, Ordering::Relaxed);
+        apply_interface_zoom(app);
     }
     let presentation = state
         .lock()
@@ -12578,9 +12699,20 @@ mod tests {
                 AppMenuAction::HideSettingsWindow,
             ),
             ("quit", AppMenuAction::IntentionalQuit),
+            (
+                ZOOM_IN_MENU_ID,
+                AppMenuAction::Zoom(InterfaceZoomStep::Larger),
+            ),
             ("open-window", AppMenuAction::Noop),
         ] {
             assert_eq!(app_menu_action(menu_id), expected, "{menu_id}");
+        }
+    }
+
+    #[test]
+    fn text_size_never_outgrows_the_window() {
+        for (width, widest) in [(507.0, 100), (760.0, 126), (900.0, 150), (1600.0, 266)] {
+            assert_eq!(widest_interface_zoom(width), widest, "{width}");
         }
     }
 

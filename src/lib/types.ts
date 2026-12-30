@@ -252,6 +252,8 @@ export interface AppSettings {
   subtitle_max_height_px: number;
   theme_mode: ThemeMode;
   theme_primary_color: string;
+  /** Size of everything in the main window, in percent. */
+  interface_zoom: number;
   system_audio_enabled: boolean;
   autoplay_next_transcript: boolean;
   openrouter_model: string;
