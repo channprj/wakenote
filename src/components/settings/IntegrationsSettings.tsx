@@ -16,7 +16,7 @@ import {
   SettingSelect,
   SettingSlider,
 } from "./settings-controls";
-import { SettingsTextEditor } from "./SettingsTextEditor";
+import { hasSettingsDrafts, SettingsTextEditor } from "./SettingsTextEditor";
 import type { SettingsActions } from "./types";
 
 const TEXT_PROVIDERS = [
@@ -135,6 +135,7 @@ export function IntegrationsSettings({
         <SettingsDisclosure
           title="Prompts"
           description="The instructions for summaries and detailed reports."
+          defaultOpen={hasSettingsDrafts()}
         >
           <PromptRow label="Summary prompt">
             <SettingsTextEditor

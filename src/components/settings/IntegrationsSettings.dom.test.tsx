@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/lib/app-state";
@@ -30,6 +36,7 @@ function renderIntegrations(
     actions,
     user: userEvent.setup(),
     poll: (changes: Partial<AppSnapshot>) => view.rerender(page(changes)),
+    leave: () => view.unmount(),
   };
 }
 
@@ -119,6 +126,22 @@ describe("Integrations settings", () => {
     );
     expect(row("Soniox").textContent).toContain("Not set up");
     expect(screen.queryByText(/connected/i)).toBeNull();
+  });
+
+  it("opens the prompts when one was left unsaved", () => {
+    const { leave } = renderIntegrations();
+    const prompts = () => screen.getByRole("button", { name: /^Prompts/ });
+    expect(prompts().ariaExpanded).toBe("false");
+    fireEvent.change(screen.getByRole("textbox", { name: "Summary prompt" }), {
+      target: { value: "half a thought" },
+    });
+    leave();
+
+    renderIntegrations();
+    expect(prompts().ariaExpanded).toBe("true");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel Summary prompt changes" }),
+    );
   });
 
   it("discards a draft on Escape", async () => {

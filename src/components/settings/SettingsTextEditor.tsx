@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 /** Unsaved drafts by label, for as long as the app runs. */
 const keptDrafts = new Map<string, { draft: string; baseline: string }>();
 
+export const hasSettingsDrafts = () => keptDrafts.size > 0;
+
 export function forgetSettingsDrafts() {
   keptDrafts.clear();
 }
