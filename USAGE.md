@@ -665,6 +665,7 @@ Choose **Summary provider** and **Detailed report provider** independently under
 - Summary produces a concise Markdown structure with key points, decisions, actions, and open questions.
 - Detailed report adds context, chronology, risks, and evidence notes, with grading/refinement up to **Maximum report passes**.
 - Only one report run is active at a time. Active work can be cancelled; **Run again** repeats a finished, failed, or cancelled one.
+- In an open report, **Find in report** (**Command+F**) searches the text and **Escape** returns to the list. On the list, **Command+F** goes to the search field.
 - Report Markdown and metadata remain in `reports/` inside the save folder. Hiding a report changes list visibility and does not delete files.
 
 The templates under **Settings › Integrations › Prompts** support `{{transcripts}}`, `{{date_range}}`, and `{{selected_count}}`.
