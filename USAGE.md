@@ -644,7 +644,7 @@ A fresh install uses **As spoken** and **Keep as transcribed**, which call no mo
 
 **Make a mode your own.** **Edit…** opens a mode's instructions, and **Reset to default** brings the original back. **Add mode** creates one from your own instructions, such as "Rewrite the text as short meeting notes." The **⋯** menu also duplicates a mode, moves it up or down, and deletes one you added. Whatever the instructions say, WakeNote tells the model to treat your words as text to rewrite rather than answer, and to keep names, code, numbers, and the languages you mixed. Instructions that name a language, such as "Write in English", decide the language, so one mode can write in another language while the rest keep yours.
 
-**Natural wording** is off by default. Turn it on to simplify stiff phrases and remove unnecessary introductions and closing summaries. It applies to every mode except **As spoken**. When **Translate dictation** is on as well, WakeNote combines the instructions in one request, and the translation language takes priority for dictation only.
+**Natural wording** is off by default. Turn it on to simplify stiff phrases and remove unnecessary introductions and closing summaries. It applies to every mode except **As spoken**, in dictation and in **Transcript mode**. When **Translate dictation** is on as well, WakeNote combines the instructions in one request, and the translation language takes priority for dictation only.
 
 **Try a mode** lets you test a mode without enabling shortcuts or recording audio. Pick the mode, enter **Sample text**, then select **Run preview**. WakeNote applies the shared Dictionary and sends the corrected sample to the model shown in the panel. It displays the result without typing it, copying it to the clipboard or adding a transcript. **Cancel preview** stops the request.
 
@@ -712,7 +712,7 @@ WakeNote writes separate source-labelled files and interleaves their transcript 
 ### Import and transcribe a meeting
 
 1. Open **Meetings**, choose **Import meeting**, and pick an `mp3`, `m4a`, or `wav` file. Leave the source file in place until WakeNote has copied it into the meeting directory.
-2. Choose **Transcribe** in the meeting's row, then a **Model**. **Default model for meetings**, the button beside **Import meeting**, sets the one offered first. It starts as **Same as transcription**.
+2. Choose **Transcribe** in the meeting's row, then a **Model**. **Default model for meetings**, the button beside **Import meeting**, sets the one offered first; **Settings › Transcription › Meeting model** is the same setting. It starts as **Same as transcription**.
 3. For speaker turns, turn on **Speaker labels** under **More options**. The switch works only with a model that supports it.
 4. Choose **Start transcription**.
 

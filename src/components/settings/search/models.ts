@@ -12,6 +12,11 @@ export const modelsEntries: readonly SettingEntry[] = [
       "fallback backup replace offline server down unreachable budget limit 대체 모델 폴백 비상 한도 서버 오류",
   },
   {
+    label: "Meeting model",
+    keywords:
+      "회의 미팅 전사 모델 화자 분리 speaker labels diarization transcription default",
+  },
+  {
     label: "Transcription language",
     keywords: "korean english japanese chinese 언어 한국어 영어",
   },

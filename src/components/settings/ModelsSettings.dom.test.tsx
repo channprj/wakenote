@@ -223,4 +223,80 @@ describe("Transcription settings", () => {
       model_directory: "/Volumes/Models",
     });
   });
+
+  const group = (title: string) =>
+    within(screen.getByRole("region", { name: title }));
+
+  it("keeps the language and the meeting model with the model in use", async () => {
+    const actions = makeActions();
+    const snapshot = mockSnapshot();
+    render(
+      <SettingsPage section="models" snapshot={snapshot} actions={actions} />,
+    );
+    const inUse = group("Model in use");
+    inUse.getByRole("combobox", { name: "Transcription language" });
+    inUse.getByRole("button", { name: /Expected languages/ });
+    group("Translation").getByRole("switch", {
+      name: "Translate transcripts",
+    });
+    expect(screen.queryByText("Language and translation")).toBeNull();
+
+    const meeting = inUse.getByRole("combobox", { name: "Meeting model" });
+    expect(meeting.textContent).toBe("Same as transcription");
+    await userEvent.click(meeting);
+    const [, first] = screen.getAllByRole("option");
+    const name = first.textContent!;
+    await userEvent.click(first);
+    const [patch] = vi.mocked(actions.onPatch).mock.calls[0];
+    expect(Object.keys(patch)).toEqual(["meeting_model"]);
+    expect(
+      snapshot.models.find((model) => model.id === patch.meeting_model)
+        ?.display_name,
+    ).toBe(name);
+  });
+
+  it("goes back to following the transcription model", async () => {
+    const actions = makeActions();
+    const snapshot = mockSnapshot();
+    snapshot.settings.meeting_model = "tiny-asr";
+    render(
+      <SettingsPage section="models" snapshot={snapshot} actions={actions} />,
+    );
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Meeting model" }),
+    );
+    await userEvent.click(
+      screen.getByRole("option", { name: "Same as transcription" }),
+    );
+    expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith({
+      meeting_model: "",
+    });
+  });
+
+  it("says when no model can transcribe meetings", () => {
+    const snapshot = mockSnapshot();
+    snapshot.models = snapshot.models.map((model) => ({
+      ...model,
+      status: "missing",
+    }));
+    render(
+      <SettingsPage
+        section="models"
+        snapshot={snapshot}
+        actions={makeActions()}
+      />,
+    );
+    screen.getByText("No model can transcribe meetings yet.");
+  });
+
+  it("says where the modes of Transcript mode are edited", () => {
+    render(
+      <SettingsPage
+        section="models"
+        snapshot={mockSnapshot()}
+        actions={makeActions()}
+      />,
+    );
+    screen.getByText(/Modes are described and edited in Dictation\./);
+  });
 });

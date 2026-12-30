@@ -104,7 +104,7 @@ describe("settings search index", () => {
     ["글자 크기", "Text size"],
     ["크게", "Subtitle font size"],
     ["type in english", "Dictation translation language"],
-    ["meeting", "Capture system audio"],
+    ["meeting", "Meeting model"],
     ["spelling", "Add Dictionary entry"],
     ["correct", "Add Dictionary entry"],
     ["typo", "Add Dictionary entry"],
