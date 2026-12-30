@@ -218,7 +218,7 @@ describe("ModelManager", () => {
       changes: { "whisper-large": { status: "error", download_error } },
     });
     expect(screen.getByRole("alert").textContent).toBe(
-      `${problem} Tiny ASR transcribes until then.`,
+      `${problem} Until this model is ready, Tiny ASR transcribes.`,
     );
   });
 

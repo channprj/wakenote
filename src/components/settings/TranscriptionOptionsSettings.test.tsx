@@ -223,6 +223,11 @@ describe("FallbackModelSetting", () => {
       "whisper-small",
       "Whisper Small is not available, so nothing takes over. Download it or choose another model.",
     ],
+    [
+      "openai-gpt-transcribe",
+      "retired-model",
+      "retired-model is not available, so nothing takes over. Choose another model.",
+    ],
   ])(
     "says why the model in use %s gets no help from %s",
     (selected, fallback_model_id, notice) => {
@@ -238,6 +243,7 @@ describe("FallbackModelSetting", () => {
       readyLocalModels(),
       {},
       {
+        dictation_enabled: true,
         dictation_model: "openai-gpt-live-transcribe",
         meeting_model: "openai-gpt-4o-transcribe-diarize",
       },
@@ -249,6 +255,67 @@ describe("FallbackModelSetting", () => {
       "OpenAI · GPT Transcribe and OpenAI · GPT Live Transcribe use the same account, so OpenAI · GPT Transcribe does not take over for dictation.",
       "OpenAI · GPT Transcribe and OpenAI · GPT-4o Transcribe Diarize use the same account, so OpenAI · GPT Transcribe does not take over for meetings.",
     ]);
+  });
+
+  it("names dictation and meetings together when one notice covers both", () => {
+    const text = () =>
+      screen.getAllByRole("alert").map((alert) => alert.textContent);
+    const missing = { soniox_key_configured: false };
+    const options = { fallback_model_id: "soniox-async-v5" };
+    const cloud = {
+      dictation_enabled: true,
+      dictation_model: "openai-gpt-live-transcribe",
+      meeting_model: "openai-gpt-live-transcribe",
+    };
+    const sameAccount = { fallback_model_id: "openai-gpt-transcribe" };
+    renderOptions(
+      "custom-endpoint",
+      sameAccount,
+      readyLocalModels(),
+      {},
+      cloud,
+    );
+    expect(text()).toEqual([
+      "OpenAI · GPT Transcribe and OpenAI · GPT Live Transcribe use the same account, so OpenAI · GPT Transcribe does not take over for dictation and meetings.",
+    ]);
+
+    // Two models of their own, held back by the same missing key.
+    cleanup();
+    renderOptions("tiny-asr", options, readyLocalModels(), missing, {
+      ...cloud,
+      meeting_model: "openrouter-qwen3-asr-flash",
+    });
+    expect(text()).toEqual([
+      "Audio for Tiny ASR stays on this Mac, so Soniox · Async V6 does not take over for it.",
+      "Soniox · Async V6 needs a Soniox API key to take over for dictation and meetings.",
+    ]);
+
+    // The model in use already says it.
+    cleanup();
+    renderOptions(
+      "openai-gpt-transcribe",
+      options,
+      readyLocalModels(),
+      missing,
+      cloud,
+    );
+    expect(text()).toEqual([
+      "Soniox · Async V6 needs a Soniox API key to take over.",
+    ]);
+  });
+
+  it("leaves dictation out while it is off", () => {
+    renderOptions(
+      "custom-endpoint",
+      { fallback_model_id: "openai-gpt-transcribe" },
+      readyLocalModels(),
+      {},
+      {
+        dictation_enabled: false,
+        dictation_model: "openai-gpt-live-transcribe",
+      },
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it.each([

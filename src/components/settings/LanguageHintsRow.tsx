@@ -13,12 +13,12 @@ import { TRANSCRIPTION_LANGUAGE_OPTIONS } from "@/lib/transcription-languages";
 import type { TranscriptionLanguage } from "@/lib/types";
 import { SettingRow } from "./settings-controls";
 
-/** Languages Soniox should expect. Several can be chosen at once. */
+/** Languages to expect while detecting. Several can be chosen at once. */
 export function LanguageHintsRow({
   value,
   onChange,
   label = "Transcription language hints",
-  description = "Soniox can use several expected languages. Hints guide recognition without restricting it. Without hints, the language is detected.",
+  description = "Choose the languages you speak. They guide detection, and other languages are still recognized.",
   disabled = false,
 }: {
   value: readonly TranscriptionLanguage[];

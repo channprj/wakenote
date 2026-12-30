@@ -2,6 +2,7 @@ import {
   isBuiltInModel,
   isModelBusy,
   joinWords,
+  modelAction,
   modelProvider,
   type ProviderCredentials,
 } from "@/lib/model-choice";
@@ -126,7 +127,9 @@ function FallbackNotices({
   // Dictation and meetings add to this only with a cloud model of their own.
   const features = new Map<string, string[]>();
   for (const [feature, id] of [
-    ["dictation", settings.dictation_model],
+    ...(settings.dictation_enabled
+      ? [["dictation", settings.dictation_model]]
+      : []),
     ["meetings", settings.meeting_model],
   ]) {
     const cloud = models.find((model) => model.id === id)?.offline === false;
@@ -134,11 +137,26 @@ function FallbackNotices({
       features.set(id, [...(features.get(id) ?? []), feature]);
     }
   }
-  const others = [...features]
-    .map(([id, names]) => problemFor(id, joinWords(names)))
-    // A problem with the fallback itself needs saying only once.
-    .filter((problem) => !(main?.ofFallback && problem?.ofFallback));
-  return [main, ...others].map((problem) =>
+  const others = [...features].map(([id, names]) => ({
+    id,
+    names,
+    problem: problemFor(id, joinWords(names)),
+  }));
+  // A problem with the fallback itself needs saying only once.
+  const blocked = others.filter(({ problem }) => problem?.ofFallback);
+  const problems = [
+    main,
+    ...others
+      .filter((other) => !blocked.includes(other))
+      .map(({ problem }) => problem),
+    main?.ofFallback || !blocked.length
+      ? null
+      : problemFor(
+          blocked[0].id,
+          joinWords(blocked.flatMap(({ names }) => names)),
+        ),
+  ];
+  return problems.map((problem) =>
     problem ? (
       <SettingNotice
         key={problem.text}
@@ -207,11 +225,20 @@ function fallbackProblem(
       ofFallback: true,
     };
   }
+  if (fallback && isBuiltInModel(fallback)) {
+    return {
+      text: `${name} is missing from the app, so nothing takes over${forFeature}. Install WakeNote again or choose another model.`,
+      ofFallback: true,
+    };
+  }
+  const action =
+    fallback && modelAction(fallback, { selected: false, connected: true });
+  const remedy =
+    action === "download" || action === "retry"
+      ? "Download it or choose another model."
+      : "Choose another model.";
   return {
-    text:
-      fallback && isBuiltInModel(fallback)
-        ? `${name} is missing from the app, so nothing takes over${forFeature}. Install WakeNote again or choose another model.`
-        : `${name} is not available, so nothing takes over${forFeature}. Download it or choose another model.`,
+    text: `${name} is not available, so nothing takes over${forFeature}. ${remedy}`,
     ofFallback: true,
   };
 }

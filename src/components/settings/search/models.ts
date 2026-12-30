@@ -17,7 +17,7 @@ export const modelsEntries: readonly SettingEntry[] = [
   },
   {
     label: "Transcription language hints",
-    keywords: "soniox multiple expected languages 언어 힌트 여러 언어",
+    keywords: "soniox tiny asr multiple expected languages 언어 힌트 여러 언어",
   },
   {
     label: "Translate transcripts",

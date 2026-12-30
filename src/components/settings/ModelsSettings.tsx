@@ -102,8 +102,8 @@ export function ModelsSettings({
         />
         {usesSoniox ? null : (
           <SettingsDisclosure
-            title="Languages for Soniox"
-            description="Used when Soniox transcribes a recording, a meeting, or dictation."
+            title="Expected languages"
+            description="Used when Soniox or Tiny ASR detects the language of a recording, a meeting, or dictation."
           >
             {languageHints}
           </SettingsDisclosure>

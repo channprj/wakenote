@@ -258,7 +258,7 @@ function ModelInUse({
               ? `${modelProgressLabel(model)}. Transcription waits until it is ready.`
               : problem
                 ? fallback
-                  ? `${problem.replace(/([^.!?])$/, "$1.")} ${fallback.display_name} transcribes until then.`
+                  ? `${problem.replace(/([^.!?])$/, "$1.")} Until this model is ready, ${fallback.display_name} transcribes.`
                   : problem
                 : fallback
                   ? `Until this model is downloaded, ${fallback.display_name} transcribes.`
