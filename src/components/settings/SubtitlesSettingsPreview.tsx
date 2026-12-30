@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
 const SAMPLE_TEXT = "Subtitle preview · 자막 미리보기";
 
 /**
- * A piece of the screen with the caption on it at its real size. The caption
- * follows `src/overlay/overlay.css`.
+ * A piece of the screen with a live caption on it at its real size. The caption
+ * follows `.overlay-caption[data-growing]` in `src/overlay/overlay.css`.
  */
 export function SubtitlePreviewStage({ settings }: { settings: AppSettings }) {
   const captionRef = useRef<HTMLDivElement>(null);
@@ -54,7 +54,7 @@ export function SubtitlePreviewStage({ settings }: { settings: AppSettings }) {
       <div
         ref={captionRef}
         data-slot="subtitle-sample"
-        className="relative flex w-fit items-center justify-center shadow-pop"
+        className="relative flex w-full items-start justify-start shadow-pop"
         style={{
           boxSizing: "border-box",
           maxWidth: `min(${settings.subtitle_max_width_px}px, 100%)`,
@@ -70,7 +70,7 @@ export function SubtitlePreviewStage({ settings }: { settings: AppSettings }) {
         }}
       >
         <span
-          className="block overflow-hidden text-center break-keep overflow-wrap-anywhere"
+          className="block overflow-hidden text-start break-keep overflow-wrap-anywhere"
           style={{
             color: settings.floating_overlay_text_color,
             fontSize: settings.floating_overlay_font_size_px,
