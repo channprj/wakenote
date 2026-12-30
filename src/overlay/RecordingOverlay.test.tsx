@@ -439,11 +439,27 @@ describe("dictation capsule", () => {
     caption("live again");
     expect(status()?.textContent).toBe("live again");
 
-    caption("typed", { source: "dictation", style: { animation: "instant" } });
     dictation("transcribing");
+    caption("typed", { source: "dictation", style: { animation: "instant" } });
     dictation("hidden");
     hideCaption();
     expect(status()).toBeNull();
+  });
+
+  it("takes the window back from the subtitle of a dictation", async () => {
+    await open();
+    dictation("transcribing", "Transcribing…");
+    caption("partial words", { source: "dictation", phase: "partial" });
+    expect(status()?.textContent).toBe("partial words");
+    dictation("transcribing", "Rewriting · Business");
+    expect(status()?.textContent).toContain("Business");
+    caption("Final words.", { source: "dictation" });
+    dictation("hidden");
+    expect(status()?.textContent).toBe("Final words.");
+    // The next dictation starts while that text is still up.
+    dictation("recording", "Listening…");
+    dictation("transcribing", "Transcribing…");
+    expect(status()?.textContent).toContain("Transcribing…");
   });
 
   it.each([

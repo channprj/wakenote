@@ -233,11 +233,17 @@ export function reduceOverlay(
     }
     case "captionLeft":
       return withoutCaption(state);
-    case "dictation":
+    case "dictation": {
+      const dictation = reduceDictation(state, action.payload, action.now);
+      // Rust has just given the window the size of the bubble, so a subtitle
+      // from before would be cut off. The next one brings its own size.
+      const bubbleTakesOver =
+        dictation?.leaving === false && state.caption.source === "dictation";
       return {
-        ...state,
-        dictation: reduceDictation(state, action.payload, action.now),
+        ...(bubbleTakesOver ? withoutCaption(state) : state),
+        dictation,
       };
+    }
     case "dictationLeft":
       return { ...state, dictation: null };
     case "windowHidden": {

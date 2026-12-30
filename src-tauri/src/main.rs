@@ -6867,7 +6867,10 @@ fn stop_live_capture_runtime(
             snapshot.running_count == 0 && snapshot.pending_count == 0
         })
         .unwrap_or(true);
-    if queue_idle && let Err(error) = overlay::hide_overlay_on_main_thread(app, "hide") {
+    if queue_idle
+        && dictation_bubble().is_none()
+        && let Err(error) = overlay::hide_overlay_on_main_thread(app, "hide")
+    {
         log_error!("[overlay] hide failed: {error}");
     }
     refresh_tray_from_backend(app);
