@@ -26,6 +26,7 @@ use crate::audio_codec::convert_to_pcm_wav;
 use crate::cloud_realtime::{RealtimeStoredResult, realtime_result_store};
 use crate::cloud_transcription::TranscriptionCredentials;
 use crate::dictionary::DictionaryContext;
+use crate::queue::QueueIssueCode;
 use crate::recorder::encode_wav_to_m4a;
 use crate::settings::TranscriptionLanguage;
 use crate::transcription::{
@@ -310,9 +311,17 @@ pub struct MeetingFinishedEvent {
 }
 
 #[derive(Debug, Clone)]
+pub struct MeetingFallbackEvent {
+    pub requested_model_id: String,
+    pub effective_model_id: String,
+    pub reason: QueueIssueCode,
+}
+
+#[derive(Debug, Clone)]
 pub enum MeetingEvent {
     Progress(MeetingProgressEvent),
     SegmentCommitted(MeetingSegmentEvent),
+    FellBack(MeetingFallbackEvent),
     Finished(MeetingFinishedEvent),
 }
 
@@ -1687,6 +1696,11 @@ pub fn run_meeting_job(
                 );
                 transcribe_file(fallback_model_id)
                     .map(|execution| {
+                        emit(MeetingEvent::FellBack(MeetingFallbackEvent {
+                            requested_model_id: record.model_id.clone(),
+                            effective_model_id: fallback_model_id.to_string(),
+                            reason: primary.queue_issue().code,
+                        }));
                         record.fallback_model_id = Some(fallback_model_id.to_string());
                         finish_execution(execution)
                     })
@@ -1942,7 +1956,6 @@ mod tests {
                         requested_model_id: request.model_id.clone(),
                         effective_model_id: request.model_id,
                         fallback_from_model_id: None,
-                        fallback_reason: None,
                         usage: None,
                         issue: None,
                     }),
@@ -2000,7 +2013,9 @@ mod tests {
         fs::write(models.join("local-command.command"), "printf '회의 전사'").expect("command");
         let source = temp.path().join("source.wav");
         write_samples_wav16k(&source, &vec![0.2; 16_000]).expect("source wav");
+        let notices = Arc::new(std::sync::Mutex::new(Vec::new()));
         let run = |model_id: &str, fallback_model_id: Option<&str>| {
+            let notices = notices.clone();
             let imported = import_meeting(
                 temp.path(),
                 &source,
@@ -2035,19 +2050,31 @@ mod tests {
                     Arc::new(|_| {}),
                 )),
                 Arc::new(AtomicBool::new(false)),
-                Arc::new(|_| {}),
+                Arc::new(move |event| {
+                    if let MeetingEvent::FellBack(event) = event {
+                        notices.lock().expect("notices").push((
+                            event.requested_model_id,
+                            event.effective_model_id,
+                            event.reason,
+                        ));
+                    }
+                }),
             )
             .expect("meeting job");
             meeting_detail(temp.path(), &imported.id).expect("meeting detail")
         };
 
         // Not installed, without an API key, and without a connection.
-        for model_id in [
-            "whisper-medium",
-            "openai-gpt-transcribe",
-            "soniox-realtime-v5",
+        for (model_id, reason) in [
+            ("whisper-medium", QueueIssueCode::Model),
+            ("openai-gpt-transcribe", QueueIssueCode::Authentication),
+            ("soniox-realtime-v5", QueueIssueCode::Unknown),
         ] {
             let detail = run(model_id, Some("local-command"));
+            assert_eq!(
+                std::mem::take(&mut *notices.lock().expect("notices")),
+                [(model_id.to_string(), "local-command".to_string(), reason)]
+            );
             assert_eq!(detail.record.status, MeetingStatus::Completed, "{model_id}");
             assert_eq!(detail.transcript, "회의 전사", "{model_id}");
             assert_eq!(detail.record.model_id, model_id);

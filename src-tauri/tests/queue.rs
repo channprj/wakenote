@@ -307,7 +307,6 @@ fn queue_names_the_fallback_model_until_the_job_runs_again() {
         requested_model_id: "custom-endpoint".into(),
         effective_model_id: effective.into(),
         fallback_from_model_id: fallback_from.map(str::to_string),
-        fallback_reason: fallback_from.map(|_| QueueIssueCode::Transport),
         usage: None,
         issue: None,
     };

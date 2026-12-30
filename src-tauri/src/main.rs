@@ -116,9 +116,9 @@ use wakenote::source_watcher::{
 use wakenote::sources::source_definitions;
 use wakenote::system_audio::{PIPELINE_SAMPLE_RATE, SystemAudioInput, enumerate_windows};
 use wakenote::transcription::{
-    FallbackTranscriber, RuntimeTranscriber, TranscriptionJobOutcome, TranscriptionJobStatus,
-    TranscriptionPartialCallback, TranscriptionWorker, TranscriptionWorkerOptions,
-    model_supports_live_partials,
+    FallbackNotice, FallbackTranscriber, RuntimeTranscriber, TranscriptionJobOutcome,
+    TranscriptionJobStatus, TranscriptionPartialCallback, TranscriptionWorker,
+    TranscriptionWorkerOptions, model_supports_live_partials,
 };
 use wakenote::transcription_cost::{
     TranscriptionCostDetails, TranscriptionCostEntry, TranscriptionCostLedger,
@@ -964,6 +964,12 @@ fn emit_transcription_model_fallback(
     ) {
         log_error!("[wakenote] WARN emit model fallback failed: {error}");
     }
+}
+
+fn fallback_notice(app: AppHandle) -> FallbackNotice {
+    Arc::new(move |requested, effective, reason| {
+        emit_transcription_model_fallback(&app, requested, effective, reason);
+    })
 }
 
 /// Requests to show the overlay window. A delayed hide compares this count, so
@@ -2679,8 +2685,10 @@ fn process_dictation_recording(
                 publish_dictation_partial(&callback_app, operation_id, text, &callback_settings);
             }) as TranscriptionPartialCallback
         });
-    let transcriber =
-        transcriber.with_file_streaming(transcription_options.streaming_enabled, partial_callback);
+    let realtime_result_key = PathBuf::from(format!("dictation-{operation_id}"));
+    let transcriber = transcriber
+        .with_file_streaming(transcription_options.streaming_enabled, partial_callback)
+        .with_realtime_result_key(realtime_result_key.clone());
     let fallback_model_id = transcription_options.fallback_model_id;
     let fallback_supports_diarization = fallback_model_id
         .as_deref()
@@ -2700,7 +2708,8 @@ fn process_dictation_recording(
     )
     .with_cancellation(Arc::new(move || {
         !dictation_operation_is_active(&cancel_app, operation_id)
-    }));
+    }))
+    .with_notice(fallback_notice(app.clone()));
     let dictionary = DictionaryContext::from_settings(&settings);
     let ((archive_result, archive_elapsed), result, transcription_elapsed) = if matches!(
         dictation_model.as_str(),
@@ -2712,7 +2721,7 @@ fn process_dictation_recording(
         let archive_elapsed = archive_started.elapsed();
         let transcription_started = Instant::now();
         let result = match &archive_result {
-            Ok(archive) => {
+            Ok(_) => {
                 let source_key = "dictation".to_string();
                 let chunk_id = operation_id;
                 let request = RealtimeSamplesRequest {
@@ -2732,13 +2741,13 @@ fn process_dictation_recording(
                     "openai-gpt-live-transcribe" => {
                         app.try_state::<OpenAiRealtimeManager>().map(|manager| {
                             manager.submit_samples(request);
-                            manager.commit(source_key, chunk_id, archive.audio_path.clone());
+                            manager.commit(source_key, chunk_id, realtime_result_key);
                         })
                     }
                     "soniox-realtime-v5" => {
                         app.try_state::<SonioxRealtimeManager>().map(|manager| {
                             manager.submit_samples(request);
-                            manager.commit(source_key, chunk_id, archive.audio_path.clone());
+                            manager.commit(source_key, chunk_id, realtime_result_key);
                         })
                     }
                     _ => None,
@@ -2856,14 +2865,6 @@ fn process_dictation_recording(
             });
             if let Some(entry) = cost_entry {
                 upsert_transcription_cost(app, entry);
-            }
-            if let Some(reason) = execution.fallback_reason {
-                emit_transcription_model_fallback(
-                    app,
-                    &execution.requested_model_id,
-                    &execution.effective_model_id,
-                    reason,
-                );
             }
             let flagged = execution.issue.is_some();
             let text = execution.text;
@@ -5665,6 +5666,12 @@ fn meeting_event_emitter(app: AppHandle) -> wakenote::meeting::MeetingEventCallb
         MeetingEvent::SegmentCommitted(payload) => {
             let _ = app.emit(EVENT_MEETING_SEGMENT, payload);
         }
+        MeetingEvent::FellBack(payload) => emit_transcription_model_fallback(
+            &app,
+            &payload.requested_model_id,
+            &payload.effective_model_id,
+            payload.reason,
+        ),
         MeetingEvent::Finished(payload) => {
             let _ = app.emit(EVENT_MEETING_FINISHED, payload);
         }
@@ -8316,7 +8323,8 @@ fn spawn_transcription_job(
             started.fallback_supports_diarization,
             started.diarization_required,
         )
-        .with_cancellation(is_cancelled.clone());
+        .with_cancellation(is_cancelled.clone())
+        .with_notice(fallback_notice(app.clone()));
         let worker = TranscriptionWorker::with_options_and_dictionary(
             fallback,
             TranscriptionWorkerOptions {
@@ -8451,14 +8459,6 @@ fn emit_outcome_to_frontend(
     let recorded_at = recorded_at_for_audio_path(audio_path);
     let source_identity =
         capture_source_identity_from_metadata(audio_path, &settings_for_log.capture_microphones);
-
-    if let (Some(requested), Some(effective), Some(reason)) = (
-        outcome.requested_model_id.as_deref(),
-        outcome.effective_model_id.as_deref(),
-        outcome.fallback_reason,
-    ) {
-        emit_transcription_model_fallback(app, requested, effective, reason);
-    }
 
     match &outcome.status {
         TranscriptionJobStatus::Completed => {

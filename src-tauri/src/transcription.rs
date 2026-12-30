@@ -83,8 +83,6 @@ pub struct TranscriptionExecution {
     pub requested_model_id: String,
     pub effective_model_id: String,
     pub fallback_from_model_id: Option<String>,
-    /// What stopped the requested model when another one took over.
-    pub fallback_reason: Option<QueueIssueCode>,
     pub usage: Option<TranscriptionUsage>,
     pub issue: Option<QueueJobIssue>,
 }
@@ -97,7 +95,6 @@ impl TranscriptionExecution {
             requested_model_id: model_id.to_string(),
             effective_model_id: model_id.to_string(),
             fallback_from_model_id: None,
-            fallback_reason: None,
             usage: None,
             issue: None,
         }
@@ -160,7 +157,7 @@ impl TranscriptionError {
         }
     }
 
-    fn queue_issue(&self) -> QueueJobIssue {
+    pub(crate) fn queue_issue(&self) -> QueueJobIssue {
         let message = self.recoverable_message();
         match self {
             Self::Failure(failure) => match failure.category {
@@ -216,6 +213,10 @@ pub trait Transcriber {
     }
 }
 
+/// Called with the requested model, the one that took over, and what stopped the
+/// requested one.
+pub type FallbackNotice = Arc<dyn Fn(&str, &str, QueueIssueCode) + Send + Sync>;
+
 #[derive(Clone)]
 pub struct FallbackTranscriber<P, L> {
     primary: P,
@@ -224,6 +225,7 @@ pub struct FallbackTranscriber<P, L> {
     fallback_supports_diarization: bool,
     diarization_required: bool,
     is_cancelled: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+    notice: Option<FallbackNotice>,
 }
 
 impl<P, L> FallbackTranscriber<P, L> {
@@ -241,6 +243,7 @@ impl<P, L> FallbackTranscriber<P, L> {
             fallback_supports_diarization,
             diarization_required,
             is_cancelled: None,
+            notice: None,
         }
     }
 
@@ -258,6 +261,7 @@ impl<P, L> FallbackTranscriber<P, L> {
             fallback_supports_diarization,
             diarization_required,
             is_cancelled: None,
+            notice: None,
         }
     }
 
@@ -265,6 +269,13 @@ impl<P, L> FallbackTranscriber<P, L> {
     /// caller has given up on the result.
     pub fn with_cancellation(mut self, is_cancelled: Arc<dyn Fn() -> bool + Send + Sync>) -> Self {
         self.is_cancelled = Some(is_cancelled);
+        self
+    }
+
+    /// Without a notice, a recording in which the fallback hears no speech would
+    /// hide that the requested model failed.
+    pub fn with_notice(mut self, notice: FallbackNotice) -> Self {
+        self.notice = Some(notice);
         self
     }
 }
@@ -296,10 +307,13 @@ impl<P: Transcriber, L: Transcriber> Transcriber for FallbackTranscriber<P, L> {
                 };
                 match self.secondary.transcribe_execution(fallback_request) {
                     Ok(mut execution) => {
+                        if let Some(notice) = &self.notice {
+                            let reason = primary.queue_issue().code;
+                            notice(&requested_model_id, fallback_model_id, reason);
+                        }
                         execution.requested_model_id = requested_model_id.clone();
                         execution.effective_model_id = fallback_model_id.to_string();
                         execution.fallback_from_model_id = Some(requested_model_id);
-                        execution.fallback_reason = Some(primary.queue_issue().code);
                         Ok(execution)
                     }
                     Err(fallback) => Err(TranscriptionError::FallbackFailed {
@@ -335,8 +349,6 @@ pub struct TranscriptionJobOutcome {
     pub requested_model_id: Option<String>,
     pub effective_model_id: Option<String>,
     pub fallback_from_model_id: Option<String>,
-    /// What stopped the requested model when another one took over.
-    pub fallback_reason: Option<QueueIssueCode>,
     pub usage: Option<TranscriptionUsage>,
     pub issue: Option<QueueJobIssue>,
 }
@@ -374,7 +386,6 @@ impl TranscriptionJobOutcome {
             requested_model_id: None,
             effective_model_id: None,
             fallback_from_model_id: None,
-            fallback_reason: None,
             usage: None,
             issue: None,
         }
@@ -387,7 +398,6 @@ impl TranscriptionJobOutcome {
             requested_model_id: Some(execution.requested_model_id.clone()),
             effective_model_id: Some(execution.effective_model_id.clone()),
             fallback_from_model_id: execution.fallback_from_model_id.clone(),
-            fallback_reason: execution.fallback_reason,
             usage: execution.usage.clone(),
             issue: execution.issue.clone(),
         }
@@ -400,7 +410,6 @@ impl TranscriptionJobOutcome {
             requested_model_id: None,
             effective_model_id: None,
             fallback_from_model_id: None,
-            fallback_reason: None,
             usage: None,
             issue: Some(issue),
         }
@@ -418,7 +427,6 @@ impl TranscriptionJobOutcome {
             requested_model_id: None,
             effective_model_id: None,
             fallback_from_model_id: None,
-            fallback_reason: None,
             usage: None,
             issue: Some(issue),
         }
@@ -1053,6 +1061,7 @@ pub struct RuntimeTranscriber {
     streaming_enabled: bool,
     partial_callback: Option<TranscriptionPartialCallback>,
     recorded_realtime: Option<RecordedRealtimeOptions>,
+    realtime_result_key: Option<PathBuf>,
 }
 
 impl fmt::Debug for RuntimeTranscriber {
@@ -1085,6 +1094,7 @@ impl RuntimeTranscriber {
             streaming_enabled: false,
             partial_callback: None,
             recorded_realtime: None,
+            realtime_result_key: None,
         }
     }
 
@@ -1101,6 +1111,7 @@ impl RuntimeTranscriber {
             streaming_enabled: false,
             partial_callback: None,
             recorded_realtime: None,
+            realtime_result_key: None,
         }
     }
 
@@ -1125,6 +1136,7 @@ impl RuntimeTranscriber {
             streaming_enabled: false,
             partial_callback: None,
             recorded_realtime: None,
+            realtime_result_key: None,
         })
     }
 
@@ -1147,6 +1159,13 @@ impl RuntimeTranscriber {
         self
     }
 
+    /// The name a live session publishes its result under, when that is not the
+    /// path of the audio in the request.
+    pub fn with_realtime_result_key(mut self, key: PathBuf) -> Self {
+        self.realtime_result_key = Some(key);
+        self
+    }
+
     fn wait_for_realtime_result(
         &self,
         request: TranscriptionRequest<'_>,
@@ -1154,7 +1173,11 @@ impl RuntimeTranscriber {
         if let Some(options) = self.recorded_realtime.as_ref() {
             return transcribe_recorded_realtime(request, options);
         }
-        match realtime_result_store().wait(request.audio_path) {
+        let key = self
+            .realtime_result_key
+            .as_deref()
+            .unwrap_or(request.audio_path);
+        match realtime_result_store().wait(key) {
             RealtimeStoredResult::Completed(execution) => Ok(execution),
             RealtimeStoredResult::Failed(failure) => Err(TranscriptionError::Failure(failure)),
         }
@@ -1312,7 +1335,6 @@ impl Transcriber for RuntimeTranscriber {
                     requested_model_id: model_id.clone(),
                     effective_model_id: model_id,
                     fallback_from_model_id: None,
-                    fallback_reason: None,
                     usage: Some(TranscriptionUsage {
                         provider: Some("OpenAI".to_string()),
                         audio_duration_ms: 0,
@@ -1344,7 +1366,6 @@ impl Transcriber for RuntimeTranscriber {
                     requested_model_id: model_id.clone(),
                     effective_model_id: model_id,
                     fallback_from_model_id: None,
-                    fallback_reason: None,
                     usage: Some(TranscriptionUsage {
                         provider: Some(provider.to_string()),
                         audio_duration_ms: 0,
@@ -1369,7 +1390,6 @@ impl Transcriber for RuntimeTranscriber {
                     requested_model_id: model_id.clone(),
                     effective_model_id: model_id,
                     fallback_from_model_id: None,
-                    fallback_reason: None,
                     usage: Some(TranscriptionUsage {
                         provider: Some("Soniox".to_string()),
                         audio_duration_ms: 0,
@@ -2533,10 +2553,6 @@ mod tests {
             execution.fallback_from_model_id.as_deref(),
             Some("openai-gpt-transcribe")
         );
-        assert_eq!(
-            execution.fallback_reason,
-            Some(QueueIssueCode::BillingLimit)
-        );
         let primary_calls = primary.calls.lock().expect("primary calls");
         let local_calls = local.calls.lock().expect("local calls");
         assert_eq!(primary_calls.len(), 1);
@@ -2582,7 +2598,9 @@ mod tests {
                 category,
             })
         };
+        let notices = Arc::new(Mutex::new(Vec::new()));
         let run = |primary_error: &TranscriptionError, diarization_required| {
+            let notices = notices.clone();
             FallbackTranscriber::new(
                 ScriptedTranscriber::new(Err(primary_error.clone())),
                 ScriptedTranscriber::new(Ok("from the fallback".into())),
@@ -2590,6 +2608,10 @@ mod tests {
                 false,
                 diarization_required,
             )
+            .with_notice(Arc::new(move |requested, effective, reason| {
+                let notice = (requested.to_string(), effective.to_string(), reason);
+                notices.lock().expect("notices").push(notice);
+            }))
             .transcribe_execution(TranscriptionRequest {
                 language_hints: &[],
                 audio_path: Path::new("/tmp/audio.wav"),
@@ -2629,7 +2651,14 @@ mod tests {
         ] {
             let execution = run(&error, false).expect("the fallback transcribes");
             assert_eq!(execution.text, "from the fallback");
-            assert_eq!(execution.fallback_reason, Some(reason));
+            assert_eq!(
+                notices.lock().expect("notices").pop(),
+                Some((
+                    "openai-gpt-transcribe".into(),
+                    "whisper-medium".into(),
+                    reason
+                ))
+            );
         }
         for error in [
             failure(FailureCategory::EmptyTranscript),
@@ -2643,6 +2672,26 @@ mod tests {
         }
         // The fallback cannot tell speakers apart.
         assert_eq!(run(&billing_failure(), true), Err(billing_failure()));
+        assert!(notices.lock().expect("notices").is_empty());
+    }
+
+    #[test]
+    fn a_live_result_is_read_under_the_name_it_was_published_with() {
+        let key = PathBuf::from("dictation-result-key-test");
+        let TranscriptionError::Failure(failure) = billing_failure() else {
+            unreachable!("a provider failure");
+        };
+        realtime_result_store().publish(key.clone(), RealtimeStoredResult::Failed(failure));
+        let result = RuntimeTranscriber::new("/tmp")
+            .with_realtime_result_key(key)
+            .transcribe_execution(TranscriptionRequest {
+                language_hints: &[],
+                audio_path: Path::new("/tmp/another-name.wav"),
+                model_id: "openai-gpt-live-transcribe",
+                language: TranscriptionLanguage::Auto,
+                dictionary: &DictionaryContext::default(),
+            });
+        assert_eq!(result, Err(billing_failure()));
     }
 
     #[test]

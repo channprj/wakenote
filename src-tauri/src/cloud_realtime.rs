@@ -222,7 +222,6 @@ mod tests {
                 requested_model_id: "realtime-model".into(),
                 effective_model_id: "realtime-model".into(),
                 fallback_from_model_id: None,
-                fallback_reason: None,
                 usage: None,
                 issue: None,
             }),

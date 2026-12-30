@@ -159,7 +159,6 @@ fn execution(text: &str) -> TranscriptionExecution {
         requested_model_id: "whisper-medium".into(),
         effective_model_id: "whisper-small".into(),
         fallback_from_model_id: Some("whisper-medium".into()),
-        fallback_reason: Some(crate::queue::QueueIssueCode::Model),
         usage: None,
         issue: None,
     }
