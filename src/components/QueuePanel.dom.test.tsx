@@ -20,6 +20,7 @@ import {
   type Mock,
   vi,
 } from "vitest";
+import type { SettingsSection } from "@/lib/navigation";
 import type {
   ModelDescriptor,
   QueueJob,
@@ -28,6 +29,7 @@ import type {
   RecentTranscript,
 } from "@/lib/types";
 import { QueuePanel } from "./QueuePanel";
+import { SETTINGS_SEARCH } from "./settings/search";
 
 const api = vi.hoisted(() => ({ day: vi.fn() }));
 vi.mock("@/lib/tauri-client", async (original) => ({
@@ -249,30 +251,96 @@ describe("what Activity shows first", () => {
     expect(onSkip).toHaveBeenCalledExactlyOnceWith(1);
   });
 
+  const failedWith = (
+    code: "authentication" | "model",
+    patch: Partial<QueueJob> = {},
+  ) =>
+    job(1, "failed", {
+      issue: { severity: "error", code, message: "x", occurred_at: null },
+      ...patch,
+    });
+  const provided = (id: string, provider_runtime: string) => ({
+    ...model(id),
+    provider_runtime,
+    offline: false,
+  });
+
+  const settingsOn = (section: SettingsSection) =>
+    SETTINGS_SEARCH.filter((entry) => entry.section === section).map(
+      (entry) => entry.label,
+    );
+
   it.each([
-    ["authentication", "Open Integrations", "integrations"],
-    ["model", "Open models", "models"],
+    ["authentication", "Open Integrations"],
+    ["model", "Open models"],
   ] as const)(
-    "leads to the setting that ends a problem with the %s",
-    async (code, label, target) => {
-      const { user, onOpenSettings, onRetry } = mount([
-        job(1, "failed", {
-          issue: { severity: "error", code, message: "x", occurred_at: null },
-        }),
-      ]);
-      await user.click(button(`${label} for ${file(1)}`));
-      expect(onOpenSettings).toHaveBeenCalledExactlyOnceWith(target);
+    "offers the setting that ends a problem with the %s, and the retry after it",
+    async (code, label) => {
+      const { user, onRetry, onSkip } = mount([failedWith(code)]);
+      expect(button(`${label} for ${file(1)}`)).toBeTruthy();
+      await user.click(button(`Retry ${file(1)}`));
+      expect(onRetry).toHaveBeenCalledExactlyOnceWith(1);
 
       expect(
-        screen.queryByRole("button", { name: `Retry ${file(1)}` }),
+        screen.queryByRole("button", { name: `Skip ${file(1)}` }),
       ).toBeNull();
       await user.click(button(`More actions for ${file(1)}`));
-      await user.click(screen.getByRole("menuitem", { name: "Retry" }));
-      expect(onRetry).toHaveBeenCalledExactlyOnceWith(1);
+      expect(screen.queryByRole("menuitem", { name: "Retry" })).toBeNull();
+      await user.click(screen.getByRole("menuitem", { name: "Skip" }));
+      expect(onSkip).toHaveBeenCalledExactlyOnceWith(1);
     },
   );
 
-  it("cancels the running recording and skips a waiting one", async () => {
+  it("keeps Skip in sight when the audio is gone and no retry can follow", async () => {
+    const { user, onSkip } = mount([
+      failedWith("authentication", { audio_discarded: true }),
+    ]);
+    expect(button(`Open Integrations for ${file(1)}`)).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: `Retry ${file(1)}` }),
+    ).toBeNull();
+    await user.click(button(`More actions for ${file(1)}`));
+    expect(screen.queryByRole("menuitem", { name: "Skip" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(button(`Skip ${file(1)}`));
+    expect(onSkip).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it.each([
+    ["openai-stt", "OpenAI"],
+    ["openrouter-stt", "OpenRouter"],
+    ["soniox-realtime", "Soniox"],
+    ["custom-stt", "OpenAI-compatible speech server"],
+    ["something-else", undefined],
+  ])("points at the provider of a %s model", async (runtime, setting) => {
+    const { user, onOpenSettings } = mount(
+      [failedWith("authentication", { model_id: "cloud" })],
+      { models: [...models, provided("cloud", runtime)] },
+    );
+    await user.click(button(`Open Integrations for ${file(1)}`));
+    expect(onOpenSettings).toHaveBeenCalledExactlyOnceWith(
+      "integrations",
+      setting,
+    );
+    expect([undefined, ...settingsOn("integrations")]).toContain(setting);
+  });
+
+  it.each([
+    ["the model in use", "alpha", "Transcription model"],
+    ["another model", "beta", undefined],
+  ])(
+    "points at the model setting only for %s",
+    async (_, model_id, setting) => {
+      const { user, onOpenSettings } = mount([
+        failedWith("model", { model_id }),
+      ]);
+      await user.click(button(`Open models for ${file(1)}`));
+      expect(onOpenSettings).toHaveBeenCalledExactlyOnceWith("models", setting);
+      expect([undefined, ...settingsOn("models")]).toContain(setting);
+    },
+  );
+
+  it("cancels the running transcription and skips a waiting one", async () => {
     const { user, onCancelJob, onSkip } = mount([
       job(1, "running"),
       job(2, "pending"),
@@ -304,7 +372,7 @@ describe("history", () => {
 
     update([job(1)]);
     expect(
-      screen.getByText("No finished recordings on this day."),
+      screen.getByText("No finished transcriptions on this day."),
     ).toBeTruthy();
     await user.click(button("Show Today"));
     expect(shownIds(section("Today"))).toEqual([1]);
@@ -679,7 +747,7 @@ describe("header menu", () => {
     update([job(1, "running"), job(2, "pending")]);
     await headerMenu(user);
     const item = screen.getByRole("menuitem", { name: /^Process next/ });
-    expect(item.textContent).toContain("A recording is already running");
+    expect(item.textContent).toContain("A transcription is already running");
     expect(item.getAttribute("aria-disabled")).toBe("true");
   });
 
@@ -720,12 +788,14 @@ describe("header menu", () => {
     ).toBeNull();
   });
 
-  it("can cancel the running recording while a filter hides it", async () => {
+  it("can cancel the running transcription while a filter hides it", async () => {
     const { user, onCancelCurrent } = mount([job(1, "running"), job(2)]);
     await user.click(screen.getByRole("tab", { name: "Needs attention" }));
     await headerMenu(user);
     await user.click(
-      screen.getByRole("menuitem", { name: "Cancel the running recording" }),
+      screen.getByRole("menuitem", {
+        name: "Cancel the running transcription",
+      }),
     );
     expect(onCancelCurrent).toHaveBeenCalledOnce();
   });
