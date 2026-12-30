@@ -18,6 +18,7 @@ import {
   isRecentWebhook,
   type WebhookHistoryDetail,
   type WebhookHistoryEntry,
+  webhookFailed,
   webhookReason,
   webhookResult,
 } from "@/lib/webhook-history";
@@ -27,6 +28,8 @@ export interface WebhookRowProps {
   entry: WebhookHistoryEntry;
   /** It failed and can be sent again. */
   retryable: boolean;
+  /** Keeps the place of Retry, so the outcome of every row ends at one edge. */
+  retryColumn: boolean;
   /** Any retry is running; only one can. */
   busy: boolean;
   retrying: boolean;
@@ -38,12 +41,12 @@ export interface WebhookRowProps {
   onRetry: (id: string) => void;
 }
 
-const hasFailed = (entry: WebhookHistoryEntry) =>
-  entry.status === "failed" || entry.status === "dropped";
+const RETRY_COLUMN = "min-w-16 shrink-0 text-right";
 
 export const WebhookRow = memo(function WebhookRow({
   entry,
   retryable,
+  retryColumn,
   busy,
   retrying,
   selected,
@@ -56,7 +59,8 @@ export const WebhookRow = memo(function WebhookRow({
   const id = entry.event_id;
   const detailsId = `webhook-details-${id}`;
   const created = formatLocalTimestamp(new Date(entry.created_at_ms));
-  const failed = hasFailed(entry);
+  const failed = webhookFailed(entry);
+  const blocked = failed && entry.retry_blocked_reason === "settings_changed";
   const result = webhookResult(entry);
   const described = `${result}, sent ${created.slice(11, 16)}`;
   return (
@@ -132,18 +136,28 @@ export const WebhookRow = memo(function WebhookRow({
           >
             {result}
           </span>
+          {retryColumn && !retryable ? (
+            <span
+              title={blocked ? webhookReason("settings_changed") : undefined}
+              className={cn(RETRY_COLUMN, "text-xs text-muted-foreground")}
+            >
+              {blocked ? "Can't retry" : null}
+            </span>
+          ) : null}
         </button>
         {retryable ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            aria-label={`Retry ${described}`}
-            disabled={busy}
-            onClick={() => onRetry(id)}
-          >
-            Retry
-          </Button>
+          <span className={RETRY_COLUMN}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label={`Retry ${described}`}
+              disabled={busy}
+              onClick={() => onRetry(id)}
+            >
+              Retry
+            </Button>
+          </span>
         ) : null}
       </div>
       <Disclosure id={detailsId} open={open}>
@@ -163,7 +177,7 @@ function StatusIcon({
   if (retrying || entry.status === "sending" || entry.status === "retrying") {
     return <Spinner aria-label="Sending" className="text-primary" />;
   }
-  if (hasFailed(entry)) {
+  if (webhookFailed(entry)) {
     return (
       <CircleAlertIcon
         role="img"
@@ -182,7 +196,7 @@ function StatusIcon({
 }
 
 function WebhookDetails({ entry }: { entry: WebhookHistoryEntry }) {
-  const blocked = hasFailed(entry) && entry.retry_blocked_reason;
+  const blocked = webhookFailed(entry) && entry.retry_blocked_reason;
   return (
     <div className="space-y-4 pt-1 pr-3 pb-4 pl-10">
       {blocked ? (

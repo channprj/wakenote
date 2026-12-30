@@ -258,16 +258,45 @@ describe("rows", () => {
 
   it("explains why a failed request cannot be sent again", async () => {
     api.list.mockResolvedValue(
-      page([entry("one", { retry_blocked_reason: "settings_changed" })]),
+      page([
+        entry("one", { retry_blocked_reason: "settings_changed" }),
+        entry("two"),
+        delivered("ok"),
+      ]),
     );
     api.detail.mockResolvedValue(detail("one"));
     mount();
     await shown("one");
-    expect(screen.queryByRole("button", { name: /^Retry/ })).toBeNull();
+    expect(inRow("one").queryByRole("button", { name: /^Retry/ })).toBeNull();
+    // Part of the row's own button, which opens the full reason.
+    expect(
+      inRow("one").getByRole("button", { name: /Can't retry$/ }),
+    ).toBeTruthy();
+    expect(inRow("one").getByText("Can't retry").title).toMatch(
+      /^Restore the original endpoint/,
+    );
+    expect(inRow("two").queryByText("Can't retry")).toBeNull();
+    expect(inRow("ok").queryByText("Can't retry")).toBeNull();
     toggle("one");
     expect(
       await screen.findByText(/Restore the original endpoint/),
     ).toBeTruthy();
+  });
+
+  it.each([
+    ["the webhook is off", { enabled: false }, {}],
+    ["the history cannot be saved", {}, { storage_warning: true }],
+  ])("leaves the reason to the notice while %s", async (_, off, warned) => {
+    api.list.mockResolvedValue(
+      page(
+        [entry("one", { retry_blocked_reason: "settings_changed" })],
+        warned,
+      ),
+    );
+    mount(off);
+    await shown("one");
+    expect(screen.getByText(/cannot be retried/)).toBeTruthy();
+    expect(screen.queryByText("Can't retry")).toBeNull();
   });
 
   it("drops the content of a row that is no longer open", async () => {
@@ -467,7 +496,7 @@ describe("retrying", () => {
     await shown("one");
     expect(screen.getAllByRole("checkbox")).toHaveLength(2);
     fireEvent.click(inRow("one").getByRole("checkbox"));
-    click("Select all 2 failed");
+    click("Select all 2 that can be retried");
     click("Retry 2");
     click("Retrying…");
     expect(api.retry).toHaveBeenCalledExactlyOnceWith(["one", "two"]);

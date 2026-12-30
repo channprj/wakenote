@@ -29,6 +29,7 @@ import {
   canRetryWebhook,
   type WebhookFilter,
   type WebhookHistoryEntry,
+  webhookFailed,
   webhookReason,
 } from "@/lib/webhook-history";
 import { Pager } from "./activity/Pager";
@@ -75,13 +76,14 @@ const WebhooksScreen = memo(function WebhooksScreen({
   const { data, entries, counts, failed, stale, retrying, refresh, retry } =
     useWebhookHistory(page, filter, settings);
 
-  const canRetryAny = settings.enabled && !data?.storage_warning && !stale;
+  const canRetryAny = settings.enabled && !data?.storage_warning;
+  const retryColumn = canRetryAny && entries.some(webhookFailed);
   const retryableIds = useMemo(
     () =>
-      canRetryAny
+      canRetryAny && !stale
         ? entries.filter(canRetryWebhook).map((entry) => entry.event_id)
         : [],
-    [canRetryAny, entries],
+    [canRetryAny, entries, stale],
   );
   const retryable = useMemo(() => new Set(retryableIds), [retryableIds]);
   const selection = useRowSelection(retryableIds, retryableIds);
@@ -153,6 +155,7 @@ const WebhooksScreen = memo(function WebhooksScreen({
       key={entry.event_id}
       entry={entry}
       retryable={retryable.has(entry.event_id)}
+      retryColumn={retryColumn}
       busy={busy}
       retrying={retrying.has(entry.event_id)}
       selected={selection.picked.has(entry.event_id)}
@@ -258,7 +261,7 @@ const WebhooksScreen = memo(function WebhooksScreen({
                 variant="ghost"
                 onClick={selection.selectAll}
               >
-                Select all {retryableIds.length} failed
+                Select all {retryableIds.length} that can be retried
               </Button>
             ) : null}
             <Button

@@ -128,11 +128,14 @@ export function webhookResult(
     : STATUS_WORDS.failed;
 }
 
+export function webhookFailed(
+  entry: Pick<WebhookHistoryEntry, "status">,
+): boolean {
+  return entry.status === "failed" || entry.status === "dropped";
+}
+
 export function canRetryWebhook(entry: WebhookHistoryEntry): boolean {
-  return (
-    (entry.status === "failed" || entry.status === "dropped") &&
-    !entry.retry_blocked_reason
-  );
+  return webhookFailed(entry) && !entry.retry_blocked_reason;
 }
 
 /** Shows JSON payloads indented and anything else exactly as it was sent. */
