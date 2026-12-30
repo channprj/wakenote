@@ -66,7 +66,7 @@ Recording starts when the sound rises above a threshold and stops when the room 
 - **Existing recordings work too.** Bring in `mp3`, `m4a`, or `wav` files with **Import meeting** and transcribe them the same way.
 
 > [!NOTE]
-> Recording a meeting needs both the Microphone permission and the Screen & System Audio Recording permission. Without either one, it does not start. **Speaker labels** work only with the OpenAI GPT-4o Transcribe Diarize model.
+> Recording a meeting needs both the Microphone permission and the Screen & System Audio Recording permission. Without either one, it does not start. **Speaker labels** work with OpenAI GPT-4o Transcribe Diarize and Soniox Async V6. With Soniox, everyone keeps the same letter for the whole meeting.
 
 ## Speak, and it types at your cursor
 

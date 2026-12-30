@@ -185,6 +185,9 @@ export const ActiveMeetingRow = memo(function ActiveMeetingRow({
   canceling: boolean;
 }) {
   const run = meetingRunState(meeting, live?.progress, useNow());
+  // It would stay at 0% until everything is done.
+  const onePiece =
+    (live?.progress?.payload ?? meeting.progress).segments_total === 1;
   return (
     <Row
       meeting={meeting}
@@ -203,7 +206,7 @@ export const ActiveMeetingRow = memo(function ActiveMeetingRow({
                 .filter(Boolean)
                 .join(" · ")}
         </p>
-        {run.queued ? null : (
+        {run.queued || onePiece ? null : (
           <div className="mt-1.5 flex items-center gap-3">
             <Progress
               value={run.percent}

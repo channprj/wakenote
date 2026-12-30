@@ -118,8 +118,7 @@ export function canTakeOver(
     // a different provider.
     (fallback.offline ||
       (primary?.offline === false &&
-        billingProvider(fallback) !== billingProvider(primary))) &&
-    (!primary?.capabilities.diarization || fallback.capabilities.diarization)
+        billingProvider(fallback) !== billingProvider(primary)))
   );
 }
 

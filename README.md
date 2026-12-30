@@ -66,7 +66,7 @@
 - **가지고 있던 녹음도 됩니다.** **Import meeting**으로 `mp3`, `m4a`, `wav` 파일을 가져와 같은 방식으로 전사합니다.
 
 > [!NOTE]
-> 회의 녹음에는 마이크 권한과 화면 및 시스템 오디오 녹음 권한이 모두 필요합니다. 하나라도 없으면 녹음이 시작되지 않습니다. 화자별로 나누는 **Speaker labels**는 OpenAI GPT-4o Transcribe Diarize 모델에서만 쓸 수 있습니다.
+> 회의 녹음에는 마이크 권한과 화면 및 시스템 오디오 녹음 권한이 모두 필요합니다. 하나라도 없으면 녹음이 시작되지 않습니다. 화자별로 나누는 **Speaker labels**는 OpenAI GPT-4o Transcribe Diarize와 Soniox Async V6에서 쓸 수 있습니다. Soniox는 같은 사람에게 회의 처음부터 끝까지 같은 글자를 붙입니다.
 
 ## 말하면 커서에 글이 들어갑니다
 

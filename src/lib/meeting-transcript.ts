@@ -72,7 +72,11 @@ export function meetingTranscriptBlocks({
       const text = turn.text.trim();
       spoken.push(text);
       turnsOnly.push(text);
-      if (block?.speaker !== turn.speaker_id) {
+      if (
+        block?.speaker !== turn.speaker_id ||
+        // Someone who talks for long still gets paragraphs and times.
+        turn.start_ms - (block.lines[0].startMs ?? 0) >= 90_000
+      ) {
         block = {
           key: `${part.index}-${position}`,
           speaker: turn.speaker_id,

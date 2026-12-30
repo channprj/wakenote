@@ -364,7 +364,7 @@ function mockModelCapabilities(
       file_transcription: true,
       realtime: false,
       streaming: "unsupported",
-      diarization: false,
+      diarization: true,
       cost_reporting: "duration_estimate",
       maximum_request_bytes: null,
       selectable_contexts: ["file", "dictation", "meeting"],

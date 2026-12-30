@@ -95,6 +95,7 @@ type TranscriptionTarget = Pick<
   | "initialModelId"
   | "initialLanguage"
   | "initialLanguageHints"
+  | "initialSpeakerLabels"
   | "targetTitle"
   | "savedParts"
 > & { ids: string[] };
@@ -246,6 +247,7 @@ export function MeetingTranscriptionPanel({
         initialLanguage: meeting.language,
         initialLanguageHints:
           request?.language_hints ?? transcriptionLanguageHints,
+        initialSpeakerLabels: request?.speaker_separation_enabled || undefined,
       });
     },
   );

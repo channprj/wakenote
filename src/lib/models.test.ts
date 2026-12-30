@@ -200,7 +200,14 @@ describe("transcription model capabilities", () => {
       "openai-gpt-4o-transcribe-diarize",
       "custom-endpoint",
     ]);
-    expect(fallbackIds("openai-gpt-4o-transcribe-diarize")).toEqual([]);
+    // Meetings with speaker labels are checked when they run.
+    expect(fallbackIds("openai-gpt-4o-transcribe-diarize")).toEqual([
+      "tiny-asr",
+      "whisper-medium",
+      "openrouter-qwen3-asr-flash",
+      "soniox-async-v5",
+      "custom-endpoint",
+    ]);
     const transcribe = models.find(
       (candidate) => candidate.id === "openai-gpt-transcribe",
     )!;

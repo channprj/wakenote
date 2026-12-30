@@ -236,6 +236,26 @@ describe("FallbackModelSetting", () => {
     },
   );
 
+  it("leaves meetings with speaker labels out when only Soniox can label them", () => {
+    const models = readyLocalModels().map((model) =>
+      model.id === "soniox-async-v5"
+        ? {
+            ...model,
+            capabilities: { ...model.capabilities, diarization: true },
+          }
+        : model,
+    );
+    const note =
+      /Not for meetings with speaker labels, because Tiny ASR cannot tell speakers apart\.$/;
+    renderOptions("soniox-async-v5", { fallback_model_id: "tiny-asr" }, models);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(note)).toBeTruthy();
+
+    cleanup();
+    renderOptions("soniox-async-v5", { fallback_model_id: null }, models);
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
   it("checks the dictation and meeting cloud models too", () => {
     renderOptions(
       "tiny-asr",

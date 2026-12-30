@@ -111,7 +111,7 @@ export interface MeetingRunState {
   queued: boolean;
   stage: string;
   percent: number;
-  /** Such as `part 5 of 12`; null before the recording is split. */
+  /** Such as `part 5 of 12`; null when there is nothing to count. */
   part: string | null;
   /** Remaining time when known, otherwise how long the work has run. */
   time: string | null;
@@ -145,7 +145,7 @@ export function meetingRunState(
       live?.payload.duration_ms ?? meeting.duration_ms,
     ),
     part:
-      total > 0
+      total > 1
         ? `part ${Math.min(total, progress.segments_done + 1)} of ${total}`
         : null,
     time:
