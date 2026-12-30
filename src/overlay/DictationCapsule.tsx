@@ -13,7 +13,7 @@ import {
   METER_WIDTH,
   type MeterMode,
 } from "./level-meter";
-import type { DictationView } from "./overlay-state";
+import { DICTATION_LIMIT_SECONDS, type DictationView } from "./overlay-state";
 
 /** A microphone usually opens sooner, so most recordings never say it. */
 const SLOW_START_MS = 400;
@@ -42,8 +42,17 @@ function Elapsed({
     tick();
     return () => window.clearTimeout(timer);
   }, [startedAt, running]);
+  const left = Math.max(0, DICTATION_LIMIT_SECONDS - seconds);
+  const lastMinute = left <= 60;
   return (
-    <span className="overlay-dictation__elapsed">{formatElapsed(seconds)}</span>
+    <>
+      {lastMinute ? (
+        <span className="overlay-sr-only">1 minute left</span>
+      ) : null}
+      <span className="overlay-dictation__elapsed" aria-hidden="true">
+        {lastMinute ? `${formatElapsed(left)} left` : formatElapsed(seconds)}
+      </span>
+    </>
   );
 }
 
@@ -152,9 +161,7 @@ function labelFor(dictation: DictationView, slowStart: boolean): Label {
             <Lines text={microphone ?? hint} />
           </span>
         ) : null}
-        <span aria-hidden="true">
-          <Elapsed startedAt={startedAt} running={current && !leaving} />
-        </span>
+        <Elapsed startedAt={startedAt} running={current && !leaving} />
         {mode ? <ModeLine text={mode} /> : null}
       </>
     ),

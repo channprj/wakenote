@@ -26,6 +26,9 @@ use crate::voice_leveling::AudioFrameProcessor;
 
 pub const DICTATION_PRESS_DEBOUNCE: Duration = Duration::from_millis(300);
 pub const DICTATION_MAX_RECORDING_DURATION: Duration = Duration::from_secs(10 * 60);
+/// How long after a recording that ended by itself the press that was meant to
+/// end it can still come.
+const DICTATION_LATE_PRESS: Duration = Duration::from_secs(5);
 /// How long the cancel key stays registered after a press when nothing reports
 /// that it was let go.
 const DICTATION_CANCEL_KEY_HOLD: Duration = Duration::from_secs(2);
@@ -590,6 +593,14 @@ pub enum DictationCaptureHealth {
     Exhausted(Box<DictationCaptureResult>),
 }
 
+/// A toggle recording ended by itself, at the time limit or without a
+/// microphone, so the press that was meant to end it must not do anything else.
+#[derive(Debug, Clone, Copy)]
+enum LatePress {
+    WhileTranscribing,
+    Until(Instant),
+}
+
 pub struct DictationRuntime<B: AudioInputBackend + Default> {
     capture: MultiCaptureRuntime<B>,
     mix_session: Option<Arc<Mutex<DictationMixSession>>>,
@@ -604,6 +615,7 @@ pub struct DictationRuntime<B: AudioInputBackend + Default> {
     stop_cue_armed: bool,
     hotkey_pressed: [bool; 3],
     active_hotkey: Option<DictationHotkeyMode>,
+    late_press: Option<LatePress>,
 }
 
 impl<B: AudioInputBackend + Default> Default for DictationRuntime<B> {
@@ -622,6 +634,7 @@ impl<B: AudioInputBackend + Default> Default for DictationRuntime<B> {
             stop_cue_armed: false,
             hotkey_pressed: [false; 3],
             active_hotkey: None,
+            late_press: None,
         }
     }
 }
@@ -637,12 +650,31 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         event: DictationShortcutEvent,
         mode: DictationHotkeyMode,
     ) -> DictationAction {
+        self.handle_hotkey_event_at(event, mode, Instant::now())
+    }
+
+    pub fn handle_hotkey_event_at(
+        &mut self,
+        event: DictationShortcutEvent,
+        mode: DictationHotkeyMode,
+        now: Instant,
+    ) -> DictationAction {
         let pressed = event == DictationShortcutEvent::Pressed;
         let was_pressed = &mut self.hotkey_pressed[mode.index()];
         if *was_pressed == pressed {
             return DictationAction::Ignore;
         }
         *was_pressed = pressed;
+        if pressed {
+            let late = match self.late_press.take() {
+                Some(LatePress::WhileTranscribing) => true,
+                Some(LatePress::Until(end)) => now < end,
+                None => false,
+            };
+            if late && mode == DictationHotkeyMode::Toggle {
+                return DictationAction::Ignore;
+            }
+        }
 
         // Releasing a hold key must never stop a recording started by toggle,
         // and an unrelated hotkey must not take over an active recording.
@@ -1048,6 +1080,7 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         let failures = self.mix_session.as_ref()?.lock().ok()?.failures();
         if active_slots.is_empty() {
             self.stage = DictationStage::Transcribing;
+            self.expect_late_press();
             self.take_capture_result(operation_id, DictationStage::Transcribing)
                 .and_then(Result::ok)
                 .map(Box::new)
@@ -1071,6 +1104,7 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
             .ok_or_else(|| "dictation capture was already finalized".to_string())?
     }
 
+    /// Ends a recording that nobody ended, as at the time limit.
     pub fn stop_if_recording(
         &mut self,
         operation_id: u64,
@@ -1083,7 +1117,14 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         }
         self.stop_cue_armed = false;
         self.stage = DictationStage::Transcribing;
+        self.expect_late_press();
         self.take_capture_result(operation_id, DictationStage::Transcribing)
+    }
+
+    fn expect_late_press(&mut self) {
+        if self.active_hotkey == Some(DictationHotkeyMode::Toggle) {
+            self.late_press = Some(LatePress::WhileTranscribing);
+        }
     }
 
     fn take_capture_result(
@@ -1170,6 +1211,9 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         self.capture.stop_all();
         self.stage = DictationStage::Idle;
         self.stop_cue_armed = false;
+        if self.late_press.is_some() {
+            self.late_press = Some(LatePress::Until(Instant::now() + DICTATION_LATE_PRESS));
+        }
         self.clear_capture_state();
     }
 
@@ -1271,7 +1315,7 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         ) {
             return false;
         }
-        self.stop_cue_armed = false;
+        self.late_press = None;
         self.finish();
         true
     }

@@ -61,6 +61,81 @@ fn toggle_hotkey_records_until_the_next_distinct_press() {
     assert_eq!(runtime.handle_hotkey_event(Pressed, Toggle), StartRecording);
 }
 
+/// Records until the capture ends on its own, as at the time limit.
+fn record_until_the_limit(
+    runtime: &mut DictationRuntime<ScriptedDictationInput>,
+    mode: DictationHotkeyMode,
+) -> u64 {
+    assert_eq!(
+        runtime.handle_hotkey_event(DictationShortcutEvent::Pressed, mode),
+        DictationAction::StartRecording
+    );
+    if mode == DictationHotkeyMode::Toggle {
+        runtime.handle_hotkey_event(DictationShortcutEvent::Released, mode);
+    }
+    let id = runtime
+        .begin_recording(
+            AppSettings::default(),
+            Utc::now(),
+            [MicrophoneSlot::Primary],
+        )
+        .unwrap();
+    runtime.stop_if_recording(id).unwrap().unwrap();
+    id
+}
+
+#[test]
+fn the_press_that_was_meant_to_end_a_recording_after_the_limit_does_nothing() {
+    use DictationAction::*;
+    use DictationHotkeyMode::{Hold, Toggle};
+    use DictationShortcutEvent::*;
+    let later = |seconds| Instant::now() + Duration::from_secs(seconds);
+
+    // While the text is worked on, however long that takes.
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    let id = record_until_the_limit(&mut runtime, Toggle);
+    assert_eq!(
+        runtime.handle_hotkey_event_at(Pressed, Toggle, later(90)),
+        Ignore
+    );
+    assert!(runtime.is_operation_active(id));
+    assert_eq!(runtime.handle_hotkey_event(Released, Toggle), Ignore);
+
+    // Right after the text was typed, but only once.
+    let id = {
+        runtime.finish();
+        record_until_the_limit(&mut runtime, Toggle)
+    };
+    assert!(runtime.finish_if_active(id));
+    assert_eq!(runtime.handle_hotkey_event(Pressed, Toggle), Ignore);
+    assert_eq!(runtime.stage(), DictationStage::Idle);
+    runtime.handle_hotkey_event(Released, Toggle);
+    assert_eq!(runtime.handle_hotkey_event(Pressed, Toggle), StartRecording);
+    runtime.finish();
+    runtime.handle_hotkey_event(Released, Toggle);
+
+    // Not long after it, and not when the user has done something else since.
+    let id = record_until_the_limit(&mut runtime, Toggle);
+    assert!(runtime.finish_if_active(id));
+    assert_eq!(
+        runtime.handle_hotkey_event_at(Pressed, Toggle, later(30)),
+        StartRecording
+    );
+    runtime.finish();
+    runtime.handle_hotkey_event(Released, Toggle);
+    record_until_the_limit(&mut runtime, Toggle);
+    assert!(runtime.cancel_active());
+    assert_eq!(runtime.handle_hotkey_event(Pressed, Toggle), StartRecording);
+    runtime.finish();
+    runtime.handle_hotkey_event(Released, Toggle);
+
+    // A hold shortcut ends with its release, so its next press is a new one.
+    let id = record_until_the_limit(&mut runtime, Hold);
+    assert_eq!(runtime.handle_hotkey_event(Released, Hold), Ignore);
+    assert!(runtime.finish_if_active(id));
+    assert_eq!(runtime.handle_hotkey_event(Pressed, Hold), StartRecording);
+}
+
 #[test]
 fn hold_toggle_and_enhanced_hotkeys_do_not_take_over_each_others_recordings() {
     use DictationAction::*;
