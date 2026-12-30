@@ -462,6 +462,50 @@ fn a_mode_chosen_while_recording_applies_to_that_recording() {
 }
 
 #[test]
+fn choosing_a_mode_while_recording_always_names_it() {
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    assert_eq!(runtime.chosen_mode_message(), None);
+    runtime.handle_shortcut_event(DictationShortcutEvent::Pressed);
+    let operation_id = runtime
+        .begin_recording(
+            AppSettings {
+                dictation_translation_language: TranscriptionLanguage::En,
+                ..Default::default()
+            },
+            Utc::now(),
+            [MicrophoneSlot::Primary, MicrophoneSlot::Secondary],
+        )
+        .unwrap();
+    let choose = |runtime: &mut DictationRuntime<_>, mode| {
+        assert!(runtime.change_output_mode(mode));
+        runtime.chosen_mode_message().unwrap()
+    };
+    assert_eq!(choose(&mut runtime, "business"), "Listening · Business");
+    assert_eq!(choose(&mut runtime, "standard"), "Listening · As spoken");
+    // Only the choice is named, not every recording without a mode.
+    assert_eq!(runtime.listening_message().as_deref(), Some("Listening…"));
+
+    runtime.change_translation(&AppSettings {
+        dictation_translation_enabled: true,
+        dictation_translation_language: TranscriptionLanguage::En,
+        ..Default::default()
+    });
+    assert_eq!(
+        choose(&mut runtime, "standard"),
+        "Listening · As spoken, to English"
+    );
+    runtime.mark_slot_start_failed(operation_id, MicrophoneSlot::Primary, "gone".into());
+    assert_eq!(
+        choose(&mut runtime, "standard"),
+        "Listening · Secondary mic only · As spoken, to English"
+    );
+    assert_eq!(
+        choose(&mut runtime, "business"),
+        "Listening · Secondary mic only · Business, to English"
+    );
+}
+
+#[test]
 fn translation_chosen_while_recording_applies_to_that_recording() {
     let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
     let chosen = AppSettings {
@@ -511,6 +555,17 @@ fn a_failed_dictation_names_its_cause_and_never_shows_the_words_of_a_provider() 
     for (failure, bubble) in [
         (
             DictationFailure::microphone("Primary: Wired is not connected".into()),
+            "Microphone not connected",
+        ),
+        (
+            DictationFailure::microphone(format!("Primary: {}", LiveCaptureError::NoInputDevice)),
+            "Microphone not connected",
+        ),
+        (
+            DictationFailure::microphone(format!(
+                "Primary: {}",
+                cpal::StreamError::DeviceNotAvailable
+            )),
             "Microphone not connected",
         ),
         (

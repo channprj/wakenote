@@ -60,10 +60,12 @@ function recordingHint(message: string | null): string | null {
     .replace(/^(Primary|Secondary) mic only/, "$1 only");
 }
 
+const WITH_LANGUAGE = /^(.+), (to \S+)$/;
+
 /** A language keeps its own line, so a long mode name cannot cut it off. */
 function Lines({ text }: { text: string }) {
   const [, what, language] =
-    /^(.+), (to \S+)$/.exec(text) ?? /^(Translating) (to .+)$/.exec(text) ?? [];
+    WITH_LANGUAGE.exec(text) ?? /^(Translating) (to .+)$/.exec(text) ?? [];
   if (!language) return text;
   return (
     <>
@@ -75,6 +77,20 @@ function Lines({ text }: { text: string }) {
         {language}
       </span>
     </>
+  );
+}
+
+/**
+ * The mode gets the full width under a missing microphone and the time. When
+ * even that is too narrow, only the name of the mode is cut.
+ */
+function ModeLine({ text }: { text: string }) {
+  const [, mode, language] = WITH_LANGUAGE.exec(text) ?? [null, text];
+  return (
+    <span className="overlay-dictation__mode" aria-hidden="true">
+      <span className="overlay-dictation__line">{mode}</span>
+      {language ? <span>, {language}</span> : null}
+    </span>
   );
 }
 
@@ -124,6 +140,8 @@ function labelFor(dictation: DictationView, slowStart: boolean): Label {
     };
   }
   const hint = recordingHint(message);
+  const [, microphone, mode] =
+    /^((?:Primary|Secondary) only) · (.+)$/.exec(hint ?? "") ?? [];
   return {
     id: `recording ${hint ?? ""}`,
     render: (current) => (
@@ -131,12 +149,13 @@ function labelFor(dictation: DictationView, slowStart: boolean): Label {
         <span className="overlay-sr-only">{message ?? "Listening…"}</span>
         {hint ? (
           <span className="overlay-dictation__hint" aria-hidden="true">
-            <Lines text={hint} />
+            <Lines text={microphone ?? hint} />
           </span>
         ) : null}
         <span aria-hidden="true">
           <Elapsed startedAt={startedAt} running={current && !leaving} />
         </span>
+        {mode ? <ModeLine text={mode} /> : null}
       </>
     ),
   };

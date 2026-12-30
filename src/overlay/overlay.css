@@ -277,6 +277,18 @@ body {
   text-overflow: ellipsis;
 }
 
+.overlay-dictation__label:has(> .overlay-dictation__mode) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 0;
+}
+
+.overlay-dictation__mode {
+  display: flex;
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
 .overlay-dictation:is([data-state="error"], [data-state="notice"])
   .overlay-dictation__content {
   padding-left: 11px;
