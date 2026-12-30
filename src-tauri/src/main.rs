@@ -6128,19 +6128,21 @@ fn meeting_job_spec_for_saved_record(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_meetings(state: State<'_, BackendState>) -> Result<Vec<MeetingSummary>, String> {
     Ok(wakenote::meeting::list_meetings(&meeting_save_root(
         &state,
     )?))
 }
 
-#[tauri::command]
+/// Copying from another disk takes long, which must not stop the main thread or
+/// be cut off by an update.
+#[tauri::command(async)]
 fn import_meeting_recording(
     state: State<'_, BackendState>,
     source_path: String,
 ) -> Result<MeetingSummary, String> {
-    let _update_activity = RESTART_GATE.activity()?;
+    let _update_activity = RESTART_GATE.long_activity()?;
     let (save_root, model_id, language) = {
         let backend = state.lock().map_err(|error| error.to_string())?;
         let settings = backend.settings();
@@ -6161,7 +6163,7 @@ fn import_meeting_recording(
     Ok(record.summary())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn meeting_detail(state: State<'_, BackendState>, id: String) -> Result<MeetingDetail, String> {
     wakenote::meeting::meeting_detail(&meeting_save_root(&state)?, &id)
 }
