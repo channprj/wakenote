@@ -3756,6 +3756,10 @@ fn handle_dictation_shortcut_event(
             });
             Ok(())
         }
+        DictationAction::EnhanceRecording => {
+            show_dictation_listening(app);
+            Ok(())
+        }
         DictationAction::StopAndTranscribe => {
             let operation_id = state
                 .lock()

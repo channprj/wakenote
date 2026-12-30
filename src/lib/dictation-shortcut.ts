@@ -234,6 +234,20 @@ export function dictationShortcutsOverlap(
   );
 }
 
+/**
+ * Whether `shortcut` is the modifiers of `held` and one main key. Holding the
+ * modifiers starts a dictation, and the main key can then change it.
+ */
+function addsMainKey(held: string, shortcut: string): boolean {
+  const modifiers = held
+    .split("+")
+    .map((part) => part.replace(/^(left|right)/, ""));
+  return shortcut.slice(0, shortcut.lastIndexOf("+")) === modifiers.join("+");
+}
+
+const HOLD_LABEL = "Hold-to-dictate shortcut";
+const ENHANCED_LABEL = "Enhanced Prompt shortcut";
+
 export function validateDictationHotkeys(
   settings: Pick<
     AppSettings,
@@ -250,7 +264,7 @@ export function validateDictationHotkeys(
   >,
 ): void {
   if (!settings.dictation_enabled) return;
-  const hotkeys = [["Hold-to-dictate shortcut", settings.dictation_shortcut]];
+  const hotkeys = [[HOLD_LABEL, settings.dictation_shortcut]];
   if (settings.dictation_toggle_shortcut) {
     hotkeys.push([
       "Toggle dictation shortcut",
@@ -262,10 +276,7 @@ export function validateDictationHotkeys(
       settings.enhance_prompt_shortcut,
       "Enhanced Prompt",
     );
-    hotkeys.push([
-      "Enhanced Prompt shortcut",
-      settings.enhance_prompt_shortcut,
-    ]);
+    hotkeys.push([ENHANCED_LABEL, settings.enhance_prompt_shortcut]);
   }
   if (settings.mode_cycle_shortcut) {
     hotkeys.push([
@@ -285,7 +296,11 @@ export function validateDictationHotkeys(
   for (const [index, [label, shortcut]] of hotkeys.entries()) {
     normalizeDictationShortcut(shortcut);
     for (const [otherLabel, other] of hotkeys.slice(0, index)) {
-      if (dictationShortcutsOverlap(shortcut, other)) {
+      const enhancesHeld =
+        label === ENHANCED_LABEL &&
+        otherLabel === HOLD_LABEL &&
+        addsMainKey(other, shortcut);
+      if (!enhancesHeld && dictationShortcutsOverlap(shortcut, other)) {
         throw new Error(
           `${label} overlaps ${otherLabel}. Choose a different key combination.`,
         );
