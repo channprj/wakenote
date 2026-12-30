@@ -34,10 +34,6 @@ export const dictationEntries: readonly SettingEntry[] = [
     keywords: "공백",
   },
   {
-    label: "Enable shared Dictionary",
-    keywords: "words vocabulary names 사전 단어",
-  },
-  {
     label: "Output mode",
     keywords:
       "writing tone rewrite edit clean up business casual custom instructions add mode ai 출력 모드 프롬프트 자동 편집 교정 문체 말투",
@@ -70,6 +66,15 @@ export const dictationEntries: readonly SettingEntry[] = [
   {
     label: "Prompt mode instructions",
     keywords: "enhanced prompt system 프롬프트 지시문",
+  },
+  {
+    label: "Add Dictionary entry",
+    keywords:
+      "spelling correct correction typo misspelled misheard wrong word fix vocabulary names terms 사전 단어 오타 맞춤법 철자 교정 용어 이름",
+  },
+  {
+    label: "Enable shared Dictionary",
+    keywords: "words vocabulary names 사전 단어",
   },
   {
     label: "Start sound",

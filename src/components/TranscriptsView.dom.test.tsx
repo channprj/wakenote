@@ -12,6 +12,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "@/lib/tauri-client";
 import type { RecentTranscript } from "@/lib/types";
+import { CorrectWordContext } from "./dictionary/CorrectWord";
 import { TranscriptsView, type TranscriptsViewProps } from "./TranscriptsView";
 import {
   DAY,
@@ -782,6 +783,52 @@ describe("menus", () => {
     rightClick(screen.getByText("evening notes"));
     expect(screen.getByRole("menuitem", { name: "Copy text" })).toBeTruthy();
     expect(window.getSelection()?.isCollapsed).toBe(true);
+  });
+
+  it("hands the selected word to the dialog that corrects it", async () => {
+    const user = userEvent.setup();
+    const correct = vi.fn();
+    render(
+      <CorrectWordContext value={correct}>
+        <TranscriptsView {...viewProps({ [DAY]: threeEntries })} />
+      </CorrectWordContext>,
+    );
+    const select = (text: string, start: number, end: number) =>
+      window
+        .getSelection()!
+        .setBaseAndExtent(
+          screen.getByText(text).firstChild!,
+          start,
+          screen.getByText(text).firstChild!,
+          end,
+        );
+    const choose = async () => {
+      const [item] = screen.getAllByRole("menuitem", {
+        name: "Correct a word…",
+      });
+      await user.click(item);
+      return correct.mock.lastCall;
+    };
+    const more = (clock: string) =>
+      fireEvent.pointerDown(
+        screen.getByRole("button", { name: `More actions for ${clock}` }),
+        { button: 0, pointerType: "mouse" },
+      );
+
+    select("noon notes", 0, 5);
+    more("12:00");
+    expect(await choose()).toEqual(["noon"]);
+
+    // A word of another row is not what this menu is about.
+    select("noon notes", 0, 5);
+    more("18:00");
+    expect(await choose()).toEqual([""]);
+
+    // A right click selects the word under the pointer by itself.
+    fireEvent.pointerDown(screen.getByText("evening notes"), { button: 2 });
+    select("evening notes", 8, 13);
+    fireEvent.contextMenu(screen.getByText("evening notes"));
+    expect(await choose()).toEqual(["notes"]);
   });
 
   it("offers the day's exports, reload, and reports with reasons", async () => {

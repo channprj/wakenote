@@ -104,6 +104,11 @@ describe("settings search index", () => {
     ["크게", "Subtitle font size"],
     ["type in english", "Dictation translation language"],
     ["meeting", "Capture system audio"],
+    ["spelling", "Add Dictionary entry"],
+    ["correct", "Add Dictionary entry"],
+    ["typo", "Add Dictionary entry"],
+    ["오타", "Add Dictionary entry"],
+    ["맞춤법", "Add Dictionary entry"],
   ])("answers %j with %j first", (text, label) => {
     expect(found(text)[0]).toBe(label);
   });

@@ -16,6 +16,7 @@ import {
 import {
   type ReactNode,
   useCallback,
+  useContext,
   useDeferredValue,
   useEffect,
   useLayoutEffect,
@@ -62,6 +63,8 @@ import {
   isYearMonthDayLabel,
   weekStartFor,
 } from "./DatePagePicker";
+import { CorrectWordContext } from "./dictionary/CorrectWord";
+import { selectedWord } from "./dictionary/selected-word";
 import { HiddenToggle, type ListVisibilityMode } from "./HiddenToggle";
 import { FindField } from "./transcripts/FindField";
 import { OtherDays } from "./transcripts/OtherDays";
@@ -243,6 +246,9 @@ export function TranscriptsView({
   const [reveal, setReveal] = useState(initialFind ? 1 : 0);
   const revealed = useRef(0);
   const textWasSelected = useRef(false);
+  const correctWord = useContext(CorrectWordContext);
+  /** What was selected in the row when its menu opened. */
+  const wrongWord = useRef("");
   const selectionCopy = useCopy();
 
   const day = chosenDay ?? todayDay;
@@ -426,7 +432,15 @@ export function TranscriptsView({
     () => ({
       ...rows,
       play,
-      menu: (path: string, open: boolean) => setMenuPath(open ? path : null),
+      menu: (path: string, open: boolean) => {
+        if (open) {
+          const row = listRef.current?.querySelector(
+            `[data-path=${JSON.stringify(path)}]`,
+          );
+          wrongWord.current = row ? selectedWord(row) : "";
+        }
+        setMenuPath(open ? path : null);
+      },
     }),
     [rows, play],
   );
@@ -541,6 +555,7 @@ export function TranscriptsView({
       onOpenFolder(entry.audio_path ?? entry.transcript_path),
     onRegenerate: (targets, modelId) =>
       onRegenerate(targets, modelId, formatModelLabel(modelId, [...models])),
+    onCorrectWord: correctWord && (() => correctWord(wrongWord.current)),
     onMergeAudio,
     onReport,
     onSetHidden: (targets) => void setHidden(targets),
@@ -908,6 +923,8 @@ export function TranscriptsView({
                     event.stopPropagation();
                     return;
                   }
+                  // The word that the right click selected.
+                  wrongWord.current = selectedWord(row);
                   window.getSelection()?.removeAllRanges();
                   setContextPath(row.dataset.path ?? null);
                 }}

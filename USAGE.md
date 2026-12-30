@@ -508,7 +508,9 @@ failures and charges without usage records are excluded.
 
 ### Shared Dictionary
 
-Use **Settings › Dictation › Dictionary**, where **Add entry** adds a term. To edit `dictionary.txt` directly, open **Edit as a text file** there and choose **Open dictionary.txt**; saved changes load by themselves. The text format is:
+When a name or term comes out wrong, right-click the word in **Transcripts** and choose **Correct a word…**. The dialog opens with that word under **Heard as** and asks for the **Correct spelling**. The menu button of the row does the same with a word you selected, and **Command+K** finds **Correct a word…** from any page. If the Dictionary has that spelling already, the heard form is added to it. The correction applies to what WakeNote transcribes from now on, in dictation, transcripts, meetings and subtitles; text you already have stays as it is. When the Dictionary is off, the dialog says so and offers **Save and turn on**.
+
+All entries are in **Settings › Dictation › Dictionary**, where **Add entry** adds one and a click on an entry changes it or turns it off. To edit `dictionary.txt` directly, open **Edit as a text file** there and choose **Open dictionary.txt**; saved changes load by themselves. In the file, the correct spelling comes first and the heard forms are its aliases. The text format is:
 
 ```text
 # Canonical term = aliases

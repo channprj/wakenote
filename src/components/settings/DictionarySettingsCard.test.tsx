@@ -70,13 +70,13 @@ describe("DictionarySettingsCard", () => {
     await user.click(
       screen.getByRole("button", { name: "Add Dictionary entry" }),
     );
-    await user.type(screen.getByLabelText("Canonical term"), "Codex");
+    await user.type(screen.getByLabelText("Correct spelling"), "Codex");
     await user.click(
       screen.getByRole("button", { name: "Save Dictionary entry" }),
     );
     expect(await screen.findByText("Cannot save dictionary")).toBeTruthy();
     expect(
-      (screen.getByLabelText("Canonical term") as HTMLInputElement).value,
+      (screen.getByLabelText("Correct spelling") as HTMLInputElement).value,
     ).toBe("Codex");
     await user.click(
       screen.getByRole("button", { name: "Save Dictionary entry" }),
@@ -113,16 +113,16 @@ describe("DictionarySettingsCard", () => {
       screen.getByRole("dialog", { name: "Edit Dictionary entry" }),
     ).toBeTruthy();
     expect(
-      (screen.getByLabelText("Canonical term") as HTMLInputElement).value,
+      (screen.getByLabelText("Correct spelling") as HTMLInputElement).value,
     ).toBe("WakeNote");
-    expect((screen.getByLabelText("Aliases") as HTMLInputElement).value).toBe(
+    expect((screen.getByLabelText("Heard as") as HTMLInputElement).value).toBe(
       "wake note, wake-note",
     );
 
-    fireEvent.change(screen.getByLabelText("Canonical term"), {
+    fireEvent.change(screen.getByLabelText("Correct spelling"), {
       target: { value: "WakeNote Pro" },
     });
-    fireEvent.change(screen.getByLabelText("Aliases"), {
+    fireEvent.change(screen.getByLabelText("Heard as"), {
       target: { value: "wake note pro, WakeNote Pro" },
     });
     await user.click(
@@ -174,12 +174,12 @@ describe("DictionarySettingsCard", () => {
       screen.getByRole("dialog", { name: "Add Dictionary entry" }),
     ).toBeTruthy();
     expect(
-      (screen.getByLabelText("Canonical term") as HTMLInputElement).value,
+      (screen.getByLabelText("Correct spelling") as HTMLInputElement).value,
     ).toBe("");
-    fireEvent.change(screen.getByLabelText("Canonical term"), {
+    fireEvent.change(screen.getByLabelText("Correct spelling"), {
       target: { value: "Codex" },
     });
-    fireEvent.change(screen.getByLabelText("Aliases"), {
+    fireEvent.change(screen.getByLabelText("Heard as"), {
       target: { value: "code x, Codex, code x" },
     });
     await user.click(
@@ -235,9 +235,10 @@ describe("DictionarySettingsCard", () => {
     expect(onReloadFile).toHaveBeenCalledOnce();
   });
 
-  it("saves with Enter and refuses a term that is already listed", async () => {
+  it("adds what was heard to a term that is already listed", async () => {
     const user = userEvent.setup();
     const onPatch = vi.fn();
+    const [wakeNote, qwen] = dictionarySettings().dictionary;
     render(
       <DictionarySettingsCard
         settings={dictionarySettings()}
@@ -250,15 +251,43 @@ describe("DictionarySettingsCard", () => {
     await user.click(
       screen.getByRole("button", { name: "Add Dictionary entry" }),
     );
-    const term = screen.getByLabelText("Canonical term");
-    await user.type(term, "wakenote{Enter}");
-    expect(screen.getByRole("alert").textContent).toBe(
-      "This term is already in the dictionary.",
+    await user.type(
+      screen.getByLabelText("Correct spelling"),
+      "wakenote{Enter}",
     );
     expect(onPatch).not.toHaveBeenCalled();
-    await user.type(term, " Pro{Enter}");
-    expect(onPatch).toHaveBeenCalledOnce();
+    await user.type(screen.getByLabelText("Heard as"), "week note{Enter}");
+    expect(onPatch).toHaveBeenCalledExactlyOnceWith({
+      dictionary: [
+        { ...wakeNote, aliases: ["wake note", "wake-note", "week note"] },
+        qwen,
+      ],
+    });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("refuses to rename an entry to a term that is already listed", async () => {
+    const user = userEvent.setup();
+    const onPatch = vi.fn();
+    render(
+      <DictionarySettingsCard
+        settings={dictionarySettings()}
+        status={syncedStatus}
+        onPatch={onPatch}
+        onOpenFile={vi.fn()}
+        onReloadFile={vi.fn()}
+      />,
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Edit Dictionary entry Qwen3 ASR" }),
+    );
+    const term = screen.getByLabelText("Correct spelling");
+    await user.clear(term);
+    await user.type(term, "wakenote{Enter}");
+    expect(
+      screen.getByText("This term is already in the Dictionary."),
+    ).toBeTruthy();
+    expect(onPatch).not.toHaveBeenCalled();
   });
 
   it("shows a long dictionary on request", async () => {
@@ -317,7 +346,10 @@ describe("DictionarySettingsCard", () => {
     await user.click(
       screen.getByRole("button", { name: "Add Dictionary entry" }),
     );
-    await user.type(screen.getByLabelText("Canonical term"), "Grafana{Enter}");
+    await user.type(
+      screen.getByLabelText("Correct spelling"),
+      "Grafana{Enter}",
+    );
 
     const rows = within(
       await screen.findByRole("list", { name: "Dictionary entries" }),
@@ -454,7 +486,10 @@ describe("DictionarySettingsCard", () => {
     await user.click(
       screen.getByRole("button", { name: "Add Dictionary entry" }),
     );
-    await user.type(screen.getByLabelText("Canonical term"), "Grafana{Enter}");
+    await user.type(
+      screen.getByLabelText("Correct spelling"),
+      "Grafana{Enter}",
+    );
     await user.click(
       await screen.findByRole("button", {
         name: "Delete Dictionary entry Grafana",
