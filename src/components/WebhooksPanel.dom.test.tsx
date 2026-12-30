@@ -517,7 +517,8 @@ describe("retrying", () => {
     api.retry.mockReturnValue(pending.promise);
     mount();
     await shown("one");
-    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    // Two rows and "Select all" above them.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
     fireEvent.click(inRow("one").getByRole("checkbox"));
     click("Select all 2 that can be retried");
     click("Retry 2");
@@ -533,6 +534,33 @@ describe("retrying", () => {
       "1 request queued for retry.",
       { description: expect.stringMatching(/^1 skipped\. .*queue is full/) },
     );
+    expect(screen.queryByRole("toolbar")).toBeNull();
+  });
+
+  it("selects and clears every retryable request from above the list", async () => {
+    api.list.mockResolvedValue(
+      page([
+        entry("one"),
+        entry("two"),
+        delivered("ok"),
+        entry("changed", { retry_blocked_reason: "settings_changed" }),
+      ]),
+    );
+    mount();
+    await shown("one");
+    const all = screen.getByRole("checkbox", { name: "Select all" });
+    expect(all.getAttribute("aria-checked")).toBe("false");
+
+    fireEvent.click(all);
+    expect(screen.getByText("2 selected")).toBeTruthy();
+    expect(all.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(inRow("one").getByRole("checkbox"));
+    expect(all.getAttribute("aria-checked")).toBe("mixed");
+    fireEvent.click(all);
+    expect(screen.getByText("2 selected")).toBeTruthy();
+
+    fireEvent.click(all);
     expect(screen.queryByRole("toolbar")).toBeNull();
   });
 

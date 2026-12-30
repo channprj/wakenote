@@ -20,6 +20,7 @@ import { Page } from "@/components/shell/Page";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
+import { SelectAll } from "@/components/ui/select-all";
 import { SelectionBar } from "@/components/ui/selection-bar";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useKeptScroll } from "@/hooks/use-kept-scroll";
@@ -225,7 +226,7 @@ const WebhooksScreen = memo(function WebhooksScreen({
       }
       toolbar={
         total > 0 ? (
-          <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2">
+          <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-2">
             <Tabs
               value={filter}
               onValueChange={(next) => show(next as WebhookFilter, 1)}
@@ -250,18 +251,27 @@ const WebhooksScreen = memo(function WebhooksScreen({
                 ))}
               </TabsList>
             </Tabs>
-            {filter === "needs_retry" && retryableIds.length > 1 ? (
-              <Button
-                type="button"
-                variant="outline"
+            <div className="ml-auto flex items-center gap-4">
+              {filter === "needs_retry" && retryableIds.length > 1 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void send(retryableIds)}
+                >
+                  <RotateCwIcon data-icon="inline-start" />
+                  Retry all {retryableIds.length}
+                  {data && data.page_count > 1 ? " on this page" : ""}
+                </Button>
+              ) : null}
+              <SelectAll
+                total={retryableIds.length}
+                selected={selection.selectedIds.length}
                 disabled={busy}
-                onClick={() => void send(retryableIds)}
-              >
-                <RotateCwIcon data-icon="inline-start" />
-                Retry all {retryableIds.length}
-                {data && data.page_count > 1 ? " on this page" : ""}
-              </Button>
-            ) : null}
+                onSelectAll={selection.selectAll}
+                onClear={clearSelection}
+              />
+            </div>
           </div>
         ) : null
       }

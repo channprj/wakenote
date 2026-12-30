@@ -40,6 +40,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SelectAll } from "@/components/ui/select-all";
 import { activityIssue, needsAttention } from "@/lib/activity-attention";
 import {
   ACTIVITY_KIND_LABELS,
@@ -510,7 +511,15 @@ const ActivityScreen = memo(function ActivityScreen({
               restart();
             }}
             onClear={clearFilters}
-          />
+          >
+            <SelectAll
+              className="ml-auto"
+              total={matching.length}
+              selected={selection.selectedIds.length}
+              onSelectAll={selection.selectAll}
+              onClear={clearSelection}
+            />
+          </ActivityFilterBar>
         ) : null
       }
       floating={

@@ -54,6 +54,7 @@ export function ActivityFilterBar({
   onFilters,
   onOrder,
   onClear,
+  children,
 }: {
   view: ActivityView;
   attentionCount: number;
@@ -67,6 +68,8 @@ export function ActivityFilterBar({
   onFilters: (patch: Partial<ActivityFilters>) => void;
   onOrder: (order: ActivityOrder) => void;
   onClear: () => void;
+  /** Ends the row, after the filters. */
+  children?: ReactNode;
 }) {
   const chips = [
     filters.kind !== "all" && {
@@ -192,6 +195,7 @@ export function ActivityFilterBar({
           Clear all
         </Button>
       ) : null}
+      {children}
     </div>
   );
 }

@@ -719,6 +719,27 @@ describe("selection", () => {
     expect(screen.queryByRole("toolbar")).toBeNull();
   });
 
+  it("selects and clears every match from above the list", async () => {
+    const { user } = mount(
+      Array.from({ length: 52 }, (_, i) => job(i + 1, "failed")),
+    );
+    const all = screen.getByRole("checkbox", { name: "Select all" });
+    expect(all.getAttribute("aria-checked")).toBe("false");
+
+    // More than the preview draws.
+    await user.click(all);
+    expect(screen.getByText("52 selected")).toBeTruthy();
+    expect(all.getAttribute("aria-checked")).toBe("true");
+
+    await user.click(pick(52));
+    expect(all.getAttribute("aria-checked")).toBe("mixed");
+    await user.click(all);
+    expect(screen.getByText("52 selected")).toBeTruthy();
+
+    await user.click(all);
+    expect(screen.queryByRole("toolbar")).toBeNull();
+  });
+
   it("transcribes every match again across pages with the chosen model and remembers it", async () => {
     const jobs = Array.from({ length: 52 }, (_, i) => job(i + 1, "failed"));
     const first = mount(jobs);
