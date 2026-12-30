@@ -23,8 +23,8 @@ function execute(root, command, args, inherit = false) {
 function readVersion(root) {
   const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
   const version = read('VERSION').trim();
-  if (!/^(0|[1-9]\d*)\.\d{6}\.(0|[1-9]\d*)$/.test(version)) {
-    throw new Error('VERSION must use Headatever head.yymmdd.patch format.');
+  if (!/^(0|[1-9]\d*)\.\d{4}\.(0|[1-9]\d*)$/.test(version)) {
+    throw new Error('VERSION must use HeadVer2 head.yearweek.patch format, such as 1.2653.0.');
   }
   const cargoPackage = read('src-tauri/Cargo.toml').split(/^\[package\]\s*$/m)[1]?.split(/^\[/m)[0];
   const lockPackage = read('src-tauri/Cargo.lock').split('[[package]]').find((block) => /^name = "wakenote"$/m.test(block));

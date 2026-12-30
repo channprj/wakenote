@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runRelease } from "./release.mjs";
 
-const version = "0.260906.0";
+const version = "1.2637.0";
 const tag = `v${version}`;
 const artifact = `WakeNote_${version}_aarch64.dmg`;
 let root: string;
@@ -48,7 +48,7 @@ function run(command: string, args: string[]) {
     if (changeSourceDuringBuild) write("new-source.rs", "changed while building");
     write(`src-tauri/target/release/bundle/dmg/${artifact}`, "fresh DMG");
     // A more recent wrong-version file must never become a release asset.
-    write("src-tauri/target/release/bundle/dmg/WakeNote_9.991231.0_aarch64.dmg", "stale DMG");
+    write("src-tauri/target/release/bundle/dmg/WakeNote_9.9952.0_aarch64.dmg", "stale DMG");
     return "";
   }
   if (command === "plutil") return version;
@@ -127,9 +127,15 @@ describe("local release build", () => {
   });
 
   it.each(["package.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock"])("rejects inconsistent %s before invoking the native builder", async (file) => {
-    write(file, fs.readFileSync(path.join(root, file), "utf8").replace(version, "0.260905.0"));
+    write(file, fs.readFileSync(path.join(root, file), "utf8").replace(version, "1.2636.0"));
     await expect(release("build")).rejects.toThrow(/version/i);
     expect(calls.some(([command]) => command === process.execPath)).toBe(false);
+  });
+
+  it("rejects a VERSION that is not HeadVer2 before running any command", async () => {
+    write("VERSION", "0.260906.0\n");
+    await expect(release("build")).rejects.toThrow("HeadVer2 head.yearweek.patch");
+    expect(calls).toEqual([]);
   });
 
   it("rejects uncommitted source before building", async () => {
