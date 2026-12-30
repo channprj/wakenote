@@ -235,6 +235,14 @@ describe("LiveCapsule", () => {
       screen.getByText("방금 받아쓴 문장");
     });
 
+    it("does not show an old sentence as the words of a meeting", () => {
+      const meeting = { ...old, meetingRecording: true };
+      const { show } = mount(queueOnly, "idle", null, meeting);
+      expect(screen.queryByText(old.latestText)).toBeNull();
+      show({ live_input_active: true, tray_state: "listening" }, "idle");
+      screen.getByText(old.latestText);
+    });
+
     it("confirms a dictation before it goes back to the count", () => {
       vi.useFakeTimers();
       const { show } = mount(queueOnly, "recording", null, old);

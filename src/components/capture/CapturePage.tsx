@@ -160,26 +160,39 @@ export function CapturePage({
               ) : null}
             </p>
           </div>
-          <Button
-            type="button"
-            size="lg"
-            variant={running ? "secondary" : "default"}
-            disabled={busy || (!running && startReason !== null)}
-            onClick={running ? onStop : onStart}
-            className="mt-0.5 min-w-34"
-          >
-            {busy ? (
-              <Spinner data-icon="inline-start" />
-            ) : running ? (
-              <SquareIcon
-                data-icon="inline-start"
-                className="size-3.5! fill-current"
-              />
-            ) : (
-              <MicIcon data-icon="inline-start" />
-            )}
-            {running ? "Stop input" : "Start input"}
-          </Button>
+          {meetingRecording ? (
+            // Stop input would not stop what the heading says is running.
+            <Button
+              type="button"
+              size="lg"
+              variant="secondary"
+              onClick={() => onNavigate("meetings")}
+              className="mt-0.5 min-w-34"
+            >
+              Open Meetings
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="lg"
+              variant={running ? "secondary" : "default"}
+              disabled={busy || (!running && startReason !== null)}
+              onClick={running ? onStop : onStart}
+              className="mt-0.5 min-w-34"
+            >
+              {busy ? (
+                <Spinner data-icon="inline-start" />
+              ) : running ? (
+                <SquareIcon
+                  data-icon="inline-start"
+                  className="size-3.5! fill-current"
+                />
+              ) : (
+                <MicIcon data-icon="inline-start" />
+              )}
+              {running ? "Stop input" : "Start input"}
+            </Button>
+          )}
         </div>
 
         <LiveWaveform state={state.waveform} className="mt-4 h-24" />

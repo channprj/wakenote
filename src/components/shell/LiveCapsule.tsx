@@ -143,10 +143,11 @@ export function LiveCapsule({
     waitingCount > 0
       ? `${waitingCount} ${waitingCount === 1 ? "recording" : "recordings"} left. Mic off.`
       : "";
-  // Words of a running dictation are not here yet. The last sentence would look
-  // like them.
+  // Words of a running dictation are not here yet, and a meeting shows none. The
+  // last sentence would look like them.
+  const wordless = dictating || (meetingRecording && !isInputRunning(status));
   const text =
-    textOnPage || (dictating && !freshDictation)
+    textOnPage || (wordless && !freshDictation)
       ? ""
       : queueOnly && !freshDictation
         ? count

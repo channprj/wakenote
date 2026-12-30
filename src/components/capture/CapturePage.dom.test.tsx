@@ -92,15 +92,27 @@ describe("recording", () => {
     expect(onStop).toHaveBeenCalledOnce();
   });
 
-  it.each([
-    ["Recording meeting", { meetingRecording: true }, /recording a meeting/],
-    ["Dictating", { dictation: "recording" }, /goes to the app/],
-  ] as const)("does not say Mic off while %s", (label, props, text) => {
-    capture(props);
-    screen.getByRole("heading", { name: label });
-    screen.getByText(text);
+  it("does not say Mic off while Dictating", () => {
+    capture({ dictation: "recording" });
+    screen.getByRole("heading", { name: "Dictating" });
+    screen.getByText(/goes to the app/);
     screen.getByRole("button", { name: "Start input" });
   });
+
+  it.each([true, false])(
+    "leads to the meeting being recorded, with input on: %s",
+    (active) => {
+      const { onNavigate } = capture({
+        meetingRecording: true,
+        snapshot: listening(active),
+      });
+      screen.getByRole("heading", { name: "Recording meeting" });
+      screen.getByText(/recording a meeting/);
+      expect(screen.queryByRole("button", { name: /input$/ })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Open Meetings" }));
+      expect(onNavigate).toHaveBeenCalledWith("meetings");
+    },
+  );
 
   it("shows a call being recorded, stops it and resumes it", () => {
     const zoom = { source_id: "zoom", label: "Zoom", app_name: "zoom.us" };
