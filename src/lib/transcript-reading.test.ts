@@ -8,7 +8,6 @@ import {
   mergeTranscripts,
   nextPlayableTranscript,
   orderTranscripts,
-  transcriptPage,
   transcriptSource,
   transcriptSourceOptions,
 } from "./transcript-reading";
@@ -31,32 +30,13 @@ function at(
 const meet = { source: "system", source_label: "meet" } as const;
 const dictation = { source_label: "dictation" } as const;
 
-describe("ordering and pages", () => {
+describe("ordering", () => {
   it("orders by time, then by path", () => {
     const entries = [at("09:00:00"), at("18:00:00"), at("12:00:00")];
     const texts = (order: "newest" | "oldest") =>
       orderTranscripts(entries, order).map((entry) => entry.text);
     expect(texts("newest")).toEqual(["18:00:00", "12:00:00", "09:00:00"]);
     expect(texts("oldest")).toEqual(["09:00:00", "12:00:00", "18:00:00"]);
-  });
-
-  it("keeps the page inside the range", () => {
-    const entries = Array.from({ length: 51 }, (_, index) =>
-      at("09:00:00", { text: String(index) }),
-    );
-    expect(transcriptPage(entries, 9, 50)).toMatchObject({
-      page: 2,
-      pageCount: 2,
-      rangeStart: 51,
-      rangeEnd: 51,
-      total: 51,
-    });
-    expect(transcriptPage([], 3, 50)).toMatchObject({
-      page: 1,
-      pageCount: 1,
-      rangeStart: 0,
-      rangeEnd: 0,
-    });
   });
 });
 

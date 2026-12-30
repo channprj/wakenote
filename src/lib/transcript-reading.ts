@@ -28,26 +28,6 @@ export function orderTranscripts(
   return order === "newest" ? chronological.reverse() : chronological;
 }
 
-export function transcriptPage(
-  entries: Entries,
-  requestedPage: number,
-  pageSize: number,
-) {
-  const total = entries.length;
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const page = Math.min(Math.max(1, Math.floor(requestedPage)), pageCount);
-  const offset = (page - 1) * pageSize;
-  const pageEntries = entries.slice(offset, offset + pageSize);
-  return {
-    entries: pageEntries,
-    page,
-    pageCount,
-    rangeStart: total === 0 ? 0 : offset + 1,
-    rangeEnd: offset + pageEntries.length,
-    total,
-  };
-}
-
 export interface TranscriptSourceOption {
   id: string;
   label: string;

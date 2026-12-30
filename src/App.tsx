@@ -25,7 +25,7 @@ import { toast } from "sonner";
 import { AppPageRouter } from "./components/AppPageRouter";
 import { CapturePage } from "./components/capture/CapturePage";
 import { MeetingTranscriptionPanel } from "./components/MeetingTranscriptionPanel";
-import { QueuePanel } from "./components/QueuePanel";
+import { forgetActivityPlace, QueuePanel } from "./components/QueuePanel";
 import { ReportHistoryPanel } from "./components/ReportHistoryPanel";
 import type { SettingsSearchEntry } from "./components/settings/search";
 import {
@@ -141,6 +141,8 @@ export default function App() {
   const [reportsLink, setReportsLink] = useState<ReportsLink | null>(null);
   /** Changes with every choice of a page, so the open one returns to its list. */
   const [listRequest, setListRequest] = useState(0);
+  /** Changes when a link asks for the whole queue. */
+  const [activityVisit, setActivityVisit] = useState(0);
   const routeBeforeSettings = useRef<PrimaryRoute>("capture");
   const onboardingHandled = useRef(false);
   const [awaitingAutoStart, setAwaitingAutoStart] = useState(true);
@@ -223,6 +225,21 @@ export default function App() {
     },
     [navigate],
   );
+  /** For what a page or command just named, not for where one had left off. */
+  const leadTo = (next: PrimaryRoute) => {
+    if (next === "transcripts") {
+      openTranscripts({
+        source: "all",
+        day: formatLocalTimestamp(new Date()).slice(0, 10),
+      });
+      return;
+    }
+    if (next === "activity") {
+      forgetActivityPlace();
+      setActivityVisit((count) => count + 1);
+    }
+    navigate(next);
+  };
   const openSetting = useCallback(
     (entry: SettingsSearchEntry) =>
       openSettings(entry.section, entry.label, entry.fallback),
@@ -626,7 +643,7 @@ export default function App() {
       icon: UploadIcon,
       keywords: "transcribe file m4a wav 가져오기 파일",
       run: () => {
-        navigate("activity");
+        leadTo("activity");
         void runAction(backend.chooseAudioFiles);
       },
     },
@@ -677,7 +694,7 @@ export default function App() {
         onChooseSaveRoot={() => void runAction(backend.chooseSaveRoot)}
         onListMicrophones={() => void refreshQuietly()}
         onOpenSettings={openSettings}
-        onNavigate={navigate}
+        onNavigate={leadTo}
       />
     ),
     meetings: () => (
@@ -743,6 +760,7 @@ export default function App() {
     ),
     activity: () => (
       <QueuePanel
+        key={activityVisit}
         nowMs={attention.nowMs}
         queue={queue}
         models={models}

@@ -168,25 +168,6 @@ export function historySpansDays(status: ActivityStatusFilter): boolean {
   return status === "issues" || status === "resolved";
 }
 
-export function pageOf<T>(
-  items: T[],
-  requestedPage: number,
-  pageSize = ACTIVITY_PAGE_SIZE,
-) {
-  const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
-  const page = Math.min(Math.max(1, Math.floor(requestedPage)), pageCount);
-  const offset = (page - 1) * pageSize;
-  const pageItems = items.slice(offset, offset + pageSize);
-  return {
-    items: pageItems,
-    page,
-    pageCount,
-    start: items.length === 0 ? 0 : offset + 1,
-    end: offset + pageItems.length,
-    total: items.length,
-  };
-}
-
 /** Splits an ordered list at day changes without reordering it. */
 export function groupActivityByDay(
   jobs: QueueJob[],

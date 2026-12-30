@@ -11,6 +11,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "./lib/app-state";
+import { formatLocalTimestamp } from "./lib/transcript-history";
 import type { AppSnapshot, AppStatus, LlmReportHistoryItem } from "./lib/types";
 
 const mocks = vi.hoisted(() => ({
@@ -566,6 +567,75 @@ describe("an open report", () => {
     ).toBeTruthy();
     expect(mocks.loadTranscriptsForDay).toHaveBeenCalledWith(
       "2026-05-10",
+      false,
+    );
+  });
+});
+
+describe("a link that names what it opens", () => {
+  it("shows the whole queue after an import, not the view that was left", async () => {
+    const user = userEvent.setup();
+    const snapshot = nativeSnapshot(true, null);
+    snapshot.queue.jobs = [
+      {
+        id: 1,
+        audio_path: "/recordings/20260804/090000.wav",
+        model_id: "alpha",
+        status: "completed",
+      },
+    ];
+    mocks.loadSnapshot.mockResolvedValue(snapshot);
+    render(<App />);
+    const view = (name: RegExp) => screen.getByRole("tab", { name });
+    await user.click(await screen.findByRole("button", { name: /^Activity/ }));
+    await user.click(view(/Needs attention/));
+    await user.click(screen.getByRole("button", { name: "Capture" }));
+    await user.click(screen.getByRole("button", { name: /^Activity/ }));
+    expect(view(/Needs attention/).ariaSelected).toBe("true");
+
+    await user.keyboard("{Meta>}k{/Meta}");
+    await user.type(
+      await screen.findByRole("combobox", { name: /Search and commands/ }),
+      "Import audio files{Enter}",
+    );
+    await waitFor(() => expect(view(/^All$/).ariaSelected).toBe("true"));
+  });
+
+  it("shows every transcript of today from Capture", async () => {
+    const user = userEvent.setup();
+    const today = formatLocalTimestamp(new Date());
+    const spoken = {
+      transcript_path: "/tmp/today.txt",
+      audio_path: null,
+      recorded_at: today,
+      source: "microphone" as const,
+      source_label: null,
+      text: "Said a moment ago",
+    };
+    mocks.loadSnapshot.mockResolvedValue(nativeSnapshot(true, null));
+    mocks.loadRecentTranscripts.mockResolvedValue([spoken]);
+    mocks.loadTranscriptDays.mockResolvedValue([
+      { day: "2026-05-10", count: 1 },
+      { day: today.slice(0, 10), count: 1 },
+    ]);
+    mocks.loadTranscriptsForDay.mockResolvedValue([spoken]);
+    render(<App />);
+    const source = () =>
+      screen.findByRole("combobox", { name: "Transcript source" });
+    await user.click(
+      await screen.findByRole("button", { name: "Transcripts" }),
+    );
+    await user.click(await source());
+    await user.click(await screen.findByRole("option", { name: /Dictations/ }));
+    await user.click(screen.getByRole("button", { name: "Capture" }));
+    await user.click(screen.getByRole("button", { name: "Transcripts" }));
+    expect((await source()).textContent).toContain("Dictations");
+
+    await user.click(screen.getByRole("button", { name: "Capture" }));
+    await user.click(screen.getByRole("button", { name: "All transcripts" }));
+    expect((await source()).textContent).toContain("All");
+    expect(mocks.loadTranscriptsForDay).toHaveBeenLastCalledWith(
+      today.slice(0, 10),
       false,
     );
   });

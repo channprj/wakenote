@@ -10,7 +10,6 @@ import {
   filterActivityJobs,
   groupActivityByDay,
   nearestDay,
-  pageOf,
   preferredReprocessingModelId,
   processNextBlocker,
   recordingTime,
@@ -177,19 +176,6 @@ describe("order, days, and pages", () => {
       ["2026-08-03", [1]],
       ["2026-08-04", [4, 3, 2]],
     ]);
-  });
-
-  it("caps a page at 50 and clamps a page that no longer exists", () => {
-    const items = Array.from({ length: 51 }, (_, index) => index);
-    expect(pageOf(items, 1)).toMatchObject({ start: 1, end: 50, pageCount: 2 });
-    expect(pageOf(items, 9)).toMatchObject({
-      items: [50],
-      page: 2,
-      start: 51,
-      end: 51,
-      total: 51,
-    });
-    expect(pageOf([], 7)).toMatchObject({ page: 1, start: 0, end: 0 });
   });
 
   it("offers the closest earlier day, then the latest one", () => {
