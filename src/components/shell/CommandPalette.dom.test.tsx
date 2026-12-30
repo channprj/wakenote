@@ -45,6 +45,20 @@ function Harness({
           disabled,
           run,
         },
+        {
+          id: "record-meeting",
+          label: "Record meeting",
+          icon: MicIcon,
+          keywords: "회의 녹음",
+          run,
+        },
+        {
+          id: "copy-latest",
+          label: "Copy latest transcript",
+          icon: MicIcon,
+          keywords: "복사 전사",
+          run,
+        },
       ]}
       onNavigate={onNavigate}
       onOpenSettings={() => {}}
@@ -77,6 +91,31 @@ describe("CommandPalette", () => {
     await user.keyboard("{Enter}");
 
     expect(onNavigate).toHaveBeenCalledWith("meetings");
+  });
+
+  it.each([
+    ["meeting", "meetings"],
+    ["회의", "meetings"],
+    ["전사", "transcripts"],
+    ["보고서", "reports"],
+    ["활동", "activity"],
+    ["실패", "activity"],
+    ["웹훅", "webhooks"],
+    ["캡처", "capture"],
+    ["비용", "costs"],
+    ["cost", "costs"],
+    ["설정", "settings"],
+  ])("opens the page that %s names before any action", async (word, route) => {
+    const user = userEvent.setup();
+    const onNavigate = vi.fn();
+    const run = vi.fn();
+    render(<Harness onNavigate={onNavigate} run={run} />);
+
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.type(screen.getByRole("combobox"), `${word}{Enter}`);
+
+    expect(onNavigate).toHaveBeenCalledWith(route);
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("offers only what the words really name", async () => {
