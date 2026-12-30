@@ -3922,9 +3922,12 @@ fn handle_dictation_shortcut_event(
         emit_permission_guidance(app, payload);
         return Ok(());
     }
-    let action = {
+    let (action, operation_id) = {
         let mut runtime = state.lock().map_err(|error| error.to_string())?;
-        runtime.handle_hotkey_event(event, mode)
+        let action = runtime.handle_hotkey_event(event, mode);
+        // Read in the same step: after an Escape in between, the newest one
+        // would be the earlier dictation.
+        (action, runtime.current_operation_id())
     };
     refresh_dictation_cancel_keys(app);
     match action {
@@ -3969,10 +3972,7 @@ fn handle_dictation_shortcut_event(
             Ok(())
         }
         DictationAction::StopAndTranscribe => {
-            let operation_id = state
-                .lock()
-                .map_err(|error| error.to_string())?
-                .current_operation_id()
+            let operation_id = operation_id
                 .ok_or_else(|| "dictation operation is unavailable".to_string())?;
             finish_dictation_capture(app, operation_id, DictationStopCause::ShortcutRelease)?;
             Ok(())
