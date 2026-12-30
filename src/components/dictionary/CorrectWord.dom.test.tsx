@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSettings, DictionaryEntry } from "@/lib/types";
 import { CorrectWordDialog } from "./CorrectWord";
-import { selectedWord } from "./selected-word";
+import { selectedWord, selectWordAt } from "./selected-word";
 
 const { success } = vi.hoisted(() => ({ success: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success } }));
@@ -122,7 +122,29 @@ describe("correcting a word", () => {
     expect(screen.getByText(/Only capital letters differ/)).toBeTruthy();
     await user.clear(heardAs());
     await user.type(heardAs(), "그라파나는");
-    expect(screen.getByText(/Leave out an ending/)).toBeTruthy();
+    expect(
+      screen.getByText("If 는 at the end is not part of the word, leave it out."),
+    ).toBeTruthy();
+    // The name itself ends like this.
+    await user.clear(heardAs());
+    await user.type(heardAs(), "김지은");
+    await user.clear(spelling());
+    await user.type(spelling(), "김치은");
+    expect(screen.queryByText(/at the end is not part/)).toBeNull();
+  });
+
+  it("tells a spelling that exists from one that only gets a heard form", async () => {
+    const user = open("");
+    const help = () => screen.getByText(/is already in the Dictionary/);
+    await user.keyboard("WakeNote");
+    expect(help().textContent).toBe("WakeNote is already in the Dictionary.");
+    await user.type(heardAs(), "week note");
+    expect(help().textContent).toMatch(/This adds what was heard\.$/);
+    await user.clear(heardAs());
+    await user.clear(spelling());
+    await user.type(spelling(), "Wakenote");
+    expect(help().textContent).toMatch(/To change its capitals, edit it in/);
+    expect(save().disabled).toBe(true);
   });
 
   it("keeps what was typed when saving fails", async () => {
@@ -178,5 +200,22 @@ describe("the selected word", () => {
     ["a".repeat(61), ""],
   ])("reads %j as %j", (text, expected) => {
     expect(word(text)).toBe(expected);
+  });
+
+  it("is the one at a click beside it, not one far from the click", () => {
+    render(<p>graf</p>);
+    const node = screen.getByRole("paragraph");
+    const caret = document.createRange();
+    caret.setStart(node.firstChild!, 4);
+    // jsdom has no layout, so the word is 40 px wide here.
+    document.caretRangeFromPoint = () => caret;
+    const selection = window.getSelection()!;
+    selection.modify = (action) => {
+      if (action === "extend") selection.selectAllChildren(node);
+    };
+    Range.prototype.getClientRects = () =>
+      [new DOMRect(0, 0, 40, 20)] as unknown as DOMRectList;
+    expect(selectWordAt(node, 44, 10)).toBe("graf");
+    expect(selectWordAt(node, 200, 10)).toBe("");
   });
 });

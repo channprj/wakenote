@@ -64,7 +64,7 @@ import {
   weekStartFor,
 } from "./DatePagePicker";
 import { CorrectWordContext } from "./dictionary/CorrectWord";
-import { selectedWord } from "./dictionary/selected-word";
+import { selectedWord, selectWordAt } from "./dictionary/selected-word";
 import { focusPassage, passageInView } from "./meetings/passage";
 import { HiddenToggle, type ListVisibilityMode } from "./HiddenToggle";
 import { FindField } from "./transcripts/FindField";
@@ -951,8 +951,11 @@ export function TranscriptsView({
                     event.stopPropagation();
                     return;
                   }
-                  // The word that the right click selected.
-                  wrongWord.current = selectedWord(row);
+                  // The word that the right click selected. It selects a space
+                  // instead on the right half of the last letter.
+                  wrongWord.current =
+                    selectedWord(row) ||
+                    selectWordAt(row, event.clientX, event.clientY);
                   window.getSelection()?.removeAllRanges();
                   setContextPath(row.dataset.path ?? null);
                 }}

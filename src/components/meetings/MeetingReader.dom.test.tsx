@@ -12,6 +12,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AudioPlayerProps } from "@/components/audio/AudioPlayer";
+import { CorrectWordContext } from "@/components/dictionary/CorrectWord";
 import { mockModels } from "@/lib/app-state";
 import type { MeetingSummary } from "@/lib/types";
 
@@ -602,6 +603,29 @@ describe("MeetingReader states", () => {
     expect(screen.getAllByText("Speaker B")).toHaveLength(1);
     playAt(1.2);
     expect(playing()).toBe("Turn 1.");
+  });
+
+  it("hands the selected word to the dialog that corrects it", async () => {
+    const correct = vi.fn();
+    render(
+      <CorrectWordContext value={correct}>
+        <MeetingReader {...props()} />
+      </CorrectWordContext>,
+    );
+    const choose = async () => {
+      await userEvent.click(
+        screen.getByRole("button", { name: "More actions" }),
+      );
+      await userEvent.click(
+        screen.getByRole("menuitem", { name: "Correct a word…" }),
+      );
+      return correct.mock.lastCall;
+    };
+    const text = screen.getByText("The second part.").firstChild!;
+    window.getSelection()!.setBaseAndExtent(text, 4, text, 10);
+    expect(await choose()).toEqual(["second"]);
+    window.getSelection()!.removeAllRanges();
+    expect(await choose()).toEqual([""]);
   });
 
   it("keeps folder and visibility actions in the menu", async () => {

@@ -12,6 +12,7 @@ import {
   MicOffIcon,
   PencilIcon,
   SearchIcon,
+  SpellCheckIcon,
   Trash2Icon,
 } from "lucide-react";
 import {
@@ -24,6 +25,8 @@ import {
   useState,
 } from "react";
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
+import { CorrectWordContext } from "@/components/dictionary/CorrectWord";
+import { selectedWord } from "@/components/dictionary/selected-word";
 import { useEscape } from "@/components/reports/use-escape";
 import { Page } from "@/components/shell/Page";
 import { TranscriptNotices } from "@/components/transcripts/TranscriptNotices";
@@ -126,6 +129,9 @@ export function MeetingReader({
   const lines = useMemo(() => blocks.flatMap((block) => block.lines), [blocks]);
   const speakers = blocks.some((block) => block.speaker);
   const reports = useContext(MeetingReportContext);
+  const correctWord = useContext(CorrectWordContext);
+  /** What was selected in the text when the menu opened. */
+  const wrongWord = useRef("");
   const canReport = record.status === "completed" && lines.length > 0;
 
   const body = useRef<HTMLDivElement>(null);
@@ -241,7 +247,13 @@ export function MeetingReader({
                 Summarize
               </Button>
             ) : null}
-            <DropdownMenu>
+            <DropdownMenu
+              onOpenChange={(open) => {
+                if (open && body.current) {
+                  wrongWord.current = selectedWord(body.current);
+                }
+              }}
+            >
               <DropdownMenuTrigger asChild>
                 <IconButton label="More actions" size="icon">
                   <EllipsisIcon />
@@ -263,6 +275,14 @@ export function MeetingReader({
                     <SearchIcon />
                     Find in transcript
                     <DropdownMenuShortcut>⌘F</DropdownMenuShortcut>
+                  </DropdownMenuItem>
+                ) : null}
+                {correctWord && lines.length > 0 ? (
+                  <DropdownMenuItem
+                    onSelect={() => correctWord(wrongWord.current)}
+                  >
+                    <SpellCheckIcon />
+                    Correct a word…
                   </DropdownMenuItem>
                 ) : null}
                 <DropdownMenuItem onSelect={onRename}>

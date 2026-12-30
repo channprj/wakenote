@@ -21,7 +21,7 @@ import {
   withDictionaryEntry,
 } from "./entries";
 
-/** A Korean ending that sticks to the word before it. */
+/** What may be a Korean ending that sticks to the word before it. */
 const KOREAN_ENDING =
   /[가-힣](은|는|이|가|을|를|의|에|도|로|와|과|에서|에게|입니다)$/;
 
@@ -118,19 +118,25 @@ export function DictionaryEntryDialog({
 
   let termHelp = "The way it should be written.";
   if (refused) termHelp = "This term is already in the Dictionary.";
-  else if (complete && aliases.length > 0) {
+  else if (known && !known.enabled) {
+    termHelp = `${known.term} is in the Dictionary but off. Saving turns it on.`;
+  } else if (complete && aliases.length > 0) {
     termHelp = `The Dictionary already corrects this to ${next.term}.`;
   } else if (known) {
-    termHelp = known.enabled
-      ? `${known.term} is already in the Dictionary. This adds what was heard.`
-      : `${known.term} is in the Dictionary but off. Saving turns it on.`;
+    termHelp = `${known.term} is already in the Dictionary.`;
+    if (!complete) termHelp += " This adds what was heard.";
+    else if (known.term !== spelling) {
+      termHelp += " To change its capitals, edit it in Settings › Dictation.";
+    }
   }
+  const ending = aliases
+    .map((alias) => KOREAN_ENDING.exec(alias)?.[1])
+    .find((syllable) => syllable && !spelling.endsWith(syllable));
   let heardHelp = `What WakeNote wrote instead. Separate several with commas.${correcting ? "" : " Optional."}`;
   if (owner) {
     heardHelp = `“${owner.alias}” becomes ${owner.term} now. Saving changes that.`;
-  } else if (aliases.some((alias) => KOREAN_ENDING.test(alias))) {
-    heardHelp =
-      "Leave out an ending such as 은 or 를, so every form is corrected.";
+  } else if (ending) {
+    heardHelp = `If ${ending} at the end is not part of the word, leave it out.`;
   } else if (
     correcting &&
     spelling &&
