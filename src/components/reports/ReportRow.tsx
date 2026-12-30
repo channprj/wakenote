@@ -71,14 +71,23 @@ export const ReportRow = memo(
     const active = run && isActiveLlmReportRun(run);
     const period = parseReportPeriod((report ?? run)?.date_range);
     const description = describeReport(entry.kind, period, today);
-    const title = active ? unfinishedLabel(run) : (ownTitle ?? description);
     const source = report ?? run;
+    // Several can wait at once, so the title says what each one covers and the
+    // line below only what is left to say.
+    const waitingFor = run?.status === "queued" ? run : null;
+    const title = waitingFor
+      ? waitingFor.meeting
+        ? `${reportKindLabel(entry.kind)} of ${waitingFor.meeting.title}`
+        : description
+      : active
+        ? unfinishedLabel(run)
+        : (ownTitle ?? description);
     const facts = [
       !active && ownTitle ? description : null,
-      active && period
+      active && period && (!waitingFor || waitingFor.meeting)
         ? formatDayRange(period.startDay, period.endDay, today)
         : null,
-      source && describeReportSource(source),
+      source && !waitingFor?.meeting ? describeReportSource(source) : null,
     ].filter(Boolean);
 
     return (

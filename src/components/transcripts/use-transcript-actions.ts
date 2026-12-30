@@ -393,7 +393,13 @@ export function reportNotice(
   const label = REPORT_LABEL[run.kind];
   return {
     id: "report",
-    tone: active ? "progress" : completed ? "success" : "error",
+    tone: waiting
+      ? "waiting"
+      : active
+        ? "progress"
+        : completed
+          ? "success"
+          : "error",
     title: waiting
       ? `${label} is waiting`
       : active

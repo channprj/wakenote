@@ -1,4 +1,9 @@
-import { CircleAlertIcon, CircleCheckIcon, XIcon } from "lucide-react";
+import {
+  CircleAlertIcon,
+  CircleCheckIcon,
+  ClockIcon,
+  XIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Progress } from "@/components/ui/progress";
@@ -7,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 export interface TranscriptNotice {
   id: string;
-  tone: "progress" | "success" | "error";
+  tone: "waiting" | "progress" | "success" | "error";
   title: string;
   detail?: string;
   /** 0–100 when the total is known. */
@@ -38,6 +43,11 @@ export function TranscriptNotices({
               role={undefined}
               aria-hidden="true"
               className="shrink-0 text-muted-foreground"
+            />
+          ) : notice.tone === "waiting" ? (
+            <ClockIcon
+              aria-hidden="true"
+              className="size-4 shrink-0 text-muted-foreground"
             />
           ) : notice.tone === "success" ? (
             <CircleCheckIcon

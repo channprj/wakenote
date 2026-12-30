@@ -840,7 +840,7 @@ describe("MeetingReader states", () => {
 
   it("does not offer Resume for a meeting that is only waiting", () => {
     render(<MeetingReader {...props({ status: "pending" }, [])} />);
-    expect(screen.getByText("Queued")).toBeTruthy();
+    expect(screen.getByText("Waiting")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
   });

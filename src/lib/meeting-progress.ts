@@ -76,7 +76,7 @@ export function meetingPhaseLabel(phase: MeetingPhase | null | undefined) {
 
 const STATUS_LABELS: Record<MeetingStatus, string> = {
   recorded: "Not transcribed",
-  pending: "Queued",
+  pending: "Waiting",
   processing: "Transcribing",
   completed: "Completed",
   failed: "Failed",
@@ -127,7 +127,7 @@ export function meetingRunState(
   if (!live && meeting.status === "pending") {
     return {
       queued: true,
-      stage: "Queued",
+      stage: "Waiting",
       percent: 0,
       part: null,
       time: null,

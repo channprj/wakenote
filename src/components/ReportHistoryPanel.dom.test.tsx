@@ -1232,6 +1232,7 @@ describe("writing a report", () => {
     runs = [
       waiting("last", {
         created_at: new Date(2026, 6, 27, 11, 59).toISOString(),
+        meeting: { id: "weekly", title: "Weekly design sync" },
       }),
       waiting("next", {
         created_at: new Date(2026, 6, 27, 11, 58).toISOString(),
@@ -1246,8 +1247,11 @@ describe("writing a report", () => {
       "run:next",
       "run:last",
     ]);
-    expect(rows[1].textContent).toContain("Detailed report");
-    expect(rows[1].textContent).toContain("Waiting · today · 2 transcripts");
+    expect(rows[1].textContent).toContain("Detailed report of today");
+    expect(rows[1].textContent).toContain("Waiting · 2 transcripts");
+    expect(rows[2].textContent).toContain(
+      "Detailed report of Weekly design syncWaiting · today",
+    );
     expect(within(rows[1]).queryByTitle("Elapsed time")).toBeNull();
     await userEvent.click(
       within(rows[1]).getByRole("button", { name: "Cancel" }),

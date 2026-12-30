@@ -1744,7 +1744,7 @@ describe("running transcriptions", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "Resume" }),
     );
-    expect(await screen.findByText("Queued")).toBeTruthy();
+    expect(await screen.findByText("Waiting")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
     emit("meeting-progress", progress());
     expect(screen.getByText("Transcribing")).toBeTruthy();

@@ -201,7 +201,7 @@ export const ActiveMeetingRow = memo(function ActiveMeetingRow({
         <Title meeting={meeting} words={words} onOpen={actions.onOpen} />
         <p className="truncate text-xs text-muted-foreground tabular-nums">
           {run.queued
-            ? "Queued · starts when the meeting before it is done"
+            ? "Waiting · starts when the meeting before it is done"
             : [canceling ? "Canceling" : run.stage, run.part, run.time]
                 .filter(Boolean)
                 .join(" · ")}

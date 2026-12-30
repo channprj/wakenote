@@ -140,7 +140,7 @@ describe("meetingRunState", () => {
     const queued = { ...meeting, status: "pending" as const };
     expect(meetingRunState(queued, undefined, now)).toMatchObject({
       queued: true,
-      stage: "Queued",
+      stage: "Waiting",
       percent: 0,
     });
   });
@@ -156,7 +156,7 @@ describe("status presentation", () => {
 
   it("labels every status", () => {
     expect(meetingStatusLabel("recorded")).toBe("Not transcribed");
-    expect(meetingStatusLabel("pending")).toBe("Queued");
+    expect(meetingStatusLabel("pending")).toBe("Waiting");
     expect(meetingStatusLabel("processing")).toBe("Transcribing");
   });
 
