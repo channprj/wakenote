@@ -2,6 +2,7 @@ import { Command } from "cmdk";
 import {
   ArrowLeftIcon,
   AudioLinesIcon,
+  BookAIcon,
   CaptionsIcon,
   HardDriveIcon,
   KeyboardIcon,
@@ -36,6 +37,7 @@ const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
   audio: MicIcon,
   models: AudioLinesIcon,
   dictation: KeyboardIcon,
+  dictionary: BookAIcon,
   subtitles: CaptionsIcon,
   storage: HardDriveIcon,
   integrations: PlugIcon,

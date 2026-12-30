@@ -5,12 +5,14 @@ import type { SettingsSection } from "@/lib/navigation";
 import type { AppSnapshot } from "@/lib/types";
 import { AudioSettings } from "./AudioSettings";
 import { DictationSettings } from "./DictationSettings";
+import { DictionarySettingsCard } from "./DictionarySettingsCard";
 import { GeneralSettings } from "./GeneralSettings";
 import { IntegrationsSettings } from "./IntegrationsSettings";
 import { ModelsSettings } from "./ModelsSettings";
 import { OpenSettingContext } from "./open-setting";
 import { settingsSectionLabel } from "./search";
 import { revealSetting } from "./setting-id";
+import { SettingsStack } from "./settings-controls";
 import { StorageSettings } from "./StorageSettings";
 import { SubtitlesSettings } from "./SubtitlesSettings";
 import type { SettingsActions } from "./types";
@@ -86,6 +88,18 @@ export function SettingsSectionContent({
       return <AudioSettings snapshot={snapshot} actions={actions} />;
     case "dictation":
       return <DictationSettings snapshot={snapshot} actions={actions} />;
+    case "dictionary":
+      return (
+        <SettingsStack>
+          <DictionarySettingsCard
+            settings={snapshot.settings}
+            status={snapshot.dictionary_file_status}
+            onPatch={actions.onSavePatch ?? actions.onPatch}
+            onOpenFile={actions.onOpenDictionaryFile}
+            onReloadFile={actions.onReloadDictionaryFile}
+          />
+        </SettingsStack>
+      );
     case "subtitles":
       return <SubtitlesSettings snapshot={snapshot} actions={actions} />;
     case "models":

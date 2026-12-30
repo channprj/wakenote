@@ -93,7 +93,7 @@ export function DictionarySettingsCard({
 
   return (
     <SettingsGroup
-      title="Dictionary"
+      title="Entries"
       description="Names and terms WakeNote should spell your way, in dictation and transcripts."
       action={
         <>

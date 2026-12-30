@@ -2,6 +2,7 @@ import { commandFilter } from "@/lib/command-filter";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/navigation";
 import { audioEntries } from "./audio";
 import { dictationEntries } from "./dictation";
+import { dictionaryEntries } from "./dictionary";
 import { generalEntries } from "./general";
 import { integrationsEntries } from "./integrations";
 import { modelsEntries } from "./models";
@@ -26,6 +27,7 @@ const entriesBySection: Record<SettingsSection, readonly SettingEntry[]> = {
   audio: audioEntries,
   models: modelsEntries,
   dictation: dictationEntries,
+  dictionary: dictionaryEntries,
   subtitles: subtitlesEntries,
   storage: storageEntries,
   integrations: integrationsEntries,

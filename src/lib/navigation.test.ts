@@ -21,6 +21,7 @@ describe("navigation", () => {
       "audio",
       "models",
       "dictation",
+      "dictionary",
       "subtitles",
       "storage",
       "integrations",

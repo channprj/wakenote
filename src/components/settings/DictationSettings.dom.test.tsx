@@ -1055,7 +1055,7 @@ describe("Dictation settings", () => {
     });
   });
 
-  it("keeps the compact Dictionary editor in Dictation instead of Models", async () => {
+  it("keeps the compact Dictionary editor in its own section", async () => {
     const user = userEvent.setup();
     const actions = makeActions();
     const snapshot = mockSnapshot();
@@ -1070,7 +1070,7 @@ describe("Dictation settings", () => {
 
     render(
       <SettingsPage
-        section="dictation"
+        section="dictionary"
         snapshot={snapshot}
         actions={actions}
       />,
@@ -1108,11 +1108,44 @@ describe("Dictation settings", () => {
     await user.click(screen.getByRole("button", { name: "Delete entry" }));
     expect(actions.onPatch).toHaveBeenCalledWith({ dictionary: [] });
 
-    cleanup();
+    for (const section of ["dictation", "models"] as const) {
+      cleanup();
+      render(
+        <SettingsPage
+          section={section}
+          snapshot={snapshot}
+          actions={actions}
+        />,
+      );
+      expect(
+        screen.queryByRole("switch", { name: "Enable shared Dictionary" }),
+      ).toBeNull();
+    }
+  });
+
+  it("puts the everyday groups first and the history last", () => {
     render(
-      <SettingsPage section="models" snapshot={snapshot} actions={actions} />,
+      <SettingsPage
+        section="dictation"
+        snapshot={mockSnapshot()}
+        actions={makeActions()}
+      />,
     );
-    expect(screen.queryByText("Dictionary")).toBeNull();
+
+    expect(
+      screen
+        .getAllByRole("heading", { level: 2 })
+        .map((heading) => heading.textContent),
+    ).toEqual([
+      "Typed text",
+      "Output mode",
+      "Translate",
+      "Sounds",
+      "Bubble",
+      "Enhanced Prompt",
+      "Auto-type from Capture",
+      "Recent dictations",
+    ]);
   });
 
   it("warns about a missing chat server, not a missing OpenRouter key", () => {

@@ -12,6 +12,7 @@ export type SettingsSection =
   | "general"
   | "audio"
   | "dictation"
+  | "dictionary"
   | "subtitles"
   | "models"
   | "storage"
@@ -49,6 +50,7 @@ export const SETTINGS_SECTIONS = [
   { id: "audio", label: "Audio" },
   { id: "models", label: "Transcription" },
   { id: "dictation", label: "Dictation" },
+  { id: "dictionary", label: "Dictionary" },
   { id: "subtitles", label: "Subtitles" },
   { id: "storage", label: "Storage" },
   { id: "integrations", label: "Integrations" },

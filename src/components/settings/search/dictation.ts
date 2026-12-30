@@ -56,27 +56,6 @@ export const dictationEntries: readonly SettingEntry[] = [
       "target 번역 언어 type in another english korean japanese chinese 한국어 영어 일본어",
   },
   {
-    label: "Use the Enhanced Prompt shortcut",
-    keywords: "ai coding 프롬프트",
-  },
-  {
-    label: "Enhanced Prompt shortcut",
-    keywords: "hotkey key 프롬프트 단축키",
-  },
-  {
-    label: "Prompt mode instructions",
-    keywords: "enhanced prompt system 프롬프트 지시문",
-  },
-  {
-    label: "Add Dictionary entry",
-    keywords:
-      "spelling correct correction typo misspelled misheard wrong word fix vocabulary names terms 사전 단어 오타 맞춤법 철자 교정 용어 이름",
-  },
-  {
-    label: "Enable shared Dictionary",
-    keywords: "words vocabulary names 사전 단어",
-  },
-  {
     label: "Start sound",
     keywords: "cue 시작 소리 효과음 beep 삐",
   },
@@ -103,6 +82,18 @@ export const dictationEntries: readonly SettingEntry[] = [
   {
     label: "Bubble background opacity",
     keywords: "transparent 투명도",
+  },
+  {
+    label: "Use the Enhanced Prompt shortcut",
+    keywords: "ai coding 프롬프트",
+  },
+  {
+    label: "Enhanced Prompt shortcut",
+    keywords: "hotkey key 프롬프트 단축키",
+  },
+  {
+    label: "Prompt mode instructions",
+    keywords: "enhanced prompt system 프롬프트 지시문",
   },
   {
     label: "Auto-type transcripts into cursor",
