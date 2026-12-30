@@ -68,7 +68,11 @@ export function useFollowPlayback({
       const field = (event.target as Element | null)?.closest?.(
         "input, textarea, [role=slider], [role=menu]",
       );
-      if (!field && SCROLL_KEYS.has(event.key)) stop();
+      if (field) return;
+      // On a button, Space presses it.
+      const pages =
+        event.key === " " && !(event.target as Element).closest?.("button");
+      if (pages || SCROLL_KEYS.has(event.key)) stop();
     };
     const onPointer = (event: PointerEvent) => {
       // Only the scroll bar belongs to the scrolling element itself.

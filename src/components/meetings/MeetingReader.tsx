@@ -34,7 +34,9 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Progress } from "@/components/ui/progress";
+import { LAYER } from "@/hooks/use-focus-keeper";
 import { useKeptScroll } from "@/hooks/use-kept-scroll";
+import { isComposingKey } from "@/lib/composition";
 import { dayLabel } from "@/lib/day-label";
 import { meetingTime } from "@/lib/meeting-days";
 import {
@@ -143,6 +145,8 @@ export function MeetingReader({
     setFollowing(true);
     setPaused(false);
   };
+  const togglePlay = () => setPaused((current) => !current);
+  usePlayKey(togglePlay);
 
   const find = useFind(
     lines,
@@ -347,8 +351,10 @@ export function MeetingReader({
           matches={find.matches}
           currentMatch={find.current}
           playingLine={playingLine}
+          paused={paused}
           live={active}
           onPlayFrom={playFrom}
+          onTogglePlay={togglePlay}
         />
       ) : record.status === "recorded" ? (
         <EmptyState
@@ -374,6 +380,25 @@ export function MeetingReader({
       ) : null}
     </Page>
   );
+}
+
+/** K plays and pauses, as in other players. Space scrolls the text. */
+function usePlayKey(onToggle: () => void) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      // Physical keys: with a Korean layout `event.key` is a Hangul letter.
+      if (event.code !== "KeyK" || event.repeat || event.defaultPrevented)
+        return;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+        return;
+      if (isComposingKey(event) || document.querySelector(LAYER)) return;
+      if ((event.target as Element).closest?.("input, textarea")) return;
+      event.preventDefault();
+      onToggle();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 }
 
 /**
