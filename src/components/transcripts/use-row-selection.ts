@@ -4,22 +4,20 @@ import { extendPathSelection } from "@/lib/transcript-reading";
 const NONE: ReadonlySet<string> = new Set();
 
 /**
- * Selected rows of the list. Pressing a row's margin selects or clears it,
- * dragging on paints the same over other rows, and Shift extends from the last
- * pressed row. New rows can move a selected one to the next page, so `paths` are
- * those of the whole list and `pagePaths` the shown ones. `scope` names the page
- * the reader chose; another one starts empty.
+ * Selected rows of the list. A click on a row, or a press in its margin, selects
+ * or clears it. Dragging on from the margin paints the same over other rows, and
+ * Shift extends from the last row. `paths` are those of the whole list, also on
+ * pages that are not shown. `scope` names the list; another one starts empty.
  */
 export function useRowSelection(
   paths: readonly string[],
-  pagePaths: readonly string[],
   scope: string,
 ) {
   const [selected, setSelected] = useState(NONE);
   const anchor = useRef<string | null>(null);
   const painting = useRef<"select" | "clear" | null>(null);
-  const latest = useRef({ paths, pagePaths, selected });
-  latest.current = { paths, pagePaths, selected };
+  const latest = useRef({ paths, selected });
+  latest.current = { paths, selected };
 
   const set = useCallback((path: string, on: boolean) => {
     setSelected((previous) => {
@@ -51,20 +49,27 @@ export function useRowSelection(
   }, []);
 
   /** Handlers for rows. They keep their identity, so rows can be memoized. */
-  const rows = useMemo(
-    () => ({
+  const rows = useMemo(() => {
+    /** Turns one row over, or adds every row since the last one. */
+    const pick = (path: string, extend: boolean) => {
+      const { paths, selected } = latest.current;
+      if (extend) {
+        const from = anchor.current;
+        setSelected(extendPathSelection(paths, selected, from, path));
+        if (!from || !paths.includes(from)) anchor.current = path;
+        return;
+      }
+      anchor.current = path;
+      set(path, !selected.has(path));
+    };
+    return {
+      pick,
       press(path: string, extend: boolean) {
-        const { paths, selected } = latest.current;
-        if (extend) {
-          const from = anchor.current;
-          setSelected(extendPathSelection(paths, selected, from, path));
-          if (!from || !paths.includes(from)) anchor.current = path;
-          return;
+        if (!extend) {
+          const on = !latest.current.selected.has(path);
+          painting.current = on ? "select" : "clear";
         }
-        const on = !selected.has(path);
-        anchor.current = path;
-        painting.current = on ? "select" : "clear";
-        set(path, on);
+        pick(path, extend);
       },
       paint(path: string) {
         if (painting.current) set(path, painting.current === "select");
@@ -73,15 +78,13 @@ export function useRowSelection(
         anchor.current = path;
         set(path, on);
       },
-    }),
-    [set],
-  );
+    };
+  }, [set]);
 
-  /** Adds every row of the shown page. */
   const selectAll = useCallback(() => {
-    const { pagePaths } = latest.current;
-    anchor.current = pagePaths[0] ?? null;
-    setSelected((previous) => new Set([...previous, ...pagePaths]));
+    const { paths } = latest.current;
+    anchor.current = paths[0] ?? null;
+    setSelected(new Set(paths));
   }, []);
 
   const remove = useCallback((removed: ReadonlySet<string>) => {

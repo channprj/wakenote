@@ -13,6 +13,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import {
+  type MouseEvent,
   type ReactNode,
   useCallback,
   useContext,
@@ -109,6 +110,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
+import { SelectAll } from "./ui/select-all";
 import { SelectionBar } from "./ui/selection-bar";
 import { Skeleton } from "./ui/skeleton";
 
@@ -245,6 +247,10 @@ export function TranscriptsView({
   /** The row of the match gets the keyboard once it is in view. */
   const landing = useRef(initialFind !== undefined);
   const textWasSelected = useRef(false);
+  /** The press began on a control of the row, wherever it ends. */
+  const pressedControl = useRef(false);
+  /** The row that the last click turned over. */
+  const clickedPath = useRef<string | null>(null);
   const correctWord = useContext(CorrectWordContext);
   /** What was selected in the row when its menu opened. */
   const wrongWord = useRef("");
@@ -355,17 +361,13 @@ export function TranscriptsView({
 
   const selection = useRowSelection(
     useMemo(() => entries.map(pathOf), [entries]),
-    useMemo(() => pageEntries.map(pathOf), [pageEntries]),
-    `${list}|${page.turn}`,
+    list,
   );
   const selectedEntries = useMemo(
     () => entries.filter((entry) => selection.selected.has(pathOf(entry))),
     [entries, selection.selected],
   );
   const selectedCount = selectedEntries.length;
-  const pageSelected = pageEntries.every((entry) =>
-    selection.selected.has(pathOf(entry)),
-  );
 
   const searched = useDeferredValue(query);
   const matches = useMemo(
@@ -475,6 +477,24 @@ export function TranscriptsView({
     [rows, play],
   );
 
+  const selectClickedRow = (event: MouseEvent) => {
+    const target = event.target as Element;
+    const row = target.closest<HTMLElement>("[data-path]");
+    // A press on a button or in the margin has done its work already, also when
+    // it ends on the text.
+    if (!row?.dataset.path || pressedControl.current || isControl(target))
+      return;
+    const { path } = row.dataset;
+    // Dragging over words selects them, and a click lets go of them. A double
+    // click takes one word, so its second half turns the row back.
+    const turns =
+      event.detail === 1
+        ? !textWasSelected.current && !hasSelectedText(row)
+        : event.detail === 2 && clickedPath.current === path;
+    clickedPath.current = turns && event.detail === 1 ? path : null;
+    if (turns && !visibilityBusy) rows.pick(path, event.shiftKey);
+  };
+
   const copySelection = () =>
     void selectionCopy.copy(
       formatTranscriptsForCopy(selectedEntries, sourceLabels),
@@ -517,7 +537,7 @@ export function TranscriptsView({
     if (event.target instanceof Element && event.target.closest(TYPING_TARGETS))
       return;
     // Physical keys: with a Korean layout `event.key` is a Hangul letter.
-    if (command && event.code === "KeyA" && pageEntries.length > 0) {
+    if (command && event.code === "KeyA" && entries.length > 0) {
       event.preventDefault();
       selectAll();
     } else if (selectedCount === 0) {
@@ -609,6 +629,12 @@ export function TranscriptsView({
     setViewWeekStart(null);
   };
 
+  const showToday = () => {
+    chooseDay(todayDay);
+    // The button leaves with the other day. The keyboard goes on in the list.
+    bodyRef.current?.focus({ preventScroll: true });
+  };
+
   /** Shows the first match of another day, whatever this day was filtered by. */
   const openFoundDay = (next: string) => {
     chooseDay(next);
@@ -658,7 +684,7 @@ export function TranscriptsView({
         onShowList={() => setMode("visible")}
         onShowHidden={() => setMode("hidden")}
         onShowAllSources={() => setChosenSource(ALL_SOURCES)}
-        onShowToday={() => chooseDay(todayDay)}
+        onShowToday={showToday}
         onOpenCapture={onOpenCapture}
       />
     );
@@ -681,10 +707,24 @@ export function TranscriptsView({
         }
         actions={
           <>
+            {day === todayDay && weekStart === weekStartFor(todayDay) ? null : (
+              <Button type="button" variant="outline" onClick={showToday}>
+                Today
+              </Button>
+            )}
             <HiddenToggle
               mode={mode}
               hiddenCount={hiddenCount}
               onModeChange={setMode}
+            />
+            {/* Up here it takes no line of its own away from the list. */}
+            <SelectAll
+              className="mr-0 h-8"
+              total={entries.length}
+              selected={selectedCount}
+              disabled={visibilityBusy}
+              onSelectAll={selectAll}
+              onClear={clearSelection}
             />
             {entries.length > 0 ? (
               <CopyButton
@@ -777,7 +817,7 @@ export function TranscriptsView({
             <>
               {selectedCount > 0 ? (
                 <SelectionBar count={selectedCount} onClear={clearSelection}>
-                  {pageSelected ? null : (
+                  {selectedCount === entries.length ? null : (
                     <Button
                       type="button"
                       size="sm"
@@ -887,12 +927,12 @@ export function TranscriptsView({
           ) : null
         }
       >
-        <div className="flex flex-wrap items-center gap-x-3 pt-3 pb-4">
-          <h2 className="text-2xl font-semibold tracking-[-0.018em]">
+        <div className="flex flex-wrap items-center gap-x-3 pt-3 pb-4 compact:py-1">
+          <h2 className="text-2xl font-semibold tracking-[-0.018em] compact:text-base compact:tracking-normal">
             {heading.title}
           </h2>
           {heading.detail ? (
-            <p className="pt-2 text-sm text-muted-foreground">
+            <p className="pt-2 text-sm text-muted-foreground compact:pt-0">
               {heading.detail}
             </p>
           ) : null}
@@ -932,7 +972,14 @@ export function TranscriptsView({
                   const row = (event.target as Element).closest("[data-path]");
                   textWasSelected.current =
                     row !== null && hasSelectedText(row);
+                  pressedControl.current = isControl(event.target as Element);
                 }}
+                onMouseDown={(event) => {
+                  // It extends the selected rows, not the selected words.
+                  if (event.shiftKey && !textWasSelected.current)
+                    event.preventDefault();
+                }}
+                onClick={selectClickedRow}
                 onContextMenuCapture={(event) => {
                   const row = (event.target as Element).closest<HTMLElement>(
                     "[data-path]",
@@ -987,7 +1034,7 @@ export function TranscriptsView({
         {page.pageCount > 1 ? (
           <nav
             aria-label="Transcript pages"
-            className="mt-8 flex items-center gap-1 text-sm text-muted-foreground tabular-nums"
+            className="mt-8 flex items-center gap-1 text-sm text-muted-foreground tabular-nums compact:mt-3"
           >
             <span className="mr-auto">
               {page.start}–{page.end} of {page.total}
@@ -1033,6 +1080,10 @@ function focusRowOf(mark: Element | null | undefined) {
 
 const pathOf = (entry: RecentTranscript) => entry.transcript_path;
 
+function isControl(target: Element): boolean {
+  return target.closest("button, a, [data-control]") !== null;
+}
+
 /** Text is selected, at least partly inside `node` when one is given. */
 function hasSelectedText(node?: Element): boolean {
   const selection = window.getSelection();
@@ -1060,7 +1111,7 @@ function LoadingLines() {
   return (
     <div
       role="status"
-      className="grid animate-in gap-5 pt-2 pl-14 delay-150 duration-180 fill-mode-backwards fade-in"
+      className="grid animate-in gap-5 pt-2 pl-14 delay-150 duration-180 fill-mode-backwards fade-in compact:gap-3 compact:pl-10"
     >
       <span className="sr-only">Loading transcripts</span>
       {["w-4/5", "w-3/5", "w-2/3"].map((width) => (

@@ -92,8 +92,9 @@ const shownTexts = () =>
   within(screen.getByRole("list", { name: "Transcripts", hidden: true }))
     .getAllByRole("listitem", { hidden: true })
     .map((item) => item.querySelector("p.prose-text")?.textContent);
+const selectAll = () => screen.getByRole("checkbox", { name: "Select all" });
 const checked = () =>
-  screen
+  within(screen.getByRole("list", { name: "Transcripts" }))
     .getAllByRole("checkbox")
     .map((box) => box.getAttribute("aria-checked") === "true");
 const openDayMenu = (user: ReturnType<typeof userEvent.setup>) =>
@@ -169,6 +170,31 @@ describe("reading a day", () => {
     expect(screen.getByText("No dictations on this day")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Show all sources" }));
     expect(shownTexts()).toEqual(["evening notes"]);
+  });
+
+  it("leads back to today from another day or another week", async () => {
+    const user = userEvent.setup();
+    const props = viewProps({ [DAY]: [morning], "2026-05-06": [transcript()] });
+    render(<TranscriptsView {...props} />);
+    const today = () => screen.queryByRole("button", { name: "Today" });
+    const thisDay = () =>
+      screen.getByRole("button", { name: `Go to ${DAY} transcripts` });
+    expect(today()).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Previous week" }));
+    expect(screen.getByText("morning notes")).toBeTruthy();
+    await user.click(today()!);
+    expect(thisDay().getAttribute("aria-current")).toBe("page");
+    expect(today()).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Previous week" }));
+    await user.click(
+      screen.getByRole("button", { name: "Go to 2026-05-06 transcripts" }),
+    );
+    expect(screen.queryByText("morning notes")).toBeNull();
+    await user.click(today()!);
+    expect(screen.getByText("morning notes")).toBeTruthy();
+    expect(document.activeElement).toBe(pageBody());
   });
 
   it("pages long days and starts over when the page size changes", async () => {
@@ -446,10 +472,10 @@ describe("while sentences arrive", () => {
     expect(screen.getByText("4 selected")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Select all" }));
-    expect(screen.getByText("52 selected")).toBeTruthy();
+    expect(screen.getByText("64 selected")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Select all" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Hide selected" }));
-    expect(onSetHidden.mock.calls[0][0]).toHaveLength(52);
+    expect(onSetHidden.mock.calls[0][0]).toHaveLength(64);
   });
 });
 
@@ -747,6 +773,54 @@ describe("selecting", () => {
     expect(checked()).toEqual([true, true, true]);
   });
 
+  it("selects a row by a click on its text, but not while words are selected", async () => {
+    const user = userEvent.setup();
+    render(<TranscriptsView {...viewProps({ [DAY]: threeEntries })} />);
+    const select = (text: string) =>
+      window.getSelection()?.selectAllChildren(screen.getByText(text));
+
+    await user.click(screen.getByText("evening notes"));
+    expect(checked()).toEqual([true, false, false]);
+    await user.keyboard("{Shift>}");
+    await user.click(screen.getByText("morning notes"));
+    await user.keyboard("{/Shift}");
+    expect(checked()).toEqual([true, true, true]);
+    await user.click(screen.getByText("noon notes"));
+    expect(checked()).toEqual([true, false, true]);
+
+    // A double click takes a word and leaves the row as it was.
+    await user.dblClick(screen.getByText("noon notes"));
+    expect(checked()).toEqual([true, false, true]);
+
+    // The end of a drag over words, and the click that lets go of them.
+    window.getSelection()?.removeAllRanges();
+    fireEvent.pointerDown(screen.getByText("noon notes"));
+    select("noon notes");
+    fireEvent.click(screen.getByText("noon notes"), { detail: 1 });
+    fireEvent.pointerDown(screen.getByText("noon notes"));
+    window.getSelection()?.removeAllRanges();
+    fireEvent.click(screen.getByText("noon notes"), { detail: 1 });
+    expect(checked()).toEqual([true, false, true]);
+
+    // Buttons keep their own job.
+    await user.click(screen.getByRole("button", { name: "Copy text from 12:00" }));
+    expect(checked()).toEqual([true, false, true]);
+  });
+
+  it("leaves the row alone when a press on its margin or a button ends on the text", () => {
+    render(<TranscriptsView {...viewProps({ [DAY]: threeEntries })} />);
+    // The browser sends such a click to the row, which holds both.
+    const slideOntoText = (from: Element) => {
+      fireEvent.pointerDown(from, { button: 0 });
+      fireEvent.pointerUp(window);
+      fireEvent.click(row("noon notes"), { detail: 1 });
+    };
+    slideOntoText(row("noon notes").querySelector("time") as HTMLElement);
+    expect(checked()).toEqual([false, true, false]);
+    slideOntoText(screen.getByRole("button", { name: "Copy text from 12:00" }));
+    expect(checked()).toEqual([false, true, false]);
+  });
+
   it("selects with the mouse and with the keyboard, and Escape clears", async () => {
     const user = userEvent.setup();
     render(<TranscriptsView {...viewProps({ [DAY]: threeEntries })} />);
@@ -763,7 +837,28 @@ describe("selecting", () => {
     expect(checked()).toEqual([true, true, true]);
   });
 
-  it("clears the selection when another page of rows is shown", async () => {
+  it("selects and clears the whole day from the fixed header, also on other pages", async () => {
+    const user = userEvent.setup();
+    render(<TranscriptsView {...viewProps({ [DAY]: lines(53) })} />);
+    expect(selectAll().closest('[data-slot="page-body"]')).toBeNull();
+    expect(selectAll().getAttribute("aria-checked")).toBe("false");
+    await user.click(screen.getByText("Line 53"));
+    expect(selectAll().getAttribute("aria-checked")).toBe("mixed");
+    await user.click(selectAll());
+    expect(screen.getByText("53 selected")).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: "Next Transcript page" }),
+    );
+    expect(checked()).toEqual([true, true, true]);
+    await user.click(screen.getByText("Line 1"));
+    expect(screen.getByText("52 selected")).toBeTruthy();
+    await user.click(selectAll());
+    await user.click(selectAll());
+    expect(checked()).toEqual([false, false, false]);
+    expect(screen.queryByRole("toolbar")).toBeNull();
+  }, 20_000);
+
+  it("clears the selection when another list is shown", async () => {
     const user = userEvent.setup();
     render(
       <TranscriptsView

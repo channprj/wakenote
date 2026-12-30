@@ -507,6 +507,32 @@ describe("hiding reports", () => {
     expect(screen.getByText("Every report is hidden")).toBeTruthy();
   });
 
+  it("selects every listed report from above the list", async () => {
+    reports = [
+      report("a", "# Standup notes"),
+      report("b", "# Roadmap notes"),
+      report("c", "# Retro"),
+    ];
+    await renderPanel();
+    await screen.findByRole("button", { name: "Retro" });
+    const all = screen.getByRole("checkbox", { name: "Select all" });
+    expect(all.getAttribute("aria-checked")).toBe("false");
+
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "Select Retro" }),
+    );
+    expect(all.getAttribute("aria-checked")).toBe("mixed");
+    await userEvent.type(screen.getByRole("searchbox"), "notes");
+    await userEvent.click(all);
+    expect(screen.getByText("2 selected")).toBeTruthy();
+    expect(all.getAttribute("aria-checked")).toBe("true");
+
+    await userEvent.click(all);
+    expect(
+      screen.queryByRole("toolbar", { name: "Selection actions" }),
+    ).toBeNull();
+  });
+
   it("extends a selection with Shift and clears it with Escape", async () => {
     reports = ["a", "b", "c"].map((id, index) =>
       report(id, `# Report ${id}`, {

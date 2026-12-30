@@ -173,6 +173,42 @@ fn hold_toggle_and_enhanced_hotkeys_do_not_take_over_each_others_recordings() {
 }
 
 #[test]
+fn the_main_key_of_enhanced_prompt_turns_a_held_dictation_into_a_prompt() {
+    use DictationAction::*;
+    use DictationHotkeyMode::*;
+    use DictationShortcutEvent::*;
+    for (enhanced, taken_over) in [("ctrl+shift+space", true), ("ctrl+alt+space", false)] {
+        let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+        let settings = AppSettings {
+            enhance_prompt_shortcut: enhanced.into(),
+            ..Default::default()
+        };
+        assert_eq!(runtime.handle_hotkey_event(Pressed, Hold), StartRecording);
+        runtime
+            .begin_recording(settings, Utc::now(), [MicrophoneSlot::Primary])
+            .unwrap();
+        let (owner, other) = if taken_over {
+            assert_eq!(
+                runtime.handle_hotkey_event(Pressed, Enhanced),
+                EnhanceRecording
+            );
+            (Enhanced, Hold)
+        } else {
+            assert_eq!(runtime.handle_hotkey_event(Pressed, Enhanced), Ignore);
+            (Hold, Enhanced)
+        };
+        assert_eq!(runtime.held_hotkey(), Some(owner));
+        assert_eq!(runtime.handle_hotkey_event(Released, other), Ignore);
+        assert_eq!(
+            runtime.handle_hotkey_event(Released, owner),
+            StopAndTranscribe
+        );
+        let recorded = runtime.stop_recording().unwrap();
+        assert_eq!(recorded.settings.dictation_enhance_prompt, taken_over);
+    }
+}
+
+#[test]
 fn letting_go_of_a_hold_hotkey_after_a_cancel_starts_and_types_nothing() {
     use DictationAction::*;
     use DictationShortcutEvent::*;
@@ -416,6 +452,41 @@ fn toggle_preferences_migrate_validate_collisions_and_can_be_cleared() {
 }
 
 #[test]
+fn enhanced_prompt_shortcut_can_add_a_main_key_to_the_hold_shortcut() {
+    let candidate = |hold: &str, enhanced: &str| {
+        candidate_dictation_settings(
+            &AppSettings {
+                dictation_enabled: true,
+                dictation_shortcut: hold.into(),
+                enhance_prompt_shortcut: enhanced.into(),
+                mode_cycle_shortcut: String::new(),
+                ..Default::default()
+            },
+            &SettingsPatch {
+                enhance_prompt_enabled: Some(true),
+                ..Default::default()
+            },
+        )
+    };
+    for (hold, enhanced) in [("ctrl+shift", "ctrl+shift+space"), ("rightalt", "alt+p")] {
+        assert!(candidate(hold, enhanced).is_ok(), "{hold}, {enhanced}");
+    }
+    // The extra modifier would end the held dictation before the main key.
+    for (hold, enhanced) in [
+        ("ctrl+shift", "ctrl+alt+shift+space"),
+        ("leftctrl", "ctrl+shift+space"),
+        ("ctrl+shift+space", "ctrl+shift+space"),
+    ] {
+        assert!(
+            candidate(hold, enhanced)
+                .unwrap_err()
+                .contains("Enhanced Prompt shortcut overlaps Hold-to-dictate shortcut"),
+            "{hold}, {enhanced}"
+        );
+    }
+}
+
+#[test]
 fn enhanced_prompt_shortcut_is_distinct_and_does_not_overlap_a_modifier_trigger() {
     let settings = AppSettings {
         dictation_enabled: true,
@@ -423,7 +494,7 @@ fn enhanced_prompt_shortcut_is_distinct_and_does_not_overlap_a_modifier_trigger(
         ..Default::default()
     };
     assert!(candidate_dictation_settings(&settings, &SettingsPatch::default()).is_ok());
-    for shortcut in ["ctrl+shift+space", "leftalt", "ctrl+alt"] {
+    for shortcut in ["ctrl+alt+shift+space", "leftalt", "ctrl+alt"] {
         assert!(
             candidate_dictation_settings(
                 &settings,

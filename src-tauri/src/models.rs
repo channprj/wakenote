@@ -1787,8 +1787,8 @@ pub fn default_model_registry() -> BTreeMap<String, ModelDescriptor> {
             provider_runtime: TINY_ASR_RUNTIME.to_string(),
             download_url: None,
             checksum_sha256: None,
-            size_mb: 242,
-            languages: ["ko", "en", "ja", "zh", "es", "fr", "de"]
+            size_mb: 282,
+            languages: ["ko", "en", "ja", "zh", "es", "vi", "fr", "de"]
                 .map(str::to_string)
                 .to_vec(),
             speed_score: 10,
@@ -1987,6 +1987,7 @@ pub fn default_model_registry() -> BTreeMap<String, ModelDescriptor> {
                 "ja".to_string(),
                 "zh".to_string(),
                 "es".to_string(),
+                "vi".to_string(),
                 "fr".to_string(),
                 "de".to_string(),
                 "multi".to_string(),
@@ -2025,6 +2026,7 @@ pub fn default_model_registry() -> BTreeMap<String, ModelDescriptor> {
                     "ja".to_string(),
                     "zh".to_string(),
                     "es".to_string(),
+                    "vi".to_string(),
                     "fr".to_string(),
                     "de".to_string(),
                     "multi".to_string(),
@@ -2107,6 +2109,7 @@ pub fn default_model_registry() -> BTreeMap<String, ModelDescriptor> {
                     "ja".to_string(),
                     "zh".to_string(),
                     "es".to_string(),
+                    "vi".to_string(),
                     "fr".to_string(),
                     "de".to_string(),
                     "multi".to_string(),

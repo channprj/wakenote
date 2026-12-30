@@ -19,6 +19,7 @@ export interface SettingsActions {
   onPressedModifierShortcut: () => Promise<string | null>;
   onOpenDictationHistory?: (entry?: RecentTranscript) => void;
   onOpenTranscriptionCosts?: () => void;
+  onOpenTour?: () => void;
   onOpenSetting: OpenSetting;
   onChooseSaveRoot: () => void;
   onRevealSaveFolder: () => void;

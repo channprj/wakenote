@@ -3971,6 +3971,10 @@ fn handle_dictation_shortcut_event(
             });
             Ok(())
         }
+        DictationAction::EnhanceRecording => {
+            show_dictation_listening(app);
+            Ok(())
+        }
         DictationAction::StopAndTranscribe => {
             let operation_id = operation_id
                 .ok_or_else(|| "dictation operation is unavailable".to_string())?;
@@ -4114,7 +4118,7 @@ fn update_settings(
         apply_dock_icon_visibility(&app, settings.show_dock_icon)
             .map_err(|error| error.to_string())?;
     }
-    if settings_window_should_open_on_launch(&settings) {
+    if !settings.show_tray_icon {
         ensure_main_window_visible(&app, settings.show_dock_icon)
             .map_err(|error| error.to_string())?;
     }
@@ -9480,8 +9484,10 @@ fn dock_icon_runtime_mode(settings: &AppSettings) -> DockIconRuntimeMode {
     }
 }
 
+/// WakeNote starts in the menu bar, unless its icon is hidden or the welcome
+/// tour is still to be seen.
 fn settings_window_should_open_on_launch(settings: &AppSettings) -> bool {
-    !settings.show_tray_icon
+    !settings.show_tray_icon || !settings.permission_onboarding_seen
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13173,8 +13179,11 @@ mod tests {
     }
 
     #[test]
-    fn hidden_menu_bar_icon_requires_settings_window_on_launch() {
+    fn window_opens_on_launch_for_the_tour_or_without_a_menu_bar_icon() {
         let mut settings = AppSettings::default();
+        assert!(settings_window_should_open_on_launch(&settings));
+
+        settings.permission_onboarding_seen = true;
         assert!(!settings_window_should_open_on_launch(&settings));
 
         settings.show_tray_icon = false;

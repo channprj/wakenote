@@ -40,6 +40,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SelectAll } from "@/components/ui/select-all";
 import { activityIssue, needsAttention } from "@/lib/activity-attention";
 import {
   ACTIVITY_KIND_LABELS,
@@ -510,7 +511,15 @@ const ActivityScreen = memo(function ActivityScreen({
               restart();
             }}
             onClear={clearFilters}
-          />
+          >
+            <SelectAll
+              className="ml-auto"
+              total={matching.length}
+              selected={selection.selectedIds.length}
+              onSelectAll={selection.selectAll}
+              onClear={clearSelection}
+            />
+          </ActivityFilterBar>
         ) : null
       }
       floating={
@@ -567,7 +576,7 @@ const ActivityScreen = memo(function ActivityScreen({
           role="tabpanel"
           aria-label={view === "all" ? "All activity" : "Needs attention"}
           className={cn(
-            "flex flex-col gap-8",
+            "flex flex-col gap-8 compact:gap-4",
             // The page leaves room for one floating bar.
             player && selection.selectedIds.length > 0 && "pb-16",
           )}
@@ -584,6 +593,7 @@ const ActivityScreen = memo(function ActivityScreen({
                     type="button"
                     size="sm"
                     variant="ghost"
+                    className="compact:h-6"
                     onClick={() => changeView("attention")}
                   >
                     Show all {sections.attention.length}
@@ -626,6 +636,7 @@ const ActivityScreen = memo(function ActivityScreen({
                     type="button"
                     size="sm"
                     variant="ghost"
+                    className="compact:h-6"
                     onClick={() => changeFilters({ status: "pending" })}
                   >
                     Show all {waiting.length} waiting
@@ -645,7 +656,7 @@ const ActivityScreen = memo(function ActivityScreen({
           {paged !== "history" ? null : spansDays ? (
             history.length > 0 ? (
               <div ref={(node) => void (pagedRef.current = node)}>
-                <div className="flex flex-col gap-6">
+                <div className="flex flex-col gap-6 compact:gap-3">
                   {groupActivityByDay(pageJobs, today).map((group) => (
                     <Section key={group.day} {...dayHeading(group.day, today)}>
                       <ul className="flex flex-col">
@@ -804,7 +815,7 @@ function Section({
   const headingId = useId();
   return (
     <section ref={ref} aria-labelledby={headingId}>
-      <div className="mb-1 flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <div className="mb-1 flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1 compact:mb-0.5 compact:min-h-6">
         <div className="flex min-w-0 items-baseline gap-2">
           <h2
             id={headingId}
@@ -893,7 +904,7 @@ function EmptyDay({
   onClear: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 py-3 text-sm text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-2 py-3 text-sm text-muted-foreground compact:py-1.5">
       {filtered
         ? "No recordings match these filters on this day."
         : "No finished transcriptions on this day."}

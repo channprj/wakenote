@@ -13,7 +13,11 @@ import {
   startLiveCaptureDisabledReason,
 } from "@/lib/capture-controls";
 import { captureNotices } from "@/lib/capture-notices";
-import { livePreviewPresentation } from "@/lib/live-transcripts";
+import {
+  COMPACT_RECENT_TRANSCRIPT_LIMIT,
+  livePreviewPresentation,
+  RECENT_TRANSCRIPT_LIMIT,
+} from "@/lib/live-transcripts";
 import { isUsableModel } from "@/lib/models";
 import type { PrimaryRoute, SettingsSection } from "@/lib/navigation";
 import type { TranscriptEntry } from "@/lib/transcript-log";
@@ -110,7 +114,7 @@ export function CapturePage({
       {source ? (
         <section
           aria-label={`${source.label} recording`}
-          className="mb-8 flex animate-page-in items-center gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border"
+          className="mb-8 flex animate-page-in items-center gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border compact:mb-2 compact:rounded-lg compact:py-1 compact:pr-1 compact:pl-3"
         >
           <span
             aria-hidden="true"
@@ -119,7 +123,7 @@ export function CapturePage({
               sourceStopped ? "bg-faint" : "animate-pulse-dot bg-primary",
             )}
           />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 compact:flex compact:flex-wrap compact:gap-x-2">
             <p role="status" className="truncate font-medium">
               {sourceStopped ? "Not recording" : "Recording"} {source.label}
             </p>
@@ -144,23 +148,26 @@ export function CapturePage({
         </section>
       ) : null}
 
-      <section aria-label="Recorder" className="pt-3">
-        <div className="flex items-start gap-4">
-          <div className="min-w-0 flex-1">
+      <section
+        aria-label="Recorder"
+        className="pt-3 compact:grid compact:grid-cols-[auto_minmax(0,1fr)] compact:items-center compact:gap-x-4 compact:pt-1"
+      >
+        <div className="flex items-start gap-4 compact:col-span-2 compact:items-center">
+          <div className="min-w-0 flex-1 compact:flex compact:flex-wrap compact:items-baseline compact:gap-x-3">
             <h2
               data-tone={state.tone}
-              className="text-3xl font-semibold tracking-[-0.02em]"
+              className="text-3xl font-semibold tracking-[-0.02em] compact:text-xl compact:tracking-[-0.012em]"
             >
               {state.label}
             </h2>
-            <p className="mt-1 flex min-h-7 flex-wrap items-center gap-x-2 text-base text-muted-foreground">
+            <p className="mt-1 flex min-h-7 flex-wrap items-center gap-x-2 text-base text-muted-foreground compact:mt-0 compact:text-sm">
               {guidance.text}
               {guidance.fix ? (
                 <Button
                   type="button"
                   size="sm"
                   variant="link"
-                  className="px-0 text-base"
+                  className="px-0 text-base compact:text-sm"
                   onClick={() => guidance.fix && onPatch(guidance.fix.patch)}
                 >
                   {guidance.fix.label}
@@ -175,7 +182,7 @@ export function CapturePage({
               size="lg"
               variant="secondary"
               onClick={() => onNavigate("meetings")}
-              className="mt-0.5 min-w-34"
+              className="mt-0.5 min-w-34 compact:mt-0 compact:h-8 compact:text-sm"
             >
               Open Meetings
             </Button>
@@ -186,7 +193,7 @@ export function CapturePage({
               variant={running ? "secondary" : "default"}
               disabled={busy || (!running && startReason !== null)}
               onClick={running ? onStop : onStart}
-              className="mt-0.5 min-w-34"
+              className="mt-0.5 min-w-34 compact:mt-0 compact:h-8 compact:text-sm"
             >
               {busy ? (
                 <Spinner data-icon="inline-start" />
@@ -203,12 +210,15 @@ export function CapturePage({
           )}
         </div>
 
-        <LiveWaveform state={state.waveform} className="mt-4 h-24" />
+        <LiveWaveform
+          state={state.waveform}
+          className="mt-4 h-24 compact:order-1 compact:mt-0 compact:h-8 compact:max-[900px]:col-span-2"
+        />
 
         <div
           role="group"
           aria-label="Input options"
-          className="-mx-2.5 mt-3 flex min-w-0 flex-wrap items-center gap-1"
+          className="-mx-2.5 mt-3 flex min-w-0 flex-wrap items-center gap-1 compact:mt-0"
         >
           <MicrophoneMenu
             settings={settings}
@@ -232,8 +242,8 @@ export function CapturePage({
         </div>
       </section>
 
-      <section aria-labelledby="capture-latest" className="mt-8 border-t pt-5">
-        <div className="mb-1 flex items-center justify-between gap-3">
+      <section aria-labelledby="capture-latest" className="mt-8 border-t pt-5 compact:mt-2 compact:pt-1.5">
+        <div className="mb-1 flex items-center justify-between gap-3 compact:mb-0">
           <h2 id="capture-latest" className="text-base font-semibold">
             Latest
           </h2>
@@ -255,6 +265,11 @@ export function CapturePage({
         ) : null}
         <LiveTranscriptList
           entries={transcriptEntries}
+          limit={
+            settings.interface_density === "compact"
+              ? COMPACT_RECENT_TRANSCRIPT_LIMIT
+              : RECENT_TRANSCRIPT_LIMIT
+          }
           liveActive={running}
           onSetUpDictation={
             settings.dictation_enabled

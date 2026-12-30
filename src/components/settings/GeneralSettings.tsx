@@ -1,4 +1,5 @@
 import { ToggleGroup } from "radix-ui";
+import { Button } from "@/components/ui/button";
 import { ACCENTS, INTERFACE_ZOOMS, accentFromColor } from "@/lib/appearance";
 import type { AppSettings } from "@/lib/types";
 import {
@@ -13,9 +14,11 @@ import {
 export function GeneralSettings({
   settings,
   onPatch,
+  onOpenTour,
 }: {
   settings: AppSettings;
   onPatch: (patch: Partial<AppSettings>) => void;
+  onOpenTour?: () => void;
 }) {
   const levelShown = settings.show_tray_icon && settings.show_menu_bar_level;
   return (
@@ -66,6 +69,16 @@ export function GeneralSettings({
             label: `${zoom}%`,
           }))}
           onValueChange={(zoom) => onPatch({ interface_zoom: Number(zoom) })}
+        />
+        <SettingSegmented
+          label="Density"
+          description="Compact shows more on Capture, Transcripts, and the other lists at once."
+          value={settings.interface_density}
+          options={[
+            { value: "comfortable", label: "Comfortable" },
+            { value: "compact", label: "Compact" },
+          ]}
+          onValueChange={(interface_density) => onPatch({ interface_density })}
         />
       </SettingsGroup>
 
@@ -121,6 +134,19 @@ export function GeneralSettings({
           checked={settings.show_dock_icon}
           onCheckedChange={(show_dock_icon) => onPatch({ show_dock_icon })}
         />
+        <SettingRow
+          label="Welcome tour"
+          description="Shows the main features step by step, in English or Korean."
+        >
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onOpenTour}
+          >
+            Show tour
+          </Button>
+        </SettingRow>
       </SettingsGroup>
 
       <SettingsGroup title="Menu bar">

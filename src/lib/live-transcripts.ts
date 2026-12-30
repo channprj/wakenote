@@ -3,6 +3,7 @@ import { formatModelLabel, isLocalLiveModel, isUsableModel } from "./models";
 import type { ModelDescriptor } from "./types";
 
 export const RECENT_TRANSCRIPT_LIMIT = 5;
+export const COMPACT_RECENT_TRANSCRIPT_LIMIT = 20;
 
 /** Oldest first, with whatever is still being heard at the end. */
 export function inRecordingOrder(

@@ -41,6 +41,16 @@ export const generalEntries: readonly SettingEntry[] = [
       "zoom font larger bigger scale 글자 크기 글자크기 글씨 확대 배율 글꼴 폰트 interface",
   },
   {
+    label: "Density",
+    keywords:
+      "compact comfortable layout spacing dense 컴팩트 콤팩트 밀도 간격 여백 촘촘",
+  },
+  {
+    label: "Welcome tour",
+    keywords:
+      "onboarding intro guide tutorial help 온보딩 둘러보기 안내 튜토리얼 도움말 다시 보기",
+  },
+  {
     label: "Show Dock icon",
     keywords: "hide 독 아이콘 도크",
   },

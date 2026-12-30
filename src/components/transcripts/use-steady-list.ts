@@ -376,8 +376,6 @@ export function useSteadyList<Item>({
     start: total === 0 ? 0 : start + 1,
     end: Math.min(end, total),
     total,
-    /** Changes when the reader turns the page. */
-    turn,
     turnPage(direction: 1 | -1) {
       if (direction > 0) show(end, end + pageSize);
       else if (before > 1) show(start - pageSize, start);

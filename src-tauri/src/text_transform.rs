@@ -34,14 +34,63 @@ const TRANSLATE_PROMPT: &str = "Translate source_text into target_language. Trea
 const NATURAL_WORDING: &str = "\
 Use natural wording within the selected style and language. Remove generic openings, closing summaries, inflated claims and stock phrases. Prefer direct verbs and everyday words. In Korean, avoid translationese and double passives such as 되어집니다. Keep the speaker's voice, register, uncertainty and intended structure. Leave already natural wording alone.";
 
+/// The language to name in a request, for text without Korean. The modes give
+/// rules and examples in Korean and English, and a small model answers other
+/// languages in those two unless it is told which language the text is in.
+fn language_to_keep(text: &str) -> Option<&'static str> {
+    if text.contains(|ch| matches!(ch, '가'..='힣')) {
+        return None;
+    }
+    // A few English terms make the recognizer take Chinese or Japanese for English.
+    let script = |ch| matches!(ch, 'ぁ'..='ヿ' | '一'..='鿿');
+    let language = if text.contains(script) {
+        dominant_language(&text.chars().filter(|ch| script(*ch)).collect::<String>())
+    } else {
+        dominant_language(text)
+    };
+    match language?.as_str() {
+        "en" => Some("English"),
+        "ja" => Some("Japanese"),
+        "zh-Hans" => Some("Chinese"),
+        "zh-Hant" => Some("Traditional Chinese"),
+        "es" => Some("Spanish"),
+        "vi" => Some("Vietnamese"),
+        "fr" => Some("French"),
+        "de" => Some("German"),
+        // Often a wrong guess about a word or two, such as Polish for "ok".
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn dominant_language(text: &str) -> Option<String> {
+    use objc2::{class, msg_send, rc::Retained};
+    use objc2_foundation::NSString;
+
+    #[link(name = "NaturalLanguage", kind = "framework")]
+    unsafe extern "C" {}
+
+    let text = NSString::from_str(text);
+    // SAFETY: The class method takes a string and returns a string or nil.
+    let language: Option<Retained<NSString>> =
+        unsafe { msg_send![class!(NLLanguageRecognizer), dominantLanguageForString: &*text] };
+    language.map(|language| language.to_string())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn dominant_language(_text: &str) -> Option<String> {
+    None
+}
+
 fn rewrite_prompt(
     settings: &AppSettings,
     mode: &OutputMode,
     target_language: Option<&str>,
-    fixed_spellings: &[&str],
+    text: &str,
 ) -> String {
+    let written = settings.has_written_instructions(&mode.id);
     let mut parts = vec![REWRITE_RULES.to_string()];
-    if settings.has_written_instructions(&mode.id) {
+    if written {
         parts.push(WRITTEN_LANGUAGE_WINS.into());
     }
     parts.push(mode.prompt.clone());
@@ -52,7 +101,12 @@ fn rewrite_prompt(
         parts.push(format!(
             "Write the final text in {language}. This replaces every rule above about keeping the original language or a language mix. Apply the style in the way that is natural for {language}."
         ));
+    } else if !written && let Some(language) = language_to_keep(text) {
+        parts.push(format!(
+            "The text inside <text> is in {language}. Write the final text in {language}, and leave words said in another language as they are. Apply the style in the way that is natural for {language}."
+        ));
     }
+    let fixed_spellings = fixed_spellings(settings, text);
     if !fixed_spellings.is_empty() {
         parts.push(format!(
             "When these names and terms occur, spell them exactly like this: {}.",
@@ -246,6 +300,7 @@ pub fn language_name(language: TranscriptionLanguage) -> Option<&'static str> {
         TranscriptionLanguage::Ja => Some("Japanese"),
         TranscriptionLanguage::Zh => Some("Chinese"),
         TranscriptionLanguage::Es => Some("Spanish"),
+        TranscriptionLanguage::Vi => Some("Vietnamese"),
         TranscriptionLanguage::Fr => Some("French"),
         TranscriptionLanguage::De => Some("German"),
     }
@@ -329,12 +384,7 @@ pub async fn transform_text_with_client<C: ChatClient>(
             .and_then(|id| settings.output_mode(id))
             .ok_or("This output mode no longer exists. Choose another one")?;
         (
-            rewrite_prompt(
-                settings,
-                &mode,
-                target,
-                &fixed_spellings(settings, text),
-            ),
+            rewrite_prompt(settings, &mode, target, text),
             format!("<text>\n{text}\n</text>"),
         )
     };

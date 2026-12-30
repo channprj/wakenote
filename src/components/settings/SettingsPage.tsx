@@ -82,6 +82,7 @@ export function SettingsSectionContent({
         <GeneralSettings
           settings={snapshot.settings}
           onPatch={actions.onPatch}
+          onOpenTour={actions.onOpenTour}
         />
       );
     case "audio":

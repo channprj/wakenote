@@ -3,6 +3,8 @@
    one contrast across accents. theme.test.ts checks the text pairs. */
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* "Density" in Settings › General. */
+@custom-variant compact (&:where([data-density="compact"] *));
 
 :root {
   color-scheme: light;

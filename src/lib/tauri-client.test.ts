@@ -239,6 +239,32 @@ describe("tauri live capture client", () => {
     await saveSettingsPatch({ dictation_enabled: false });
   });
 
+  it("accepts an Enhanced Prompt shortcut that adds a main key to the hold shortcut", async () => {
+    await saveSettingsPatch({
+      dictation_enabled: true,
+      dictation_shortcut: "ctrl+shift",
+      dictation_toggle_shortcut: "",
+      enhance_prompt_shortcut: "ctrl+shift+space",
+    });
+    const saved = await saveSettingsPatch({ enhance_prompt_enabled: true });
+    expect(saved.settings.enhance_prompt_enabled).toBe(true);
+    await expect(
+      saveSettingsPatch({ enhance_prompt_shortcut: "ctrl+alt+shift+space" }),
+    ).rejects.toThrow(
+      "Enhanced Prompt shortcut overlaps Hold-to-dictate shortcut",
+    );
+    await expect(
+      saveSettingsPatch({ dictation_shortcut: "leftctrl" }),
+    ).rejects.toThrow(
+      "Enhanced Prompt shortcut overlaps Hold-to-dictate shortcut",
+    );
+    await saveSettingsPatch({
+      dictation_enabled: false,
+      enhance_prompt_enabled: false,
+      enhance_prompt_shortcut: "ctrl+alt+space",
+    });
+  });
+
   it("validates browser fallback dictation shortcut patches like the backend", async () => {
     const normalized = await saveSettingsPatch({
       dictation_shortcut: " Command + Alt + D ",

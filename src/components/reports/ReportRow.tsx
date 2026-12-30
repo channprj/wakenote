@@ -8,7 +8,17 @@ import {
   FileTextIcon,
 } from "lucide-react";
 import { memo } from "react";
-import { LIST_ROW } from "@/components/meetings/MeetingRow";
+import {
+  Dot,
+  LIST_ROW,
+  ROW_ACTIONS,
+  ROW_AMOUNT,
+  ROW_COLUMNS,
+  ROW_DETAILS,
+  ROW_TEXT,
+  ROW_TITLE,
+  ROW_TRUNCATE,
+} from "@/components/meetings/MeetingRow";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { IconButton } from "@/components/ui/icon-button";
@@ -82,13 +92,14 @@ export const ReportRow = memo(
       : active
         ? unfinishedLabel(run)
         : (ownTitle ?? description);
-    const facts = [
-      !active && ownTitle ? description : null,
+    const madeFrom =
+      source && !waitingFor?.meeting ? describeReportSource(source) : null;
+    // A title of its own leaves what it covers to the details.
+    const covers = !active && ownTitle ? description : null;
+    const days =
       active && period && (!waitingFor || waitingFor.meeting)
         ? formatDayRange(period.startDay, period.endDay, today)
-        : null,
-      source && !waitingFor?.meeting ? describeReportSource(source) : null,
-    ].filter(Boolean);
+        : null;
 
     return (
       <li
@@ -112,34 +123,59 @@ export const ReportRow = memo(
           />
         </span>
 
-        <div className="min-w-0 flex-1">
+        <div className={ROW_TEXT}>
           <button
             type="button"
             data-slot="report-open"
             title={title}
             onClick={() => actions.open(entry.key)}
-            className="block w-full truncate text-left text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-focus"
+            className={cn(
+              "block w-full truncate text-left text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-focus",
+              ROW_TITLE,
+            )}
           >
             {title}
           </button>
-          <p className="truncate text-xs text-muted-foreground tabular-nums">
-            {active ? (
-              <>
-                <span
-                  className={
-                    run.status === "queued" ? undefined : "text-primary"
-                  }
-                >
-                  {stageLabel(run)}
+          {active ? (
+            <p className={ROW_DETAILS}>
+              <span className={waitingFor ? undefined : "text-primary"}>
+                {stageLabel(run)}
+              </span>
+              {passLabel(run)}
+              {days ? ` · ${days}` : null}
+              {madeFrom ? ` · ${madeFrom}` : null}
+            </p>
+          ) : (
+            <p className={cn(ROW_DETAILS, ROW_COLUMNS)}>
+              {run ? (
+                <span className={cn("compact:order-1", ROW_TRUNCATE)}>
+                  <RunOutcome run={run} />
                 </span>
-                {passLabel(run)}
-              </>
-            ) : run ? (
-              <RunOutcome run={run} />
-            ) : null}
-            {run && facts.length > 0 ? " · " : null}
-            {facts.join(" · ")}
-          </p>
+              ) : null}
+              {run && (covers || madeFrom) ? <Dot /> : null}
+              {covers ? (
+                <span className={cn("compact:order-2", ROW_TRUNCATE)}>
+                  {covers}
+                </span>
+              ) : null}
+              {covers && madeFrom ? <Dot /> : null}
+              {/* A count is a column, kept when empty. A meeting title is not
+                  one: it needs more room, and an empty column follows it. */}
+              <span
+                className={cn(
+                  "compact:order-3",
+                  source?.meeting
+                    ? ROW_TRUNCATE
+                    : cn("compact:truncate", ROW_AMOUNT),
+                )}
+              >
+                {madeFrom}
+              </span>
+              {source?.meeting ? (
+                <span className={cn("compact:order-4", ROW_AMOUNT)} />
+              ) : null}
+            </p>
+          )}
         </div>
 
         {active ? (
@@ -167,7 +203,12 @@ export const ReportRow = memo(
             />
           </div>
         ) : (
-          <div className="grid shrink-0 items-center justify-items-end *:col-start-1 *:row-start-1">
+          <div
+            className={cn(
+              "grid shrink-0 items-center justify-items-end *:col-start-1 *:row-start-1",
+              ROW_ACTIONS,
+            )}
+          >
             <time
               dateTime={entry.createdAt}
               title={formatLocalTimestamp(entry.createdAt)}

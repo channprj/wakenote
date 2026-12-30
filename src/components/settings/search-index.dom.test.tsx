@@ -102,6 +102,8 @@ describe("settings search index", () => {
     ["old audio", "Don't keep audio files"],
     ["larger", "Text size"],
     ["글자 크기", "Text size"],
+    ["compact", "Density"],
+    ["컴팩트", "Density"],
     ["크게", "Subtitle font size"],
     ["type in english", "Dictation translation language"],
     ["meeting", "Meeting model"],

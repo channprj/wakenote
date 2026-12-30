@@ -225,6 +225,7 @@ impl From<&TranscriptionError> for DictationFailure {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DictationAction {
     StartRecording,
+    EnhanceRecording,
     StopAndTranscribe,
     PlayStopCue,
     Ignore,
@@ -835,6 +836,19 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         // Releasing a hold key must never stop a recording started by toggle,
         // and an unrelated hotkey must not take over an active recording.
         if self.stage == DictationStage::Recording && self.active_hotkey != Some(mode) {
+            if pressed
+                && (self.active_hotkey, mode)
+                    == (Some(DictationHotkeyMode::Hold), DictationHotkeyMode::Enhanced)
+                && let Some(settings) = &mut self.settings_snapshot
+                && adds_main_key(
+                    &settings.dictation_shortcut,
+                    &settings.enhance_prompt_shortcut,
+                )
+            {
+                settings.dictation_enhance_prompt = true;
+                self.active_hotkey = Some(mode);
+                return DictationAction::EnhanceRecording;
+            }
             return DictationAction::Ignore;
         }
         let action = if mode == DictationHotkeyMode::Toggle {
@@ -1675,7 +1689,14 @@ pub fn candidate_dictation_settings(
         for (index, (shortcut, action)) in shortcuts.iter().enumerate() {
             validate_dictation_shortcut(shortcut)?;
             for (other, other_action) in &shortcuts[..index] {
-                if dictation_shortcuts_overlap(shortcut, other)? {
+                let enhances_held = matches!(
+                    (other_action, action),
+                    (
+                        ShortcutAction::Dictate(DictationHotkeyMode::Hold),
+                        ShortcutAction::Dictate(DictationHotkeyMode::Enhanced)
+                    )
+                ) && adds_main_key(other, shortcut);
+                if !enhances_held && dictation_shortcuts_overlap(shortcut, other)? {
                     return Err(format!(
                         "{} overlaps {}. Choose a different key combination.",
                         shortcut_label(&candidate, action),
@@ -1810,6 +1831,16 @@ pub fn dictation_shortcuts_overlap(left: &str, right: &str) -> Result<bool, Stri
         }
     }
     Ok(false)
+}
+
+/// Whether `shortcut` is the modifiers of `held` and one main key. Holding the
+/// modifiers starts a dictation, and the main key can then change it. With any
+/// other modifier, the held shortcut would end before the main key.
+fn adds_main_key(held: &str, shortcut: &str) -> bool {
+    let held = held.split('+').map(logical_modifier).collect::<Vec<_>>();
+    shortcut
+        .rsplit_once('+')
+        .is_some_and(|(modifiers, _)| modifiers.split('+').eq(held))
 }
 
 fn logical_modifier(part: &str) -> &str {

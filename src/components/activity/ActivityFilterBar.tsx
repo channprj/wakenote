@@ -54,6 +54,7 @@ export function ActivityFilterBar({
   onFilters,
   onOrder,
   onClear,
+  children,
 }: {
   view: ActivityView;
   attentionCount: number;
@@ -67,6 +68,8 @@ export function ActivityFilterBar({
   onFilters: (patch: Partial<ActivityFilters>) => void;
   onOrder: (order: ActivityOrder) => void;
   onClear: () => void;
+  /** Ends the row, after the filters. */
+  children?: ReactNode;
 }) {
   const chips = [
     filters.kind !== "all" && {
@@ -180,10 +183,12 @@ export function ActivityFilterBar({
           size="sm"
           variant="secondary"
           aria-label={`Remove filter: ${chip.label}`}
+          title={chip.label}
           onClick={chip.clear}
-          className="max-w-48 shrink animate-row-in"
+          // Chips share the line and truncate, so what ends it stays on it.
+          className="max-w-48 min-w-0 shrink animate-row-in min-[901px]:max-w-max min-[901px]:grow min-[901px]:basis-20"
         >
-          <span className="truncate">{chip.label}</span>
+          <span className="max-w-38 truncate">{chip.label}</span>
           <XIcon data-icon="inline-end" />
         </Button>
       ))}
@@ -192,6 +197,7 @@ export function ActivityFilterBar({
           Clear all
         </Button>
       ) : null}
+      {children}
     </div>
   );
 }

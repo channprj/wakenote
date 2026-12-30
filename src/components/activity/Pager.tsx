@@ -26,7 +26,7 @@ export function Pager({
   return (
     <nav
       aria-label={`${label} pages`}
-      className="mt-4 flex items-center justify-between gap-3 text-xs text-muted-foreground tabular-nums"
+      className="mt-4 flex items-center justify-between gap-3 text-xs text-muted-foreground tabular-nums compact:mt-2"
     >
       <span>
         {start}–{end} of {total}

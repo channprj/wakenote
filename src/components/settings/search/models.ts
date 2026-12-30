@@ -19,7 +19,7 @@ export const modelsEntries: readonly SettingEntry[] = [
   {
     label: "Transcription language",
     keywords:
-      "korean english japanese chinese 언어 한국어 영어 전사 인식 spoken",
+      "korean english japanese chinese vietnamese 언어 한국어 영어 베트남어 전사 인식 spoken",
   },
   {
     label: "Transcription language hints",
@@ -32,7 +32,7 @@ export const modelsEntries: readonly SettingEntry[] = [
   {
     label: "Transcripts translation language",
     keywords:
-      "target 번역 언어 english korean japanese chinese 한국어 영어 일본어",
+      "target 번역 언어 english korean japanese chinese vietnamese 한국어 영어 일본어 베트남어",
   },
   {
     label: "Transcript mode",

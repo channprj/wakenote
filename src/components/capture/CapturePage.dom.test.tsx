@@ -496,6 +496,31 @@ describe("latest transcripts", () => {
     expect(oldest?.hasAttribute("inert")).toBe(true);
   });
 
+  it("shows more rows in compact density", () => {
+    const snapshot = listening(false);
+    snapshot.settings.interface_density = "compact";
+    capture({
+      snapshot,
+      transcriptEntries: Array.from({ length: 30 }, (_, index) => ({
+        ...transcript,
+        chunk_id: index,
+        status: "final" as const,
+        text: `문장 ${index}`,
+      })),
+    });
+    expect(rows()).toHaveLength(20);
+  });
+
+  it("has a short date for a row from another day in compact density", () => {
+    const recorded_at = "2024-03-05T09:30:00";
+    capture({
+      transcriptEntries: [{ ...transcript, recorded_at, status: "final" }],
+    });
+    const time = screen.getByText("Mar 5").closest("time");
+    expect(time?.title).toContain("2024-03-05");
+    expect(time?.textContent).toMatch(/^Tuesday, March 5, 2024 .*09:30$/);
+  });
+
   it("puts rows in place at once while nobody can see the window", () => {
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
     const waiting = (chunk_id: number): TranscriptEntry => ({

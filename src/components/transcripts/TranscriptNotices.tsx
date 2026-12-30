@@ -30,13 +30,13 @@ export function TranscriptNotices({
   return (
     <ul
       aria-label="Transcript activity"
-      className={cn("grid gap-1.5", notices.length > 0 && "mt-3")}
+      className={cn("grid gap-1.5", notices.length > 0 && "mt-3 compact:mt-2")}
     >
       {notices.map((notice) => (
         <li
           key={notice.id}
           data-tone={notice.tone}
-          className="relative flex min-h-9 min-w-0 items-center gap-2.5 overflow-hidden rounded-lg border bg-card py-1 pr-1 pl-3 text-sm"
+          className="relative flex min-h-9 min-w-0 items-center gap-2.5 overflow-hidden rounded-lg border bg-card py-1 pr-1 pl-3 text-sm compact:min-h-8 compact:py-0"
         >
           {notice.tone === "progress" ? (
             <Spinner

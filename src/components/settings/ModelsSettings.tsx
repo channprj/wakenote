@@ -102,6 +102,7 @@ export function ModelsSettings({
                 { value: "ja", label: "Japanese" },
                 { value: "zh", label: "Chinese" },
                 { value: "es", label: "Spanish" },
+                { value: "vi", label: "Vietnamese" },
                 { value: "fr", label: "French" },
                 { value: "de", label: "German" },
               ]}

@@ -174,8 +174,8 @@ describe("ReportComposer", () => {
     renderComposer();
 
     const listed = screen
-      .getAllByRole("checkbox")
-      .map((checkbox) => checkbox.closest("label")?.textContent ?? "");
+      .getAllByRole("listitem")
+      .map((item) => item.textContent ?? "");
 
     expect(listed[0]).toContain("Today Monday, July 27");
     expect(listed[0]).toContain("4 transcripts");
@@ -222,6 +222,54 @@ describe("ReportComposer", () => {
       "2026-07-25",
       "2026-07-27",
     ]);
+  });
+
+  it("selects and clears every day at once", async () => {
+    const user = userEvent.setup();
+    const { onGenerate } = renderComposer();
+    const all = screen.getByRole("checkbox", { name: "Select all" });
+    const preset = () =>
+      screen
+        .getByRole("button", { name: "Last 7 days" })
+        .getAttribute("aria-pressed");
+    expect(all.getAttribute("aria-checked")).toBe("mixed");
+
+    await user.click(all);
+    expect(all.getAttribute("aria-checked")).toBe("true");
+    expect(preset()).toBe("true");
+
+    await user.click(all);
+    expect(all.getAttribute("aria-checked")).toBe("false");
+    expect(preset()).toBe("false");
+    expect(generateButton().disabled).toBe(true);
+
+    await user.click(all);
+    await user.click(generateButton());
+    expect(onGenerate).toHaveBeenCalledWith("summary", [
+      "2026-07-25",
+      "2026-07-27",
+    ]);
+  });
+
+  it("keeps a cleared selection while days refresh", async () => {
+    const props = {
+      hasActiveRun: false,
+      maxIterations: 3,
+      routes,
+      onGenerate: vi.fn(),
+      onOpenChange: vi.fn(),
+      onOpenIntegrationSettings: vi.fn(),
+      onReloadDays: vi.fn(),
+      open: true,
+    };
+    const { rerender } = render(<ReportComposer {...props} days={days} />);
+    const all = screen.getByRole("checkbox", { name: "Select all" });
+    await userEvent.click(all);
+    await userEvent.click(all);
+
+    rerender(<ReportComposer {...props} days={[...days]} />);
+
+    expect(all.getAttribute("aria-checked")).toBe("false");
   });
 
   it("offers Integrations instead of writing without an OpenRouter key", async () => {

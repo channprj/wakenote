@@ -199,10 +199,13 @@ const select = async (title: string) =>
   userEvent.click(
     await screen.findByRole("checkbox", { name: `Select ${title}` }),
   );
+/** The selected rows. "Select all" has no name of its own, so it is left out. */
 const checked = () =>
   screen
     .queryAllByRole("checkbox", { checked: true })
-    .map((box) => box.getAttribute("aria-label")?.replace("Select ", ""));
+    .flatMap(
+      (box) => box.getAttribute("aria-label")?.replace("Select ", "") ?? [],
+    );
 
 describe("recording a meeting", () => {
   it("asks for permission before it records", async () => {
@@ -576,6 +579,28 @@ describe("the meeting list", () => {
     await userEvent.click(screen.getByRole("button", { name: "Select all" }));
     expect(checked()).toHaveLength(4);
     await userEvent.keyboard("{Escape}");
+    expect(checked()).toEqual([]);
+    expect(screen.queryByRole("toolbar")).toBeNull();
+  });
+
+  it("selects every found meeting from above the list", async () => {
+    backend.listMeetings.mockResolvedValue(
+      ["Sync 1", "Sync 2", "Budget"].map((title) =>
+        meetingSummary({ id: title, title }),
+      ),
+    );
+    renderPanel();
+    const all = await screen.findByRole("checkbox", { name: "Select all" });
+    expect(all.getAttribute("aria-checked")).toBe("false");
+
+    await select("Sync 1");
+    expect(all.getAttribute("aria-checked")).toBe("mixed");
+    await userEvent.type(screen.getByRole("searchbox"), "sync");
+    await userEvent.click(all);
+    expect(checked().sort()).toEqual(["Sync 1", "Sync 2"]);
+    expect(all.getAttribute("aria-checked")).toBe("true");
+
+    await userEvent.click(all);
     expect(checked()).toEqual([]);
     expect(screen.queryByRole("toolbar")).toBeNull();
   });

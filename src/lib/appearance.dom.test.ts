@@ -39,29 +39,47 @@ function stubSystemTheme(initial: boolean) {
 describe("appearance", () => {
   it("follows macOS only while the mode is system and stops cleanly", () => {
     const system = stubSystemTheme(false);
-    const stop = applyAppearance({ mode: "system", accent: "blue" });
+    const stop = applyAppearance({
+      mode: "system",
+      accent: "blue",
+      density: "compact",
+    });
     expect(document.documentElement.dataset).toMatchObject({
       theme: "light",
       accent: "blue",
+      density: "compact",
     });
     system.change(true);
     expect(document.documentElement.dataset.theme).toBe("dark");
     stop();
     expect(system.listeners.size).toBe(0);
 
-    applyAppearance({ mode: "light", accent: "teal" });
+    applyAppearance({
+      mode: "light",
+      accent: "teal",
+      density: "comfortable",
+    });
     expect(system.listeners.size).toBe(0);
     expect(document.documentElement.dataset.theme).toBe("light");
   });
 
   it("remembers the last appearance for the first paint and rejects bad data", () => {
     stubSystemTheme(true);
-    applyAppearance({ mode: "light", accent: "violet" });
-    expect(rememberedAppearance()).toEqual({ mode: "light", accent: "violet" });
-    localStorage.setItem("wakenote.appearance", '{"mode":"sepia","accent":3}');
-    expect(rememberedAppearance()).toEqual({ mode: "dark", accent: "teal" });
+    const chosen = {
+      mode: "light",
+      accent: "violet",
+      density: "compact",
+    } as const;
+    applyAppearance(chosen);
+    expect(rememberedAppearance()).toEqual(chosen);
+    const initial = { mode: "dark", accent: "teal", density: "comfortable" };
+    localStorage.setItem(
+      "wakenote.appearance",
+      '{"mode":"sepia","accent":3,"density":"tiny"}',
+    );
+    expect(rememberedAppearance()).toEqual(initial);
     localStorage.setItem("wakenote.appearance", "{broken");
-    expect(rememberedAppearance()).toEqual({ mode: "dark", accent: "teal" });
+    expect(rememberedAppearance()).toEqual(initial);
   });
 
   it("reads unknown stored colors as the default accent", () => {

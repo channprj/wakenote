@@ -1474,6 +1474,7 @@ fn qwen3_asr_language_name(language: TranscriptionLanguage) -> Option<&'static s
         TranscriptionLanguage::Ja => Some("Japanese"),
         TranscriptionLanguage::Zh => Some("Chinese"),
         TranscriptionLanguage::Es => Some("Spanish"),
+        TranscriptionLanguage::Vi => Some("Vietnamese"),
         TranscriptionLanguage::Fr => Some("French"),
         TranscriptionLanguage::De => Some("German"),
     }

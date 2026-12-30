@@ -20,7 +20,7 @@ function renderGeneral(overrides: Partial<AppSettings> = {}) {
 }
 
 describe("GeneralSettings", () => {
-  it("switches the theme and accent with one click each", async () => {
+  it("switches the theme, accent and density with one click each", async () => {
     const user = userEvent.setup();
     const onPatch = renderGeneral();
 
@@ -28,6 +28,8 @@ describe("GeneralSettings", () => {
     expect(onPatch).toHaveBeenLastCalledWith({ theme_mode: "system" });
     await user.click(screen.getByRole("radio", { name: "Violet" }));
     expect(onPatch).toHaveBeenLastCalledWith({ theme_primary_color: "violet" });
+    await user.click(screen.getByRole("radio", { name: "Compact" }));
+    expect(onPatch).toHaveBeenLastCalledWith({ interface_density: "compact" });
   });
 
   it("keeps the current choice when it is pressed again", async () => {
