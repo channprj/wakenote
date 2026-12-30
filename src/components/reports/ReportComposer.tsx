@@ -43,6 +43,7 @@ export function ReportComposer({
   onReloadDays,
   onGenerate,
   onOpenIntegrationSettings,
+  onOpenMeetings,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -57,6 +58,7 @@ export function ReportComposer({
   onReloadDays: () => void;
   onGenerate: (kind: LlmReportKind, days: readonly string[]) => void;
   onOpenIntegrationSettings: () => void;
+  onOpenMeetings?: () => void;
 }) {
   const [kind, setKind] = useState<LlmReportKind>("summary");
   const [selectedDays, setSelectedDays] = useState<Set<string>>(new Set());
@@ -239,6 +241,21 @@ export function ReportComposer({
                   </ul>
                 </>
               )}
+              <p className="mt-2.5 text-xs text-muted-foreground">
+                Meetings are not included. Summarize them from{" "}
+                {onOpenMeetings ? (
+                  <button
+                    type="button"
+                    onClick={onOpenMeetings}
+                    className="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-focus"
+                  >
+                    Meetings
+                  </button>
+                ) : (
+                  "Meetings"
+                )}
+                .
+              </p>
             </fieldset>
 
             {error ? (

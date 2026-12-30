@@ -1,0 +1,53 @@
+/** Turns a meeting into what the report writer takes: dated transcripts. */
+
+import { meetingTranscriptBlocks, speakerName } from "@/lib/meeting-transcript";
+import type { MeetingDetail, RecentTranscript } from "@/lib/types";
+
+/** One entry per passage, at the time it was said. */
+export function meetingReportEntries(
+  detail: MeetingDetail,
+): RecentTranscript[] {
+  const { title, created_at } = detail.record;
+  const timeAt = localTimes(new Date(created_at));
+  const entry = (text: string, startMs: number): RecentTranscript => ({
+    // The prompt repeats the path with every entry, and the title says enough.
+    transcript_path: "",
+    audio_path: null,
+    recorded_at: timeAt(startMs),
+    text,
+    // Only system audio is named by its label in the prompt.
+    source: "system",
+    source_label: title,
+  });
+
+  const blocks = meetingTranscriptBlocks(detail);
+  if (blocks.length === 0) return [];
+  if (blocks[0].lines[0].startMs === null) {
+    return [entry(detail.transcript.trim(), 0)];
+  }
+  let part = 0;
+  return blocks.map(({ speaker, startsPart, lines }) => {
+    if (startsPart) part += 1;
+    const text = lines.map((line) => line.text).join(" ");
+    return entry(
+      // Speaker letters start over in each part.
+      speaker ? `Part ${part} · ${speakerName(speaker)}: ${text}` : text,
+      lines[0].startMs ?? 0,
+    );
+  });
+}
+
+/**
+ * Local times such as `2026-08-12T10:00:00+09:00`. All have the offset of the
+ * start, because the report writer sorts them as text.
+ */
+function localTimes(start: Date): (offsetMs: number) => string {
+  const minutes = -start.getTimezoneOffset();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const size = Math.abs(minutes);
+  const zone = `${minutes < 0 ? "-" : "+"}${pad(Math.floor(size / 60))}:${pad(size % 60)}`;
+  return (offsetMs) =>
+    new Date(start.getTime() + minutes * 60_000 + offsetMs)
+      .toISOString()
+      .slice(0, 19) + zone;
+}

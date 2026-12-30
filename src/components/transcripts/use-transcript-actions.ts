@@ -381,7 +381,8 @@ function regenerationNotice(
   };
 }
 
-function reportNotice(
+/** How a report is doing, with the way to it. */
+export function reportNotice(
   run: LlmReportRunSnapshot,
   onOpenReports: ((runId: string) => void) | undefined,
   onDismiss: () => void,

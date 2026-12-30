@@ -32,6 +32,7 @@ import {
 } from "@/lib/meeting-progress";
 import type { MeetingStatus, MeetingSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { MeetingReportItems } from "./MeetingReportMenu";
 import type { LiveMeeting } from "./use-meetings";
 
 /** A row of a page's list: a 16 px icon, then the text. */
@@ -325,6 +326,7 @@ function MeetingMenu({
             <DropdownMenuSeparator />
           </>
         ) : null}
+        <MeetingReportItems id={id} status={status} />
         <DropdownMenuItem onSelect={() => actions.onOpenFolder(id)}>
           <FolderOpenIcon />
           Show in Finder

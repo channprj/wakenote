@@ -6,6 +6,7 @@ import {
   EllipsisIcon,
   EyeIcon,
   EyeOffIcon,
+  FileTextIcon,
   FolderOpenIcon,
   LocateFixedIcon,
   MicOffIcon,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   type ReactNode,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -22,6 +24,7 @@ import {
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
 import { useEscape } from "@/components/reports/use-escape";
 import { Page } from "@/components/shell/Page";
+import { TranscriptNotices } from "@/components/transcripts/TranscriptNotices";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import {
@@ -60,11 +63,13 @@ import type {
   TranscriptionLanguage,
 } from "@/lib/types";
 import { FindBar } from "./FindBar";
+import { MeetingReportContext, MeetingReportItems } from "./MeetingReportMenu";
 import { useNow } from "./MeetingRow";
 import { focusPassage, passageInView } from "./passage";
 import { TranscriptDocument } from "./TranscriptDocument";
 import { useFind } from "./use-find";
 import { useFollowPlayback } from "./use-follow-playback";
+import type { MeetingReportState } from "./use-meeting-reports";
 import type { LiveMeeting } from "./use-meetings";
 
 export interface MeetingReaderProps {
@@ -74,6 +79,8 @@ export interface MeetingReaderProps {
   /** The meeting is hidden from the normal list. */
   hidden: boolean;
   models: ModelDescriptor[];
+  /** How the reports on this meeting are doing. */
+  report?: MeetingReportState;
   onBack: () => void;
   onTranscribe: () => void;
   onResume: () => void;
@@ -92,6 +99,7 @@ export function MeetingReader({
   canceling,
   hidden,
   models,
+  report,
   onBack,
   onTranscribe,
   onResume,
@@ -107,6 +115,8 @@ export function MeetingReader({
   );
   const lines = useMemo(() => blocks.flatMap((block) => block.lines), [blocks]);
   const speakers = blocks.some((block) => block.speaker);
+  const reports = useContext(MeetingReportContext);
+  const canReport = record.status === "completed" && lines.length > 0;
 
   const body = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
@@ -205,6 +215,19 @@ export function MeetingReader({
                 label="Copy transcript"
               />
             ) : null}
+            {reports && canReport ? (
+              <Button
+                type="button"
+                // It keeps the focus while the report is written.
+                aria-disabled={report?.running}
+                onClick={() => {
+                  if (!report?.running) reports.onReport(record.id, "summary");
+                }}
+              >
+                <FileTextIcon data-icon="inline-start" />
+                Summarize
+              </Button>
+            ) : null}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <IconButton label="More actions" size="icon">
@@ -219,6 +242,9 @@ export function MeetingReader({
                   if (find.isOpen()) event.preventDefault();
                 }}
               >
+                {canReport ? (
+                  <MeetingReportItems id={record.id} status={record.status} />
+                ) : null}
                 {lines.length > 0 ? (
                   <DropdownMenuItem onSelect={find.show}>
                     <SearchIcon />
@@ -238,6 +264,11 @@ export function MeetingReader({
             </DropdownMenu>
           </>
         )
+      }
+      toolbar={
+        report && report.notices.length > 0 ? (
+          <TranscriptNotices notices={report.notices} />
+        ) : null
       }
       floating={
         <div className="relative mx-auto max-w-[720px]">
@@ -402,8 +433,8 @@ function usePlayKey(onToggle: () => void) {
 }
 
 /**
- * The status above the transcript comes and goes. Without this the text would
- * move under the reader's eyes when it does.
+ * The notices and the status above the transcript come and go. Without this the
+ * text would move under the reader's eyes when they do.
  */
 function useSteadyScroll(
   body: React.RefObject<HTMLElement | null>,
@@ -411,7 +442,8 @@ function useSteadyScroll(
 ) {
   const height = useRef<number | null>(null);
   useLayoutEffect(() => {
-    const next = head.current?.offsetHeight ?? 0;
+    const next =
+      (body.current?.offsetTop ?? 0) + (head.current?.offsetHeight ?? 0);
     const last = height.current;
     height.current = next;
     if (last !== null && body.current && body.current.scrollTop > last) {

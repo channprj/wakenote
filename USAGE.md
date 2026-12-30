@@ -173,7 +173,7 @@ The shelf follows System Settings and closes when the permission is granted, Sys
 | --- | --- |
 | Capture | Live microphone state, recording waveform, microphone and model choice, sensitivity, and the newest decoded phrases |
 | Transcripts | Per-day capture history, text search in one day or all, source filter, newest/oldest ordering, pages, playback, selection, bundle Trash, transcribing again, export, and report creation |
-| Meetings | Manual long-form recording, audio import, resumable transcription, a reader that follows playback, and optional speaker labels |
+| Meetings | Manual long-form recording, audio import, resumable transcription, a reader that follows playback, optional speaker labels, and a summary or detailed report of one meeting |
 | Reports | Summary or detailed-report composition, progress, history, and rendered Markdown |
 | Activity | Per-day queue status, an all-dates review of failures and warnings, audio import, retry, skip, safe running-job cancellation, transcribing again in bulk, and Trash actions |
 | Webhooks | Webhook deliveries from the last 24 hours and retries |
@@ -470,8 +470,8 @@ You can register one chat model separately from the audio transcription endpoint
 | Control | Applies to |
 | --- | --- |
 | **Text processing › Text processing provider** | Automatic editing of transcriptions and dictation, Enhanced Prompt, and translation in Dictation, Transcripts, and Subtitles |
-| **Reports › Summary provider** | Summaries from Reports or Transcripts |
-| **Reports › Detailed report provider** | Detailed reports from Reports or Transcripts |
+| **Reports › Summary provider** | Summaries from Reports, Transcripts, or Meetings |
+| **Reports › Detailed report provider** | Detailed reports from Reports, Transcripts, or Meetings |
 
 The selected chat server receives text and instructions through `POST {Base URL}/chat/completions`. It must return text in `choices[0].message.content`. Reports also send drafts for evaluation and may send feedback for revision. The model must be able to return a JSON evaluation with a boolean `success` and a string `feedback`. The report history records the model used.
 
@@ -660,7 +660,7 @@ Prompt editors keep a local draft. **Save** persists the complete value; **Cance
 
 ### Reports
 
-Choose **Summary provider** and **Detailed report provider** independently under **Settings › Integrations › Reports**. The selected model handles drafting, evaluation, and revisions. Start from **Reports › New report**, pick **Summary** or **Detailed report** and the days to cover, then choose **Write summary** or **Write report**. You can also open the menu of a transcript or of a whole day in **Transcripts** and choose **Summarize** or **Create detailed report**. When a run started there finishes, a notice links to the result with **Open summary** or **Open report**.
+Choose **Summary provider** and **Detailed report provider** independently under **Settings › Integrations › Reports**. The selected model handles drafting, evaluation, and revisions. Start from **Reports › New report**, pick **Summary** or **Detailed report** and the days to cover, then choose **Write summary** or **Write report**. You can also open the menu of a transcript or of a whole day in **Transcripts** and choose **Summarize** or **Create detailed report**. When a run started there finishes, a notice links to the result with **Open summary** or **Open report**. The days in **New report** hold transcripts only; for a meeting, choose **Summarize** [in the meeting itself](#import-and-transcribe-a-meeting).
 
 - Summary produces a concise Markdown structure with key points, decisions, actions, and open questions.
 - Detailed report adds context, chronology, risks, and evidence notes, with grading/refinement up to **Maximum report passes**.
@@ -708,6 +708,8 @@ WakeNote writes separate source-labelled files and interleaves their transcript 
 Progress is checkpointed to `meeting.json` after each segment so **Resume** can continue interrupted work.
 
 Open a finished meeting to read it. The transcript follows playback, and clicking a line plays from there. The time beside the passage that is playing pauses it, and goes on when you press it again. **K** plays and pauses from anywhere on the page, while **Space** scrolls. If you scroll away, **Back to now** returns to the spoken line. **Find in transcript** (**Command+F**) searches the text. **Escape** returns to the list, where **Command+F** goes to the search field.
+
+**Summarize** at the top of a finished meeting turns it into a summary with key points, decisions, and action items. The menu of the meeting, on its page and in the list, also has **Create detailed report**. A notice above the transcript shows the progress and then links to the result, which is kept in **Reports**. This sends the meeting's title and text, with the time of each passage, to the provider chosen under [Reports](#reports). A meeting is sent in one request, so a long one needs a model whose context can hold all of it. Speaker labels start over in each part of a recording, so check who said what before you rely on it. If you correct `transcript.txt` by hand, the corrected text is used.
 
 Manual Meeting recording is streamed through a hidden temporary WAV and finalized as `audio.m4a` with the configured compressed bitrate. The temporary file is removed after successful encoding. If finalization fails, WakeNote keeps recoverable audio instead of discarding the recording. Quitting WakeNote saves a meeting, call or dictation that is still being recorded. After a crash or a forced quit, the next launch lists the audio up to that moment as **Recovered meeting**. Imported meeting files keep their original `mp3`, `m4a`, or `wav` codec.
 
