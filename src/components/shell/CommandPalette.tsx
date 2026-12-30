@@ -10,7 +10,10 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { formatLocalDay } from "@/components/DatePagePicker";
 import { MatchPreview } from "@/components/meetings/MatchPreview";
-import { useTextSearch } from "@/components/meetings/use-text-search";
+import {
+  searchWords,
+  useTextSearch,
+} from "@/components/meetings/use-text-search";
 import {
   SETTINGS_SEARCH,
   settingsSectionLabel,
@@ -142,7 +145,7 @@ function Commands({
   onClose,
 }: CommandPaletteProps & { onClose: () => void }) {
   const [query, setQuery] = useState("");
-  const words = query.trim();
+  const words = searchWords(query);
   const { found, answered, searching, failed } = useTextSearch(
     query,
     searchRecordings,
