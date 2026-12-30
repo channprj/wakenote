@@ -1,5 +1,5 @@
 import type { TranscriptEntry } from "./transcript-log";
-import { formatModelLabel, isUsableModel } from "./models";
+import { formatModelLabel, isLocalLiveModel, isUsableModel } from "./models";
 import type { ModelDescriptor } from "./types";
 
 const RECENT_TRANSCRIPT_LIMIT = 5;
@@ -69,9 +69,7 @@ export function livePreviewPresentation(
   const preview = models
     .filter(
       (model) =>
-        model.offline &&
-        model.provider_runtime === "whisper-rs" &&
-        isUsableModel(model),
+        model.offline && isLocalLiveModel(model) && isUsableModel(model),
     )
     .sort(
       (left, right) =>
@@ -99,6 +97,6 @@ function isReadyLivePreviewModel(model: ModelDescriptor) {
     isUsableModel(model) &&
     (model.id === "openai-gpt-live-transcribe" ||
       model.id === "soniox-realtime-v5" ||
-      model.provider_runtime === "whisper-rs")
+      isLocalLiveModel(model))
   );
 }

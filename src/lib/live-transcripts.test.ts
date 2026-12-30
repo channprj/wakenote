@@ -111,6 +111,21 @@ describe("livePreviewPresentation", () => {
     });
   });
 
+  it.each(["whisper-rs", "tinyasr"])(
+    "previews with the selected %s model itself",
+    (provider_runtime) => {
+      const models = mockModels();
+      const selected = models.find((model) => model.id === "whisper-small")!;
+      Object.assign(selected, { provider_runtime, status: "ready" });
+
+      expect(livePreviewPresentation(selected.id, models)).toEqual({
+        previewModelId: selected.id,
+        provisional: false,
+        description: "Live preview and final transcription use Whisper Small.",
+      });
+    },
+  );
+
   it("explains when only final transcription is available", () => {
     const models = mockModels();
     const selected = models.find(

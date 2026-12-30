@@ -46,6 +46,13 @@ export function isUsableModel(model: Pick<ModelDescriptor, "status">) {
   return USABLE_STATUSES.includes(model.status);
 }
 
+/** Runtimes on this Mac that can preview live text and feed auto-type. */
+export function isLocalLiveModel({
+  provider_runtime,
+}: Pick<ModelDescriptor, "provider_runtime">) {
+  return provider_runtime === "whisper-rs" || provider_runtime === "tinyasr";
+}
+
 export function modelSupportsContext(
   model: ModelDescriptor,
   context: TranscriptionContext,
