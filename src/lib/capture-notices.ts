@@ -1,18 +1,23 @@
 import type { ActivityAttention } from "./activity-attention";
 import { inputAvailability } from "./capture-controls";
 import { isModelBusy, modelProvider } from "./model-choice";
-import { fallbackFor, isUsableModel } from "./models";
+import { fallbackFor, formatModelLabel, isUsableModel } from "./models";
 import { captureWarning } from "./status-summary";
-import type { AppSnapshot } from "./types";
+import type { AppSnapshot, ModelDescriptor } from "./types";
 
 export interface CaptureNotice {
   key: string;
   tone: "neutral" | "warning" | "danger";
   title: string;
   detail: string;
+  /** The backend's own words, when `detail` says it more plainly. */
+  raw?: string;
   /** Screen that resolves it. */
   target: "audio" | "storage" | "models" | "integrations" | "activity";
 }
+
+/** `queue_blocked_warning` in src-tauri/src/commands.rs writes this sentence. */
+const PAUSED_QUEUE = /^Transcription queue is paused: model (.+) is not/;
 
 /** What stands between the user and a good recording, most urgent first. */
 export function captureNotices(
@@ -22,13 +27,25 @@ export function captureNotices(
   const { settings, microphones, models } = snapshot;
   const notices: CaptureNotice[] = [];
   const warning = captureWarning(snapshot, attention);
+  const waitingFor = warning?.message.match(PAUSED_QUEUE)?.[1].split(", ");
   if (warning) {
+    const detail = waitingFor
+      ? waitingDetail(waitingFor, models)
+      : inputProblem(warning.message);
     notices.push({
-      key: warning.key,
+      // The backend counts up in its text; the same notice must stay in place.
+      key: detail ? `runtime:${detail}` : warning.key,
       tone: warning.tone,
-      title: warningTitle(warning.key),
-      detail: warning.message,
-      target: warning.key.startsWith("queue-") ? "activity" : "audio",
+      title: waitingFor
+        ? "Recordings are waiting for a model"
+        : warningTitle(warning.key),
+      detail: detail ?? warning.message,
+      ...(detail ? { raw: warning.message } : null),
+      target: waitingFor
+        ? "models"
+        : warning.key.startsWith("queue-")
+          ? "activity"
+          : "audio",
     });
   }
   const input = inputAvailability(settings, microphones);
@@ -67,7 +84,7 @@ export function captureNotices(
         : `Transcription needs ${provider.needs}. Audio is still saved.`,
       target: "integrations",
     });
-  } else if (!model || !isUsableModel(model)) {
+  } else if (!waitingFor && (!model || !isUsableModel(model))) {
     const isInstalling = model !== undefined && isModelBusy(model.status);
     notices.push({
       key: "setup:model",
@@ -83,12 +100,38 @@ export function captureNotices(
   return notices;
 }
 
+function waitingDetail(modelIds: string[], models: ModelDescriptor[]): string {
+  const missing = modelIds.filter(
+    (id) =>
+      !models.some((model) => model.id === id && isModelBusy(model.status)),
+  );
+  const ids = missing.length > 0 ? missing : modelIds;
+  const names = ids.map((id) => formatModelLabel(id, models)).join(" and ");
+  const one = ids.length === 1;
+  return missing.length > 0
+    ? `${names} ${one ? "is" : "are"} not installed. Install ${one ? "it" : "them"} or choose a fallback model.`
+    : `${names} ${one ? "is" : "are"} still downloading. Transcription starts when the download is done.`;
+}
+
+function inputProblem(message: string): string | null {
+  if (message.startsWith("Live input stream error:")) {
+    return "The microphone was disconnected or stopped responding.";
+  }
+  if (message.startsWith("Live input dropped ")) {
+    return "Your Mac was too busy to keep up, so short parts of the recording are missing.";
+  }
+  return null;
+}
+
 function warningTitle(key: string): string {
   if (key.startsWith("microphone:")) return "Microphone unavailable";
   if (key.startsWith("silence:")) return "No sound from the microphone";
   if (key.startsWith("queue-")) return "Transcription needs attention";
   if (key.startsWith("runtime:Live input stream error:")) {
     return "Input stopped unexpectedly";
+  }
+  if (key.startsWith("runtime:Live input dropped ")) {
+    return "Some audio was missed";
   }
   return "Recording problem";
 }

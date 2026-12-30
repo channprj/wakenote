@@ -1,8 +1,12 @@
 import { AudioLinesIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { CopyButton } from "@/components/ui/copy-button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { dayLabel } from "@/lib/day-label";
-import { newestLiveTranscriptEntries } from "@/lib/live-transcripts";
+import {
+  newestLiveTranscriptEntries,
+  RECENT_TRANSCRIPT_LIMIT,
+} from "@/lib/live-transcripts";
 import { formatLocalTimestamp } from "@/lib/transcript-history";
 import type {
   TranscriptEntry,
@@ -33,7 +37,18 @@ export function LiveTranscriptList({
   entries: readonly TranscriptEntry[];
   liveActive: boolean;
 }) {
-  const visible = newestLiveTranscriptEntries(entries).reverse();
+  // One row more than the list shows stays closed at the end. The row that a
+  // new one pushes out closes as the new one opens, so the page keeps its
+  // height and someone at its end keeps their place.
+  const rows = newestLiveTranscriptEntries(
+    entries,
+    RECENT_TRANSCRIPT_LIMIT + 1,
+  ).reverse();
+  const visible = rows.slice(0, RECENT_TRANSCRIPT_LIMIT);
+  const opened = useRef(false);
+  useEffect(() => {
+    opened.current = true;
+  }, []);
 
   if (visible.length === 0) {
     return (
@@ -51,8 +66,8 @@ export function LiveTranscriptList({
 
   const sources = new Set(visible.map((entry) => entry.source_label));
   return (
-    <ol aria-label="Latest transcripts" className="grid gap-1">
-      {visible.map((entry) => (
+    <ol aria-label="Latest transcripts" className="grid">
+      {rows.map((entry, index) => (
         <TranscriptRow
           key={
             entry.chunk_id < 0
@@ -61,6 +76,8 @@ export function LiveTranscriptList({
           }
           entry={entry}
           showSource={sources.size > 1}
+          closed={index >= RECENT_TRANSCRIPT_LIMIT}
+          enters={opened.current && entry.status === "listening"}
         />
       ))}
     </ol>
@@ -70,10 +87,16 @@ export function LiveTranscriptList({
 function TranscriptRow({
   entry,
   showSource,
+  closed,
+  enters,
 }: {
   entry: TranscriptEntry;
   showSource: boolean;
+  closed: boolean;
+  /** Opens its height; read once, when the row mounts. */
+  enters: boolean;
 }) {
+  const [entering] = useState(enters);
   const text = entry.text.trim();
   const recorded = formatLocalTimestamp(entry.recorded_at || entry.started_at);
   const day = recorded.slice(0, 10);
@@ -82,55 +105,65 @@ function TranscriptRow({
   return (
     <li
       data-status={entry.status}
-      className={cn(
-        "group/row -mx-3 flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-accent",
-        entry.status === "listening" && "animate-row-in",
-      )}
+      data-entering={entering ? "" : undefined}
+      data-open={!closed}
+      aria-hidden={closed}
+      inert={closed}
+      className="disclosure -mx-3 data-entering:starting:grid-rows-[0fr]"
     >
-      <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-          {inProgress ? (
-            <span
-              aria-hidden="true"
-              className="size-1.5 shrink-0 animate-pulse-dot rounded-full bg-primary"
-            />
-          ) : null}
-          {entry.status === "final" ? (
-            <time dateTime={entry.recorded_at} title={recorded}>
-              {day === today ? null : `${dayLabel(day, today).title} `}
-              {recorded.slice(11, 16)}
-            </time>
-          ) : (
-            <span
-              className={cn(entry.status === "failed" && "text-warning")}
-              title={entry.error ?? undefined}
-            >
-              {PROGRESS_LABEL[entry.status]}
-            </span>
-          )}
-          {showSource && entry.source_label ? (
-            <span className="truncate">{entry.source_label}</span>
-          ) : null}
-        </p>
-        <p
+      <div className="min-h-0 overflow-hidden">
+        <div
           className={cn(
-            "mt-0.5 max-w-[68ch] text-md prose-text transition-colors duration-180",
-            (inProgress || !text) && "text-muted-foreground",
-            entry.status === "partial" && text && "text-foreground",
+            "group/row mb-1 flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-accent",
+            entering && "animate-row-in",
           )}
         >
-          {text || PLACEHOLDER[entry.status]}
-        </p>
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+              {inProgress ? (
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 shrink-0 animate-pulse-dot rounded-full bg-primary"
+                />
+              ) : null}
+              {entry.status === "final" ? (
+                <time dateTime={entry.recorded_at} title={recorded}>
+                  {day === today ? null : `${dayLabel(day, today).title} `}
+                  {recorded.slice(11, 16)}
+                </time>
+              ) : (
+                <span
+                  className={cn(entry.status === "failed" && "text-warning")}
+                  title={entry.error ?? undefined}
+                >
+                  {PROGRESS_LABEL[entry.status]}
+                </span>
+              )}
+              {showSource && entry.source_label ? (
+                <span className="truncate">{entry.source_label}</span>
+              ) : null}
+            </p>
+            <p
+              className={cn(
+                "mt-0.5 max-w-[68ch] text-md prose-text transition-colors duration-180",
+                (inProgress || !text) && "text-muted-foreground",
+                entry.status === "partial" && text && "text-foreground",
+              )}
+            >
+              {text || PLACEHOLDER[entry.status]}
+            </p>
+          </div>
+          {text ? (
+            <CopyButton
+              iconOnly
+              size="icon-sm"
+              text={text}
+              label={`Copy transcript from ${recorded.slice(11, 16)}`}
+              className="opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100"
+            />
+          ) : null}
+        </div>
       </div>
-      {text ? (
-        <CopyButton
-          iconOnly
-          size="icon-sm"
-          text={text}
-          label={`Copy transcript from ${recorded.slice(11, 16)}`}
-          className="opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100"
-        />
-      ) : null}
     </li>
   );
 }

@@ -47,7 +47,10 @@ export function CaptureNotices({
             />
             <div className="min-w-0 flex-1">
               <p className="font-medium">{notice.title}</p>
-              <p className="overflow-wrap-anywhere text-muted-foreground">
+              <p
+                title={notice.raw}
+                className="overflow-wrap-anywhere text-muted-foreground"
+              >
                 {notice.detail}
               </p>
             </div>

@@ -3344,6 +3344,13 @@ fn backend_auto_transcription_waits_for_usable_selected_model() {
     backend.enqueue_audio_file(&audio_path, Some("ready-local".to_string()));
 
     assert!(!backend.should_process_transcriptions());
+    // `captureNotices` in src/lib/capture-notices.ts reads this sentence.
+    assert_eq!(
+        backend.app_status().runtime_warning.as_deref(),
+        Some(
+            "Transcription queue is paused: model ready-local is not installed. Open Settings > Transcription to download it."
+        )
+    );
 
     std::fs::write(model_directory.join("ready-local.bin"), b"ready model").expect("ready model");
     backend.update_settings(SettingsPatch {

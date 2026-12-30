@@ -7872,7 +7872,7 @@ fn wire_live_transcription(
                     "[wakenote] live partial: model missing chunk_id={chunk_id} model={model_id}"
                 );
                 let error = format!(
-                    "Live transcription model {model_id} is not installed. Open Models tab to download it.",
+                    "Live transcription model {model_id} is not installed. Open Settings > Transcription to download it.",
                 );
                 if let Some(caption_state) = app_for_partial.try_state::<OverlayCaptionState>() {
                     let snapshot = caption_state.lock().ok().map(|mut runtime| {

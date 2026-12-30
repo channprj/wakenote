@@ -45,6 +45,10 @@ function capture(overrides: Partial<ComponentProps<typeof CapturePage>> = {}) {
     ...props,
     show: (snapshot: AppSnapshot) =>
       view.rerender(<CapturePage {...props} snapshot={snapshot} />),
+    list: (transcriptEntries: TranscriptEntry[]) =>
+      view.rerender(
+        <CapturePage {...props} transcriptEntries={transcriptEntries} />,
+      ),
   };
 }
 
@@ -119,6 +123,31 @@ describe("recording", () => {
       screen.getByRole<HTMLButtonElement>("button", { name: "Start input" })
         .disabled,
     ).toBe(false);
+  });
+
+  it("says that a broken microphone records nothing, in plain words", () => {
+    const snapshot = listening(true);
+    const raw = "Live input stream error: default input stream disconnected";
+    snapshot.status.runtime_warning = raw;
+    capture({ snapshot });
+
+    screen.getByText(
+      "Nothing is being recorded. WakeNote is trying to reconnect the microphone.",
+    );
+    expect(
+      within(screen.getByRole("alert")).getByText(
+        "The microphone was disconnected or stopped responding.",
+      ).title,
+    ).toBe(raw);
+  });
+
+  it("keeps the heading in place when speech starts and pauses", () => {
+    const speaking = listening(true);
+    speaking.status.tray_state = "recording";
+    const { show } = capture({ snapshot: listening(true) });
+    const heading = screen.getByRole("heading", { name: "Listening" });
+    show(speaking);
+    expect(screen.getByRole("heading", { name: "Recording" })).toBe(heading);
   });
 
   it("says why input cannot start", () => {
@@ -332,6 +361,48 @@ describe("latest transcripts", () => {
 
     capture();
     screen.getByText("No transcripts yet");
+  });
+
+  it("opens a row only for speech that starts while the page is open", () => {
+    const entering = () =>
+      within(screen.getByRole("list", { name: "Latest transcripts" }))
+        .getAllByRole("listitem")
+        .map((row) => row.dataset.entering !== undefined);
+    const waiting = (chunk_id: number): TranscriptEntry => ({
+      ...transcript,
+      chunk_id,
+      status: "listening",
+      text: "",
+    });
+    const { list } = capture({ transcriptEntries: [waiting(1)] });
+    expect(entering()).toEqual([false]);
+
+    const done: TranscriptEntry = { ...transcript, chunk_id: 2 };
+    list([waiting(1), { ...done, status: "final" }, waiting(3)]);
+    expect(entering()).toEqual([true, false, false]);
+    list([
+      { ...done, status: "final" },
+      { ...waiting(3), status: "partial" },
+    ]);
+    expect(entering()).toEqual([true, false]);
+  });
+
+  it("shows five rows and closes the one a new row pushes out", () => {
+    const spoken = (chunk_id: number): TranscriptEntry => ({
+      ...transcript,
+      chunk_id,
+      status: "final",
+      text: `문장 ${chunk_id}`,
+    });
+    const five = [1, 2, 3, 4, 5].map(spoken);
+    const { list } = capture({ transcriptEntries: five });
+    const oldest = screen.getByText("문장 1").closest("li");
+    expect(oldest?.dataset.open).toBe("true");
+    list([...five, { ...transcript, chunk_id: 6, status: "listening" }]);
+    expect(rows()).toHaveLength(5);
+    expect(screen.getByText("문장 1").closest("li")).toBe(oldest);
+    expect(oldest?.dataset.open).toBe("false");
+    expect(oldest?.hasAttribute("inert")).toBe(true);
   });
 
   it("opens the full history", () => {
