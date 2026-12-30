@@ -6,20 +6,18 @@ const NONE: ReadonlySet<string> = new Set();
 /**
  * Selected rows of the list. A click on a row, or a press in its margin, selects
  * or clears it. Dragging on from the margin paints the same over other rows, and
- * Shift extends from the last row. New rows can move a selected one to the next
- * page, so `paths` are those of the whole list and `pagePaths` the shown ones.
- * `scope` names the page the reader chose; another one starts empty.
+ * Shift extends from the last row. `paths` are those of the whole list, also on
+ * pages that are not shown. `scope` names the list; another one starts empty.
  */
 export function useRowSelection(
   paths: readonly string[],
-  pagePaths: readonly string[],
   scope: string,
 ) {
   const [selected, setSelected] = useState(NONE);
   const anchor = useRef<string | null>(null);
   const painting = useRef<"select" | "clear" | null>(null);
-  const latest = useRef({ paths, pagePaths, selected });
-  latest.current = { paths, pagePaths, selected };
+  const latest = useRef({ paths, selected });
+  latest.current = { paths, selected };
 
   const set = useCallback((path: string, on: boolean) => {
     setSelected((previous) => {
@@ -83,11 +81,10 @@ export function useRowSelection(
     };
   }, [set]);
 
-  /** Adds every row of the shown page. */
   const selectAll = useCallback(() => {
-    const { pagePaths } = latest.current;
-    anchor.current = pagePaths[0] ?? null;
-    setSelected((previous) => new Set([...previous, ...pagePaths]));
+    const { paths } = latest.current;
+    anchor.current = paths[0] ?? null;
+    setSelected(new Set(paths));
   }, []);
 
   const remove = useCallback((removed: ReadonlySet<string>) => {

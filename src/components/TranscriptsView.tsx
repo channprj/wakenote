@@ -112,6 +112,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
+import { SelectAll } from "./ui/select-all";
 import { SelectionBar } from "./ui/selection-bar";
 import { Skeleton } from "./ui/skeleton";
 
@@ -362,17 +363,13 @@ export function TranscriptsView({
 
   const selection = useRowSelection(
     useMemo(() => entries.map(pathOf), [entries]),
-    useMemo(() => pageEntries.map(pathOf), [pageEntries]),
-    `${list}|${page.turn}`,
+    list,
   );
   const selectedEntries = useMemo(
     () => entries.filter((entry) => selection.selected.has(pathOf(entry))),
     [entries, selection.selected],
   );
   const selectedCount = selectedEntries.length;
-  const pageSelected = pageEntries.every((entry) =>
-    selection.selected.has(pathOf(entry)),
-  );
 
   const searched = useDeferredValue(query);
   const matches = useMemo(
@@ -541,7 +538,7 @@ export function TranscriptsView({
     if (event.target instanceof Element && event.target.closest(TYPING_TARGETS))
       return;
     // Physical keys: with a Korean layout `event.key` is a Hangul letter.
-    if (command && event.code === "KeyA" && pageEntries.length > 0) {
+    if (command && event.code === "KeyA" && entries.length > 0) {
       event.preventDefault();
       selectAll();
     } else if (selectedCount === 0) {
@@ -804,7 +801,7 @@ export function TranscriptsView({
             <>
               {selectedCount > 0 ? (
                 <SelectionBar count={selectedCount} onClear={clearSelection}>
-                  {pageSelected ? null : (
+                  {selectedCount === entries.length ? null : (
                     <Button
                       type="button"
                       size="sm"
@@ -936,18 +933,26 @@ export function TranscriptsView({
               {heading.detail}
             </p>
           ) : null}
-          {cloudCount > 0 && dayEntries.length > 0 ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="ml-auto"
-              onClick={() => onReloadDay(day)}
-            >
-              <CloudDownloadIcon data-icon="inline-start" />
-              Download {cloudCount} more from iCloud
-            </Button>
-          ) : null}
+          <div className="ml-auto flex items-center gap-3">
+            {cloudCount > 0 && dayEntries.length > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => onReloadDay(day)}
+              >
+                <CloudDownloadIcon data-icon="inline-start" />
+                Download {cloudCount} more from iCloud
+              </Button>
+            ) : null}
+            <SelectAll
+              total={entries.length}
+              selected={selectedCount}
+              disabled={visibilityBusy}
+              onSelectAll={selectAll}
+              onClear={clearSelection}
+            />
+          </div>
         </div>
         {hiddenList && visibilityAnnouncement ? (
           <p role="status" className="sr-only">

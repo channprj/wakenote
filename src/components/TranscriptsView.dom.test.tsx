@@ -92,8 +92,9 @@ const shownTexts = () =>
   within(screen.getByRole("list", { name: "Transcripts", hidden: true }))
     .getAllByRole("listitem", { hidden: true })
     .map((item) => item.querySelector("p.prose-text")?.textContent);
+const selectAll = () => screen.getByRole("checkbox", { name: "Select all" });
 const checked = () =>
-  screen
+  within(screen.getByRole("list", { name: "Transcripts" }))
     .getAllByRole("checkbox")
     .map((box) => box.getAttribute("aria-checked") === "true");
 const openDayMenu = (user: ReturnType<typeof userEvent.setup>) =>
@@ -446,10 +447,10 @@ describe("while sentences arrive", () => {
     expect(screen.getByText("4 selected")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Select all" }));
-    expect(screen.getByText("52 selected")).toBeTruthy();
+    expect(screen.getByText("64 selected")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Select all" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Hide selected" }));
-    expect(onSetHidden.mock.calls[0][0]).toHaveLength(52);
+    expect(onSetHidden.mock.calls[0][0]).toHaveLength(64);
   });
 });
 
@@ -797,7 +798,27 @@ describe("selecting", () => {
     expect(checked()).toEqual([true, true, true]);
   });
 
-  it("clears the selection when another page of rows is shown", async () => {
+  it("selects and clears the whole day above the list, also on other pages", async () => {
+    const user = userEvent.setup();
+    render(<TranscriptsView {...viewProps({ [DAY]: lines(53) })} />);
+    expect(selectAll().getAttribute("aria-checked")).toBe("false");
+    await user.click(screen.getByText("Line 53"));
+    expect(selectAll().getAttribute("aria-checked")).toBe("mixed");
+    await user.click(selectAll());
+    expect(screen.getByText("53 selected")).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: "Next Transcript page" }),
+    );
+    expect(checked()).toEqual([true, true, true]);
+    await user.click(screen.getByText("Line 1"));
+    expect(screen.getByText("52 selected")).toBeTruthy();
+    await user.click(selectAll());
+    await user.click(selectAll());
+    expect(checked()).toEqual([false, false, false]);
+    expect(screen.queryByRole("toolbar")).toBeNull();
+  }, 20_000);
+
+  it("clears the selection when another list is shown", async () => {
     const user = userEvent.setup();
     render(
       <TranscriptsView
