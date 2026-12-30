@@ -1,7 +1,7 @@
 use chrono::{TimeZone, Utc};
 use wakenote::recorder::{
     ChunkMetadata, ChunkSource, Recorder, RecordingRequest, TranscriptionSidecar,
-    TranscriptionStatus,
+    TranscriptionStatus, TypedDictation,
 };
 use wakenote::settings::{AppSettings, AudioFormat, CaptureMicrophoneEntry};
 
@@ -337,6 +337,76 @@ fn transcription_sidecar_discards_late_cancelled_output_and_preserves_audio() {
     assert_eq!(metadata.requested_model_id, None);
     assert_eq!(metadata.effective_model_id, None);
     assert_eq!(metadata.fallback_from_model_id, None);
+}
+
+#[test]
+fn a_typed_rewrite_stays_beside_the_spoken_words_until_the_next_transcription() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let settings = wav_settings();
+    let timestamp = Utc.with_ymd_and_hms(2026, 5, 6, 23, 7, 9).unwrap();
+    let chunk = Recorder::write_chunk(RecordingRequest {
+        save_root: tmp.path(),
+        settings: &settings,
+        samples: &[0.0, 0.1, -0.1, 0.0],
+        sample_rate: 16_000,
+        started_at: timestamp,
+        ended_at: timestamp + chrono::Duration::milliseconds(500),
+        device_id: "default",
+        device_name: "System Default",
+        used_fallback_device: false,
+        transcription_enabled: true,
+        app_version: "0.1.0",
+        live_capture_chunk_id: None,
+        source: ChunkSource::Microphone,
+        source_label: Some("dictation".into()),
+        microphone_inputs: None,
+    })
+    .expect("record chunk");
+    let read = || -> ChunkMetadata {
+        serde_json::from_slice(&std::fs::read(&chunk.metadata_path).unwrap()).unwrap()
+    };
+    let typed = TypedDictation {
+        text: "Could you send it?".into(),
+        mode: Some("Business".into()),
+        language: None,
+    };
+    let transcribe = || {
+        TranscriptionSidecar::write_success_with_provenance(
+            &chunk,
+            "um send it",
+            "whisper-medium",
+            "whisper-medium",
+            None,
+            None,
+        )
+        .unwrap();
+    };
+
+    transcribe();
+    let json = std::fs::read_to_string(&chunk.metadata_path).unwrap();
+    assert!(!json.contains("typed"), "nothing to say without a rewrite");
+
+    let clear: [&dyn Fn(); 3] = [
+        &transcribe,
+        &|| TranscriptionSidecar::write_error(&chunk, "offline").unwrap(),
+        &|| TranscriptionSidecar::reset_for_regenerate(&chunk).unwrap(),
+    ];
+    for clear in clear {
+        transcribe();
+        TranscriptionSidecar::write_typed(&chunk, typed.clone()).unwrap();
+        assert_eq!(read().typed.as_ref(), Some(&typed));
+        assert_eq!(read().transcript_text.as_deref(), Some("um send it"));
+        assert_eq!(
+            std::fs::read_to_string(&chunk.transcript_path).unwrap(),
+            "um send it\n"
+        );
+        clear();
+        assert_eq!(read().typed, None);
+    }
+
+    std::fs::remove_file(&chunk.metadata_path).unwrap();
+    TranscriptionSidecar::write_typed(&chunk, typed).unwrap();
+    assert!(!chunk.metadata_path.exists());
 }
 
 fn mp3_bit_rate(path: &std::path::Path) -> u64 {

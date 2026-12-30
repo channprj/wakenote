@@ -111,7 +111,7 @@ impl DictationFailure {
             "Could not type · saved in Transcripts",
             error,
             "",
-            " What you said is saved in Transcripts.",
+            " You can copy the text from Settings › Dictation › Recent dictations.",
         )
     }
 

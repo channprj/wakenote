@@ -557,7 +557,7 @@ A feedback bubble shows dictation progress even when subtitles are off. It appea
 
 ### Recent dictations
 
-**Settings › Dictation › Recent dictations** shows the five latest saved dictation transcripts across dates. Click an entry to read the full original transcript and see its microphone, or use its copy button to copy the text. Hidden transcripts are excluded.
+**Settings › Dictation › Recent dictations** shows the five latest dictations across dates as they were typed. When an output mode or a translation changed the words, the entry names the mode and the language. Its copy button copies the typed text. Click an entry to read it in full; for changed words, **You said** below it shows the original with its own copy button. Hidden transcripts are excluded.
 
 The arrow button of an entry opens its date in **Transcripts** with the dictation filter selected. **View all** opens the same daily browser at the latest result. You can also choose **Dictations** in the source menu on the **Transcripts** page. The filter stays selected while changing dates or switching visible/hidden records, including days with no dictations. Choose **All sources** to show other captures again.
 
@@ -613,7 +613,7 @@ Turn on **Type final transcripts only** to type exactly the final text that **Ca
 
 An output mode is a set of instructions for rewriting what was said. In **Settings › Integrations › Text processing**, choose **OpenRouter** or a [Chat server](#openai-compatible-chat-server) as the **Text processing provider** that does the rewriting. Dictation and transcripts each have their own mode, so switching one leaves the other alone.
 
-- **Output mode**, in **Settings › Dictation**, rewrites dictated text before typing it or copying it to the clipboard. **Transcripts** and **Recent dictations** keep the original.
+- **Output mode**, in **Settings › Dictation**, rewrites dictated text before typing it or copying it to the clipboard. **Transcripts**, search, and reports keep the original; [Recent dictations](#recent-dictations) shows both. The recording's `.json` file holds the typed text with the names of the mode and the language in `typed`, until the recording is transcribed again.
 - **Transcript mode**, in **Settings › Transcription**, edits the final text of each recording or imported file before saving it to `.txt`. When a recording has a WakeNote `.json` file, it also stores the text before editing in `original_transcript_text` if the model changed it. Imports without this metadata keep the source audio but have no separate copy of the original text. Auto-type waits for the final result.
 
 A fresh install uses **As spoken** and **Keep as transcribed**, which call no model. Existing transcripts stay as they are.

@@ -3,6 +3,7 @@ use crate::llm::{
     ChatClient, ChatTarget, ReqwestChatClient, build_chat_request_body, parse_chat_content,
 };
 use crate::output_modes::OutputMode;
+use crate::recorder::TypedDictation;
 use crate::settings::{AppSettings, TranscriptionLanguage};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -171,6 +172,20 @@ pub fn dictation_rewrite_message(settings: &AppSettings) -> String {
         }
         _ => dictation_step_message("Rewriting", None, settings),
     }
+}
+
+/// What to keep of a rewrite beside the spoken words, when it changed them.
+pub fn typed_dictation(
+    settings: &AppSettings,
+    spoken: &str,
+    typed: &str,
+) -> Option<TypedDictation> {
+    let text = typed.trim();
+    (text != spoken.trim()).then(|| TypedDictation {
+        text: text.into(),
+        mode: settings.dictation_output_mode().map(|mode| mode.name),
+        language: dictation_translation_target(settings).map(str::to_string),
+    })
 }
 
 fn dictation_translation_target(settings: &AppSettings) -> Option<&'static str> {

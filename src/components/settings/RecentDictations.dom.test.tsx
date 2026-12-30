@@ -49,6 +49,7 @@ describe("Recent Dictations", () => {
     expect(row.getAttribute("aria-expanded")).toBe("false");
     await user.click(row);
     expect(row.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.queryByText("You said")).toBeNull();
     await user.click(screen.getByRole("button", { name: /^Copy text from/ }));
     expect(writeText).toHaveBeenCalledWith(entry.text);
     expect(screen.getByRole("status").textContent).toBe("Copied");
@@ -60,6 +61,54 @@ describe("Recent Dictations", () => {
       screen.getByRole("button", { name: "View all dictations" }),
     );
     expect(onOpenHistory).toHaveBeenLastCalledWith(entry);
+  });
+
+  it("shows and copies what was typed, and keeps the spoken words with it", async () => {
+    const user = userEvent.setup();
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue();
+    const typed = "Bitte senden Sie die Notizen.";
+    mocks.loadRecentDictations.mockResolvedValue([
+      {
+        ...entry,
+        typed: { text: typed, mode: "Business", language: "German" },
+      },
+      {
+        ...entry,
+        transcript_path: "/tmp/20260906/080000-dictation.txt",
+        text: "first spoken",
+        typed: { text: "First typed.", mode: "Clean up" },
+      },
+      {
+        ...entry,
+        transcript_path: "/tmp/20260906/070000-dictation.txt",
+        text: "second spoken",
+        typed: { text: "Second typed.", language: "German" },
+      },
+    ]);
+    render(<RecentDictations snapshot={mockSnapshot()} />);
+    const row = await screen.findByRole("button", { name: new RegExp(typed) });
+    expect(row.textContent).toContain(
+      " · Business, to German · Primary microphone",
+    );
+    expect(screen.getByText(/· Clean up · Primary/)).toBeTruthy();
+    expect(screen.getByText(/· To German · Primary/)).toBeTruthy();
+    await user.click(
+      screen.getAllByRole("button", { name: /^Copy text from/ })[0],
+    );
+    expect(writeText).toHaveBeenLastCalledWith(typed);
+
+    expect(screen.queryByText(entry.text)).toBeNull();
+    await user.click(row);
+    expect(screen.getByText("You said")).toBeTruthy();
+    expect(screen.getByText(entry.text)).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: /^Copy what you said at/ }),
+    );
+    expect(writeText).toHaveBeenLastCalledWith(entry.text);
+    await user.click(row);
+    expect(screen.queryByText(entry.text)).toBeNull();
   });
 
   it("shows an empty state and retries a failed history read", async () => {

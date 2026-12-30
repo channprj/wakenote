@@ -3078,7 +3078,7 @@ fn process_dictation_recording(
                                 &settings,
                             ) =>
                     {
-                        (text, Some(error))
+                        (text.clone(), Some(error))
                     }
                     Err(error) => {
                         discard_dictation_audio_if_configured(&settings, &archive, flagged);
@@ -3091,6 +3091,12 @@ fn process_dictation_recording(
                 };
             if !dictation_operation_is_active(app, operation_id) {
                 return;
+            }
+            if let Some(typed) =
+                wakenote::text_transform::typed_dictation(&settings, &text, &output_text)
+                && let Err(error) = TranscriptionSidecar::write_typed(&archive, typed)
+            {
+                log_error!("[dictation] could not keep the typed text: {error}");
             }
             let Some(input_text) = wakenote::text_input::dictation_input_text(
                 &output_text,
@@ -4718,7 +4724,7 @@ async fn recent_transcripts(
 async fn recent_dictations(
     state: State<'_, BackendState>,
     limit: Option<usize>,
-) -> Result<Vec<RecentTranscript>, String> {
+) -> Result<Vec<wakenote::commands::RecentDictation>, String> {
     let (save_root, hidden) = {
         let backend = state.lock().map_err(|error| error.to_string())?;
         (

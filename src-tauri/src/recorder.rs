@@ -88,6 +88,20 @@ pub struct ChunkMetadata {
     /// Dictionary-corrected speech before automatic editing. Local archive only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original_transcript_text: Option<String>,
+    /// What a dictation typed, when that is not what was said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typed: Option<TypedDictation>,
+}
+
+/// The result of rewriting a dictation, with the names of the output mode and
+/// of the language it was translated into.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TypedDictation {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 impl ChunkMetadata {
@@ -107,6 +121,7 @@ impl ChunkMetadata {
         self.transcription_status = TranscriptionStatus::Completed;
         self.transcript_text = Some(transcript.to_string());
         self.original_transcript_text = None;
+        self.typed = None;
         self.transcribed_at = Some(transcribed_at);
         self.requested_model_id = Some(requested_model_id.to_string());
         self.effective_model_id = Some(effective_model_id.to_string());
@@ -261,6 +276,7 @@ impl Recorder {
             transcribed_at: None,
             transcript_text: None,
             original_transcript_text: None,
+            typed: None,
         };
         if let Err(error) = write_metadata(&target.metadata_path, &metadata) {
             if metadata.live_capture_chunk_id.is_none() {
@@ -341,6 +357,16 @@ impl TranscriptionSidecar {
             Utc::now(),
         );
         metadata.original_transcript_text = original_transcript;
+        write_metadata(&chunk.metadata_path, &metadata)
+    }
+
+    /// Keeps what was typed beside the spoken words of a finished transcription.
+    pub fn write_typed(chunk: &RecordedChunk, typed: TypedDictation) -> Result<(), RecorderError> {
+        if !chunk.metadata_path.exists() {
+            return Ok(());
+        }
+        let mut metadata: ChunkMetadata = serde_json::from_slice(&fs::read(&chunk.metadata_path)?)?;
+        metadata.typed = Some(typed);
         write_metadata(&chunk.metadata_path, &metadata)
     }
 
@@ -535,6 +561,7 @@ fn update_metadata_status(
     metadata.transcription_status = status;
     metadata.transcript_text = transcript.map(str::to_string);
     metadata.original_transcript_text = None;
+    metadata.typed = None;
     if matches!(
         metadata.transcription_status,
         TranscriptionStatus::Queued
@@ -596,6 +623,7 @@ mod tests {
             transcribed_at: None,
             transcript_text: None,
             original_transcript_text: None,
+            typed: None,
         }
     }
 

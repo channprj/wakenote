@@ -435,6 +435,15 @@ export interface RecentTranscript {
   device_id?: string | null;
   device_name?: string | null;
   microphone_slot?: MicrophoneSlot | null;
+  /** Only recent dictations carry it, and only when the words were rewritten. */
+  typed?: TypedDictation;
+}
+
+/** `mode` and `language` are names, as they were when the text was typed. */
+export interface TypedDictation {
+  text: string;
+  mode?: string;
+  language?: string;
 }
 
 export interface MergeAudioInput {

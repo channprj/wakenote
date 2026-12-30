@@ -7,7 +7,7 @@ use wakenote::settings::{AppSettings, DictionaryEntry, SettingsPatch, Transcript
 use wakenote::text_transform::{
     TextTransformKind, TextTransformRequest, dictation_not_typed_notice, dictation_rewrite_message,
     dictation_step_message, dictation_transform_request, dictation_types_original_on_failure,
-    transcription_transform_request, transform_text_with_client,
+    transcription_transform_request, transform_text_with_client, typed_dictation,
 };
 
 struct Client;
@@ -531,4 +531,29 @@ fn transcripts_and_dictation_use_separate_modes_and_transcripts_are_never_transl
     settings.transcription_mode = AS_SPOKEN_MODE.into();
     settings.dictation_mode = "business".into();
     assert!(transcription_transform_request(&settings, "text").is_none());
+}
+
+#[test]
+fn a_rewrite_is_kept_only_when_it_changed_the_words() {
+    let mut settings = AppSettings {
+        dictation_mode: "business".into(),
+        ..Default::default()
+    };
+    assert_eq!(typed_dictation(&settings, "send it", " send it\n"), None);
+    let typed = typed_dictation(&settings, "um send it", "Could you send it? ").unwrap();
+    assert_eq!(typed.text, "Could you send it?");
+    assert_eq!(typed.mode.as_deref(), Some("Business"));
+    assert_eq!(typed.language, None);
+
+    settings.dictation_mode = AS_SPOKEN_MODE.into();
+    settings.dictation_translation_enabled = true;
+    settings.dictation_translation_language = TranscriptionLanguage::De;
+    let typed = typed_dictation(&settings, "send it", "Bitte senden.").unwrap();
+    assert_eq!(typed.mode, None);
+    assert_eq!(typed.language.as_deref(), Some("German"));
+
+    settings.dictation_translation_enabled = false;
+    settings.dictation_enhance_prompt = true;
+    let typed = typed_dictation(&settings, "send it", "Send it.").unwrap();
+    assert_eq!(typed.mode.as_deref(), Some("Prompt"));
 }

@@ -6,12 +6,21 @@ import { IconButton } from "@/components/ui/icon-button";
 import { dayLabel } from "@/lib/day-label";
 import { loadRecentDictations } from "@/lib/tauri-client";
 import { formatLocalTimestamp } from "@/lib/transcript-history";
-import type { AppSnapshot, RecentTranscript } from "@/lib/types";
+import type {
+  AppSnapshot,
+  RecentTranscript,
+  TypedDictation,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { SettingNotice } from "./SettingNotice";
 import { SettingsGroup } from "./settings-controls";
 
 const SHORT_LIST = 5;
+
+function rewrittenAs({ mode, language }: TypedDictation): string | undefined {
+  if (!language) return mode;
+  return mode ? `${mode}, to ${language}` : `To ${language}`;
+}
 
 /** The last few dictations, for copying one again or checking what was typed. */
 export function RecentDictations({
@@ -94,19 +103,31 @@ export function RecentDictations({
             const timestamp = formatLocalTimestamp(entry.recorded_at);
             const open = expanded === entry.transcript_path;
             const time = timestamp.slice(11, 16);
+            const { typed } = entry;
+            const text = typed?.text ?? entry.text;
+            const details = [
+              typed && rewrittenAs(typed),
+              entry.device_name,
+            ].filter(Boolean);
             return (
               <li
                 key={entry.transcript_path}
-                className="flex items-start pr-3 transition-colors hover:bg-accent"
+                className="grid grid-cols-[minmax(0,1fr)_auto] pr-3 transition-colors hover:bg-accent"
               >
                 <button
                   type="button"
                   aria-expanded={open}
-                  title={open ? undefined : "Show the full text"}
+                  title={
+                    open
+                      ? undefined
+                      : typed
+                        ? "Show what you said"
+                        : "Show the full text"
+                  }
                   onClick={() =>
                     setExpanded(open ? null : entry.transcript_path)
                   }
-                  className="min-w-0 flex-1 py-2.5 pl-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                  className="min-w-0 py-2.5 pl-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 >
                   <span
                     className={cn(
@@ -114,7 +135,7 @@ export function RecentDictations({
                       open ? "whitespace-pre-wrap" : "line-clamp-2",
                     )}
                   >
-                    {entry.text}
+                    {text}
                   </span>
                   <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                     <time dateTime={entry.recorded_at} title={timestamp}>
@@ -122,14 +143,14 @@ export function RecentDictations({
                         ? `${dayLabel(timestamp.slice(0, 10), today).title}, ${time}`
                         : entry.recorded_at}
                     </time>
-                    {entry.device_name ? ` · ${entry.device_name}` : null}
+                    {details.map((detail) => ` · ${detail}`).join("")}
                   </span>
                 </button>
-                <span className="flex shrink-0 gap-0.5 py-2 pl-3">
+                <span className="flex items-start gap-0.5 py-2 pl-3">
                   <CopyButton
                     iconOnly
                     label={`Copy text from ${time}`}
-                    text={entry.text}
+                    text={text}
                   />
                   {onOpenHistory ? (
                     <IconButton
@@ -140,6 +161,23 @@ export function RecentDictations({
                     </IconButton>
                   ) : null}
                 </span>
+                {open && typed ? (
+                  <>
+                    <div className="pb-2.5 pl-4">
+                      <p className="text-xs text-muted-foreground">You said</p>
+                      <p className="mt-0.5 text-sm whitespace-pre-wrap text-muted-foreground prose-text">
+                        {entry.text}
+                      </p>
+                    </div>
+                    <span className="pb-2 pl-3">
+                      <CopyButton
+                        iconOnly
+                        label={`Copy what you said at ${time}`}
+                        text={entry.text}
+                      />
+                    </span>
+                  </>
+                ) : null}
               </li>
             );
           })}
