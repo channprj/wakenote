@@ -562,7 +562,7 @@ Choose **Change** (or **Set**) beside a shortcut and press the desired keys. A c
 
 Dictation uses the Primary and optional Secondary microphones selected in **Settings › Audio** and automatically selects the cleanest signal. Its stream is independent from voice-activated archival capture. VOR keeps recording during Dictation, but overlapping VOR chunks stay audio-only and skip transcription to avoid saving the same speech twice. Each Dictation attempt is stored with a `dictation` source label. Very quiet or empty output is not typed, and recording stops automatically after ten minutes: during the last minute the bubble counts down, such as "0:59 left", and what you said until then is typed. If you press the toggle shortcut just after that to finish, nothing else happens. Pressing a dictation shortcut during transcription cancels processing. **Copy result to clipboard** keeps the inserted result by default; turn it off to restore the previous clipboard after insertion.
 
-A feedback bubble shows dictation progress even when subtitles are off. It appears at the top center; **Settings › Dictation › Bubble position** moves it. While recording and rewriting it also names the output mode, unless that is **As spoken**, and the language when **Translate dictation** is on, such as "Business, to English". If a dictation fails, the bubble gives a short reason for a few seconds, such as "Microphone not connected" or "No connection to the provider", and the app window has the full message. You can start the next dictation right away. Microphone permission is required for capture; Accessibility permission is required for focused-cursor typing.
+A feedback bubble shows dictation progress even when subtitles are off. It appears at the top center; **Settings › Dictation › Bubble position** moves it. While recording and rewriting it also names the output mode, unless that is **As spoken**, and the language when **Translate dictation** is on, such as "Business, to English". When three seconds pass without any sound at all, for example because a headset is muted, the bubble says "No sound" with the name of the microphone until it hears something; a quiet room does not count. If a dictation fails, the bubble gives a short reason for a few seconds, such as "Microphone not connected" or "No connection to the provider", and the app window has the full message. You can start the next dictation right away. Microphone permission is required for capture; Accessibility permission is required for focused-cursor typing.
 
 ### Recent dictations
 
@@ -822,6 +822,7 @@ For an OpenAI-compatible speech server, the HTTP status in the error narrows the
 - Grant **Accessibility** permission for WakeNote/System Events in **System Settings › Privacy & Security › Accessibility**.
 - Keep the destination cursor focused until transcription finishes.
 - Empty or low-signal results are deliberately not inserted.
+- **No sound** with the name of a microphone means that it sends nothing at all. Check its mute switch, or choose another one in **Settings › Audio**.
 - Pressing **Escape** or a dictation shortcut during transcription cancels processing; wait for completion if you want the result inserted.
 
 ### MP3 recording fails

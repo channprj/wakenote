@@ -8,6 +8,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use tauri_plugin_global_shortcut::Shortcut;
 
+use crate::audio::{MIC_NONZERO_DBFS, dbfs_from_samples};
 use crate::dictionary::DictionaryContext;
 use crate::live_capture::{AudioFrame, AudioInputBackend, AudioInputConfig};
 use crate::multi_capture::{MicrophoneMixMode, MicrophoneMixer, MultiCaptureRuntime};
@@ -26,6 +27,8 @@ use crate::voice_leveling::AudioFrameProcessor;
 
 pub const DICTATION_PRESS_DEBOUNCE: Duration = Duration::from_millis(300);
 pub const DICTATION_MAX_RECORDING_DURATION: Duration = Duration::from_secs(10 * 60);
+/// Samples without any sound after which the bubble names the microphone.
+const DICTATION_SILENT_SAMPLES: usize = 3 * 16_000;
 /// How long after a recording that ended by itself the press that was meant to
 /// end it can still come.
 const DICTATION_LATE_PRESS: Duration = Duration::from_secs(5);
@@ -55,16 +58,16 @@ pub struct DictationStatePayload {
 pub struct DictationFailure {
     /// The cause in the bubble, which has room for two short lines. Never the
     /// words of a provider.
-    pub bubble: &'static str,
+    pub bubble: String,
     pub error: String,
     /// What the app window says before and after the error, if anything.
     notice: Option<(&'static str, &'static str)>,
 }
 
 impl DictationFailure {
-    fn new(bubble: &'static str, error: String, before: &'static str, after: &'static str) -> Self {
+    fn new(bubble: &str, error: String, before: &'static str, after: &'static str) -> Self {
         Self {
-            bubble,
+            bubble: bubble.into(),
             error,
             notice: Some((before, after)),
         }
@@ -72,10 +75,20 @@ impl DictationFailure {
 
     pub fn no_speech() -> Self {
         Self {
-            bubble: "No speech detected",
+            bubble: "No speech detected".into(),
             error: "No speech detected".into(),
             notice: None,
         }
+    }
+
+    fn no_sound(microphone: &str) -> Self {
+        let error = format!("No sound from {microphone}");
+        Self::new(
+            &error.clone(),
+            error,
+            "",
+            " Check that it is not muted, or choose another microphone in Settings › Audio.",
+        )
     }
 
     pub fn microphone(error: String) -> Self {
@@ -143,7 +156,7 @@ impl From<String> for DictationFailure {
 impl From<&TranscriptionError> for DictationFailure {
     fn from(error: &TranscriptionError) -> Self {
         let mut failure = Self::transcription(error.to_string());
-        failure.bubble = match error.queue_issue().code {
+        let bubble = match error.queue_issue().code {
             QueueIssueCode::Authentication => "API key missing or rejected",
             QueueIssueCode::BillingLimit => "Provider spending limit reached",
             QueueIssueCode::RateLimit => "The provider is busy · try again",
@@ -153,8 +166,9 @@ impl From<&TranscriptionError> for DictationFailure {
             QueueIssueCode::Transport => "No connection to the provider",
             QueueIssueCode::EmptyTranscript => "The model returned no text",
             QueueIssueCode::Model => "Model not downloaded",
-            _ => failure.bubble,
+            _ => return failure,
         };
+        failure.bubble = bubble.into();
         failure
     }
 }
@@ -569,6 +583,34 @@ pub struct DictationRecording {
     pub microphone_inputs: Vec<DictationMicrophoneInput>,
 }
 
+impl DictationRecording {
+    /// Why there is nothing to type. A tap on the shortcut can end before the
+    /// microphone delivers anything, so only a longer recording blames it.
+    pub fn failure_without_speech(&self) -> DictationFailure {
+        let long_enough = self.ended_at - self.started_at >= chrono::Duration::seconds(1);
+        match microphone_names(&self.microphone_inputs) {
+            Some(names) if long_enough && is_silent(&self.samples) => {
+                DictationFailure::no_sound(&names)
+            }
+            _ => DictationFailure::no_speech(),
+        }
+    }
+}
+
+/// A working microphone picks up some noise even in a quiet room.
+fn is_silent(samples: &[f32]) -> bool {
+    dbfs_from_samples(samples) <= MIC_NONZERO_DBFS
+}
+
+fn microphone_names(inputs: &[DictationMicrophoneInput]) -> Option<String> {
+    let names = inputs
+        .iter()
+        .map(|input| input.device.label.as_str())
+        .filter(|label| !label.is_empty())
+        .collect::<Vec<_>>();
+    (!names.is_empty()).then(|| names.join(" + "))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DictationProcessOutcome {
     Typed(String),
@@ -601,12 +643,21 @@ enum LatePress {
     Until(Instant),
 }
 
+/// Whether the microphone of this recording picks up anything.
+#[derive(Debug, Default)]
+struct Hearing {
+    checked_samples: usize,
+    heard: bool,
+    silent: bool,
+}
+
 pub struct DictationRuntime<B: AudioInputBackend + Default> {
     capture: MultiCaptureRuntime<B>,
     mix_session: Option<Arc<Mutex<DictationMixSession>>>,
     stage: DictationStage,
     last_press: Option<Instant>,
     samples: Arc<Mutex<Vec<f32>>>,
+    hearing: Hearing,
     settings_snapshot: Option<AppSettings>,
     started_at: Option<DateTime<Utc>>,
     next_recording_id: u64,
@@ -626,6 +677,7 @@ impl<B: AudioInputBackend + Default> Default for DictationRuntime<B> {
             stage: DictationStage::Idle,
             last_press: None,
             samples: Arc::new(Mutex::new(Vec::new())),
+            hearing: Hearing::default(),
             settings_snapshot: None,
             started_at: None,
             next_recording_id: 1,
@@ -862,6 +914,7 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         self.started_at = Some(base_time);
         self.active_recording_id = Some(operation_id);
         self.capture_claimed = false;
+        self.hearing = Hearing::default();
         Ok(operation_id)
     }
 
@@ -1093,6 +1146,22 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         }
     }
 
+    /// Listens to what was recorded since the last call. Returns whether
+    /// `listening_message` changed: it names a silent microphone until the
+    /// first sound.
+    pub fn poll_silence(&mut self, operation_id: u64) -> bool {
+        if self.hearing.heard || !self.capture_is_open(operation_id) {
+            return false;
+        }
+        let Ok(samples) = self.samples.lock() else {
+            return false;
+        };
+        self.hearing.heard = !is_silent(&samples[self.hearing.checked_samples..]);
+        self.hearing.checked_samples = samples.len();
+        let silent = !self.hearing.heard && samples.len() >= DICTATION_SILENT_SAMPLES;
+        std::mem::replace(&mut self.hearing.silent, silent) != silent
+    }
+
     pub fn stop_recording(&mut self) -> Result<DictationCaptureResult, String> {
         if self.stage != DictationStage::Transcribing {
             return Err("dictation is not ready to transcribe".to_string());
@@ -1269,6 +1338,14 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
     fn describe_recording(&self, as_spoken: Option<String>) -> Option<String> {
         let settings = self.settings_snapshot.as_ref()?;
         let session = self.mix_session.as_ref()?.lock().ok()?;
+        if self.hearing.silent && as_spoken.is_none() {
+            let active_slots = session.active_slots();
+            let mut inputs = session.started_inputs();
+            inputs.retain(|input| active_slots.contains(&input.slot));
+            if let Some(names) = microphone_names(&inputs) {
+                return Some(format!("Listening · No sound from {names}"));
+            }
+        }
         let microphone = match session.active_slots().as_slice() {
             _ if session.failures().is_empty() => None,
             [MicrophoneSlot::Primary] => Some("Primary mic only"),

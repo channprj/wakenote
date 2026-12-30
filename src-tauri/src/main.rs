@@ -2809,7 +2809,7 @@ fn show_dictation_failure(app: &AppHandle, operation_id: Option<u64>, failure: D
     show_idle_bubble(
         app,
         overlay::DictationOverlayState::Error,
-        failure.bubble.into(),
+        failure.bubble,
     );
 }
 
@@ -3196,9 +3196,12 @@ fn process_dictation_recording(
                 mode_error,
             );
         }
-        Ok(None) => {
-            fail_dictation_transcription(app, operation_id, &archive, DictationFailure::no_speech())
-        }
+        Ok(None) => fail_dictation_transcription(
+            app,
+            operation_id,
+            &archive,
+            recording.failure_without_speech(),
+        ),
         Err(failure) => fail_dictation_transcription(app, operation_id, &archive, failure),
     }
 }
@@ -3647,6 +3650,13 @@ async fn monitor_dictation_capture_health(app: AppHandle, operation_id: u64) {
                 }
                 break;
             }
+        }
+        let silence_changed = app
+            .try_state::<DictationState>()
+            .and_then(|state| Some(state.lock().ok()?.poll_silence(operation_id)))
+            .unwrap_or(false);
+        if silence_changed {
+            show_dictation_listening(&app);
         }
         if !dictation_operation_is_active(&app, operation_id) {
             break;

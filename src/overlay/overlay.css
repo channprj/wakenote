@@ -277,13 +277,13 @@ body {
   text-overflow: ellipsis;
 }
 
-.overlay-dictation__label:has(> .overlay-dictation__mode) {
+.overlay-dictation__label:has(> .overlay-dictation__second) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   row-gap: 0;
 }
 
-.overlay-dictation__mode {
+.overlay-dictation__second {
   display: flex;
   grid-column: 1 / -1;
   min-width: 0;

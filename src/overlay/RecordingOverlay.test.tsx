@@ -379,6 +379,11 @@ describe("dictation capsule", () => {
       "Listening · Secondary mic only, to English",
       ["Secondary only", "to English"],
     ],
+    [
+      "recording",
+      "Listening · No sound from MacBook Pro Microphone",
+      ["No sound", "MacBook Pro"],
+    ],
     ["transcribing", "Translating to English…", ["Translating", "to English…"]],
     [
       "transcribing",

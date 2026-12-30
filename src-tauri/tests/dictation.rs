@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -32,7 +32,9 @@ use wakenote::transcription::{
     Transcriber, TranscriptionError, TranscriptionExecution, TranscriptionRequest,
     TranscriptionUsage,
 };
-use wakenote::voice_leveling::AudioFrameProcessor;
+use wakenote::voice_leveling::{
+    AudioFrameProcessor, VoiceAwareMicrophoneProcessor, VoiceLevelingPolicy,
+};
 
 struct ScalingProcessor(f32);
 
@@ -717,6 +719,120 @@ fn the_next_dictation_can_start_right_after_a_failure() {
     }
 }
 
+/// -90 dBFS, the noise of a microphone in a quiet room.
+const QUIET_ROOM: f32 = 0.000_03;
+
+fn start_scripted_recording(
+    runtime: &mut DictationRuntime<ScriptedDictationInput>,
+    prefix: &str,
+) -> (u64, String, InputControl) {
+    let name = unique_input_id(prefix);
+    let control = register_input_script(&name, Vec::new(), None);
+    let recorded = control.recorded.clone();
+    let id = runtime
+        .start_recording_with_processor(
+            AppSettings::default(),
+            dictation_input(MicrophoneSlot::Primary, &name, &name),
+            config(&name, 16_000),
+            VoiceAwareMicrophoneProcessor::new(16_000, VoiceLevelingPolicy::new(true)),
+            move |frame| {
+                recorded.fetch_add(frame.samples.len(), Ordering::SeqCst);
+            },
+        )
+        .unwrap();
+    (id, name, control)
+}
+
+#[test]
+fn a_microphone_without_any_sound_is_named_until_the_first_sound() {
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    runtime.handle_shortcut_event(DictationShortcutEvent::Pressed);
+    let (id, name, microphone) = start_scripted_recording(&mut runtime, "Muted headset");
+    let listening = Some("Listening…".to_string());
+    let no_sound = Some(format!("Listening · No sound from {name}"));
+
+    microphone.hear(0.0, 2);
+    assert!(!runtime.poll_silence(id));
+    assert_eq!(runtime.listening_message(), listening);
+    microphone.hear(0.0, 1);
+    assert!(runtime.poll_silence(id));
+    assert_eq!(runtime.listening_message(), no_sound);
+    // A mode that is chosen meanwhile is confirmed all the same.
+    assert_eq!(
+        runtime.chosen_mode_message().as_deref(),
+        Some("Listening · As spoken")
+    );
+    microphone.hear(0.0, 1);
+    assert!(!runtime.poll_silence(id));
+    assert!(!runtime.poll_silence(id + 1));
+
+    microphone.hear(QUIET_ROOM, 1);
+    assert!(runtime.poll_silence(id));
+    assert_eq!(runtime.listening_message(), listening);
+    // The microphone works, so a later silence is the user's own.
+    microphone.hear(0.0, 10);
+    assert!(!runtime.poll_silence(id));
+    assert_eq!(runtime.listening_message(), listening);
+
+    // The next recording is judged on its own.
+    runtime.cancel_active();
+    runtime.handle_shortcut_event(DictationShortcutEvent::Pressed);
+    let (id, _, microphone) = start_scripted_recording(&mut runtime, "Muted headset");
+    microphone.hear(0.0, 3);
+    assert!(runtime.poll_silence(id));
+}
+
+#[test]
+fn a_quiet_room_is_not_a_silent_microphone() {
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    runtime.handle_shortcut_event(DictationShortcutEvent::Pressed);
+    let (id, _, microphone) = start_scripted_recording(&mut runtime, "Desk microphone");
+    for _ in 0..10 {
+        microphone.hear(QUIET_ROOM, 1);
+        assert!(!runtime.poll_silence(id));
+    }
+    runtime.handle_shortcut_event(DictationShortcutEvent::Released);
+    let recording = runtime.stop_recording().unwrap().recording;
+    assert_eq!(recording.failure_without_speech().bubble, "No speech detected");
+}
+
+#[test]
+fn a_recording_without_any_sound_blames_the_microphone() {
+    let recording = |level: f32, seconds: i64, labels: &[&str]| DictationRecording {
+        samples: vec![level; seconds as usize * 16_000],
+        sample_rate: 16_000,
+        started_at: chrono::DateTime::UNIX_EPOCH,
+        ended_at: chrono::DateTime::UNIX_EPOCH + chrono::Duration::seconds(seconds),
+        microphone_inputs: labels
+            .iter()
+            .map(|label| dictation_input(MicrophoneSlot::Primary, "id", label))
+            .collect(),
+    };
+    let silent = recording(0.0, 2, &["AirPods Pro"]).failure_without_speech();
+    assert_eq!(silent.bubble, "No sound from AirPods Pro");
+    assert_eq!(
+        silent.window_notice().as_deref(),
+        Some(
+            "No sound from AirPods Pro. Check that it is not muted, or choose another microphone in Settings › Audio."
+        )
+    );
+    assert_eq!(
+        recording(0.0, 2, &["Desk", "Lapel"])
+            .failure_without_speech()
+            .bubble,
+        "No sound from Desk + Lapel"
+    );
+    // A tap on the shortcut can end before a microphone delivers anything.
+    for (level, seconds, labels) in [
+        (0.0, 0, &["AirPods Pro"][..]),
+        (QUIET_ROOM, 2, &["AirPods Pro"]),
+        (0.0, 2, &[]),
+    ] {
+        let failure = recording(level, seconds, labels).failure_without_speech();
+        assert_eq!(failure, DictationFailure::no_speech());
+    }
+}
+
 fn dictation_input(slot: MicrophoneSlot, id: &str, label: &str) -> DictationMicrophoneInput {
     DictationMicrophoneInput {
         slot,
@@ -947,10 +1063,13 @@ impl AudioFrameProcessor for ScalingProcessor {
 #[derive(Default)]
 struct ScriptedDictationInput;
 
+type FrameHandler = Arc<dyn Fn(AudioFrame) + Send + Sync>;
+
 struct InputScript {
     frames: Vec<AudioFrame>,
     start_error: Option<String>,
     runtime_error: Arc<Mutex<Option<String>>>,
+    on_frame: Arc<Mutex<Option<FrameHandler>>>,
 }
 
 static INPUT_SCRIPTS: OnceLock<Mutex<HashMap<String, InputScript>>> = OnceLock::new();
@@ -959,9 +1078,28 @@ static NEXT_INPUT_ID: AtomicU64 = AtomicU64::new(1);
 #[derive(Clone)]
 struct InputControl {
     runtime_error: Arc<Mutex<Option<String>>>,
+    on_frame: Arc<Mutex<Option<FrameHandler>>>,
+    heard_ms: Arc<AtomicI64>,
+    recorded: Arc<AtomicUsize>,
 }
 
 impl InputControl {
+    fn hear(&self, level: f32, seconds: i64) {
+        let on_frame = self.on_frame.lock().unwrap().clone().expect("started");
+        for _ in 0..seconds * 10 {
+            let end = self.heard_ms.fetch_add(100, Ordering::Relaxed) + 100;
+            let samples = (0..1_600).map(|n| if n % 2 == 0 { level } else { -level });
+            let recorded = self.recorded.load(Ordering::SeqCst);
+            on_frame(frame(samples.collect(), 100, end));
+            // A worker thread levels the voice.
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while self.recorded.load(Ordering::SeqCst) < recorded + 1_600 {
+                assert!(Instant::now() < deadline, "the frame was not recorded");
+                std::thread::yield_now();
+            }
+        }
+    }
+
     fn fail(&self, error: &str) {
         *self.runtime_error.lock().expect("runtime error") = Some(error.to_string());
     }
@@ -996,6 +1134,7 @@ fn register_input_script(
     start_error: Option<&str>,
 ) -> InputControl {
     let runtime_error = Arc::new(Mutex::new(None));
+    let on_frame = Arc::new(Mutex::new(None));
     INPUT_SCRIPTS
         .get_or_init(|| Mutex::new(HashMap::new()))
         .lock()
@@ -1006,9 +1145,15 @@ fn register_input_script(
                 frames,
                 start_error: start_error.map(str::to_string),
                 runtime_error: runtime_error.clone(),
+                on_frame: on_frame.clone(),
             },
         );
-    InputControl { runtime_error }
+    InputControl {
+        runtime_error,
+        on_frame,
+        heard_ms: Arc::new(AtomicI64::new(Utc::now().timestamp_millis())),
+        recorded: Arc::default(),
+    }
 }
 
 #[derive(Clone)]
@@ -1079,7 +1224,7 @@ impl AudioInputBackend for ScriptedDictationInput {
     fn start(
         &mut self,
         config: AudioInputConfig,
-        on_frame: Arc<dyn Fn(AudioFrame) + Send + Sync>,
+        on_frame: FrameHandler,
     ) -> Result<Box<dyn AudioStreamHandle>, LiveCaptureError> {
         let mut script = INPUT_SCRIPTS
             .get_or_init(|| Mutex::new(HashMap::new()))
@@ -1098,6 +1243,7 @@ impl AudioInputBackend for ScriptedDictationInput {
         for frame in script.frames.drain(..) {
             on_frame(frame);
         }
+        *script.on_frame.lock().unwrap() = Some(on_frame);
         Ok(Box::new(ScriptedStream {
             runtime_error: script.runtime_error,
         }))

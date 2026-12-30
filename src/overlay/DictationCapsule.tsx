@@ -96,7 +96,7 @@ function Lines({ text }: { text: string }) {
 function ModeLine({ text }: { text: string }) {
   const [, mode, language] = WITH_LANGUAGE.exec(text) ?? [null, text];
   return (
-    <span className="overlay-dictation__mode" aria-hidden="true">
+    <span className="overlay-dictation__second" aria-hidden="true">
       <span className="overlay-dictation__line">{mode}</span>
       {language ? <span>, {language}</span> : null}
     </span>
@@ -149,6 +149,8 @@ function labelFor(dictation: DictationView, slowStart: boolean): Label {
     };
   }
   const hint = recordingHint(message);
+  const [, silent] =
+    /^No sound from (.+?)(?: Microphone)?$/.exec(hint ?? "") ?? [];
   const [, microphone, mode] =
     /^((?:Primary|Secondary) only) · (.+)$/.exec(hint ?? "") ?? [];
   return {
@@ -158,11 +160,16 @@ function labelFor(dictation: DictationView, slowStart: boolean): Label {
         <span className="overlay-sr-only">{message ?? "Listening…"}</span>
         {hint ? (
           <span className="overlay-dictation__hint" aria-hidden="true">
-            <Lines text={microphone ?? hint} />
+            <Lines text={silent ? "No sound" : (microphone ?? hint)} />
           </span>
         ) : null}
         <Elapsed startedAt={startedAt} running={current && !leaving} />
         {mode ? <ModeLine text={mode} /> : null}
+        {silent ? (
+          <span className="overlay-dictation__second" aria-hidden="true">
+            <span className="overlay-dictation__line">{silent}</span>
+          </span>
+        ) : null}
       </>
     ),
   };
