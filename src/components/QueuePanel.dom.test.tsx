@@ -31,6 +31,7 @@ import type {
 import { forgetActivityPlace, QueuePanel } from "./QueuePanel";
 import { SETTINGS_SEARCH } from "./settings/search";
 import {
+  installFocusVisible,
   installRowLayout,
   pageBody,
   scrollPageTo,
@@ -521,6 +522,24 @@ describe("while recordings are transcribed", () => {
     }
   });
 
+  it("keeps Retry under the pointer at the top while more recordings fail", () => {
+    installRowLayout();
+    const failed = (count: number) =>
+      Array.from({ length: count }, (_, index) => job(901 + index, "failed"));
+    const { update } = mount([...failed(3), ...done(5)]);
+    const before = top(902);
+    fireEvent.pointerOver(button(`Retry ${file(902)}`));
+    update([...failed(4), ...done(5)]);
+    expect(shownIds()[0]).toBe(904);
+    expect(top(902)).toBe(before);
+
+    vi.useFakeTimers();
+    fireEvent.pointerLeave(pageBody());
+    act(() => void vi.advanceTimersByTime(1000));
+    vi.useRealTimers();
+    expect(pageBody().scrollTop).toBe(0);
+  });
+
   it("keeps the end of a full page for its reader", () => {
     installRowLayout();
     const { update } = mount(done(120));
@@ -532,8 +551,11 @@ describe("while recordings are transcribed", () => {
 
   it("moves nothing under an open menu or its dialog", async () => {
     installRowLayout();
+    installFocusVisible(false);
     const { user, update } = mount(done(20));
     await user.click(button(`More actions for ${file(15)}`));
+    // user-event leaves this out when the pointer goes to the menu.
+    fireEvent.pointerLeave(pageBody());
     update([...done(20), job(21, "running")]);
     expect(shownIds()[0]).toBe(20);
     await user.click(screen.getByRole("menuitem", { name: "Move to Trash…" }));

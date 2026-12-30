@@ -87,6 +87,20 @@ export function installRowLayout() {
   );
 }
 
+const matches = Element.prototype.matches;
+
+/** jsdom guesses this; a browser shows focus only to someone at the keyboard. */
+export function installFocusVisible(visible: boolean) {
+  vi.spyOn(Element.prototype, "matches").mockImplementation(function (
+    this: Element,
+    selector: string,
+  ) {
+    return selector === ":focus-visible"
+      ? visible && this === document.activeElement
+      : matches.call(this, selector);
+  });
+}
+
 export function pageBody(): HTMLElement {
   return document.querySelector<HTMLElement>('[data-slot="page-body"]')!;
 }

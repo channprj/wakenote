@@ -17,6 +17,7 @@ import { TranscriptsView, type TranscriptsViewProps } from "./TranscriptsView";
 import {
   DAY,
   installDomStubs,
+  installFocusVisible,
   installRowLayout,
   pageBody,
   scrollPageTo,
@@ -290,6 +291,7 @@ describe("while sentences arrive", () => {
 
   it("shows them at the top, but not under an open menu", async () => {
     installRowLayout();
+    installFocusVisible(false);
     const user = userEvent.setup();
     const { arrive } = show(20);
     arrive(21);
@@ -304,6 +306,8 @@ describe("while sentences arrive", () => {
 
     const menu = within(row("Line 15")).getByRole("button", { name: /^More/ });
     await user.click(menu);
+    // user-event leaves this out when the pointer goes to the menu.
+    fireEvent.pointerLeave(pageBody());
     arrive(23);
     expect(shownTexts()[0]).toBe("Line 22");
     await user.click(screen.getByRole("menuitem", { name: "Move to Trash…" }));
@@ -320,6 +324,79 @@ describe("while sentences arrive", () => {
     await user.keyboard("{Escape}");
     expect(top("Line 15")).toBe(before);
   }, 20_000);
+
+  describe("at the top", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+    const copy = (text: string) =>
+      within(row(text)).getByRole("button", { name: /^Copy/ });
+    const waits = () => act(() => void vi.advanceTimersByTime(1000));
+
+    it("holds the rows while the pointer is on a control of one", () => {
+      installRowLayout();
+      const { arrive } = show(20);
+      const before = top("Line 15");
+      fireEvent.pointerOver(copy("Line 15"));
+      arrive(21);
+      waits();
+      arrive(23);
+      expect(top("Line 15")).toBe(before);
+      expect(shownTexts()[0]).toBe("Line 23");
+
+      // From one button to the next the pointer crosses the row.
+      fireEvent.pointerOver(row("Line 15"));
+      act(() => void vi.advanceTimersByTime(100));
+      fireEvent.pointerOver(copy("Line 15"));
+      waits();
+      expect(top("Line 15")).toBe(before);
+
+      fireEvent.pointerOver(screen.getByText("Line 15"));
+      waits();
+      expect(pageBody().scrollTop).toBe(0);
+      arrive(24);
+      expect(pageBody().scrollTop).toBe(0);
+    });
+
+    it("holds them while the keyboard is on a control of one", () => {
+      installRowLayout();
+      installFocusVisible(true);
+      const { arrive } = show(20);
+      const before = top("Line 15");
+      act(() => copy("Line 15").focus());
+      arrive(21);
+      waits();
+      expect(top("Line 15")).toBe(before);
+      act(() => copy("Line 15").blur());
+      waits();
+      expect(pageBody().scrollTop).toBe(0);
+    });
+
+    it("stays where the reader scrolls to meanwhile", () => {
+      installRowLayout();
+      const { arrive } = show(20);
+      fireEvent.pointerOver(copy("Line 15"));
+      arrive(21);
+      scrollPageTo(120);
+      fireEvent.pointerOver(screen.getByText("Line 15"));
+      waits();
+      expect(pageBody().scrollTop).toBe(120);
+      const before = top("Line 15");
+      arrive(22);
+      expect(top("Line 15")).toBe(before);
+    });
+
+    it("opens at the top again after it was left while held", () => {
+      installRowLayout();
+      const onLeave = vi.fn();
+      const { arrive } = show(20, { onLeave });
+      fireEvent.pointerOver(copy("Line 15"));
+      arrive(21);
+      cleanup();
+      const [{ place }] = onLeave.mock.lastCall!;
+      show(22, { initialPlace: { place } });
+      expect(pageBody().scrollTop).toBe(0);
+    });
+  });
 
   it("turns pages without skipping or repeating a row", () => {
     const { arrive } = show(120, {
@@ -490,6 +567,100 @@ describe("find in the day", () => {
     await user.keyboard("{Escape}");
     expect((field as HTMLInputElement).value).toBe("");
     expect(document.querySelector("mark")).toBeNull();
+  });
+});
+
+describe("from a found sentence to its row", () => {
+  const field = () => screen.getByRole("textbox", { name: "Find in this day" });
+  const matchedRow = () =>
+    document.querySelector("mark[data-current='true']")?.closest("li");
+  const focusedLabel = () => document.activeElement?.getAttribute("aria-label");
+  const find = {
+    query: "notes",
+    path: morning.transcript_path,
+    start: morning.text.indexOf("notes"),
+  };
+
+  it("gives the keyboard to the row that a search opened", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <TranscriptsView {...viewProps({})} initialFind={find} />,
+    );
+    rerender(
+      <TranscriptsView
+        {...viewProps({ [DAY]: threeEntries })}
+        initialFind={find}
+      />,
+    );
+    expect(document.activeElement).toBe(checkbox("09:00").closest("li"));
+    const stops = [];
+    for (let index = 0; index < 3; index += 1) {
+      await user.tab();
+      stops.push(focusedLabel());
+    }
+    expect(stops).toEqual([
+      `Select transcript ${DAY} 09:00:00`,
+      "Play recording from 09:00",
+      "Copy text from 09:00",
+    ]);
+  });
+
+  it("does not take the keyboard from someone who types already", () => {
+    const { rerender } = render(
+      <TranscriptsView {...viewProps({})} initialFind={find} />,
+    );
+    field().focus();
+    rerender(
+      <TranscriptsView
+        {...viewProps({ [DAY]: threeEntries })}
+        initialFind={find}
+      />,
+    );
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("leaves the find field for the match with Escape, and clears it with the next", async () => {
+    const user = userEvent.setup();
+    render(<TranscriptsView {...viewProps({ [DAY]: threeEntries })} />);
+    await user.type(field(), "notes{Enter}");
+    expect(screen.getByText("2 of 3")).toBeTruthy();
+    expect(document.activeElement).toBe(field());
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(checkbox("12:00").closest("li"));
+    expect(matchedRow()).toBe(document.activeElement);
+    await user.keyboard("{Escape}");
+    expect((field() as HTMLInputElement).value).toBe("");
+    expect(document.activeElement).toBe(checkbox("12:00").closest("li"));
+  });
+
+  it("goes from the last button of the find field to the match", async () => {
+    const user = userEvent.setup();
+    render(<TranscriptsView {...viewProps({ [DAY]: threeEntries })} />);
+    await user.type(field(), "morning{Enter}");
+    screen.getByRole("button", { name: "Clear find" }).focus();
+    await user.tab();
+    expect(focusedLabel()).toBe(`Select transcript ${DAY} 09:00:00`);
+  });
+
+  it("turns back to the page of the match", async () => {
+    const user = userEvent.setup();
+    render(<TranscriptsView {...viewProps({ [DAY]: lines(51) })} />);
+    await user.type(field(), "line 51");
+    await user.click(
+      screen.getByRole("button", { name: "Next Transcript page" }),
+    );
+    field().focus();
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(matchedRow());
+  });
+
+  it("goes on from the rows in view when nothing was typed", async () => {
+    const user = userEvent.setup();
+    render(<TranscriptsView {...viewProps({ [DAY]: threeEntries })} />);
+    field().focus();
+    await user.keyboard("{Escape}");
+    await user.tab();
+    expect(focusedLabel()).toBe(`Select transcript ${DAY} 18:00:00`);
   });
 });
 
