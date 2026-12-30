@@ -190,6 +190,37 @@ describe("ModelManager", () => {
     expect(actions.onDelete).toHaveBeenCalledExactlyOnceWith("whisper-turbo");
   });
 
+  it("lists the built-in model first, with nothing to check or delete", () => {
+    renderManager();
+    expect(
+      within(screen.getByRole("list"))
+        .getAllByRole("listitem")[0]
+        .querySelector("p")?.textContent,
+    ).toBe("Tiny ASR");
+    const builtIn = row("Tiny ASR");
+    expect(builtIn.getByText("Included")).toBeTruthy();
+    expect(builtIn.queryByText(/242 MB/)).toBeNull();
+    expect(
+      builtIn.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["Use Tiny ASR"]);
+  });
+
+  it("asks to install again when the built-in model's files are missing", () => {
+    renderManager({
+      settings: { selected_model: "tiny-asr" },
+      changes: { "tiny-asr": { status: "missing" } },
+    });
+    const message =
+      "Its files are missing from the app. Install WakeNote again.";
+    expect(
+      within(screen.getByRole("region", { name: "Model in use" })).getByRole(
+        "alert",
+      ).textContent,
+    ).toBe(message);
+    expect(row("Tiny ASR").getByText(message)).toBeTruthy();
+    expect(row("Tiny ASR").queryByRole("button")).toBeNull();
+  });
+
   it.each([
     [{ selected_model: "whisper-turbo" }, "Transcription uses"],
     [{ dictation_model: "whisper-turbo" }, "Dictation uses"],

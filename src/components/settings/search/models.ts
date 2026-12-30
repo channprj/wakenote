@@ -4,7 +4,12 @@ export const modelsEntries: readonly SettingEntry[] = [
   {
     label: "Transcription model",
     keywords:
-      "whisper parakeet qwen soniox openai download delete local cloud engine 모델 전사 다운로드 삭제",
+      "whisper parakeet qwen soniox openai download delete local cloud engine 모델 전사 다운로드 삭제 tiny asr built-in included 내장 기본",
+  },
+  {
+    label: "Fallback model",
+    keywords:
+      "fallback backup replace offline server down unreachable budget cost limit 대체 모델 폴백 비상 비용 한도 서버 오류",
   },
   {
     label: "Transcription language",
@@ -33,11 +38,6 @@ export const modelsEntries: readonly SettingEntry[] = [
   {
     label: "Streaming",
     keywords: "realtime live partial 실시간",
-  },
-  {
-    label: "When the budget runs out",
-    keywords:
-      "cost limit fallback model backup money price spend 비용 한도 요금 대체 모델",
   },
   {
     label: "Model folder",

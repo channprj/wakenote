@@ -7,8 +7,8 @@ import { defaultSettings, mockModels } from "@/lib/app-state";
 import type { AppSettings, AppSnapshot, ModelDescriptor } from "@/lib/types";
 import { installSettingsDom } from "@/test-fixtures/settings-harness";
 import {
-  TranscriptionOptionsSettings,
-  transcriptionFallbackOptions,
+  FallbackModelSetting,
+  StreamingSetting,
 } from "./TranscriptionOptionsSettings";
 
 installSettingsDom();
@@ -28,31 +28,37 @@ function renderOptions(
   credentials: Partial<AppSnapshot> = {},
 ) {
   const onPatch = vi.fn();
+  const settings = {
+    ...defaultSettings(),
+    selected_model: selectedModel,
+    transcription_options: {
+      ...defaultSettings().transcription_options,
+      ...options,
+    },
+  };
   render(
-    <TranscriptionOptionsSettings
-      settings={{
-        ...defaultSettings(),
-        selected_model: selectedModel,
-        transcription_options: {
-          ...defaultSettings().transcription_options,
-          ...options,
-        },
-      }}
-      models={models}
-      credentials={{
-        openrouter_key_configured: true,
-        openai_key_configured: true,
-        soniox_key_configured: true,
-        custom_endpoint: null,
-        ...credentials,
-      }}
-      onPatch={onPatch}
-    />,
+    <>
+      <StreamingSetting settings={settings} models={models} onPatch={onPatch} />
+      <FallbackModelSetting
+        settings={settings}
+        models={models}
+        credentials={{
+          openrouter_key_configured: true,
+          openai_key_configured: true,
+          soniox_key_configured: true,
+          custom_endpoint: null,
+          ...credentials,
+        }}
+        onPatch={onPatch}
+      />
+    </>,
   );
   return onPatch;
 }
 
-describe("TranscriptionOptionsSettings", () => {
+const fallback = () => screen.getByRole("combobox", { name: "Fallback model" });
+
+describe("StreamingSetting", () => {
   it("locks Streaming according to model capability", () => {
     const cases: Array<
       [
@@ -95,61 +101,66 @@ describe("TranscriptionOptionsSettings", () => {
     expect(onPatch).toHaveBeenCalledWith({
       transcription_options: {
         streaming_enabled: true,
-        cost_limit_fallback_enabled: false,
-        cost_limit_fallback_model_id: null,
+        fallback_model_id: "tiny-asr",
       },
     });
   });
+});
 
-  it("offers ready on-device models and file-capable API models from other providers", () => {
-    const choices = transcriptionFallbackOptions(
-      readyLocalModels(),
-      "openai-gpt-transcribe",
-      null,
-    );
-    expect(choices.options.map((option) => option.label)).toEqual([
-      "Stop and show the error",
+describe("FallbackModelSetting", () => {
+  it("offers every usable model for recordings, the local ones first", async () => {
+    // Enabled even while the model in use is on this Mac.
+    renderOptions("tiny-asr");
+    await userEvent.click(fallback());
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual([
+      "None, show the error",
+      "Tiny ASR",
       "Whisper Medium",
       "OpenRouter · Qwen3 ASR Flash",
+      "OpenAI · GPT Transcribe",
+      "OpenAI · GPT-4o Transcribe Diarize",
       "Soniox · Async V6",
       "Custom endpoint · OpenAI-compatible",
     ]);
   });
 
-  const fallback = () =>
-    screen.getByRole("combobox", { name: "When the budget runs out" });
-
   it("sets and clears the fallback with one choice", async () => {
     const user = userEvent.setup();
-    let onPatch = renderOptions("openai-gpt-transcribe");
-    expect(fallback().textContent).toBe("Stop and show the error");
+    let onPatch = renderOptions("openai-gpt-transcribe", {
+      fallback_model_id: null,
+    });
+    expect(fallback().textContent).toBe("None, show the error");
     await user.click(fallback());
     await user.click(screen.getByRole("option", { name: "Whisper Medium" }));
     expect(onPatch).toHaveBeenLastCalledWith({
       transcription_options: {
         streaming_enabled: false,
-        cost_limit_fallback_enabled: true,
-        cost_limit_fallback_model_id: "whisper-medium",
+        fallback_model_id: "whisper-medium",
       },
     });
 
     cleanup();
     onPatch = renderOptions("openai-gpt-transcribe", {
-      cost_limit_fallback_enabled: true,
-      cost_limit_fallback_model_id: "whisper-medium",
+      fallback_model_id: "whisper-medium",
     });
     expect(fallback().textContent).toBe("Whisper Medium");
     await user.click(fallback());
     await user.click(
-      screen.getByRole("option", { name: "Stop and show the error" }),
+      screen.getByRole("option", { name: "None, show the error" }),
     );
     expect(onPatch).toHaveBeenLastCalledWith({
       transcription_options: {
         streaming_enabled: false,
-        cost_limit_fallback_enabled: false,
-        cost_limit_fallback_model_id: null,
+        fallback_model_id: null,
       },
     });
+  });
+
+  it("says nothing when the fallback is the model in use", () => {
+    renderOptions("tiny-asr");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it.each([
@@ -166,11 +177,8 @@ describe("TranscriptionOptionsSettings", () => {
     ],
   ])(
     "warns until the provider of fallback %s is connected",
-    (cost_limit_fallback_model_id, missing, warning) => {
-      const options = {
-        cost_limit_fallback_enabled: true,
-        cost_limit_fallback_model_id,
-      };
+    (fallback_model_id, missing, warning) => {
+      const options = { fallback_model_id };
       renderOptions(
         "openai-gpt-transcribe",
         options,
@@ -178,6 +186,7 @@ describe("TranscriptionOptionsSettings", () => {
         missing,
       );
       expect(screen.getByRole("alert").textContent).toContain(warning);
+      expect(screen.getByRole("button", { name: "Set up" })).toBeTruthy();
 
       cleanup();
       renderOptions("openai-gpt-transcribe", options, readyLocalModels(), {
@@ -191,34 +200,39 @@ describe("TranscriptionOptionsSettings", () => {
     },
   );
 
-  it("rests while a model on this Mac is in use", async () => {
-    renderOptions(
+  it.each([
+    [
       "whisper-medium",
-      {
-        cost_limit_fallback_enabled: true,
-        cost_limit_fallback_model_id: "openai-gpt-transcribe",
-      },
-      readyLocalModels(),
-      { openai_key_configured: false },
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: /Cloud model options/ }),
-    );
-    expect(fallback().hasAttribute("disabled")).toBe(true);
-    expect(
-      screen.getByText("Only used while a cloud model is in use."),
-    ).toBeTruthy();
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
+      "openai-gpt-transcribe",
+      "Audio for Whisper Medium stays on this Mac, so OpenAI · GPT Transcribe does not take over for it.",
+    ],
+    [
+      "openai-gpt-live-transcribe",
+      "openai-gpt-transcribe",
+      "OpenAI · GPT Transcribe and OpenAI · GPT Live Transcribe use the same account, so OpenAI · GPT Transcribe does not take over for it.",
+    ],
+    [
+      "openai-gpt-4o-transcribe-diarize",
+      "tiny-asr",
+      "Tiny ASR cannot tell speakers apart, so it does not take over for OpenAI · GPT-4o Transcribe Diarize.",
+    ],
+    [
+      "openai-gpt-transcribe",
+      "whisper-small",
+      "Whisper Small is not available, so nothing takes over. Download it or choose another model.",
+    ],
+  ])(
+    "says why the model in use %s gets no help from %s",
+    (selected, fallback_model_id, notice) => {
+      renderOptions(selected, { fallback_model_id });
+      expect(screen.getByRole("alert").textContent).toBe(notice);
+    },
+  );
 
-  it("keeps an unavailable persisted fallback visible", () => {
+  it("keeps an unavailable saved fallback visible", () => {
     renderOptions("openai-gpt-transcribe", {
-      cost_limit_fallback_enabled: true,
-      cost_limit_fallback_model_id: "whisper-small",
+      fallback_model_id: "whisper-small",
     });
     expect(fallback().textContent).toBe("Whisper Small (unavailable)");
-    expect(screen.getByRole("alert").textContent).toContain(
-      "Whisper Small is not available, so nothing takes over.",
-    );
   });
 });

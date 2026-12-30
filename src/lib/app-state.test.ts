@@ -80,6 +80,7 @@ describe("app state derivation", () => {
     const ids = models.map((model) => model.id);
 
     expect(ids).toEqual([
+      "tiny-asr",
       "whisper-large",
       "whisper-medium",
       "whisper-small",
@@ -411,8 +412,14 @@ describe("app state derivation", () => {
       dictation_model: "",
       dictation_copy_to_clipboard: true,
       dictation_remove_trailing_space: false,
-      // A safe dedicated meeting model, independent from live transcription.
-      meeting_model: "whisper-medium",
+      // A new installation transcribes with the built-in model, which is also
+      // what takes over when another choice cannot.
+      selected_model: "tiny-asr",
+      meeting_model: "tiny-asr",
+      transcription_options: {
+        streaming_enabled: false,
+        fallback_model_id: "tiny-asr",
+      },
     });
     expect(settings).not.toHaveProperty("subtitle_min_width_px");
 

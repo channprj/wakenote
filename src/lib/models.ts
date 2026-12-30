@@ -46,6 +46,13 @@ export function isUsableModel(model: Pick<ModelDescriptor, "status">) {
   return USABLE_STATUSES.includes(model.status);
 }
 
+/** Runtimes on this Mac that can preview live text and feed auto-type. */
+export function isLocalLiveModel({
+  provider_runtime,
+}: Pick<ModelDescriptor, "provider_runtime">) {
+  return provider_runtime === "whisper-rs" || provider_runtime === "tinyasr";
+}
+
 export function modelSupportsContext(
   model: ModelDescriptor,
   context: TranscriptionContext,
@@ -93,34 +100,26 @@ export function resolveMeetingModelId(
   return available[0]?.id ?? "";
 }
 
-const billingProvider = (model: ModelDescriptor) =>
+export const billingProvider = (model: ModelDescriptor) =>
   model.provider_runtime.split("-")[0];
 
 // Mirrors validate_model_options in src-tauri/src/models.rs.
-function isCostLimitFallback(
-  primary: ModelDescriptor,
-  candidate: ModelDescriptor,
+export function canTakeOver(
+  primary: ModelDescriptor | undefined,
+  fallback: ModelDescriptor,
 ) {
   return (
-    candidate.id !== primary.id &&
-    // A billing limit covers the whole provider account, so an API fallback
-    // has to bill a different provider. Runtime ids start with that provider:
-    // openai-stt, openai-realtime, soniox-...
-    (candidate.offline ||
-      billingProvider(candidate) !== billingProvider(primary)) &&
-    candidate.capabilities.file_transcription &&
-    (candidate.status === "ready" || candidate.status === "installed") &&
-    (!primary.capabilities.diarization || candidate.capabilities.diarization)
+    fallback.id !== primary?.id &&
+    (fallback.status === "ready" || fallback.status === "installed") &&
+    fallback.capabilities.file_transcription &&
+    // Audio for a model on this Mac, or for one no longer listed, stays on it.
+    // A billing limit covers the whole account, so a cloud fallback has to bill
+    // a different provider.
+    (fallback.offline ||
+      (primary?.offline === false &&
+        billingProvider(fallback) !== billingProvider(primary))) &&
+    (!primary?.capabilities.diarization || fallback.capabilities.diarization)
   );
-}
-
-export function availableFallbackModels(
-  models: ModelDescriptor[],
-  primary: ModelDescriptor | undefined,
-) {
-  return primary
-    ? models.filter((candidate) => isCostLimitFallback(primary, candidate))
-    : [];
 }
 
 export function normalizeTranscriptionOptions(
@@ -128,27 +127,15 @@ export function normalizeTranscriptionOptions(
   models: ModelDescriptor[],
   requested: TranscriptionOptions,
 ): TranscriptionOptions {
-  const normalized = { ...requested };
-  if (!model) {
-    return {
-      ...normalized,
-      streaming_enabled: false,
-      cost_limit_fallback_enabled: false,
-    };
-  }
-
-  if (model.capabilities.streaming === "required") {
-    normalized.streaming_enabled = true;
-  } else if (model.capabilities.streaming === "unsupported") {
-    normalized.streaming_enabled = false;
-  }
-
+  const streaming = model?.capabilities.streaming;
   const fallback = models.find(
-    (candidate) => candidate.id === requested.cost_limit_fallback_model_id,
+    (candidate) => candidate.id === requested.fallback_model_id,
   );
-  const fallbackAvailable =
-    !model.offline && Boolean(fallback && isCostLimitFallback(model, fallback));
-  normalized.cost_limit_fallback_enabled =
-    requested.cost_limit_fallback_enabled && fallbackAvailable;
-  return normalized;
+  return {
+    streaming_enabled:
+      streaming === "required" ||
+      (streaming === "optional" && requested.streaming_enabled),
+    fallback_model_id:
+      fallback && canTakeOver(model, fallback) ? fallback.id : null,
+  };
 }

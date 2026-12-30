@@ -75,8 +75,8 @@ export interface ModelCapabilities {
 
 export interface TranscriptionOptions {
   streaming_enabled: boolean;
-  cost_limit_fallback_enabled: boolean;
-  cost_limit_fallback_model_id: string | null;
+  /** Transcribes when the chosen model cannot. Null shows the error instead. */
+  fallback_model_id: string | null;
 }
 
 export type QueueJobStatus =
@@ -339,10 +339,19 @@ export interface ModelDescriptor {
   capabilities: ModelCapabilities;
 }
 
+/** A fallback model transcribed in place of the requested one. */
+export interface ModelFallbackPayload {
+  requested_model_id: string;
+  effective_model_id: string;
+  reason: QueueIssueCode;
+}
+
 export interface QueueJob {
   id: number;
   audio_path: string;
   model_id: string;
+  /** Set when the fallback model transcribed the job. */
+  effective_model_id?: string | null;
   status: QueueJobStatus;
   error?: string | null;
   issue?: QueueJobIssue | null;
@@ -636,6 +645,8 @@ export interface MeetingSummary {
 }
 
 export interface MeetingRecord extends MeetingSummary {
+  /** Set when the fallback model transcribed at least one part. */
+  fallback_model_id?: string | null;
   audio_file: string;
   audio_format: string;
   app_version: string;

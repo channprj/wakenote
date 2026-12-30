@@ -655,32 +655,35 @@ describe("Dictation settings", () => {
     ).toBeTruthy();
   });
 
-  it("saves an independent realtime auto-type model", async () => {
-    const snapshot = mockSnapshot();
-    const model = snapshot.models.find(
-      (model) => model.id === "whisper-small",
-    )!;
-    model.status = "ready";
-    snapshot.settings.auto_transcript_input_enabled = true;
-    const actions = makeActions();
-    render(
-      <SettingsPage
-        section="dictation"
-        snapshot={snapshot}
-        actions={actions}
-      />,
-    );
-    await userEvent.click(
-      screen.getByRole("combobox", { name: "Auto-type model" }),
-    );
-    await userEvent.click(
-      screen.getByRole("option", { name: model.display_name }),
-    );
-    expect(actions.onPatch).toHaveBeenCalledWith({
-      auto_transcript_input_model: "whisper-small",
-    });
-    expect(snapshot.settings.selected_model).not.toBe("whisper-small");
-  });
+  it.each(["whisper-rs", "tinyasr"])(
+    "saves an independent auto-type model of the %s runtime",
+    async (provider_runtime) => {
+      const snapshot = mockSnapshot();
+      const model = snapshot.models.find(
+        (model) => model.id === "whisper-small",
+      )!;
+      Object.assign(model, { provider_runtime, status: "ready" });
+      snapshot.settings.auto_transcript_input_enabled = true;
+      const actions = makeActions();
+      render(
+        <SettingsPage
+          section="dictation"
+          snapshot={snapshot}
+          actions={actions}
+        />,
+      );
+      await userEvent.click(
+        screen.getByRole("combobox", { name: "Auto-type model" }),
+      );
+      await userEvent.click(
+        screen.getByRole("option", { name: model.display_name }),
+      );
+      expect(actions.onPatch).toHaveBeenCalledWith({
+        auto_transcript_input_model: "whisper-small",
+      });
+      expect(snapshot.settings.selected_model).not.toBe("whisper-small");
+    },
+  );
 
   it("saves Enhanced Prompt drafts explicitly and configures dictation translation independently", async () => {
     const snapshot = mockSnapshot();

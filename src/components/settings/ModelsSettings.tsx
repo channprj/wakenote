@@ -16,7 +16,10 @@ import {
   SettingSwitch,
 } from "./settings-controls";
 import { TranscriptionCostDashboard } from "./TranscriptionCostDashboard";
-import { TranscriptionOptionsSettings } from "./TranscriptionOptionsSettings";
+import {
+  FallbackModelSetting,
+  StreamingSetting,
+} from "./TranscriptionOptionsSettings";
 import { TranslationControls } from "./TranslationControls";
 import type { SettingsActions } from "./types";
 
@@ -58,7 +61,14 @@ export function ModelsSettings({
         settings={settings}
         credentials={snapshot}
         actions={modelActions}
-      />
+      >
+        <FallbackModelSetting
+          settings={settings}
+          models={models}
+          credentials={snapshot}
+          onPatch={actions.onPatch}
+        />
+      </ModelManager>
 
       <SettingsGroup title="Language and translation">
         {usesSoniox ? (
@@ -131,10 +141,9 @@ export function ModelsSettings({
       />
 
       <SettingsGroup title="Advanced">
-        <TranscriptionOptionsSettings
+        <StreamingSetting
           settings={settings}
           models={models}
-          credentials={snapshot}
           onPatch={actions.onPatch}
         />
         <SettingTextInput

@@ -540,6 +540,8 @@ describe("tauri live capture client", () => {
       (job) => job.audio_path === "/tmp/imported/missing-selected-model.wav",
     )?.id;
     expect(pendingId).toBeTypeOf("number");
+    // A model whose files are being checked cannot transcribe.
+    await verifyModel(before.settings.selected_model);
 
     const processed = await processNextTranscription();
 
@@ -551,6 +553,7 @@ describe("tauri live capture client", () => {
     });
 
     await skipJob(pendingId ?? -1);
+    await loadSnapshot();
   });
 
   it("does not process browser fallback queue work while the queued model is unavailable", async () => {

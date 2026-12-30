@@ -59,8 +59,10 @@ import {
 } from "./lib/capture-controls";
 import { isComposingKey } from "./lib/composition";
 import { inRecordingOrder, latestTranscriptText } from "./lib/live-transcripts";
+import { reasonTitle } from "./lib/activity-attention";
+import { fallbackNoticeDue } from "./lib/fallback-notice";
 import { withConnections } from "./lib/model-choice";
-import { isUsableModel } from "./lib/models";
+import { formatModelLabel, isUsableModel } from "./lib/models";
 import type { PrimaryRoute, SettingsSection } from "./lib/navigation";
 import {
   missingPermissions,
@@ -195,6 +197,7 @@ export default function App() {
     [openSettings],
   );
   useFocusKeeper();
+  const fallbackNoticedAt = useRef(new Map<string, number>());
 
   useAppShortcuts({
     onNavigate: navigate,
@@ -211,6 +214,18 @@ export default function App() {
     onSnapshotStale: () => void refreshQuietly(),
     onTranscriptSaved: () => void refreshTranscripts(),
     onError: reportError,
+    onModelFallback: ({ requested_model_id, effective_model_id, reason }) => {
+      const now = Date.now();
+      const shownAt = fallbackNoticedAt.current;
+      if (!fallbackNoticeDue(shownAt.get(requested_model_id), now)) return;
+      shownAt.set(requested_model_id, now);
+      toast.warning(
+        `${formatModelLabel(requested_model_id, models)} couldn't transcribe`,
+        {
+          description: `${reasonTitle(reason)}. ${formatModelLabel(effective_model_id, models)} took over.`,
+        },
+      );
+    },
     onPermissionRequired: () => {
       openSettings("audio");
       void (async () => {
