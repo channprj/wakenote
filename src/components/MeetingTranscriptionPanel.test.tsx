@@ -514,7 +514,9 @@ describe("the meeting list", () => {
     const field = await screen.findByRole("searchbox", {
       name: "Search meetings",
     });
-    await userEvent.type(field, "sync 11");
+    fireEvent.keyDown(document.body, { code: "KeyF", metaKey: true });
+    expect(document.activeElement).toBe(field);
+    await userEvent.keyboard("sync 11");
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     await userEvent.clear(field);
     await userEvent.type(field, "nothing");

@@ -36,9 +36,11 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { Kbd } from "@/components/ui/kbd";
 import { SelectionBar } from "@/components/ui/selection-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { useFindShortcut } from "@/hooks/use-find-shortcut";
 import { isComposingKey } from "@/lib/composition";
 import { groupMeetingsByDay, searchMeetings } from "@/lib/meeting-days";
 import {
@@ -144,6 +146,8 @@ export function MeetingList({
     [days, shown],
   );
 
+  const searchRef = useRef<HTMLInputElement>(null);
+  useFindShortcut(searchRef);
   const bodyRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const body = bodyRef.current;
@@ -244,6 +248,7 @@ export function MeetingList({
               className="absolute top-2 left-2.5 size-4 text-muted-foreground"
             />
             <Input
+              ref={searchRef}
               type="search"
               aria-label="Search meetings"
               placeholder="Search by title, file, or date"
@@ -257,6 +262,11 @@ export function MeetingList({
                 onQueryChange("");
               }}
             />
+            {query === "" ? (
+              <Kbd className="pointer-events-none absolute top-1.5 right-2">
+                ⌘F
+              </Kbd>
+            ) : null}
           </div>
         ) : undefined
       }

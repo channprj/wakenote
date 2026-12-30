@@ -3,6 +3,7 @@
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -147,18 +148,21 @@ async function renderPanel(
     onOpenIntegrationSettings: vi.fn(),
     ...overrides,
   };
-  const view = render(
+  const panel = (more: { listRequest?: number } = {}) => (
     <>
-      <ReportHistoryPanel {...props} />
+      <ReportHistoryPanel {...props} {...more} />
       <Toaster />
-    </>,
+    </>
   );
+  const view = render(panel());
   await waitFor(() =>
     expect(
       screen.queryByRole("status", { name: "Loading reports" }),
     ).toBeNull(),
   );
-  return { ...view, ...props };
+  const requestList = (listRequest: number) =>
+    view.rerender(panel({ listRequest }));
+  return { ...view, ...props, requestList };
 }
 
 const row = (title: string | RegExp) =>
@@ -508,6 +512,23 @@ describe("hiding reports", () => {
     expect(screen.queryByText("3 selected")).toBeNull();
   });
 
+  it("offers the hidden reports when there are no others", async () => {
+    reports = [report("a", "# Standup notes"), report("b", "# Roadmap")];
+    await client.setListVisibility({
+      targets: ["a", "b"].map((id) => ({ kind: "legacy_report", id })),
+      hidden: true,
+    });
+    for (const item of reports) item.legacy = true;
+    await renderPanel();
+
+    expect(screen.getByText("Every report is hidden")).toBeTruthy();
+    expect(screen.queryByText(/^Turn a day of transcripts/)).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Show 2 hidden" }),
+    );
+    expect(await screen.findByRole("button", { name: "Roadmap" })).toBeTruthy();
+  });
+
   it("keeps the selection and says why when hiding fails", async () => {
     reports = [report("a", "# Standup notes")];
     client.setListVisibility.mockRejectedValue(new Error("read-only disk"));
@@ -740,6 +761,150 @@ describe("reading a report", () => {
 
     expect(await screen.findByText("Every report is hidden")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+  });
+});
+
+describe("finding text", () => {
+  const pressFind = () =>
+    fireEvent.keyDown(document.body, { code: "KeyF", metaKey: true });
+  const openReport = async (content: string) => {
+    reports = [report("a", `# Standup notes\n\n${content}`)];
+    const view = await renderPanel();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Standup notes" }),
+    );
+    await screen.findByRole("button", { name: "Copy report Markdown" });
+    return view;
+  };
+  const field = () => screen.getByRole("textbox", { name: "Find in report" });
+  const scrollTo = vi.fn();
+  beforeEach(() => {
+    scrollTo.mockReset();
+    Element.prototype.scrollTo = scrollTo;
+    // jsdom has no layout, so every match is far below the page.
+    Range.prototype.getBoundingClientRect = () => ({ top: 2_000 }) as DOMRect;
+  });
+
+  it("goes to the search field of the list", async () => {
+    reports = [report("a", "# Standup notes")];
+    await renderPanel();
+    expect(screen.getByText("⌘F")).toBeTruthy();
+    pressFind();
+    expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+    await userEvent.keyboard("standup");
+    expect(screen.queryByText("⌘F")).toBeNull();
+    // Escape belongs to the input method until its word is done.
+    const search = screen.getByRole<HTMLInputElement>("searchbox");
+    fireEvent.keyDown(search, { key: "Escape", isComposing: true });
+    expect(search.value).toBe("standup");
+    await userEvent.keyboard("{Escape}");
+    expect(search.value).toBe("");
+  });
+
+  it("marks every match in a report without touching its text", async () => {
+    const highlights = new Map<string, Set<Range>>();
+    vi.stubGlobal("CSS", { highlights });
+    vi.stubGlobal(
+      "Highlight",
+      class extends Set<Range> {
+        constructor(...ranges: Range[]) {
+          super(ranges);
+        }
+      },
+    );
+    const marked = (name: string) =>
+      [...(highlights.get(name) ?? [])].map(String);
+    const view = await openReport(
+      "We **ship Fri**day.\n\n- Ship\n  Friday, maybe\n- We ship\n- Friday",
+    );
+    const before = screen.getByRole("article").innerHTML;
+
+    pressFind();
+    await userEvent.type(field(), "ship friday");
+    await waitFor(() => expect(screen.getByText("1 of 2")).toBeTruthy());
+    // Across bold text and a line break, but not from one item to the next.
+    expect(marked("report-match")).toEqual(["ship Friday", "Ship\nFriday"]);
+    expect(marked("report-match-current")).toEqual(["ship Friday"]);
+
+    scrollTo.mockClear();
+    await userEvent.keyboard("{Enter}");
+    expect(marked("report-match-current")).toEqual(["Ship\nFriday"]);
+    expect(scrollTo).toHaveBeenCalledOnce();
+    fireEvent.keyDown(window, { code: "KeyG", metaKey: true, shiftKey: true });
+    expect(screen.getByText("1 of 2")).toBeTruthy();
+    expect(screen.getByRole("article").innerHTML).toBe(before);
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("search")).toBeNull();
+    expect(highlights.size).toBe(0);
+    expect(screen.getByRole("article")).toBeTruthy();
+
+    // The menu offers it too, and leaving takes the marks along.
+    await openMenu();
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: /^Find in report/ }),
+    );
+    expect(document.activeElement).toBe(field());
+    await waitFor(() => expect(highlights.size).toBe(2));
+    view.unmount();
+    expect(highlights.size).toBe(0);
+  });
+
+  it("selects the match it moved to where text cannot be highlighted", async () => {
+    await openReport("Ship on Friday. Ship again.");
+    pressFind();
+    await userEvent.type(field(), "ship");
+    await waitFor(() => expect(screen.getByText("1 of 2")).toBeTruthy());
+    // A selection in the text would end the typing.
+    expect(String(getSelection())).toBe("");
+    await userEvent.keyboard("{Enter}");
+    expect(String(getSelection())).toBe("Ship");
+    expect(getSelection()?.anchorOffset).toBe("Ship on Friday. ".length);
+  });
+});
+
+describe("asked for the list", () => {
+  it("closes the open report and keeps the list as it was", async () => {
+    reports = [report("a", "# Standup notes"), report("b", "# Roadmap")];
+    const { requestList } = await renderPanel();
+    await screen.findByRole("button", { name: "Standup notes" });
+    await userEvent.type(screen.getByRole("searchbox"), "standup");
+    document.querySelector('[data-slot="page-body"]')!.scrollTop = 120;
+    await userEvent.click(
+      screen.getByRole("button", { name: "Standup notes" }),
+    );
+    expect(screen.getByRole("article")).toBeTruthy();
+
+    requestList(1);
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe(
+      "standup",
+    );
+    expect(document.querySelector('[data-slot="page-body"]')!.scrollTop).toBe(
+      120,
+    );
+  });
+
+  it("closes the form for a new report, unless it is starting one", async () => {
+    const { requestList } = await renderPanel();
+    const openForm = async () => {
+      await userEvent.click(screen.getByRole("button", { name: "New report" }));
+      return screen.findByRole("button", { name: "Write summary" });
+    };
+    await openForm();
+    requestList(1);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    let fail: (cause: Error) => void = () => {};
+    client.startLlmReport.mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    await userEvent.click(await openForm());
+    requestList(2);
+    await act(async () => fail(new Error("no connection")));
+    expect(screen.getByRole("dialog").textContent).toContain("no connection");
   });
 });
 

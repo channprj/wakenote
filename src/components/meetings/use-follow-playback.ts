@@ -9,6 +9,21 @@ const SCROLL_KEYS = new Set([
   "End",
 ]);
 
+/** Brings text to the upper part of the page, where people read. */
+export function scrollToRead(scroller: HTMLElement, target: Element | Range) {
+  const top =
+    target.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  const height = scroller.clientHeight;
+  if (top >= 24 && top <= height * 0.6) return;
+  const reducedMotion = window.matchMedia?.(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  scroller.scrollTo?.({
+    top: scroller.scrollTop + top - height * 0.25,
+    behavior: reducedMotion ? "auto" : "smooth",
+  });
+}
+
 /**
  * Keeps the line being played in view until the user scrolls. Scrolling is
  * read from the wheel, keys, and scroll bar, because a scroll event looks the
@@ -30,19 +45,7 @@ export function useFollowPlayback({
       const scroller = body.current;
       const target = scroller?.querySelector(selector);
       if (!scroller || !target) return;
-      const top =
-        target.getBoundingClientRect().top -
-        scroller.getBoundingClientRect().top;
-      const height = scroller.clientHeight;
-      // Text that is already in the upper part is where people read.
-      if (top >= 24 && top <= height * 0.6) return;
-      const reducedMotion = window.matchMedia?.(
-        "(prefers-reduced-motion: reduce)",
-      ).matches;
-      scroller.scrollTo?.({
-        top: scroller.scrollTop + top - height * 0.25,
-        behavior: reducedMotion ? "auto" : "smooth",
-      });
+      scrollToRead(scroller, target);
     },
     [body],
   );

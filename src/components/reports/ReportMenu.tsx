@@ -5,12 +5,14 @@ import {
   EyeIcon,
   EyeOffIcon,
   RotateCcwIcon,
+  SearchIcon,
 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
@@ -29,6 +31,7 @@ export function ReportMenu({
   hidden,
   blockers,
   actions,
+  find,
 }: {
   /** Names the report when several menus are on screen. */
   label?: string;
@@ -37,6 +40,8 @@ export function ReportMenu({
   hidden: boolean;
   blockers: RunBlockers;
   actions: ReportActions;
+  /** Finds text in the report that is open. */
+  find?: { show: () => void; isOpen: () => boolean };
 }) {
   const { report, run, sourceRun } = entry;
   const period = parseReportPeriod(report?.date_range ?? run?.date_range);
@@ -50,7 +55,21 @@ export function ReportMenu({
           <EllipsisIcon />
         </IconButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
+      <DropdownMenuContent
+        align="end"
+        className="w-64"
+        onCloseAutoFocus={(event) => {
+          // Find takes the focus instead of the menu button.
+          if (find?.isOpen()) event.preventDefault();
+        }}
+      >
+        {find ? (
+          <DropdownMenuItem onSelect={find.show}>
+            <SearchIcon />
+            Find in report
+            <DropdownMenuShortcut>⌘F</DropdownMenuShortcut>
+          </DropdownMenuItem>
+        ) : null}
         {report ? (
           <DropdownMenuItem onSelect={() => void actions.download(report)}>
             <DownloadIcon />

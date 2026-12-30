@@ -20,9 +20,12 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { Kbd } from "@/components/ui/kbd";
 import { SelectionBar } from "@/components/ui/selection-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useFindShortcut } from "@/hooks/use-find-shortcut";
+import { isComposingKey } from "@/lib/composition";
 import { dayLabel } from "@/lib/day-label";
 import {
   filterReportEntries,
@@ -132,6 +135,8 @@ export function ReportHistoryView({
   onNewReport: () => void;
 }) {
   const listId = useId();
+  const searchRef = useRef<HTMLInputElement>(null);
+  useFindShortcut(searchRef);
   const { mode, kind, query, selectedKeys } = state;
   const hidden = mode === "hidden";
   const entries = hidden ? hiddenEntries : visibleEntries;
@@ -257,6 +262,7 @@ export function ReportHistoryView({
                   className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
                 />
                 <Input
+                  ref={searchRef}
                   type="search"
                   aria-label="Find reports"
                   placeholder="Find reports"
@@ -264,7 +270,18 @@ export function ReportHistoryView({
                   className="pl-8"
                   value={query}
                   onChange={(event) => patch({ query: event.target.value })}
+                  onKeyDown={(event) => {
+                    if (isComposingKey(event.nativeEvent)) return;
+                    if (event.key !== "Escape" || !query) return;
+                    event.preventDefault();
+                    patch({ query: "" });
+                  }}
                 />
+                {query === "" ? (
+                  <Kbd className="pointer-events-none absolute top-1.5 right-2">
+                    ⌘F
+                  </Kbd>
+                ) : null}
               </div>
             </div>
           </div>
@@ -338,8 +355,10 @@ export function ReportHistoryView({
           error && empty ? null : (
             <EmptyList
               state={state}
+              hiddenCount={hiddenEntries.length}
               onShowAll={() => patch({ query: "", kind: "all" })}
-              onNewReport={empty ? onNewReport : null}
+              onShowHidden={() => patch({ mode: "hidden" })}
+              onNewReport={onNewReport}
             />
           )
         ) : (
@@ -418,12 +437,16 @@ function ReportGroup({
 
 function EmptyList({
   state: { mode, kind, query },
+  hiddenCount,
   onShowAll,
+  onShowHidden,
   onNewReport,
 }: {
   state: ReportListState;
+  hiddenCount: number;
   onShowAll: () => void;
-  onNewReport: (() => void) | null;
+  onShowHidden: () => void;
+  onNewReport: () => void;
 }) {
   if (query.trim() || kind !== "all") {
     const kindName = kind === "summary" ? "summaries" : "detailed reports";
@@ -457,18 +480,34 @@ function EmptyList({
       />
     );
   }
+  if (hiddenCount > 0) {
+    return (
+      <EmptyState
+        icon={EyeOffIcon}
+        title="Every report is hidden"
+        action={
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onShowHidden}
+          >
+            Show {hiddenCount} hidden
+          </Button>
+        }
+      />
+    );
+  }
   return (
     <EmptyState
       icon={FileTextIcon}
-      title={onNewReport ? "No reports yet" : "Every report is hidden"}
+      title="No reports yet"
       description="Turn a day of transcripts into a short summary or a detailed report."
       action={
-        onNewReport ? (
-          <Button type="button" size="sm" onClick={onNewReport}>
-            <PlusIcon data-icon="inline-start" />
-            New report
-          </Button>
-        ) : undefined
+        <Button type="button" size="sm" onClick={onNewReport}>
+          <PlusIcon data-icon="inline-start" />
+          New report
+        </Button>
       }
     />
   );
