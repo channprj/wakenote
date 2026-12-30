@@ -5,7 +5,7 @@ import { errorMessage } from "@/hooks/use-app-snapshot";
 import { useLlmReportRuns } from "@/hooks/use-llm-report-runs";
 import { isActiveLlmReportRun } from "@/lib/llm-report-runs";
 import { meetingDetail, startLlmReport } from "@/lib/tauri-client";
-import type { LlmReportKind } from "@/lib/types";
+import type { LlmReportKind, LlmReportRunSnapshot } from "@/lib/types";
 import { meetingReportEntries } from "./meeting-report";
 
 /** What the app has to provide for reports on meetings. */
@@ -23,8 +23,11 @@ export interface MeetingReportState {
   running: boolean;
 }
 
-/** The last run of each meeting, kept while the app is open. */
-export const meetingReportRuns = new Map<string, string>();
+/**
+ * The last run of each meeting as it was last seen, kept while the app is open.
+ * The page shows it at once, before the list of runs is loaded.
+ */
+export const meetingReportRuns = new Map<string, LlmReportRunSnapshot>();
 
 /** Starts reports on meetings and says how each one is doing. */
 export function useMeetingReports(access: MeetingReportAccess | undefined) {
@@ -70,7 +73,7 @@ export function useMeetingReports(access: MeetingReportAccess | undefined) {
         if (transcripts.length === 0) return;
         const meeting = { id, title: detail.record.title };
         const run = await startLlmReport({ kind, transcripts, meeting });
-        meetingReportRuns.set(id, run.run_id);
+        meetingReportRuns.set(id, run);
         runsChanged();
       } catch (cause) {
         setFailure({ id, message: errorMessage(cause) });
@@ -83,7 +86,9 @@ export function useMeetingReports(access: MeetingReportAccess | undefined) {
 
   const reportState = (id: string): MeetingReportState => {
     if (!access) return { notices: [], running: false };
-    const run = runs.find((one) => one.run_id === meetingReportRuns.get(id));
+    const known = meetingReportRuns.get(id);
+    const run = runs.find((one) => one.run_id === known?.run_id) ?? known;
+    if (run) meetingReportRuns.set(id, run);
     const notices: TranscriptNotice[] = [];
     if (refused?.id === id) {
       const setup = access.blockers[refused.kind];

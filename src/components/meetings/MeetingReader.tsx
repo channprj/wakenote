@@ -481,15 +481,16 @@ function useSteadyScroll(
   body: React.RefObject<HTMLElement | null>,
   head: React.RefObject<HTMLElement | null>,
 ) {
-  const height = useRef<number | null>(null);
+  const last = useRef<{ head: number; above: number } | null>(null);
   useLayoutEffect(() => {
-    const next =
-      (body.current?.offsetTop ?? 0) + (head.current?.offsetHeight ?? 0);
-    const last = height.current;
-    height.current = next;
-    if (last !== null && body.current && body.current.scrollTop > last) {
-      body.current.scrollTop += next - last;
+    const page = body.current;
+    if (!page) return;
+    const height = head.current?.offsetHeight ?? 0;
+    const next = { head: height, above: page.offsetTop + height };
+    if (last.current && page.scrollTop > last.current.head) {
+      page.scrollTop += next.above - last.current.above;
     }
+    last.current = next;
   });
 }
 

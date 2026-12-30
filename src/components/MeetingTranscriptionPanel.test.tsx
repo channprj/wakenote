@@ -1842,7 +1842,7 @@ describe("reports on meetings", () => {
       ]),
     ).toEqual([
       ["Design sync", "We ship on Monday."],
-      ["Design sync", "Agreed."],
+      [null, "Agreed."],
     ]);
     expect(screen.getByText("Summary in progress")).toBeTruthy();
     // A second press while it runs starts nothing, and keeps the focus.
@@ -1940,11 +1940,11 @@ describe("reports on meetings", () => {
     renderPanel({ reports });
     await openSync();
     await userEvent.click(button("Summarize"));
+    publishRun(report({ revision: 5, status: "completed" }));
     cleanup();
-    backend.listLlmReportRuns.mockResolvedValue([
-      report({ revision: 5, status: "completed" }),
-    ]);
+    backend.listLlmReportRuns.mockReturnValue(new Promise(() => {}));
     renderPanel({ reports });
+    // Before the runs are listed: arriving later, it would push the text down.
     expect(await screen.findByText("Summary is ready")).toBeTruthy();
   });
 });

@@ -17,24 +17,29 @@ export function meetingReportEntries(
     text,
     // Only system audio is named by its label in the prompt.
     source: "system",
-    source_label: title,
+    source_label: null,
   });
+  const named = ([first, ...rest]: RecentTranscript[]) => [
+    // The prompt repeats the label with every entry that has it.
+    { ...first, source_label: title },
+    ...rest,
+  ];
 
   const blocks = meetingTranscriptBlocks(detail);
   if (blocks.length === 0) return [];
   if (blocks[0].lines[0].startMs === null) {
-    return [entry(detail.transcript.trim(), 0)];
+    return named([entry(detail.transcript.trim(), 0)]);
   }
-  let part = 0;
-  return blocks.map(({ speaker, startsPart, lines }) => {
-    if (startsPart) part += 1;
-    const text = lines.map((line) => line.text).join(" ");
-    return entry(
-      // Speaker letters start over in each part.
-      speaker ? `Part ${part} · ${speakerName(speaker)}: ${text}` : text,
-      lines[0].startMs ?? 0,
-    );
-  });
+  return named(
+    blocks.map(({ speaker, part, lines }) => {
+      const text = lines.map((line) => line.text).join(" ");
+      return entry(
+        // Speaker letters start over in each part.
+        speaker ? `Part ${part} · ${speakerName(speaker)}: ${text}` : text,
+        lines[0].startMs ?? 0,
+      );
+    }),
+  );
 }
 
 /**

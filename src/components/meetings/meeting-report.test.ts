@@ -19,15 +19,16 @@ describe("meetingReportEntries", () => {
     );
     expect(entries).toEqual(
       [
-        ["2026-08-12T10:00:00+09:00", "Hello."],
-        ["2026-08-12T10:01:00+09:00", "Second minute."],
-      ].map(([recorded_at, text]) => ({
+        ["2026-08-12T10:00:00+09:00", "Hello.", "Design sync"],
+        // Repeated with every passage, it would double a long meeting.
+        ["2026-08-12T10:01:00+09:00", "Second minute.", null],
+      ].map(([recorded_at, text, source_label]) => ({
         transcript_path: "",
         audio_path: null,
         recorded_at,
         text,
         source: "system",
-        source_label: "Design sync",
+        source_label,
       })),
     );
   });
@@ -59,19 +60,20 @@ describe("meetingReportEntries", () => {
       end_ms: start_ms + 1_000,
       text: `At ${start_ms}.`,
     });
-    const detail = meetingDetailOf(summary, ["one", "two"], {
+    const detail = meetingDetailOf(summary, ["one", "", "two"], {
       speaker_turns: [
         turn(0, "A", 0),
         turn(0, "A", 2_000),
         turn(0, "speaker_1", 4_000),
-        turn(1, "A", 60_000),
+        turn(2, "A", 60_000),
       ],
     });
     detail.transcript = "At 0.\nAt 2000.\nAt 4000.\nAt 60000.";
     expect(meetingReportEntries(detail).map((entry) => entry.text)).toEqual([
       "Part 1 · Speaker A: At 0. At 2000.",
       "Part 1 · Speaker 1: At 4000.",
-      "Part 2 · Speaker A: At 60000.",
+      // Nothing was said in part 2, and the saved transcript counts it too.
+      "Part 3 · Speaker A: At 60000.",
     ]);
   });
 
