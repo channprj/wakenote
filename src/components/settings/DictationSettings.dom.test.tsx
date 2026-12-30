@@ -75,7 +75,7 @@ describe("Dictation settings", () => {
       "Copy result to clipboard",
       "Remove trailing space",
       "Translate dictation",
-      "Enhanced Prompt mode",
+      "Use the Enhanced Prompt shortcut",
     ]) {
       expect(
         screen.getByRole("switch", { name }).hasAttribute("disabled"),
@@ -718,7 +718,7 @@ describe("Dictation settings", () => {
     await waitFor(() => expect(document.activeElement).toBe(open));
 
     await userEvent.click(
-      screen.getByRole("switch", { name: "Enhanced Prompt mode" }),
+      screen.getByRole("switch", { name: "Use the Enhanced Prompt shortcut" }),
     );
     expect(actions.onPatch).toHaveBeenCalledWith({
       enhance_prompt_enabled: true,

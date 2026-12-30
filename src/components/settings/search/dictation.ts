@@ -56,7 +56,7 @@ export const dictationEntries: readonly SettingEntry[] = [
       "target 번역 언어 type in another english korean japanese chinese 한국어 영어 일본어",
   },
   {
-    label: "Enhanced Prompt mode",
+    label: "Use the Enhanced Prompt shortcut",
     keywords: "ai coding 프롬프트",
   },
   {

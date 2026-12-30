@@ -339,7 +339,7 @@ function EnhancedPrompt({
       description="Hold a separate shortcut and describe a task. A prompt for an AI assistant is typed."
     >
       <SettingSwitch
-        label="Enhanced Prompt mode"
+        label="Use the Enhanced Prompt shortcut"
         checked={settings.enhance_prompt_enabled}
         disabled={disabled}
         onCheckedChange={(enhance_prompt_enabled) =>
