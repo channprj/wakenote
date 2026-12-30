@@ -9097,8 +9097,9 @@ fn apply_dock_icon_visibility(app: &AppHandle, show_dock_icon: bool) -> tauri::R
         } else {
             tauri::ActivationPolicy::Accessory
         };
+        // The policy hides the Dock icon by itself. `set_dock_visibility` also
+        // makes every window ignore Hide (Command-H), and never undoes it.
         app.set_activation_policy(mode)?;
-        app.set_dock_visibility(show_dock_icon)?;
     }
 
     #[cfg(not(target_os = "macos"))]

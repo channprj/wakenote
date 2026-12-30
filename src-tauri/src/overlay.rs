@@ -168,6 +168,8 @@ pub fn create_overlay_window(app: &AppHandle) -> tauri::Result<()> {
         })
         .build()?;
 
+    // Dictation and captions keep working while the app is hidden.
+    panel.as_panel().setCanHide(false);
     panel.hide();
 
     Ok(())
