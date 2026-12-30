@@ -54,6 +54,7 @@ export function MeetingTranscriptionPanel({
   transcriptionLanguageHints,
   onMeetingModelChange,
   onOpenModelSettings,
+  listRequest,
 }: {
   onPermissionRequired: (feature: PermissionFeature) => Promise<boolean>;
   models: ModelDescriptor[];
@@ -62,6 +63,8 @@ export function MeetingTranscriptionPanel({
   transcriptionLanguageHints?: TranscriptionLanguage[];
   onMeetingModelChange: (modelId: string) => void;
   onOpenModelSettings: () => void;
+  /** Each new value closes the open meeting and shows the list. */
+  listRequest?: number;
 }) {
   const library = useMeetings();
   const { meetings, detail, open, close, refresh, reload, setStatus } = library;
@@ -113,6 +116,14 @@ export function MeetingTranscriptionPanel({
       .map(({ id }) => id);
     return ids.length === selection.size ? selection : new Set(ids);
   }, [displayed, selection]);
+
+  const answeredRequest = useRef(listRequest);
+  useEffect(() => {
+    if (answeredRequest.current === listRequest) return;
+    answeredRequest.current = listRequest;
+    close();
+    setDialogOpen(false);
+  }, [close, listRequest]);
 
   const defaultModelId = resolveMeetingModelId(
     meetingModelId,
@@ -208,6 +219,7 @@ export function MeetingTranscriptionPanel({
         ? reason
         : `Could not start ${failed.length} of ${target.ids.length} meetings. ${reason}`,
     );
+    setDialogOpen(true);
     return false;
   };
 

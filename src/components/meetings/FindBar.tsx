@@ -9,8 +9,9 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { isComposingKey } from "@/lib/composition";
 
-/** Find in transcript. Enter and Shift+Enter move between the matches. */
+/** Finds text in the open page. Enter and Shift+Enter move between the matches. */
 export function FindBar({
+  label,
   inputRef,
   query,
   total,
@@ -19,6 +20,7 @@ export function FindBar({
   onMove,
   onClose,
 }: {
+  label: string;
   inputRef: RefObject<HTMLInputElement | null>;
   query: string;
   total: number;
@@ -38,8 +40,8 @@ export function FindBar({
         <Input
           ref={inputRef}
           autoFocus
-          aria-label="Find in transcript"
-          placeholder="Find in transcript"
+          aria-label={label}
+          placeholder={label}
           value={query}
           className="pr-16 pl-8"
           onChange={(event) => onQueryChange(event.target.value)}

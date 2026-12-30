@@ -230,7 +230,41 @@ describe("MeetingReader find", () => {
   });
 });
 
+describe("MeetingReader leaving", () => {
+  it("returns to the list with Escape after find, a menu, and a word in progress", async () => {
+    const reader = props();
+    render(<MeetingReader {...reader} />);
+    fireEvent.keyDown(window, { code: "KeyF", metaKey: true });
+    // Find closes first, also when the focus has left its field.
+    document.querySelector<HTMLElement>("[data-start]")!.focus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("search")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    fireEvent.keyDown(document.body, { key: "Escape", isComposing: true });
+    expect(reader.onBack).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(reader.onBack).toHaveBeenCalledOnce();
+  });
+});
+
 describe("MeetingReader states", () => {
+  it("shows the whole title above the facts, with one heading", () => {
+    const title = "Quarterly planning with design, research, and engineering";
+    render(<MeetingReader {...props({ title })} />);
+    const body = document.querySelector<HTMLElement>("[data-slot=page-body]")!;
+    const shown = within(body).getByText(title);
+    const facts = within(body).getByText(/· Whisper Medium$/);
+    expect(
+      shown.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getAllByRole("heading", { name: title })).toHaveLength(1);
+  });
+
   it("shows readable facts about a finished meeting", () => {
     render(
       <MeetingReader {...props({ language: "ko", duration_ms: 4_080_000 })} />,

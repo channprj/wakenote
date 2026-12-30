@@ -63,6 +63,7 @@ export function ReportHistoryPanel({
   onOpenSourceDay,
   initialRunId,
   initiallyComposing,
+  listRequest,
 }: {
   routes: Record<LlmReportKind, TextRoute>;
   maxIterations: number;
@@ -72,6 +73,8 @@ export function ReportHistoryPanel({
   /** A run to open with: its report once it is written. */
   initialRunId?: string;
   initiallyComposing?: boolean;
+  /** Each new value closes the open report and shows the list. */
+  listRequest?: number;
 }) {
   const {
     runs,
@@ -189,6 +192,15 @@ export function ReportHistoryPanel({
   useEffect(() => {
     if (initiallyComposing) showComposer();
   }, [initiallyComposing, showComposer]);
+
+  const answeredRequest = useRef(listRequest);
+  const { setOpen: setComposerOpen, submitting } = composer;
+  useEffect(() => {
+    if (answeredRequest.current === listRequest) return;
+    answeredRequest.current = listRequest;
+    back();
+    if (!submitting) setComposerOpen(false);
+  }, [back, listRequest, setComposerOpen, submitting]);
 
   const { setTargetsHidden } = visibility;
   const openIntegrationsRef = useRef(onOpenIntegrationSettings);

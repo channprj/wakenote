@@ -20,6 +20,8 @@ import {
   Sidebar,
   useNavHighlight,
 } from "@/components/shell/Sidebar";
+import { Kbd } from "@/components/ui/kbd";
+import { useFindShortcut } from "@/hooks/use-find-shortcut";
 import { commandFilter, NAME_END } from "@/lib/command-filter";
 import { isComposingKey } from "@/lib/composition";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/navigation";
@@ -56,6 +58,7 @@ export function SettingsSidebar({
 }) {
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  useFindShortcut(inputRef);
   const searching = query.trim() !== "";
   const { listRef, pillRef } = useNavHighlight<HTMLDivElement>(
     `${section}:${searching}`,
@@ -113,6 +116,10 @@ export function SettingsSidebar({
             >
               <XIcon className="size-3.5" aria-hidden="true" />
             </button>
+          ) : query === "" ? (
+            <Kbd className="pointer-events-none absolute top-1.5 right-2">
+              ⌘F
+            </Kbd>
           ) : null}
         </div>
         {searching ? (

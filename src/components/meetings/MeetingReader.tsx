@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import {
   type ReactNode,
-  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -21,6 +20,7 @@ import {
   useState,
 } from "react";
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
+import { useEscape } from "@/components/reports/use-escape";
 import { Page } from "@/components/shell/Page";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -43,11 +43,7 @@ import {
   meetingPhaseLabel,
   meetingRunState,
 } from "@/lib/meeting-progress";
-import {
-  findInTranscript,
-  lineIndexAt,
-  meetingTranscriptBlocks,
-} from "@/lib/meeting-transcript";
+import { lineIndexAt, meetingTranscriptBlocks } from "@/lib/meeting-transcript";
 import {
   formatModelLabel,
   modelSupportsMultipleLanguageHints,
@@ -63,6 +59,7 @@ import type {
 import { FindBar } from "./FindBar";
 import { useNow } from "./MeetingRow";
 import { TranscriptDocument } from "./TranscriptDocument";
+import { useFind } from "./use-find";
 import { useFollowPlayback } from "./use-follow-playback";
 import type { LiveMeeting } from "./use-meetings";
 
@@ -125,11 +122,12 @@ export function MeetingReader({
     setPaused(false);
   };
 
-  const find = useFind(lines, (step) => {
+  const find = useFind(lines, () => {
     // Reading a match and following the playback cannot both hold the page.
-    if (step) setFollowing(false);
+    setFollowing(false);
     reveal("[data-current-match]");
   });
+  useEscape(true, find.open ? find.close : onBack);
 
   return (
     <Page
@@ -148,10 +146,17 @@ export function MeetingReader({
           Meetings
         </Button>
       }
-      title={<span title={record.title}>{record.title}</span>}
+      // The page opens with the whole title, so the bar names the meeting only
+      // once that has scrolled away.
+      title={
+        <span className="block truncate opacity-0 transition-opacity duration-180 group-data-[scrolled=true]/page:opacity-100">
+          {record.title}
+        </span>
+      }
       actions={
         find.open ? (
           <FindBar
+            label="Find in transcript"
             inputRef={find.inputRef}
             query={find.query}
             total={find.matches.length}
@@ -233,7 +238,14 @@ export function MeetingReader({
         </div>
       }
     >
-      <div ref={head} tabIndex={-1} className="pb-3 outline-none">
+      <div ref={head} tabIndex={-1} className="pt-4 pb-3 outline-none">
+        {/* Screen readers get the title from the heading in the bar. */}
+        <p
+          aria-hidden="true"
+          className="mb-1.5 max-w-[68ch] text-2xl font-semibold tracking-[-0.014em] text-balance prose-text"
+        >
+          {record.title}
+        </p>
         <p className="text-sm text-muted-foreground tabular-nums">
           {meetingFacts(record, models)}
         </p>
@@ -353,79 +365,6 @@ function useSteadyScroll(
       body.current.scrollTop += next - last;
     }
   });
-}
-
-/** Search state, its shortcuts, and which match the page is on. */
-function useFind(
-  lines: Parameters<typeof findInTranscript>[0],
-  onMoved: (byUser: boolean) => void,
-) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [position, setPosition] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const searched = useDeferredValue(open ? query : "");
-  const matches = useMemo(
-    () => findInTranscript(lines, searched),
-    [lines, searched],
-  );
-  // A running meeting adds text at the end, so the position stays valid.
-  const at = Math.min(position, Math.max(0, matches.length - 1));
-  const current = matches[at];
-  const moved = useRef(onMoved);
-  moved.current = onMoved;
-
-  const show = () => {
-    setOpen(true);
-    inputRef.current?.focus();
-    inputRef.current?.select();
-  };
-  const close = () => setOpen(false);
-  const move = (step: 1 | -1) => {
-    if (matches.length === 0) return;
-    const next = (at + step + matches.length) % matches.length;
-    setPosition(next);
-    // The only match stays current, but the page may have left it.
-    if (next === at) moved.current(true);
-  };
-
-  const key = current ? `${searched}:${current.line}:${current.start}` : "";
-  useEffect(() => {
-    if (key) moved.current(true);
-  }, [key]);
-
-  const latest = useRef({ open, enabled: lines.length > 0, show, move });
-  latest.current = { open, enabled: lines.length > 0, show, move };
-  useEffect(() => {
-    const handle = (event: KeyboardEvent) => {
-      const { open, enabled, show, move } = latest.current;
-      if (!event.metaKey || event.ctrlKey || event.altKey || !enabled) return;
-      // Physical keys: with a Korean layout `event.key` is a Hangul letter.
-      if (event.code === "KeyF" && !event.shiftKey) show();
-      else if (event.code === "KeyG" && open) move(event.shiftKey ? -1 : 1);
-      else return;
-      event.preventDefault();
-    };
-    window.addEventListener("keydown", handle);
-    return () => window.removeEventListener("keydown", handle);
-  }, []);
-
-  return {
-    open,
-    isOpen: () => latest.current.open,
-    query,
-    setQuery: (next: string) => {
-      setQuery(next);
-      setPosition(0);
-    },
-    matches,
-    position: at,
-    current,
-    inputRef,
-    show,
-    close,
-    move,
-  };
 }
 
 function RunProgress({

@@ -84,6 +84,18 @@ export const MeetingRow = memo(function MeetingRow({
       <div className="min-w-0 flex-1">
         <Title meeting={meeting} onOpen={actions.onOpen} />
         <p className="truncate text-xs text-muted-foreground tabular-nums">
+          {resumable ? (
+            <>
+              <span
+                className={cn(
+                  status === "failed" && "font-medium text-destructive",
+                )}
+              >
+                {meetingStatusLabel(status)}
+              </span>
+              {" · "}
+            </>
+          ) : null}
           {[
             meetingTime(meeting.created_at),
             formatDuration(meeting.duration_ms),
@@ -98,16 +110,11 @@ export const MeetingRow = memo(function MeetingRow({
         </p>
       </div>
       <div className="grid shrink-0 items-center justify-items-end *:col-start-1 *:row-start-1">
-        {status === "completed" ? null : (
-          <span
-            className={cn(
-              "text-xs text-muted-foreground transition-opacity group-hover/row:opacity-0 group-has-focus-visible/row:opacity-0 group-has-aria-expanded/row:opacity-0",
-              status === "failed" && "text-destructive",
-            )}
-          >
+        {status === "recorded" ? (
+          <span className="text-xs text-muted-foreground transition-opacity group-hover/row:opacity-0 group-has-focus-visible/row:opacity-0 group-has-aria-expanded/row:opacity-0">
             {meetingStatusLabel(status)}
           </span>
-        )}
+        ) : null}
         <div className="relative flex items-center gap-1 opacity-0 transition-opacity group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 group-has-aria-expanded/row:opacity-100">
           {resumable ? (
             <Button

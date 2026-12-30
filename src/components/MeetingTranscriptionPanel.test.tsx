@@ -139,10 +139,12 @@ const readyModels = mockModels().map((model) =>
     : model,
 );
 
-function renderPanel(
-  overrides: Partial<Parameters<typeof MeetingTranscriptionPanel>[0]> = {},
-) {
-  return render(
+type PanelProps = Parameters<typeof MeetingTranscriptionPanel>[0];
+const renderPanel = (overrides?: Partial<PanelProps>) =>
+  render(panel(overrides));
+
+function panel(overrides: Partial<PanelProps> = {}) {
+  return (
     <MeetingTranscriptionPanel
       onPermissionRequired={vi.fn().mockResolvedValue(true)}
       models={readyModels}
@@ -151,7 +153,7 @@ function renderPanel(
       onMeetingModelChange={vi.fn()}
       onOpenModelSettings={vi.fn()}
       {...overrides}
-    />,
+    />
   );
 }
 
@@ -331,6 +333,114 @@ describe("the meeting list", () => {
     expect(screen.queryByText(/whisper-medium/)).toBeNull();
   });
 
+  it("keeps what went wrong beside the title, away from the row's actions", async () => {
+    backend.listMeetings.mockResolvedValue([
+      meetingSummary({ id: "a", title: "Broken", status: "failed" }),
+      meetingSummary({ id: "b", title: "Stopped", status: "canceled" }),
+    ]);
+    renderPanel();
+    const facts = async (title: string) =>
+      (await screen.findByRole("button", { name: title })).nextElementSibling
+        ?.textContent;
+    expect(await facts("Broken")).toMatch(/^Failed · /);
+    expect(await facts("Stopped")).toMatch(/^Canceled · /);
+    expect(screen.getAllByText("Failed")).toHaveLength(1);
+    expect(screen.getAllByText("Canceled")).toHaveLength(1);
+  });
+
+  it("offers the hidden meetings when there are no others", async () => {
+    backend.listMeetings.mockResolvedValue([
+      meetingSummary({ id: "a", title: "First" }),
+      meetingSummary({ id: "b", title: "Second" }),
+    ]);
+    backend.loadListVisibility.mockResolvedValue({
+      ...nothingHidden,
+      meetings: ["a", "b"],
+    });
+    renderPanel();
+    expect(await screen.findByText("Every meeting is hidden")).toBeTruthy();
+    expect(screen.queryByText(/^Record the microphone/)).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Show 2 hidden" }),
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("returns to its list on request and keeps the rest", async () => {
+    const meetings = Array.from({ length: 12 }, (_, index) =>
+      meetingSummary({
+        id: `${index}`,
+        title: `Sync ${index}`,
+        status: "completed",
+      }),
+    );
+    backend.listMeetings.mockResolvedValue(meetings);
+    backend.meetingDetail.mockResolvedValue(
+      meetingDetailOf(meetings[11], ["Text."]),
+    );
+    let finishImport: (value: null) => void = () => {};
+    backend.importMeetingRecording.mockReturnValue(
+      new Promise((resolve) => {
+        finishImport = resolve;
+      }),
+    );
+    const view = renderPanel({ listRequest: 1 });
+    await userEvent.type(
+      await screen.findByRole("searchbox", { name: "Search meetings" }),
+      "sync 11",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Import audio" }));
+    const body = () =>
+      document.querySelector<HTMLElement>("[data-slot=page-body]")!;
+    body().scrollTop = 120;
+    await userEvent.click(screen.getByRole("button", { name: "Sync 11" }));
+    await screen.findByText("Text.");
+
+    view.rerender(panel({ listRequest: 1 }));
+    expect(screen.getByText("Text.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+    await userEvent.keyboard("{Escape}");
+
+    view.rerender(panel({ listRequest: 2 }));
+    expect(screen.queryByText("Text.")).toBeNull();
+    const field = screen.getByRole<HTMLInputElement>("searchbox");
+    expect(field.value).toBe("sync 11");
+    expect(body().scrollTop).toBe(120);
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: /Import audio/ })
+        .disabled,
+    ).toBe(true);
+    await act(async () => finishImport(null));
+  });
+
+  it("closes the transcription dialog with the meeting, but not its failure", async () => {
+    const meeting = meetingSummary({ id: "a", title: "First" });
+    backend.listMeetings.mockResolvedValue([meeting]);
+    backend.meetingDetail.mockResolvedValue(meetingDetailOf(meeting));
+    const view = renderPanel();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Transcribe First" }),
+    );
+    let fail: (cause: Error) => void = () => {};
+    backend.startMeetingTranscription.mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Start transcription",
+      }),
+    );
+    view.rerender(panel({ listRequest: 1 }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await act(async () => fail(new Error("no space left")));
+    expect((await screen.findByRole("dialog")).textContent).toContain(
+      "no space left",
+    );
+  });
+
   it("keeps the full title available when a long one is cut", async () => {
     const title =
       "아주 긴 회의 제목이 목록 너비를 넘어가더라도 전체를 볼 수 있어야 합니다";
@@ -404,7 +514,9 @@ describe("the meeting list", () => {
     const field = await screen.findByRole("searchbox", {
       name: "Search meetings",
     });
-    await userEvent.type(field, "sync 11");
+    fireEvent.keyDown(document.body, { code: "KeyF", metaKey: true });
+    expect(document.activeElement).toBe(field);
+    await userEvent.keyboard("sync 11");
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     await userEvent.clear(field);
     await userEvent.type(field, "nothing");

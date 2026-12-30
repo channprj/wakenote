@@ -3,7 +3,14 @@ import {
   CircleAlertIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { FindBar } from "@/components/meetings/FindBar";
 import { Page } from "@/components/shell/Page";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -26,6 +33,7 @@ import type { ReportActions, RunBlockers } from "./actions";
 import { ReportMenu } from "./ReportMenu";
 import { RunDetails } from "./RunDetails";
 import { useEscape } from "./use-escape";
+import { REPORT_MATCHES, useReportFind } from "./use-report-find";
 
 export type SavedReportEntry = Extract<ReportListEntry, { run: null }>;
 
@@ -45,6 +53,9 @@ export function ReportReader({
 }) {
   const { report, sourceRun } = entry;
   const { content, error, reload } = useReportContent(report.report_id);
+  const body = useRef<HTMLDivElement>(null);
+  const text = useRef<HTMLDivElement>(null);
+  const find = useReportFind(text, body, content);
   const today = localDay(new Date());
   const description = describeReport(
     entry.kind,
@@ -56,6 +67,8 @@ export function ReportReader({
   return (
     <ReaderPage
       onBack={onBack}
+      onEscape={find.open ? find.close : onBack}
+      bodyRef={body}
       // The report opens with its own heading, so the bar names it only once
       // that heading has scrolled away.
       title={
@@ -64,22 +77,36 @@ export function ReportReader({
         </span>
       }
       actions={
-        <>
-          {content === null ? null : (
-            <CopyButton
-              size="default"
-              text={content}
-              aria-label="Copy report Markdown"
-            />
-          )}
-          <ReportMenu
-            size="icon"
-            entry={entry}
-            hidden={hidden}
-            blockers={blockers}
-            actions={actions}
+        find.open ? (
+          <FindBar
+            label="Find in report"
+            inputRef={find.inputRef}
+            query={find.query}
+            total={find.matches.length}
+            position={find.position}
+            onQueryChange={find.setQuery}
+            onMove={find.move}
+            onClose={find.close}
           />
-        </>
+        ) : (
+          <>
+            {content === null ? null : (
+              <CopyButton
+                size="default"
+                text={content}
+                aria-label="Copy report Markdown"
+              />
+            )}
+            <ReportMenu
+              size="icon"
+              entry={entry}
+              hidden={hidden}
+              blockers={blockers}
+              actions={actions}
+              find={content ? find : undefined}
+            />
+          </>
+        )
       }
     >
       <p className="mb-5 text-sm text-muted-foreground tabular-nums">
@@ -126,7 +153,11 @@ export function ReportReader({
       ) : content === null ? (
         <ReportSkeleton />
       ) : (
-        <MarkdownDocument content={content} />
+        <MarkdownDocument
+          ref={text}
+          className={REPORT_MATCHES}
+          content={content}
+        />
       )}
 
       {content === null ? null : (
@@ -145,22 +176,27 @@ export function ReportReader({
 /** Page of one report. Focus starts on the text, so the keyboard scrolls it. */
 export function ReaderPage({
   onBack,
+  onEscape = onBack,
+  bodyRef,
   title,
   actions,
   children,
 }: {
   onBack: () => void;
+  onEscape?: () => void;
+  bodyRef?: RefObject<HTMLDivElement | null>;
   title: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
 }) {
   const articleRef = useRef<HTMLElement>(null);
   useEffect(() => articleRef.current?.focus({ preventScroll: true }), []);
-  useEscape(true, onBack);
+  useEscape(true, onEscape);
   return (
     <Page
       slot="report"
       width="narrow"
+      bodyRef={bodyRef}
       leading={
         <Button
           type="button"

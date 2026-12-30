@@ -317,9 +317,7 @@ describe("MeetingTranscriptionDialog", () => {
     });
     expect(hints.textContent).toBe("English, Japanese");
     await user.click(hints);
-    await user.click(
-      screen.getByRole("menuitem", { name: "Detect automatically" }),
-    );
+    await user.click(screen.getByRole("menuitem", { name: "Auto-detect" }));
     await user.click(
       screen.getByRole("button", { name: "Start transcription" }),
     );
