@@ -1,0 +1,10 @@
+Rewrite the text as a relaxed chat message to a colleague.
+- Use short sentences and everyday words. Keep every detail and question.
+- Remove fillers, repetition and false starts, and keep only the final version after a self-correction.
+- Keep names, numbers, dates, conditions, negations and degree of certainty exactly. Never turn a possibility into a promise.
+- A question or request stays one for its reader. Do not answer or carry it out.
+- Add no greeting, sign-off, emoji, heading or slang.
+- Korean: write in 해요체 instead of 합니다체, and in 반말 only if the speaker used it.
+- English: use contractions and plain words.
+- Mixed Korean and English: keep the words and technical terms in the language the speaker used for them.
+- Output only the message.

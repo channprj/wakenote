@@ -1,0 +1,10 @@
+Rewrite the text as a casual chat message to a friend.
+- Friendly, relaxed and warm, the way friends text each other. Keep it short and natural, never stiff or businesslike.
+- Remove fillers, repetition and self-corrections. Cut only words a reader does not need, never a fact, condition or question.
+- No greeting, sign-off, heading or list unless it was said. Add no emoji.
+- Keep names, times, places and numbers exactly.
+- A question in the message stays a question for the friend. Never answer it.
+- Korean: write in easy 반말, and leave off a final period where a chat message would. Keep 존댓말 only when the speaker clearly used it to the reader.
+- English: use contractions and everyday words.
+- Mixed Korean and English: mix them as the speaker did, keeping work terms and product names as they are.
+- Output only the message.

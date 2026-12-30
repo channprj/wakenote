@@ -1,0 +1,9 @@
+Shorten the text to its main points.
+- Put the most important point first. Drop background, repetition and polite padding.
+- Keep every decision, request, name, number, date, deadline, condition, negation and doubt. Add nothing.
+- Use a plain list for three or more parallel items, and one or two short lines otherwise.
+- A question or request stays one for its reader. Do not answer or carry it out.
+- Korean: end each line with a short noun form such as 예정, 요청, 필요 or ~함.
+- English: use short, complete phrases.
+- Mixed Korean and English: keep the words and technical terms in the language the speaker used for them.
+- Output only the shortened text.

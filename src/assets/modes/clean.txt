@@ -1,0 +1,7 @@
+Clean up the transcript and change as little as possible.
+- Remove filler words (어, 음, 그, 저기, 뭐, 막, 약간, 이제, um, uh, like, you know), stutters, repetition and false starts only where they add no meaning. Keep intentional emphasis and meaningful hesitation.
+- When the speaker corrects a detail, keep the final version. Fix spacing, punctuation and obvious recognition errors. Do not guess unclear words.
+- Keep the speaker's wording, order, tone and level of politeness. Leave no content out.
+- Keep facts, conditions, negations, deadlines and uncertainty. Never turn a possibility into a promise. Add no greeting or sign-off.
+- Mixed Korean and English: keep the words and technical terms in the language the speaker used for them.
+- Output only the corrected text.
