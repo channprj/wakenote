@@ -9,6 +9,7 @@
 //! every segment so a crash or app restart can resume from the first
 //! incomplete segment instead of re-running the whole file.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -149,6 +150,9 @@ pub struct MeetingRecord {
     pub transcription_request: Option<MeetingTranscriptionRequest>,
     #[serde(default)]
     pub speaker_turns: Vec<SpeakerTurn>,
+    /// The names people gave, by speaker id. The saved transcript keeps the ids.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub speaker_names: BTreeMap<String, String>,
     #[serde(default)]
     pub api_audio_duration_ms: u64,
     #[serde(default)]
@@ -176,12 +180,13 @@ impl MeetingRecord {
             .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
     }
 
-    /// Saves everything but the title, which only `rename_meeting` changes and a
+    /// Saves everything but what people name in the meantime, which a
     /// transcription read before it began.
     fn save_atomic(&mut self, path: &Path) -> std::io::Result<()> {
         let _writing = record_writes();
         if let Ok(saved) = Self::load(path) {
             self.title = saved.title;
+            self.speaker_names = saved.speaker_names;
         }
         self.write(path)
     }
@@ -775,6 +780,7 @@ fn new_capture_record(
         segments: Vec::new(),
         transcription_request: None,
         speaker_turns: Vec::new(),
+        speaker_names: BTreeMap::new(),
         api_audio_duration_ms: 0,
         api_cost_microusd: 0,
         api_request_count: 0,
@@ -1038,6 +1044,7 @@ pub fn import_meeting(
         segments: Vec::new(),
         transcription_request: None,
         speaker_turns: Vec::new(),
+        speaker_names: BTreeMap::new(),
         api_audio_duration_ms: 0,
         api_cost_microusd: 0,
         api_request_count: 0,
@@ -1100,18 +1107,21 @@ fn saved_meeting_dir(save_root: &Path, id: &str) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// Gives a saved meeting another name. A blank one keeps the name it has.
-pub fn rename_meeting(save_root: &Path, id: &str, title: &str) -> Result<MeetingRecord, String> {
-    const MAX_TITLE_CHARS: usize = 200;
-    let path = record_path(&saved_meeting_dir(save_root, id)?);
-    let title: String = title
-        .split(|c: char| c.is_whitespace() || c.is_control())
+fn one_line(text: &str, max_chars: usize) -> String {
+    text.split(|c: char| c.is_whitespace() || c.is_control())
         .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
         .chars()
-        .take(MAX_TITLE_CHARS)
-        .collect();
+        .take(max_chars)
+        .collect()
+}
+
+/// Gives a saved meeting another name. A blank one keeps the name it has.
+pub fn rename_meeting(save_root: &Path, id: &str, title: &str) -> Result<MeetingRecord, String> {
+    const MAX_TITLE_CHARS: usize = 200;
+    let path = record_path(&saved_meeting_dir(save_root, id)?);
+    let title = one_line(title, MAX_TITLE_CHARS);
     let _writing = record_writes();
     let mut record = MeetingRecord::load(&path).map_err(|error| error.to_string())?;
     if !title.is_empty() {
@@ -1120,6 +1130,36 @@ pub fn rename_meeting(save_root: &Path, id: &str, title: &str) -> Result<Meeting
         record.write(&path).map_err(|error| error.to_string())?;
     }
     Ok(record)
+}
+
+/// Names a speaker of a finished meeting. A blank name brings the letter back.
+pub fn name_speaker(
+    save_root: &Path,
+    id: &str,
+    speaker_id: &str,
+    name: &str,
+) -> Result<(), String> {
+    const MAX_NAME_CHARS: usize = 60;
+    let path = record_path(&saved_meeting_dir(save_root, id)?);
+    let name = one_line(name, MAX_NAME_CHARS);
+    let _writing = record_writes();
+    let mut record = MeetingRecord::load(&path).map_err(|error| error.to_string())?;
+    if record.status != MeetingStatus::Completed {
+        return Err("Speakers can be named once the transcription is finished".to_string());
+    }
+    if record
+        .speaker_turns
+        .iter()
+        .all(|turn| turn.speaker_id != speaker_id)
+    {
+        return Err("This speaker is not in the meeting".to_string());
+    }
+    if name.is_empty() {
+        record.speaker_names.remove(speaker_id);
+    } else {
+        record.speaker_names.insert(speaker_id.to_string(), name);
+    }
+    record.write(&path).map_err(|error| error.to_string())
 }
 
 pub const MEETING_WAITS: &str = "It waits to be transcribed. Cancel that first.";
@@ -1290,6 +1330,7 @@ pub fn start_recorded_meeting_transcription(
     }
     let dir = meeting_dir(save_root, id);
     let path = record_path(&dir);
+    let _writing = record_writes();
     let mut record = MeetingRecord::load(&path).map_err(|error| error.to_string())?;
     if !matches!(
         record.status,
@@ -1302,6 +1343,7 @@ pub fn start_recorded_meeting_transcription(
     record.language = request.language;
     record.transcription_request = Some(request);
     record.speaker_turns.clear();
+    record.speaker_names.clear();
     record.api_audio_duration_ms = 0;
     record.api_cost_microusd = 0;
     record.api_request_count = 0;
@@ -1314,9 +1356,7 @@ pub fn start_recorded_meeting_transcription(
     record.error = None;
     record.touch();
     let _ = fs::remove_file(transcript_path(&dir));
-    record
-        .save_atomic(&path)
-        .map_err(|error| error.to_string())?;
+    record.write(&path).map_err(|error| error.to_string())?;
     Ok(record)
 }
 
@@ -2996,6 +3036,85 @@ mod tests {
     }
 
     #[test]
+    fn a_speaker_name_is_cleaned_and_a_blank_one_removes_it() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        let saved = save_spoken_meeting(root, MeetingStatus::Completed);
+        let path = meeting_dir(root, &saved.id);
+        let transcript = fs::read(transcript_path(&path)).expect("transcript");
+        let names = || {
+            let record = meeting_detail(root, &saved.id).expect("detail").record;
+            record.speaker_names.into_iter().collect::<Vec<_>>()
+        };
+        let named = |name: &str| vec![("A".to_string(), name.to_string())];
+        let name = |speaker: &str, name: &str| name_speaker(root, &saved.id, speaker, name);
+
+        name("A", "  민지\n Kim ").expect("named");
+        assert_eq!(names(), named("민지 Kim"));
+        name("A", &"가".repeat(90)).expect("named");
+        assert_eq!(names(), named(&"가".repeat(60)));
+        assert!(name("Z", "Nobody").is_err());
+        assert_eq!(names(), named(&"가".repeat(60)));
+        name("A", " \n ").expect("reset");
+        assert_eq!(names(), []);
+        let written = fs::read_to_string(record_path(&path)).expect("record");
+        assert!(!written.contains("speaker_names"));
+
+        assert!(name_speaker(root, "../20260614", "A", "x").is_err());
+        assert!(name_speaker(root, "20260614-missing", "A", "x").is_err());
+        name("A", "Minji").expect("named");
+        let detail = meeting_detail(root, &saved.id).expect("detail");
+        assert_eq!(detail.record.updated_at, saved.updated_at);
+        assert_eq!(detail.record.speaker_turns, saved.speaker_turns);
+        assert_eq!(fs::read(transcript_path(&path)).unwrap(), transcript);
+    }
+
+    #[test]
+    fn a_speaker_name_stays_until_the_meeting_is_transcribed_again() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        let mut open = save_spoken_meeting(root, MeetingStatus::Completed);
+        let path = record_path(&meeting_dir(root, &open.id));
+        name_speaker(root, &open.id, "A", "Minji").expect("named");
+        // Whoever read the record before it was named still writes it.
+        open.status = MeetingStatus::Failed;
+        open.save_atomic(&path).expect("save");
+        let names = || MeetingRecord::load(&path).unwrap().speaker_names;
+        assert_eq!(names()["A"], "Minji");
+
+        // Going on would give the same letters to other people.
+        assert!(name_speaker(root, &open.id, "A", "Jihoon").is_err());
+        let request = MeetingTranscriptionRequest {
+            model_id: "whisper-medium".into(),
+            language: TranscriptionLanguage::Auto,
+            language_hints: Vec::new(),
+            streaming_enabled: false,
+            speaker_separation_enabled: true,
+        };
+        rename_meeting(root, &open.id, "Budget").expect("rename");
+        start_recorded_meeting_transcription(root, &open.id, request).expect("start");
+        assert!(names().is_empty());
+        assert_eq!(MeetingRecord::load(&path).unwrap().title, "Budget");
+    }
+
+    /// A meeting of one part in which speaker A spoke.
+    fn save_spoken_meeting(root: &Path, status: MeetingStatus) -> MeetingRecord {
+        let mut record = save_meeting(root, 1, "Zoom", &["Hello"]);
+        record.status = status;
+        record.speaker_turns = vec![SpeakerTurn {
+            speaker_id: "A".into(),
+            part_index: 0,
+            start_ms: 0,
+            end_ms: 1,
+            text: "Hello".into(),
+        }];
+        let dir = meeting_dir(root, &record.id);
+        write_transcript(&dir, &record).expect("transcript");
+        record.save_atomic(&record_path(&dir)).expect("record");
+        record
+    }
+
+    #[test]
     fn trash_takes_the_whole_folder_of_a_meeting() {
         let temp = tempfile::tempdir().expect("tempdir");
         let root = temp.path();
@@ -3069,6 +3188,7 @@ mod tests {
         .expect("link");
 
         assert!(rename_meeting(temp.path(), &id, "Budget").is_err());
+        assert!(name_speaker(temp.path(), &id, "A", "Minji").is_err());
         let unused = |_: &Path| -> Result<PathBuf, String> { panic!("must stay") };
         assert!(trash_meeting(temp.path(), &id, unused).is_err());
         let search = search_meetings(temp.path(), "hello", None, |_| true, || false);
@@ -3259,6 +3379,7 @@ mod tests {
             segments: Vec::new(),
             transcription_request: None,
             speaker_turns: Vec::new(),
+            speaker_names: BTreeMap::new(),
             api_audio_duration_ms: 0,
             api_cost_microusd: 0,
             api_request_count: 0,

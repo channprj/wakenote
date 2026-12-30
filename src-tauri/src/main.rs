@@ -6483,6 +6483,21 @@ async fn rename_meeting(
     .map_err(|error| error.to_string())?
 }
 
+#[tauri::command]
+async fn name_meeting_speaker(
+    state: State<'_, BackendState>,
+    id: String,
+    speaker_id: String,
+    name: String,
+) -> Result<(), String> {
+    let save_root = meeting_save_root(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        wakenote::meeting::name_speaker(&save_root, &id, &speaker_id, &name)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[derive(Debug, Default, PartialEq, Eq, Serialize)]
 struct TrashMeetingsResult {
     removed_ids: Vec<String>,
@@ -10550,6 +10565,7 @@ fn main() {
             meeting_detail,
             search_meetings,
             rename_meeting,
+            name_meeting_speaker,
             trash_meetings,
             start_meeting_transcription,
             cancel_meeting,

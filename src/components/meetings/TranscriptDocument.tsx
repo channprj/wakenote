@@ -1,20 +1,30 @@
 import { PauseIcon, PlayIcon } from "lucide-react";
-import { memo, useMemo } from "react";
+import { memo, type MouseEvent, useMemo } from "react";
 import {
-  speakerName,
+  playbackStart,
   type TranscriptBlock,
+  type TranscriptLine,
   type TranscriptMatch,
 } from "@/lib/meeting-transcript";
 import { formatClock } from "@/lib/meeting-progress";
 import { cn } from "@/lib/utils";
+import { SpeakerNameButton, type SpeakerNaming } from "./SpeakerName";
 
 /** Accent presets that tint speaker names, in order of first appearance. */
 const SPEAKER_TINTS = ["blue", "orange", "violet", "teal", "pink"];
 
 /**
+ * The accent hue, pulled toward the text color until it reads well in both
+ * themes.
+ */
+const SPEAKER =
+  "text-sm leading-[26px] font-semibold text-[color-mix(in_oklab,oklch(0.68_var(--accent-chroma)_var(--accent-hue)),var(--foreground)_35%)]";
+
+/**
  * The transcript as reading text. Everything with a time can be played: the
- * timestamp is the button, and the text itself is a larger mouse target. The
- * timestamp of the passage that is playing pauses it and goes on with it.
+ * timestamp is the button, and the text itself plays from about where it is
+ * clicked. The timestamp of the passage that is playing pauses it and goes on
+ * with it.
  */
 export function TranscriptDocument({
   blocks,
@@ -23,6 +33,7 @@ export function TranscriptDocument({
   playingLine,
   paused,
   live,
+  naming,
   onPlayFrom,
   onTogglePlay,
 }: {
@@ -34,7 +45,10 @@ export function TranscriptDocument({
   paused: boolean;
   /** More text is still being added. */
   live: boolean;
-  onPlayFrom: (ms: number) => void;
+  /** Null while speakers cannot be named. */
+  naming: SpeakerNaming | null;
+  /** `line` was clicked in its text, so it is in view already. */
+  onPlayFrom: (ms: number, line?: TranscriptLine) => void;
   onTogglePlay: () => void;
 }) {
   const tints = useMemo(() => {
@@ -75,13 +89,19 @@ export function TranscriptDocument({
         }
         // Dragging over the text selects it and must not start playback.
         if (!button && window.getSelection()?.isCollapsed === false) return;
-        const start = target
-          .closest("[data-start]")
-          ?.getAttribute("data-start");
-        if (start) onPlayFrom(Number(start));
+        const timed = target.closest<HTMLElement>("[data-start]");
+        if (!timed) return;
+        const line = blocks
+          .flatMap((block) => block.lines)
+          .find(({ index }) => String(index) === timed.dataset.line);
+        if (line) {
+          onPlayFrom(playbackStart(line, clickedOffset(timed, event)), line);
+        } else {
+          onPlayFrom(Number(timed.dataset.start));
+        }
       }}
     >
-      {blocks.map((block, index) => {
+      {blocks.map((block) => {
         const first = block.lines[0].index;
         const last = block.lines[block.lines.length - 1].index;
         const within = (line: number | undefined) =>
@@ -90,8 +110,8 @@ export function TranscriptDocument({
           <Block
             key={block.key}
             block={block}
+            naming={naming}
             tint={block.speaker ? tints.get(block.speaker) : undefined}
-            divided={index > 0 && block.startsPart && tints.size > 0}
             matches={matchesByBlock.get(block.key)}
             currentMatch={within(currentMatch?.line) ? currentMatch : undefined}
             playingLine={within(playingLine) ? playingLine : -1}
@@ -103,18 +123,29 @@ export function TranscriptDocument({
   );
 }
 
+/** How many characters of `line` come before the click. */
+function clickedOffset(
+  line: HTMLElement,
+  { clientX, clientY }: MouseEvent,
+): number {
+  const range = document.caretRangeFromPoint?.(clientX, clientY);
+  if (!range || !line.contains(range.startContainer)) return 0;
+  range.setStart(line, 0);
+  return range.toString().length;
+}
+
 const Block = memo(function Block({
   block,
+  naming,
   tint,
-  divided,
   matches,
   currentMatch,
   playingLine,
   paused,
 }: {
   block: TranscriptBlock;
+  naming: SpeakerNaming | null;
   tint: string | undefined;
-  divided: boolean;
   matches: readonly TranscriptMatch[] | undefined;
   currentMatch: TranscriptMatch | undefined;
   playingLine: number;
@@ -128,9 +159,9 @@ const Block = memo(function Block({
     <div
       data-passage
       className={cn(
-        "grid gap-x-4 py-2.5",
+        "grid gap-x-4 rounded-lg py-2.5 data-[flash=true]:-mx-3 data-[flash=true]:animate-flash data-[flash=true]:px-3",
         start !== null && "grid-cols-[3.25rem_minmax(0,1fr)]",
-        divided && "mt-3 border-t pt-5",
+        block.lettersRestart && "mt-3 border-t pt-5",
       )}
     >
       {start === null ? null : (
@@ -159,18 +190,23 @@ const Block = memo(function Block({
           )}
         </button>
       )}
-      <div className="max-w-[68ch] min-w-0">
-        {block.speaker ? (
-          <p
-            data-accent={tint}
-            // The accent hue, pulled toward the text color until it reads well
-            // in both themes.
-            className="text-sm leading-[26px] font-semibold text-[color-mix(in_oklab,oklch(0.68_var(--accent-chroma)_var(--accent-hue)),var(--foreground)_35%)]"
-          >
-            {speakerName(block.speaker)}
-          </p>
+      <div className="max-w-[68ch] min-w-0 text-md">
+        {block.speaker && block.name ? (
+          naming ? (
+            <SpeakerNameButton
+              speaker={block.speaker}
+              name={block.name}
+              naming={naming}
+              data-accent={tint}
+              className={SPEAKER}
+            />
+          ) : (
+            <p data-accent={tint} className={SPEAKER}>
+              {block.name}
+            </p>
+          )
         ) : null}
-        <p className="text-md whitespace-pre-line prose-text">
+        <p className="whitespace-pre-line prose-text">
           {block.lines.map((line, index) => (
             <span key={line.index}>
               {index > 0 ? " " : null}

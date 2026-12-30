@@ -27,6 +27,8 @@ import {
   loadTranscriptsForDay,
   processNextTranscription,
   regenerateTranscript,
+  meetingDetail,
+  nameMeetingSpeaker,
   renameMeeting,
   reprocessJobs,
   trashActivityJobs,
@@ -1567,6 +1569,16 @@ describe("transcript text export browser fallback", () => {
 });
 
 describe("browser preview of saved meetings", () => {
+  it("names a speaker until the name is cleared", async () => {
+    seedBrowserFixtures(devFixtures(new Date("2026-08-24T12:00:00+09:00")));
+    const id = "fixture-meeting-named";
+    const names = async () => (await meetingDetail(id)).record.speaker_names;
+    await nameMeetingSpeaker(id, "A", "  Minji \n Kim ");
+    expect(await names()).toEqual({ A: "Minji Kim" });
+    await nameMeetingSpeaker(id, "A", " ");
+    expect(await names()).toEqual({});
+  });
+
   it("renames, and moves to the Trash only what is not worked on", async () => {
     seedBrowserFixtures(devFixtures(new Date("2026-08-24T12:00:00+09:00")));
     const saved = await listMeetings();
@@ -1584,7 +1596,10 @@ describe("browser preview of saved meetings", () => {
     expect(await trashMeetings([done.id, running.id])).toEqual({
       removed_ids: [done.id],
       failures: [
-        { id: running.id, error: "It is being transcribed. Cancel that first." },
+        {
+          id: running.id,
+          error: "It is being transcribed. Cancel that first.",
+        },
       ],
     });
     expect((await listMeetings()).map(({ id }) => id)).toEqual(

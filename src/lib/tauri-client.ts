@@ -1293,7 +1293,13 @@ function completeBrowserLlmReportRun(record: BrowserLlmReportRunRecord) {
   const settings = browserSnapshot.settings ?? defaultSettings();
   const label =
     record.request.kind === "summary" ? "Summary" : "Detailed report";
-  const content = `# ${label}\n\nGenerated from ${record.request.transcripts.length} transcript${record.request.transcripts.length === 1 ? "" : "s"}.`;
+  // Ends each point with the time of its passage, as the app asks a model to.
+  const points = record.request.meeting
+    ? record.request.transcripts
+        .slice(0, 3)
+        .map(({ text }) => text.replace(/^(\[[\d:]+\]) (.*)$/s, "\n- $2 $1"))
+    : [];
+  const content = `# ${label}\n\nGenerated from ${record.request.transcripts.length} transcript${record.request.transcripts.length === 1 ? "" : "s"}.\n${points.join("")}`;
   const promptTokens = Math.max(
     1,
     Math.round(
@@ -2954,6 +2960,24 @@ export async function renameMeeting(
   return invoke<MeetingSummary>("rename_meeting", { id, title });
 }
 
+/** Names a speaker of a finished meeting. A blank `name` removes the name. */
+export async function nameMeetingSpeaker(
+  id: string,
+  speakerId: string,
+  name: string,
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    const detail = await meetingDetail(id);
+    const { [speakerId]: _old, ...names } = detail.record.speaker_names ?? {};
+    const next = name.trim().replace(/\s+/g, " ").slice(0, 60);
+    if (next) names[speakerId] = next;
+    const record = { ...detail.record, speaker_names: names };
+    browserMeetingDetails.set(id, { ...detail, record });
+    return;
+  }
+  await invoke("name_meeting_speaker", { id, speakerId, name });
+}
+
 /** Moves whole meetings to the Trash. One that has to stay says why. */
 export async function trashMeetings(
   ids: readonly string[],
@@ -3010,6 +3034,7 @@ export async function startMeetingTranscription(
         transcription_request: request,
         segments: [],
         speaker_turns: [],
+        speaker_names: {},
         api_audio_duration_ms: 0,
         api_cost_microusd: 0,
         api_request_count: 0,

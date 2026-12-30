@@ -605,6 +605,48 @@ async fn a_report_without_a_draft_fails_and_saves_nothing() {
 }
 
 #[tokio::test]
+async fn every_pass_over_a_meeting_asks_for_the_times_of_its_passages() {
+    let prompts_for = |text: &str, meeting: bool| {
+        let mut request = generation_request(LlmReportKind::Summary);
+        request.transcripts[0].text = text.into();
+        request.meeting = meeting.then(|| ReportMeeting {
+            id: "design-sync".into(),
+            title: "Design sync".into(),
+        });
+        async move {
+            let tmp = tempfile::tempdir().expect("tempdir");
+            let client = ScriptedClient::new([
+                "draft",
+                r#"{"success":false,"feedback":"Add the decision."}"#,
+                "revised draft",
+                r#"{"success":true,"feedback":"Complete."}"#,
+            ]);
+            generate_transcript_report_with_client_and_progress(
+                &generation_settings(tmp.path(), 2),
+                &ChatTarget::OpenRouter("sk-or-test".into()),
+                request,
+                &client,
+                |_| {},
+            )
+            .await
+            .unwrap();
+            let prompts = client.prompts.lock().expect("lock").clone();
+            assert_eq!(prompts.len(), 4);
+            prompts
+                .iter()
+                .filter(|prompt| prompt.contains("such as [4:16], copied exactly"))
+                .count()
+        }
+    };
+
+    // Drafting, checking, revising, and checking again.
+    assert_eq!(prompts_for("[4:16] Speaker A: Ship it.", true).await, 4);
+    // Without times to copy, a model would make them up.
+    assert_eq!(prompts_for("[laughs] Ship it.", true).await, 0);
+    assert_eq!(prompts_for("[4:16] Ship it.", false).await, 0);
+}
+
+#[tokio::test]
 async fn generated_report_is_persisted_and_available_as_history_detail() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let settings = generation_settings(tmp.path(), 1);

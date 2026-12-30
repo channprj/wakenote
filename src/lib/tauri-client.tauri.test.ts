@@ -609,6 +609,17 @@ describe("tauri runtime client snapshots", () => {
     });
   });
 
+  it("names a speaker of a meeting", async () => {
+    (globalThis as { window?: unknown }).window = { __TAURI_INTERNALS__: {} };
+    mocks.invoke.mockResolvedValue(null);
+    const { nameMeetingSpeaker } = await import("./tauri-client");
+    await nameMeetingSpeaker("meeting-1", "A", "Minji");
+    expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith(
+      "name_meeting_speaker",
+      { id: "meeting-1", speakerId: "A", name: "Minji" },
+    );
+  });
+
   it("renames a meeting and moves several to the Trash", async () => {
     (globalThis as { window?: unknown }).window = { __TAURI_INTERNALS__: {} };
     mocks.invoke.mockResolvedValue({});

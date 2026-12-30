@@ -1,6 +1,7 @@
 /** Turns a meeting into what the report writer takes: dated transcripts. */
 
-import { meetingTranscriptBlocks, speakerName } from "@/lib/meeting-transcript";
+import { formatClock } from "@/lib/meeting-progress";
+import { meetingTranscriptBlocks } from "@/lib/meeting-transcript";
 import type { MeetingDetail, RecentTranscript } from "@/lib/types";
 
 /** One entry per passage, at the time it was said. */
@@ -30,13 +31,16 @@ export function meetingReportEntries(
   if (blocks[0].lines[0].startMs === null) {
     return named([entry(detail.transcript.trim(), 0)]);
   }
+  const lettersRestart = blocks.some((block) => block.lettersRestart);
   return named(
-    blocks.map(({ speaker, part, lines }) => {
+    blocks.map(({ name, part, lines }) => {
       const text = lines.map((line) => line.text).join(" ");
+      const speaker = lettersRestart ? `Part ${part} · ${name}` : name;
+      const start = lines[0].startMs ?? 0;
       return entry(
-        // Speaker letters start over in each part.
-        speaker ? `Part ${part} · ${speakerName(speaker)}: ${text}` : text,
-        lines[0].startMs ?? 0,
+        // The time that the page shows, which the report can lead back to.
+        `[${formatClock(start)}] ${name ? `${speaker}: ${text}` : text}`,
+        start,
       );
     }),
   );

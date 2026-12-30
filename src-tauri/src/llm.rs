@@ -28,6 +28,8 @@ uncertainty made explicit; important decisions, action items, risks, and open qu
 omitted; and the draft is coherent, useful, and free of unresolved placeholders or meta-commentary. \
 Return exactly one JSON object and no other text using this schema: \
 {\"success\":true|false,\"feedback\":\"Concise, actionable reason or remaining fixes\"}.";
+const PASSAGE_TIME_INSTRUCTION: &str = "End each decision, action item, and key point with the \
+time that begins the text of the passage it rests on, such as [4:16], copied exactly.";
 static LLM_REPORT_RUN_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -533,13 +535,19 @@ where
             LlmReportKind::Summary => &settings.llm_summary_prompt_template,
             LlmReportKind::DetailedReport => &settings.llm_report_prompt_template,
         };
-        let report_instructions = render_prompt_template(
+        let mut report_instructions = render_prompt_template(
             template,
             &context.date_range,
             context.selected_count,
             &context.language,
             "[Transcript evidence is supplied separately in transcript_data.]",
         );
+        // Part of the instructions, so that the check expects the times and a
+        // revision keeps them.
+        if request.meeting.is_some() && request.transcripts.iter().any(begins_with_time) {
+            report_instructions.push_str("\n\n");
+            report_instructions.push_str(PASSAGE_TIME_INSTRUCTION);
+        }
         let mut content = String::new();
         let mut evaluation = QualityEvaluation {
             success: false,
@@ -753,6 +761,14 @@ where
         );
     }
     result
+}
+
+/// A meeting transcript that was corrected by hand has no times to copy.
+fn begins_with_time(entry: &RecentTranscript) -> bool {
+    entry
+        .text
+        .strip_prefix('[')
+        .is_some_and(|text| text.starts_with(|c: char| c.is_ascii_digit()))
 }
 
 fn generation_prompt(report_instructions: &str, transcript_data: &str) -> String {

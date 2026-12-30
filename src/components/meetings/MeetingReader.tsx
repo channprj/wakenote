@@ -8,6 +8,7 @@ import {
   EyeOffIcon,
   FileTextIcon,
   FolderOpenIcon,
+  ListIcon,
   LocateFixedIcon,
   MicOffIcon,
   PencilIcon,
@@ -24,14 +25,16 @@ import {
   useRef,
   useState,
 } from "react";
+import { toast } from "sonner";
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
 import { CorrectWordContext } from "@/components/dictionary/CorrectWord";
 import { selectedWord } from "@/components/dictionary/selected-word";
 import { useEscape } from "@/components/reports/use-escape";
+import { flashRow } from "@/components/settings/setting-id";
 import { Page } from "@/components/shell/Page";
 import { TranscriptNotices } from "@/components/transcripts/TranscriptNotices";
 import { Button } from "@/components/ui/button";
-import { CopyButton } from "@/components/ui/copy-button";
+import { CopyButton, useCopy } from "@/components/ui/copy-button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -55,7 +58,12 @@ import {
   meetingPhaseLabel,
   meetingRunState,
 } from "@/lib/meeting-progress";
-import { lineIndexAt, meetingTranscriptBlocks } from "@/lib/meeting-transcript";
+import {
+  lineIndexAt,
+  meetingTranscriptBlocks,
+  type TranscriptLine,
+  transcriptText,
+} from "@/lib/meeting-transcript";
 import {
   formatModelLabel,
   modelSupportsMultipleLanguageHints,
@@ -72,9 +80,10 @@ import { FindBar } from "./FindBar";
 import { MeetingReportContext, MeetingReportItems } from "./MeetingReportMenu";
 import { useNow } from "./MeetingRow";
 import { focusPassage, passageInView } from "./passage";
+import type { SpeakerNaming } from "./SpeakerName";
 import { TranscriptDocument } from "./TranscriptDocument";
 import { useFind } from "./use-find";
-import { useFollowPlayback } from "./use-follow-playback";
+import { scrollToRead, useFollowPlayback } from "./use-follow-playback";
 import type { MeetingReportState } from "./use-meeting-reports";
 import type { LiveMeeting } from "./use-meetings";
 
@@ -86,9 +95,13 @@ export interface MeetingReaderProps {
   hidden: boolean;
   /** The words that found the meeting. It opens where they were said. */
   initialFind?: string;
+  /** When the passage starts that a report led to. It opens there. */
+  initialPassage?: number;
   models: ModelDescriptor[];
   /** How the reports on this meeting are doing. */
   report?: MeetingReportState;
+  /** Where `onBack` leads. */
+  backLabel?: string;
   onBack: () => void;
   onTranscribe: () => void;
   onResume: () => void;
@@ -97,6 +110,8 @@ export interface MeetingReaderProps {
   onSetHidden: (hidden: boolean) => void;
   onRename: () => void;
   onTrash: () => void;
+  /** An empty name brings the letter of the speaker back. */
+  onNameSpeaker: (speaker: string, name: string) => Promise<void>;
 }
 
 /** How far each recording was played, kept while the app is open. */
@@ -109,8 +124,10 @@ export function MeetingReader({
   canceling,
   hidden,
   initialFind,
+  initialPassage,
   models,
   report,
+  backLabel = "Meetings",
   onBack,
   onTranscribe,
   onResume,
@@ -119,6 +136,7 @@ export function MeetingReader({
   onSetHidden,
   onRename,
   onTrash,
+  onNameSpeaker,
 }: MeetingReaderProps) {
   const { record, transcript } = detail;
   const active = isMeetingActive(record.status);
@@ -127,9 +145,19 @@ export function MeetingReader({
     [record, transcript],
   );
   const lines = useMemo(() => blocks.flatMap((block) => block.lines), [blocks]);
-  const speakers = blocks.some((block) => block.speaker);
+  const lettersRestart = blocks.some((block) => block.lettersRestart);
+  // Going on with a transcription can give the same letter to someone else.
+  const canName =
+    record.status === "completed" &&
+    !lettersRestart &&
+    blocks.some((block) => block.speaker);
+  // It stays after the first name, so that the text does not move.
+  const [namingHint] = useState(
+    () => Object.keys(record.speaker_names ?? {}).length === 0,
+  );
   const reports = useContext(MeetingReportContext);
   const correctWord = useContext(CorrectWordContext);
+  const { copy } = useCopy();
   /** What was selected in the text when the menu opened. */
   const wrongWord = useRef("");
   const canReport = record.status === "completed" && lines.length > 0;
@@ -145,12 +173,22 @@ export function MeetingReader({
         passageInView(body.current, "[data-passage]"),
     );
   };
-  useEffect(() => {
-    if (!initialFind) startReading();
+  useLayoutEffect(() => {
+    if (initialFind) return;
+    const passage = body.current
+      ?.querySelector(`[data-start="${initialPassage}"]`)
+      ?.closest<HTMLElement>("[data-passage]");
+    if (body.current && passage) {
+      scrollToRead(body.current, passage, "instant");
+      flashRow(passage);
+    }
+    startReading(passage);
   }, []);
 
   const [playback] = useState(() => {
     const kept = playbacks.get(record.id) ?? { seconds: 0, following: true };
+    // Playing starts at the passage that the reader came for.
+    if (initialPassage !== undefined) kept.seconds = initialPassage / 1000;
     playbacks.set(record.id, kept);
     return kept;
   });
@@ -159,7 +197,7 @@ export function MeetingReader({
     playback.seconds > 0 ? { seconds: playback.seconds, key: 0 } : null,
   );
   const [playingLine, setPlayingLine] = useState(-1);
-  const { following, setFollowing, reveal } = useFollowPlayback({
+  const { following, setFollowing, reveal, hold } = useFollowPlayback({
     body,
     line: playingLine,
     playing: !paused,
@@ -168,13 +206,36 @@ export function MeetingReader({
   useEffect(() => {
     playback.following = following;
   }, [following, playback]);
-  const playFrom = (ms: number) => {
+  const showTime = (ms: number) =>
+    // A moment early, so a seek to a line never lands on the one before.
+    setPlayingLine(lineIndexAt(lines, ms + 50));
+  const playFrom = (ms: number, clicked?: TranscriptLine) => {
     setSeek((last) => ({ seconds: ms / 1000, key: (last?.key ?? 0) + 1 }));
+    // The player reports the new time later, and until then the page would
+    // follow the line that was played before.
+    showTime(ms);
+    hold(clicked?.index ?? -1);
     setFollowing(true);
     setPaused(false);
   };
   const togglePlay = () => setPaused((current) => !current);
   usePlayKey(togglePlay);
+
+  const nameSpeaker = useRef(onNameSpeaker);
+  nameSpeaker.current = onNameSpeaker;
+  const naming = useMemo<SpeakerNaming | null>(() => {
+    if (!canName) return null;
+    const passages = new Map<string, number>();
+    for (const { speaker } of blocks) {
+      if (speaker) passages.set(speaker, (passages.get(speaker) ?? 0) + 1);
+    }
+    return {
+      passages,
+      // The page must not leave with the playback while a name is typed.
+      onOpen: () => setFollowing(false),
+      onName: (speaker, name) => nameSpeaker.current(speaker, name),
+    };
+  }, [blocks, canName, setFollowing]);
 
   const find = useFind(
     lines,
@@ -202,7 +263,7 @@ export function MeetingReader({
           onClick={onBack}
         >
           <ChevronLeftIcon data-icon="inline-start" />
-          Meetings
+          {backLabel}
         </Button>
       }
       // The page opens with the whole title, so the bar names the meeting only
@@ -230,7 +291,7 @@ export function MeetingReader({
             {lines.length > 0 ? (
               <CopyButton
                 size="default"
-                text={transcript.trim()}
+                text={() => transcriptText(blocks)}
                 label="Copy transcript"
               />
             ) : null}
@@ -275,6 +336,19 @@ export function MeetingReader({
                     <SearchIcon />
                     Find in transcript
                     <DropdownMenuShortcut>⌘F</DropdownMenuShortcut>
+                  </DropdownMenuItem>
+                ) : null}
+                {lines.length > 0 && lines[0].startMs !== null ? (
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      const text = transcriptText(blocks, { times: true });
+                      void copy(text).then(
+                        (copied) => copied && toast.success("Copied"),
+                      );
+                    }}
+                  >
+                    <ListIcon />
+                    Copy with times
                   </DropdownMenuItem>
                 ) : null}
                 {correctWord && lines.length > 0 ? (
@@ -343,8 +417,7 @@ export function MeetingReader({
             }}
             onTimeChange={(seconds) => {
               playback.seconds = seconds;
-              // A moment early, so a seek to a line never lands on the one before.
-              setPlayingLine(lineIndexAt(lines, seconds * 1000 + 50));
+              showTime(seconds * 1000);
             }}
           />
         </div>
@@ -429,10 +502,14 @@ export function MeetingReader({
             />
           ) : null}
         </div>
-        {speakers ? (
+        {lettersRestart ? (
           <p className="mt-4 text-xs text-muted-foreground">
             Speaker letters start over after each divider, so the same letter
             further down can be someone else.
+          </p>
+        ) : canName && namingHint ? (
+          <p className="mt-4 text-xs text-muted-foreground">
+            Click a speaker to give them a name.
           </p>
         ) : null}
       </div>
@@ -445,6 +522,7 @@ export function MeetingReader({
           playingLine={playingLine}
           paused={paused}
           live={active}
+          naming={naming}
           onPlayFrom={playFrom}
           onTogglePlay={togglePlay}
         />

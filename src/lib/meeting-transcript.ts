@@ -1,7 +1,7 @@
 /** Turns a saved meeting into text a person reads, searches, and plays. */
 
-import { isMeetingActive } from "./meeting-progress";
-import type { MeetingDetail } from "./types";
+import { formatClock, isMeetingActive } from "./meeting-progress";
+import type { MeetingDetail, MeetingSegment } from "./types";
 
 /** The smallest piece that can be played: one speaker turn or one part. */
 export interface TranscriptLine {
@@ -9,16 +9,19 @@ export interface TranscriptLine {
   index: number;
   /** Null when only plain text was saved. */
   startMs: number | null;
+  endMs?: number;
   text: string;
 }
 
 export interface TranscriptBlock {
   key: string;
   speaker: string | null;
+  /** What the speaker is called: the given name, or one made of the id. */
+  name: string | null;
   /** Number of the part it belongs to. Null when only plain text was saved. */
   part: number | null;
-  /** Speaker letters start over here. */
-  startsPart: boolean;
+  /** From here on, the same speaker letter can be someone else. */
+  lettersRestart: boolean;
   lines: TranscriptLine[];
 }
 
@@ -32,9 +35,13 @@ export function meetingTranscriptBlocks({
 }: Pick<MeetingDetail, "record" | "transcript">): TranscriptBlock[] {
   const blocks: TranscriptBlock[] = [];
   let index = 0;
-  const line = (text: string, startMs: number | null) => ({
+  const line = (
+    text: string,
+    span?: Pick<MeetingSegment, "start_ms" | "end_ms">,
+  ): TranscriptLine => ({
     index: index++,
-    startMs,
+    startMs: span?.start_ms ?? null,
+    endMs: span?.end_ms,
     text,
   });
 
@@ -53,9 +60,10 @@ export function meetingTranscriptBlocks({
       blocks.push({
         key: `${part.index}`,
         speaker: null,
+        name: null,
         part: part.index + 1,
-        startsPart: true,
-        lines: [line(text, part.start_ms)],
+        lettersRestart: false,
+        lines: [line(text, part)],
       });
       continue;
     }
@@ -68,13 +76,24 @@ export function meetingTranscriptBlocks({
         block = {
           key: `${part.index}-${position}`,
           speaker: turn.speaker_id,
+          name:
+            record.speaker_names?.[turn.speaker_id] ??
+            speakerName(turn.speaker_id),
           part: part.index + 1,
-          startsPart: position === 0,
+          lettersRestart: false,
           lines: [],
         };
         blocks.push(block);
       }
-      block.lines.push(line(text, turn.start_ms));
+      block.lines.push(line(text, turn));
+    });
+  }
+
+  const parts = blocks.flatMap(({ speaker, part }) => (speaker ? part : []));
+  if (new Set(parts).size > 1) {
+    blocks.forEach((block, position) => {
+      const before = blocks[position - 1];
+      block.lettersRestart = position > 0 && block.part !== before.part;
     });
   }
 
@@ -96,9 +115,10 @@ export function meetingTranscriptBlocks({
         .map((text, position) => ({
           key: `plain-${position}`,
           speaker: null,
+          name: null,
           part: null,
-          startsPart: true,
-          lines: [line(text, null)],
+          lettersRestart: false,
+          lines: [line(text)],
         }))
     : [];
 }
@@ -108,6 +128,49 @@ const SPEAKER_PREFIX = /^\[\d{2,}:\d{2}:\d{2}\] Part \d+(?: · [^:\n]+)?: /gm;
 /** `A` and `speaker_1` both read as a name. */
 export function speakerName(id: string): string {
   return `Speaker ${id.replace(/^speaker[\s_-]*/i, "") || id}`;
+}
+
+/** The transcript as the page shows it, for other apps. */
+export function transcriptText(
+  blocks: readonly TranscriptBlock[],
+  { times = false } = {},
+): string {
+  return blocks
+    .map(({ name, lettersRestart, lines }) => {
+      const [{ startMs }] = lines;
+      return [
+        lettersRestart ? "---\n\n" : "",
+        times && startMs !== null ? `[${formatClock(startMs)}] ` : "",
+        name ? `${name}: ` : "",
+        lines.map((line) => line.text).join(" "),
+      ].join("");
+    })
+    .join("\n\n");
+}
+
+/** When each passage starts, by the time that the page shows beside it. */
+export function passageTimes(
+  blocks: readonly TranscriptBlock[],
+): Map<string, number> {
+  const times = new Map<string, number>();
+  for (const { lines } of blocks) {
+    const [{ startMs }] = lines;
+    if (startMs === null) continue;
+    const time = formatClock(startMs);
+    if (!times.has(time)) times.set(time, startMs);
+  }
+  return times;
+}
+
+/** Speech is uneven, so a guess that is a little early still has the words. */
+const LEAD_IN_MS = 3_000;
+
+/** About when the character at `offset` was said, from the length of the line. */
+export function playbackStart(line: TranscriptLine, offset: number): number {
+  const start = line.startMs ?? 0;
+  const length = Math.max(0, (line.endMs ?? start) - start);
+  const share = offset / Math.max(1, line.text.length);
+  return Math.max(start, Math.round(start + share * length - LEAD_IN_MS));
 }
 
 /** Line being spoken at `ms`, or -1 before the first one. */

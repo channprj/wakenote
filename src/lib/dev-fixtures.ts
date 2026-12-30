@@ -315,6 +315,38 @@ The team agreed to ship search before the next release, because old recordings c
 `;
 }
 
+/** The times are those of `fixturePilotTurns`. */
+function pilotSummaryBody(day: Date): string {
+  return `# Summary
+
+**대상 기간** ${formatDay(day)}
+
+The pilot with the Busan team starts on Monday the eleventh, for two weeks and eight people.
+
+## Key points
+
+- Two of the eight people record in a room with one microphone on the table. [1:04]
+- 녹음 파일은 회사 밖으로 나가면 안 되므로, 인터넷 없이 받아쓰는 설정으로 확인한다. [2:08]
+
+## Decisions
+
+- The pilot starts on Monday the eleventh and runs for two weeks. [3:12] [3:44]
+- Cloud models stay off for everybody until it is clear who pays. [5:20]
+
+## Action items
+
+| Task | Owner | Source |
+| --- | --- | --- |
+| Send a recording from the meeting room | Speaker C | [2:08] |
+| Collect the questions of the pilot | Speaker B | [4:16] |
+| Send the notes of this call | Speaker A | [5:20] |
+
+## Open questions
+
+- Who pays for the cloud model if somebody turns it on? [4:48]
+`;
+}
+
 function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
@@ -388,6 +420,8 @@ function fixtureReports(now: Date): LlmReportHistoryDetail[] {
 
   const weeklyCreated = shiftDays(now, 1);
   weeklyCreated.setHours(11, 48, 5, 0);
+  const pilotCreated = shiftDays(now, 1);
+  pilotCreated.setHours(9, 12, 40, 0);
 
   return [
     {
@@ -453,6 +487,30 @@ function fixtureReports(now: Date): LlmReportHistoryDetail[] {
       },
       content: weeklySummaryBody(shiftDays(now, 3), shiftDays(now, 2)),
     },
+    {
+      item: {
+        report_id: "fixture-summary-pilot",
+        kind: "summary",
+        created_at: pilotCreated.toISOString(),
+        file_name: `${dayFolder(pilotCreated)}-pilot-summary.md`,
+        report_path: `${saveRoot}/reports/${dayFolder(pilotCreated)}-pilot-summary.md`,
+        model: fixtureModel,
+        iterations_used: 1,
+        max_iterations: 3,
+        success_criteria_met: true,
+        completion_reason: "success_criteria_met",
+        quality_feedback: "Every point names the passage it rests on.",
+        selected_count: 9,
+        date_range: formatDay(pilotCreated),
+        usage: usage(1_420, 610, 2),
+        meeting: {
+          id: "fixture-meeting-named",
+          title: "Pilot call with the Busan team",
+        },
+        legacy: false,
+      },
+      content: pilotSummaryBody(pilotCreated),
+    },
   ];
 }
 
@@ -502,6 +560,7 @@ function fixtureRuns(
     ],
     model: fixtureModel,
     selected_count: report.item.selected_count ?? 0,
+    meeting: report.item.meeting,
     date_range: report.item.date_range ?? "",
     report_id: report.item.report_id,
     report_path: report.item.report_path,
@@ -812,6 +871,17 @@ function fixtureMeetings(now: Date): MeetingDetail[] {
       parts: fixtureSpeakerParts,
     }),
     fixtureMeeting(now, {
+      id: "fixture-meeting-named",
+      title: "Pilot call with the Busan team",
+      daysAgo: 1,
+      hour: 9,
+      status: "completed",
+      durationMs: fixturePilotTurns.length * 32_000,
+      model: "soniox-async-v5",
+      language: "en",
+      parts: [fixturePilotTurns],
+    }),
+    fixtureMeeting(now, {
       id: "fixture-meeting-failed",
       title: "Release readiness retrospective",
       daysAgo: 2,
@@ -910,6 +980,49 @@ const fixtureSpeakerParts: Array<Array<[string, string]>> = [
       "Sounds good. I will bring two long recordings with several speakers.",
     ],
   ],
+];
+
+/** One part, so each letter is the same person throughout. */
+const fixturePilotTurns: Array<[string, string]> = [
+  [
+    "A",
+    "Thanks for joining. I would like to leave this call with a start date for the pilot and one person who answers questions.",
+  ],
+  [
+    "A",
+    "We have used it in our own team for three weeks, so most of the rough edges are known.",
+  ],
+  [
+    "B",
+    "On our side eight people want to try it. Two of them record in a room with one microphone on the table, and that worries me the most.",
+  ],
+  [
+    "A",
+    "That is a fair worry. Could you send us one recording from that room before we start?",
+  ],
+  ["C", "I can do that. 내일 오전 회의를 녹음해서 바로 보내 드릴게요."],
+  [
+    "C",
+    "녹음 파일은 회사 밖으로 나가면 안 되니까, 인터넷 없이 받아쓰는 설정으로 확인해 주세요.",
+  ],
+  [
+    "B",
+    "Then let us say the pilot starts on Monday the eleventh and runs for two weeks. We decide after that.",
+  ],
+  ["A", "Agreed. Monday the eleventh, two weeks, eight people."],
+  [
+    "B",
+    "I will be the one who collects the questions. Please do not let people write to you directly, or we lose track.",
+  ],
+  [
+    "C",
+    "One open point: who pays for the cloud model if somebody turns it on?",
+  ],
+  [
+    "A",
+    "I do not know yet. Until I have an answer, we leave it off for everybody.",
+  ],
+  ["A", "I will write this down and send it to you today."],
 ];
 
 const fixturePlanningNotes = [
