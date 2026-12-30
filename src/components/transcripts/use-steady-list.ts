@@ -10,12 +10,17 @@ import {
 /** Rows a page takes on beyond its size before it is cut around the reader. */
 const GROWTH = 100;
 
+/** So many newer rows make the newest matter more than the place left. */
+const FAR_BEHIND = 300;
+
 /** Part of the list that is shown. Its first and last row hold it in place. */
 interface Span {
   start: number;
   end: number;
   first?: string;
   last?: string;
+  /** Items after the end. */
+  below?: number;
 }
 
 /** Rows on screen, the one to hold first, and where they are in the content. */
@@ -89,8 +94,16 @@ export function useSteadyList<Item>({
     } else if (answered && shown.current?.list === list) {
       from = shown.current.span;
     } else if (returning.current?.list === list) {
-      from = returning.current.span;
-      reader = returning.current.anchor;
+      const key = readingKey(returning.current.anchor);
+      if (
+        returning.current.span.start === 0 &&
+        items.findIndex((item) => keyOf(item) === key) > FAR_BEHIND
+      ) {
+        returning.current = null;
+      } else {
+        from = returning.current.span;
+        reader = returning.current.anchor;
+      }
     }
     return follow(from, items, keyOf, pageSize, readingKey(reader));
   }, [asked, items, keyOf, list, pageSize, turn]);
@@ -203,7 +216,12 @@ export function useSteadyList<Item>({
       shown.current = {
         list,
         turn,
-        span: { start, end, ...ends(page, keyOf) },
+        span: {
+          start,
+          end,
+          ...ends(page, keyOf),
+          below: Math.max(0, items.length - end),
+        },
       };
       returning.current = null;
       if (place?.list === list && place.anchor.scrollTop > 0) {
@@ -327,11 +345,24 @@ function follow<Item>(
   }
   let end = span.first === undefined ? span.end : start + size;
   if ((start > 0 || reading !== null) && span.last !== undefined) {
-    end = Math.max(end, indexOf(span.last) + 1);
+    const last = indexOf(span.last);
+    // When the last row is gone, the next one takes its place, so the page
+    // keeps its height and the rows above stay.
+    end =
+      last >= 0
+        ? Math.max(end, last + 1)
+        : Math.max(
+            end,
+            start + span.end - span.start,
+            items.length - (span.below ?? items.length),
+          );
   }
   if (reading !== null && end - start > size + GROWTH) {
-    start = Math.max(0, indexOf(reading) - Math.floor(size / 2));
-    end = start + size;
+    const at = indexOf(reading);
+    // The first page always begins with the first item. Nothing on it would
+    // tell that there are others before the ones it shows.
+    if (start > 0) start = Math.max(0, at - Math.floor(size / 2));
+    end = Math.max(start + size, at + Math.ceil(size / 2));
   }
   return { start, end };
 }

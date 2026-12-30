@@ -255,14 +255,36 @@ describe("while sentences arrive", () => {
     expect(top("Line 35")).toBe(before);
   });
 
-  it("keeps a long reading session to a page that is quick to draw", () => {
+  it("always begins with the newest one, however long someone reads", () => {
     installRowLayout();
     const { arrive } = show(120);
     scrollPageTo(1600);
     const before = top("Line 80");
-    for (let total = 140; total <= 320; total += 20) arrive(total);
+    for (let total = 140; total <= 300; total += 20) arrive(total);
     expect(top("Line 80")).toBe(before);
-    expect(shownTexts().length).toBeLessThanOrEqual(150);
+    expect(shownTexts()[0]).toBe("Line 300");
+    // Rows below the reader are given back.
+    expect(shownTexts().at(-1)).toBe("Line 56");
+    scrollPageTo(0);
+    arrive(301);
+    expect(shownTexts()[0]).toBe("Line 301");
+    expect(shownTexts()).toHaveLength(50);
+  }, 20_000);
+
+  it("keeps the other rows of a grown page when its last one is taken away", () => {
+    installRowLayout();
+    const all = lines(140);
+    const page = (entries: RecentTranscript[]) => (
+      <TranscriptsView {...viewProps({ [DAY]: entries })} />
+    );
+    const { rerender } = render(page(all.slice(0, 120)));
+    scrollPageTo(1600);
+    rerender(page(all));
+    expect(shownTexts().at(-1)).toBe("Line 71");
+    const before = top("Line 75");
+    rerender(page(all.filter(({ text }) => text !== "Line 71")));
+    expect(top("Line 75")).toBe(before);
+    expect(shownTexts().slice(-2)).toEqual(["Line 72", "Line 70"]);
   }, 20_000);
 
   it("shows them at the top, but not under an open menu", async () => {
@@ -430,7 +452,7 @@ describe("find in the day", () => {
     ]) {
       expect(fireEvent.keyDown(document.body, init)).toBe(true);
     }
-    expect(document.activeElement).toBe(document.body);
+    expect(document.activeElement).toBe(pageBody());
     expect(checked()).toEqual([false, false, false]);
   });
 
