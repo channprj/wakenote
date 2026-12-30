@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mockModels } from "./app-state";
 import {
-  availableFallbackModels,
+  canTakeOver,
   formatModelLabel,
   groupModelsByLocation,
   meetingTranscriptionModels,
@@ -142,11 +142,12 @@ describe("transcription model capabilities", () => {
         ? { ...candidate, status: "ready" as const }
         : candidate,
     );
-    const fallbackIds = (primaryId: string) =>
-      availableFallbackModels(
-        models,
-        models.find((candidate) => candidate.id === primaryId),
-      ).map((candidate) => candidate.id);
+    const fallbackIds = (primaryId: string) => {
+      const primary = models.find((candidate) => candidate.id === primaryId);
+      return models
+        .filter((candidate) => canTakeOver(primary, candidate))
+        .map((candidate) => candidate.id);
+    };
 
     expect(fallbackIds("openai-gpt-transcribe")).toEqual([
       "tiny-asr",
@@ -164,19 +165,16 @@ describe("transcription model capabilities", () => {
       "custom-endpoint",
     ]);
     expect(fallbackIds("openai-gpt-4o-transcribe-diarize")).toEqual([]);
+    const transcribe = models.find(
+      (candidate) => candidate.id === "openai-gpt-transcribe",
+    )!;
     expect(
-      availableFallbackModels(
-        [
-          ...models,
-          {
-            ...models.find((model) => model.id === "openai-gpt-transcribe")!,
-            id: "openai-whisper-1",
-            engine: "OpenAI Whisper",
-          },
-        ],
-        models.find((candidate) => candidate.id === "openai-gpt-transcribe"),
-      ).map((candidate) => candidate.id),
-    ).not.toContain("openai-whisper-1");
+      canTakeOver(transcribe, {
+        ...transcribe,
+        id: "openai-whisper-1",
+        engine: "OpenAI Whisper",
+      }),
+    ).toBe(false);
 
     const primary = models.find(
       (candidate) => candidate.id === "openai-gpt-transcribe",

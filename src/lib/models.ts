@@ -122,15 +122,6 @@ export function canTakeOver(
   );
 }
 
-export function availableFallbackModels(
-  models: ModelDescriptor[],
-  primary: ModelDescriptor | undefined,
-) {
-  return primary
-    ? models.filter((candidate) => canTakeOver(primary, candidate))
-    : [];
-}
-
 export function normalizeTranscriptionOptions(
   model: ModelDescriptor | undefined,
   models: ModelDescriptor[],

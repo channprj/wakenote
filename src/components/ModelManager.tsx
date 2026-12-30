@@ -14,6 +14,7 @@ import { settingId } from "@/components/settings/setting-id";
 import {
   accuracyWord,
   formatModelSize,
+  isBuiltInModel,
   isModelBusy,
   joinWords,
   languageSummary,
@@ -69,12 +70,16 @@ const LOCATIONS = [
   },
 ] as const;
 
+const BUILT_IN_MISSING =
+  "Its files are missing from the app. Install WakeNote again.";
+
 /** The model in use, then every model to choose from. */
 export function ModelManager({
   models,
   settings,
   credentials,
   actions,
+  children,
 }: {
   models: ModelDescriptor[];
   settings: Pick<
@@ -84,6 +89,8 @@ export function ModelManager({
   credentials: ProviderCredentials;
   /** Keep the object stable: rows render again when it changes. */
   actions: ModelActions;
+  /** Rows that belong with the model in use. */
+  children?: ReactNode;
 }) {
   const selected = models.find((model) => model.id === settings.selected_model);
   const [chosenLocation, setLocation] = useState<ModelLocation | null>(null);
@@ -107,6 +114,7 @@ export function ModelManager({
           connected={selected ? isConnected(selected) : true}
           actions={actions}
         />
+        {children}
       </SettingsGroup>
       <SettingsGroup
         title="Choose a model"
@@ -230,7 +238,9 @@ function ModelInUse({
             : action === "cancel"
               ? `${modelProgressLabel(model)}. Transcription waits until it is ready.`
               : (modelProblem(model)?.text ??
-                "This model is not downloaded, so transcription cannot run.")}
+                (isBuiltInModel(model)
+                  ? BUILT_IN_MISSING
+                  : "This model is not downloaded, so transcription cannot run."))}
         </SettingNotice>
       )}
     </>
@@ -333,6 +343,7 @@ const ModelRow = memo(function ModelRow({
   const busy = isModelBusy(model.status);
   const problem = busy ? null : modelProblem(model);
   const extras = modelExtras(model);
+  const builtIn = isBuiltInModel(model);
   return (
     <li
       className={cn(
@@ -364,7 +375,11 @@ const ModelRow = memo(function ModelRow({
           word={accuracyWord}
         />
         <span className="text-xs text-muted-foreground tabular-nums">
-          {model.offline ? (
+          {builtIn ? (
+            <>
+              Included<span className="sr-only"> with WakeNote</span>
+            </>
+          ) : model.offline ? (
             <>
               <span className="sr-only">Size </span>
               {formatModelSize(model.size_mb)}
@@ -381,12 +396,17 @@ const ModelRow = memo(function ModelRow({
         ) : action === "none" ? null : (
           <ActionButton action={action} model={model} actions={actions} />
         )}
-        <ModelMenu
-          model={model}
-          uses={uses}
-          actions={actions}
-          onDelete={onDelete}
-        />
+        {builtIn ? (
+          // Nothing to check or delete; the space keeps the actions in line.
+          <span className="size-7" />
+        ) : (
+          <ModelMenu
+            model={model}
+            uses={uses}
+            actions={actions}
+            onDelete={onDelete}
+          />
+        )}
       </div>
       {busy ? (
         <div className="col-span-full flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
@@ -409,8 +429,9 @@ const ModelRow = memo(function ModelRow({
         </p>
       ) : action === "none" ? (
         <p className="col-span-full text-xs text-muted-foreground">
-          Has no download. Put its file in the model folder, then choose Check
-          files.
+          {builtIn
+            ? BUILT_IN_MISSING
+            : "Has no download. Put its file in the model folder, then choose Check files."}
         </p>
       ) : null}
     </li>

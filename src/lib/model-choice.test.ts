@@ -26,11 +26,10 @@ const model = (id: string, changes: Partial<ModelDescriptor> = {}) => ({
 });
 
 describe("comparing models", () => {
-  it("orders by accuracy, then speed, whatever model is in use", () => {
-    const scores = modelsByQuality(models).map((item) => [
-      item.accuracy_score,
-      item.speed_score,
-    ]);
+  it("leads with the built-in model, then orders by accuracy and speed", () => {
+    const [first, ...rest] = modelsByQuality(models);
+    expect(first.id).toBe("tiny-asr");
+    const scores = rest.map((item) => [item.accuracy_score, item.speed_score]);
     expect(scores).toEqual(
       [...scores].sort((a, b) => b[0] - a[0] || b[1] - a[1]),
     );

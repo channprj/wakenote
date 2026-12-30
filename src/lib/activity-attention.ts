@@ -139,6 +139,10 @@ const reasons: Record<QueueIssueCode, ActivityReason> = {
   },
 };
 
+export function reasonTitle(code: QueueIssueCode): string {
+  return (reasons[code] ?? reasons.unknown).title;
+}
+
 export function activityReason(job: QueueJob): ActivityReason | null {
   const issue = activityIssue(job);
   if (!issue) return null;
