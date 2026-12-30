@@ -20,6 +20,7 @@ import { Page } from "@/components/shell/Page";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
+import { SelectAll } from "@/components/ui/select-all";
 import { SelectionBar } from "@/components/ui/selection-bar";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useKeptScroll } from "@/hooks/use-kept-scroll";
@@ -225,7 +226,7 @@ const WebhooksScreen = memo(function WebhooksScreen({
       }
       toolbar={
         total > 0 ? (
-          <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2">
+          <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-2">
             <Tabs
               value={filter}
               onValueChange={(next) => show(next as WebhookFilter, 1)}
@@ -250,18 +251,27 @@ const WebhooksScreen = memo(function WebhooksScreen({
                 ))}
               </TabsList>
             </Tabs>
-            {filter === "needs_retry" && retryableIds.length > 1 ? (
-              <Button
-                type="button"
-                variant="outline"
+            <div className="ml-auto flex items-center gap-2">
+              {filter === "needs_retry" && retryableIds.length > 1 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void send(retryableIds)}
+                >
+                  <RotateCwIcon data-icon="inline-start" />
+                  Retry all {retryableIds.length}
+                  {data && data.page_count > 1 ? " on this page" : ""}
+                </Button>
+              ) : null}
+              <SelectAll
+                total={retryableIds.length}
+                selected={selection.selectedIds.length}
                 disabled={busy}
-                onClick={() => void send(retryableIds)}
-              >
-                <RotateCwIcon data-icon="inline-start" />
-                Retry all {retryableIds.length}
-                {data && data.page_count > 1 ? " on this page" : ""}
-              </Button>
-            ) : null}
+                onSelectAll={selection.selectAll}
+                onClear={clearSelection}
+              />
+            </div>
           </div>
         ) : null
       }
@@ -369,12 +379,12 @@ const WebhooksScreen = memo(function WebhooksScreen({
               }
             />
           ) : (
-            <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-6 compact:gap-3">
               {groupByDay(entries).map((group) => {
                 const { title, detail } = dayLabel(group.day, today);
                 return (
                   <section key={group.day} aria-label={title}>
-                    <h2 className="mb-1 flex min-h-8 items-center gap-2 text-sm font-semibold">
+                    <h2 className="mb-1 flex min-h-8 items-center gap-2 text-sm font-semibold compact:mb-0.5 compact:min-h-6">
                       {title}
                       <span className="text-xs font-normal text-muted-foreground">
                         {detail}
@@ -402,7 +412,7 @@ const WebhooksScreen = memo(function WebhooksScreen({
             onPage={(next) => show(filter, next)}
           />
           {entries.length > 0 ? (
-            <p className="mt-6 text-xs text-muted-foreground">
+            <p className="mt-6 text-xs text-muted-foreground compact:mt-3">
               Deliveries are kept for 24 hours.
             </p>
           ) : null}
@@ -454,7 +464,7 @@ function Notice({
     <p
       role={alert ? "alert" : undefined}
       className={cn(
-        "mb-4 max-w-[68ch] text-sm prose-text",
+        "mb-4 max-w-[68ch] text-sm prose-text compact:mb-2",
         alert ? "text-destructive" : "text-muted-foreground",
       )}
     >

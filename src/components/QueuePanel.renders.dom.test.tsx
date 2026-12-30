@@ -4,12 +4,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { QueueJob, QueueSnapshot } from "@/lib/types";
 import { QueuePanel } from "./QueuePanel";
 
-// Every row draws one checkbox and the screen draws one page, so these two
-// components count what React rendered again.
+// Every row draws one labelled checkbox and the screen draws one page, so these
+// two components count what React rendered again.
 const renders = vi.hoisted(() => ({ page: 0, rows: [] as string[] }));
 vi.mock("@/components/ui/checkbox", () => ({
-  Checkbox: (props: { "aria-label": string }) => {
-    renders.rows.push(props["aria-label"]);
+  Checkbox: (props: { "aria-label"?: string }) => {
+    if (props["aria-label"]) renders.rows.push(props["aria-label"]);
     return null;
   },
 }));
