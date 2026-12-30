@@ -675,6 +675,10 @@ export default function App() {
     summary: textRoute(snapshot, "summary"),
     detailed_report: textRoute(snapshot, "detailed_report"),
   };
+  const reportBlockers = {
+    summary: reportRoutes.summary.blockedReason,
+    detailed_report: reportRoutes.detailed_report.blockedReason,
+  };
   const textProcessing = textRoute(snapshot, "text_transform");
 
   const pages: Record<PrimaryRoute, () => ReactNode> = {
@@ -709,6 +713,11 @@ export default function App() {
           void patchSettings({ meeting_model })
         }
         onOpenModelSettings={() => openSettings("models")}
+        reports={{
+          blockers: reportBlockers,
+          onOpen: (runId) => openReports({ runId }),
+          onOpenSettings: () => openSettings("integrations"),
+        }}
       />
     ),
     transcripts: () => (
@@ -734,10 +743,7 @@ export default function App() {
         models={models}
         selectedModelId={settings.selected_model}
         autoPlayNext={settings.autoplay_next_transcript}
-        reportBlockers={{
-          summary: reportRoutes.summary.blockedReason,
-          detailed_report: reportRoutes.detailed_report.blockedReason,
-        }}
+        reportBlockers={reportBlockers}
         onOpenCapture={() => navigate("capture")}
         onOpenReports={(runId) => openReports({ runId })}
         onTrashed={(entries) =>
