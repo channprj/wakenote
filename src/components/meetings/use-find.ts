@@ -13,9 +13,11 @@ export function useFind(
   onMoved: (match: TranscriptMatch, stepped: boolean) => void,
   /** The text takes the keyboard back, at the current match if there is one. */
   onLeave: (match: TranscriptMatch | undefined) => void,
+  /** Opens with these words already searched for. */
+  initialQuery = "",
 ) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(initialQuery !== "");
+  const [query, setQuery] = useState(initialQuery);
   const [position, setPosition] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const searched = useDeferredValue(open ? query : "");

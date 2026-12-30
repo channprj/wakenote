@@ -14,8 +14,8 @@ use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::process::Command;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use chrono::{DateTime, Local, Utc};
@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::audio_codec::convert_to_pcm_wav;
 use crate::cloud_realtime::{RealtimeStoredResult, realtime_result_store};
 use crate::cloud_transcription::TranscriptionCredentials;
+use crate::commands::DatalessMaterializationGuard;
 use crate::dictionary::DictionaryContext;
 use crate::queue::QueueIssueCode;
 use crate::recorder::encode_wav_to_m4a;
@@ -160,6 +161,12 @@ pub struct MeetingRecord {
     pub capture_warning: Option<String>,
 }
 
+/// Held from reading a record to writing it, so that no change in between is lost.
+fn record_writes() -> MutexGuard<'static, ()> {
+    static WRITES: Mutex<()> = Mutex::new(());
+    WRITES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 impl MeetingRecord {
     fn load(path: &Path) -> std::io::Result<Self> {
         let bytes = fs::read(path)?;
@@ -167,7 +174,17 @@ impl MeetingRecord {
             .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
     }
 
-    fn save_atomic(&self, path: &Path) -> std::io::Result<()> {
+    /// Saves everything but the title, which only `rename_meeting` changes and a
+    /// transcription read before it began.
+    fn save_atomic(&mut self, path: &Path) -> std::io::Result<()> {
+        let _writing = record_writes();
+        if let Ok(saved) = Self::load(path) {
+            self.title = saved.title;
+        }
+        self.write(path)
+    }
+
+    fn write(&self, path: &Path) -> std::io::Result<()> {
         let tmp = path.with_extension("json.tmp");
         let bytes = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
         fs::write(&tmp, bytes)?;
@@ -275,6 +292,27 @@ pub struct MeetingDetail {
     pub record: MeetingRecord,
     pub transcript: String,
     pub audio_path: String,
+}
+
+/// A meeting whose title or words contain what was searched for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MeetingMatch {
+    pub id: String,
+    pub title: String,
+    pub created_at: DateTime<Utc>,
+    /// The words around the first place where it was said. None when only the
+    /// title matches.
+    pub passage: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct MeetingSearch {
+    /// The newest meetings with a match, up to the limit.
+    pub meetings: Vec<MeetingMatch>,
+    /// How many meetings have a match, also beyond the limit.
+    pub total: usize,
+    /// Meetings that iCloud removed from this Mac. They were not searched.
+    pub in_icloud: usize,
 }
 
 // ---------------------------------------------------------------------------
@@ -950,7 +988,7 @@ pub fn import_meeting(
     fs::copy(source_path, dir.join(&audio_file)).map_err(|e| e.to_string())?;
 
     let now = timestamp.with_timezone(&Utc);
-    let record = MeetingRecord {
+    let mut record = MeetingRecord {
         id,
         title: stem.to_string(),
         source_filename: filename,
@@ -1014,6 +1052,202 @@ pub fn meeting_detail(save_root: &Path, id: &str) -> Result<MeetingDetail, Strin
         transcript,
         audio_path,
     })
+}
+
+/// The folder of a saved meeting. Refuses an id that leads out of the save folder.
+fn saved_meeting_dir(save_root: &Path, id: &str) -> Result<PathBuf, String> {
+    if !is_valid_meeting_id(id) {
+        return Err("invalid meeting id".to_string());
+    }
+    let resolve = |path: PathBuf| {
+        path.canonicalize()
+            .map_err(|error| format!("The meeting could not be found: {error}"))
+    };
+    let dir = resolve(meeting_dir(save_root, id))?;
+    if dir != meeting_dir(&resolve(save_root.to_path_buf())?, id) {
+        return Err("The meeting is outside the save folder".to_string());
+    }
+    Ok(dir)
+}
+
+/// Gives a saved meeting another name. A blank one keeps the name it has.
+pub fn rename_meeting(save_root: &Path, id: &str, title: &str) -> Result<MeetingRecord, String> {
+    const MAX_TITLE_CHARS: usize = 200;
+    let path = record_path(&saved_meeting_dir(save_root, id)?);
+    let title: String = title
+        .split(|c: char| c.is_whitespace() || c.is_control())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(MAX_TITLE_CHARS)
+        .collect();
+    let _writing = record_writes();
+    let mut record = MeetingRecord::load(&path).map_err(|error| error.to_string())?;
+    if !title.is_empty() {
+        // `updated_at` tells when the transcription last moved on, so it stays.
+        record.title = title;
+        record.write(&path).map_err(|error| error.to_string())?;
+    }
+    Ok(record)
+}
+
+pub const MEETING_WAITS: &str = "It waits to be transcribed. Cancel that first.";
+pub const MEETING_RUNS: &str = "It is being transcribed. Cancel that first.";
+
+/// Moves the whole folder of a meeting to the Trash. A meeting that something
+/// still writes to stays, and the error says why. One that is already gone is
+/// not an error.
+pub fn trash_meeting(
+    save_root: &Path,
+    id: &str,
+    move_to_trash: impl FnOnce(&Path) -> Result<PathBuf, String>,
+) -> Result<(), String> {
+    let gone = |path: &Path| {
+        fs::symlink_metadata(path).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+    };
+    // The folder of all meetings is gone too when a disk is not connected.
+    if is_valid_meeting_id(id)
+        && gone(&meeting_dir(save_root, id))
+        && meetings_root(save_root).is_dir()
+    {
+        return Ok(());
+    }
+    let dir = saved_meeting_dir(save_root, id)?;
+    let status = match MeetingRecord::load(&record_path(&dir)) {
+        Ok(record) => record.status,
+        Err(_) if capture_wav_path(&dir).exists() => {
+            return Err("It is still being recorded or saved. Stop the recording first.".into());
+        }
+        Err(error) => return Err(format!("The meeting could not be read: {error}")),
+    };
+    match status {
+        MeetingStatus::Pending => Err(MEETING_WAITS.into()),
+        MeetingStatus::Processing => Err(MEETING_RUNS.into()),
+        MeetingStatus::Recorded
+        | MeetingStatus::Completed
+        | MeetingStatus::Failed
+        | MeetingStatus::Canceled => move_to_trash(&dir).map(|_| ()),
+    }
+}
+
+/// Searches the meetings that `listed` accepts by title and by what was said,
+/// letter case ignored. Files that iCloud removed from this Mac stay there. The
+/// search ends early once `superseded` says that nobody waits for it.
+pub fn search_meetings(
+    save_root: &Path,
+    query: &str,
+    limit: Option<usize>,
+    listed: impl Fn(&str) -> bool + Sync,
+    superseded: impl Fn() -> bool + Sync,
+) -> MeetingSearch {
+    search_meetings_with(save_root, query, limit, listed, superseded, |path| {
+        fs::read_to_string(path)
+    })
+}
+
+fn search_meetings_with(
+    save_root: &Path,
+    query: &str,
+    limit: Option<usize>,
+    listed: impl Fn(&str) -> bool + Sync,
+    superseded: impl Fn() -> bool + Sync,
+    read: impl Fn(&Path) -> std::io::Result<String> + Sync,
+) -> MeetingSearch {
+    let query = query.trim().to_lowercase();
+    let mut search = MeetingSearch::default();
+    if query.is_empty() {
+        return search;
+    }
+    let ids: Vec<String> = fs::read_dir(meetings_root(save_root))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|id| is_valid_meeting_id(id) && listed(id))
+        .collect();
+
+    let search_part = |ids: &[String]| {
+        let _dataless_guard = DatalessMaterializationGuard::disabled();
+        let mut found = Vec::new();
+        let mut in_icloud = 0;
+        for id in ids {
+            if superseded() {
+                break;
+            }
+            match search_meeting(&meeting_dir(save_root, id), &query, &read) {
+                Ok(meeting) => found.extend(meeting),
+                // The guard makes macOS answer this for a file that is only in iCloud.
+                Err(error) if error.kind() == std::io::ErrorKind::Deadlock => in_icloud += 1,
+                Err(_) => {}
+            }
+        }
+        (found, in_icloud)
+    };
+    // Reading many files is mostly waiting, so they are read side by side.
+    std::thread::scope(|scope| {
+        let readers: Vec<_> = ids
+            .chunks(ids.len().div_ceil(8).max(1))
+            .map(|ids| scope.spawn(|| search_part(ids)))
+            .collect();
+        for reader in readers {
+            let (found, in_icloud) = reader.join().unwrap_or_default();
+            search.meetings.extend(found);
+            search.in_icloud += in_icloud;
+        }
+    });
+    search
+        .meetings
+        .sort_by_key(|meeting| std::cmp::Reverse(meeting.created_at));
+    search.total = search.meetings.len();
+    search.meetings.truncate(limit.unwrap_or(usize::MAX));
+    search
+}
+
+fn search_meeting(
+    dir: &Path,
+    query: &str,
+    read: impl Fn(&Path) -> std::io::Result<String>,
+) -> std::io::Result<Option<MeetingMatch>> {
+    let record: MeetingRecord = serde_json::from_str(&read(&record_path(dir))?)?;
+    let transcript = read(&transcript_path(dir)).unwrap_or_else(|_| record.transcript_text());
+    let passage = passage_with(&transcript, query);
+    let matches = passage.is_some() || record.title.to_lowercase().contains(query);
+    Ok(matches.then_some(MeetingMatch {
+        id: record.id,
+        title: record.title,
+        created_at: record.created_at,
+        passage,
+    }))
+}
+
+/// The first place where the lower-case `query` was said, with some text around it.
+fn passage_with(transcript: &str, query: &str) -> Option<String> {
+    const BEFORE: usize = 40;
+    const AFTER: usize = 160;
+    transcript.lines().map(spoken_text).find_map(|line| {
+        let lower = line.to_lowercase();
+        let before = lower[..lower.find(query)?].chars().count();
+        // A few letters change their length in lower case, which moves the
+        // passage by as much and leaves the match in it.
+        Some(
+            line.chars()
+                .skip(before.saturating_sub(BEFORE))
+                .take(BEFORE + query.chars().count() + AFTER)
+                .collect(),
+        )
+    })
+}
+
+/// A transcript line without the time, part and speaker in front of a turn.
+fn spoken_text(line: &str) -> &str {
+    line.strip_prefix('[')
+        .and_then(|line| line.split_once("] Part "))
+        .filter(|(time, _)| time.chars().all(|c| c.is_ascii_digit() || c == ':'))
+        .and_then(|(_, line)| line.split_once(" · "))
+        .and_then(|(_, line)| line.split_once(": "))
+        .map_or(line, |(_, text)| text)
 }
 
 pub fn start_recorded_meeting_transcription(
@@ -2642,6 +2876,283 @@ mod tests {
                 .status,
             MeetingStatus::Processing
         );
+    }
+
+    /// Saves a finished meeting, one hour later for each `hour`.
+    fn save_meeting(root: &Path, hour: u32, title: &str, parts: &[&str]) -> MeetingRecord {
+        let mut record = sample_record();
+        record.id = format!("20260614-{hour:02}0000-sync");
+        record.title = title.to_string();
+        record.created_at = Utc.with_ymd_and_hms(2026, 6, 14, hour, 0, 0).unwrap();
+        record.status = MeetingStatus::Completed;
+        record.segments = parts
+            .iter()
+            .enumerate()
+            .map(|(index, text)| segment(index, 0, 1, MeetingSegmentStatus::Completed, text))
+            .collect();
+        let dir = meeting_dir(root, &record.id);
+        fs::create_dir_all(&dir).expect("meeting directory");
+        write_transcript(&dir, &record).expect("transcript");
+        record.save_atomic(&record_path(&dir)).expect("record");
+        record
+    }
+
+    #[test]
+    fn a_new_name_is_cleaned_and_a_blank_one_keeps_the_old() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        let saved = save_meeting(root, 1, "Zoom", &["Hello"]);
+        let rename = |title: &str| rename_meeting(root, &saved.id, title).map(|it| it.title);
+
+        assert_eq!(
+            rename("  예산 회의\n 2분기 "),
+            Ok("예산 회의 2분기".to_string())
+        );
+        assert_eq!(rename(" \n "), Ok("예산 회의 2분기".to_string()));
+        assert_eq!(rename(&"가".repeat(300)), Ok("가".repeat(200)));
+        let record = meeting_detail(root, &saved.id).expect("detail").record;
+        assert_eq!(record.title, "가".repeat(200));
+        assert_eq!(record.updated_at, saved.updated_at);
+        assert_eq!(record.segments, saved.segments);
+        assert!(rename_meeting(root, "../20260614", "x").is_err());
+        assert!(rename_meeting(root, "20260614-missing", "x").is_err());
+    }
+
+    #[test]
+    fn a_running_transcription_keeps_a_new_name() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let source = temp.path().join("call.wav");
+        write_samples_wav16k(&source, &vec![0.2; 16_000]).expect("source wav");
+        let id = import_meeting(
+            temp.path(),
+            &source,
+            "openai-gpt-live-transcribe",
+            TranscriptionLanguage::Auto,
+            "test",
+            Local.with_ymd_and_hms(2026, 8, 11, 13, 0, 0).unwrap(),
+        )
+        .expect("import meeting")
+        .id;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let replay = {
+            let (root, id, cancel) = (temp.path().to_path_buf(), id.clone(), cancel.clone());
+            MeetingRealtimeReplay::new(
+                Arc::new(move |_| {
+                    rename_meeting(&root, &id, "Budget").expect("rename");
+                    cancel.store(true, Ordering::Release);
+                    Ok(())
+                }),
+                Arc::new(|_| {}),
+            )
+        };
+
+        run_meeting_job(
+            temp.path(),
+            &temp.path().join("models"),
+            &id,
+            None,
+            false,
+            &DictionaryContext::default(),
+            TranscriptionCredentials::default(),
+            Some(replay),
+            cancel,
+            Arc::new(|_| {}),
+        )
+        .expect("meeting job");
+
+        let record = meeting_detail(temp.path(), &id).expect("detail").record;
+        assert_eq!(record.status, MeetingStatus::Canceled);
+        assert_eq!(record.title, "Budget");
+    }
+
+    #[test]
+    fn trash_takes_the_whole_folder_of_a_meeting() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        let id = save_meeting(root, 1, "Zoom", &["Hello"]).id;
+        let trash = root.join("trash");
+        let to_trash = |path: &Path| {
+            fs::rename(path, &trash).map_err(|error| error.to_string())?;
+            Ok(trash.clone())
+        };
+
+        let failed = trash_meeting(root, &id, |_| Err("no Trash here".to_string()));
+        assert_eq!(failed, Err("no Trash here".to_string()));
+        assert_eq!(list_meetings(root).len(), 1);
+        trash_meeting(root, &id, to_trash).expect("moved");
+        assert!(list_meetings(root).is_empty());
+        assert!(trash.join("meeting.json").exists());
+        assert!(trash.join("transcript.txt").exists());
+        let unused = |_: &Path| -> Result<PathBuf, String> { panic!("nothing to move") };
+        assert_eq!(trash_meeting(root, &id, unused), Ok(()));
+        // Without the save folder nothing can be said about its meetings.
+        assert!(trash_meeting(&root.join("unplugged"), &id, unused).is_err());
+        assert!(trash_meeting(root, "../trash", unused).is_err());
+        assert!(trash_meeting(root, "", unused).is_err());
+    }
+
+    #[test]
+    fn trash_refuses_a_meeting_that_is_still_written() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        let unused = |_: &Path| -> Result<PathBuf, String> { panic!("must stay") };
+        for (hour, status, reason) in [
+            (1, MeetingStatus::Pending, "waits"),
+            (2, MeetingStatus::Processing, "being transcribed"),
+        ] {
+            let mut record = save_meeting(root, hour, "Zoom", &[]);
+            record.status = status;
+            let path = record_path(&meeting_dir(root, &record.id));
+            record.save_atomic(&path).expect("record");
+            let error = trash_meeting(root, &record.id, unused).expect_err("refused");
+            assert!(error.contains(reason), "{error}");
+        }
+
+        let mut recorder = start_recorded_meeting_capture(
+            root,
+            "Zoom",
+            "Microphone + System Audio",
+            "whisper-medium",
+            TranscriptionLanguage::Auto,
+            "test",
+            16_000,
+            64,
+            Local::now(),
+        )
+        .expect("recorder");
+        recorder.write_samples(&[0.1; 160]).expect("samples");
+        let error = trash_meeting(root, recorder.id(), unused).expect_err("refused");
+        assert!(error.contains("being recorded"), "{error}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_out_of_the_save_folder_is_not_followed() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let elsewhere = tempfile::tempdir().expect("tempdir");
+        let id = save_meeting(elsewhere.path(), 1, "Zoom", &["Hello"]).id;
+        fs::create_dir_all(meetings_root(temp.path())).expect("meetings");
+        std::os::unix::fs::symlink(
+            meeting_dir(elsewhere.path(), &id),
+            meeting_dir(temp.path(), &id),
+        )
+        .expect("link");
+
+        assert!(rename_meeting(temp.path(), &id, "Budget").is_err());
+        let unused = |_: &Path| -> Result<PathBuf, String> { panic!("must stay") };
+        assert!(trash_meeting(temp.path(), &id, unused).is_err());
+        let search = search_meetings(temp.path(), "hello", None, |_| true, || false);
+        assert_eq!(search.total, 0);
+    }
+
+    #[test]
+    fn search_finds_titles_and_spoken_words_newest_first() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        save_meeting(
+            root,
+            1,
+            "Zoom",
+            &["Good morning", "두 명은 녹음 파이프라인으로"],
+        );
+        save_meeting(root, 2, "녹음 계획", &["Nothing here"]);
+        let hidden = save_meeting(root, 3, "Zoom", &["숨긴 녹음"]).id;
+        save_meeting(root, 4, "Google Meet", &["The RECORDING pipeline"]);
+
+        let search =
+            |query: &str, limit| search_meetings(root, query, limit, |id| id != hidden, || false);
+        let found = search(" 녹음 ", None);
+        assert_eq!(found.total, 2);
+        assert_eq!(found.in_icloud, 0);
+        let titles = |found: &MeetingSearch| {
+            found
+                .meetings
+                .iter()
+                .map(|meeting| (meeting.title.clone(), meeting.passage.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            titles(&found),
+            [
+                ("녹음 계획".to_string(), None),
+                (
+                    "Zoom".to_string(),
+                    Some("두 명은 녹음 파이프라인으로".to_string())
+                ),
+            ]
+        );
+        let newest = search("녹음", Some(1));
+        assert_eq!((newest.meetings.len(), newest.total), (1, 2));
+        assert_eq!(search("recording PIPE", None).total, 1);
+        assert_eq!(search("  ", None), MeetingSearch::default());
+    }
+
+    #[test]
+    fn search_reads_what_was_said_and_not_the_speaker_labels() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let mut record = save_meeting(temp.path(), 1, "Zoom", &["ignored"]);
+        record.speaker_turns = vec![SpeakerTurn {
+            speaker_id: "speaker_1".to_string(),
+            part_index: 0,
+            start_ms: 0,
+            end_ms: 1,
+            text: format!("{} deadline: Friday {}", "a".repeat(400), "b".repeat(400)),
+        }];
+        write_transcript(&meeting_dir(temp.path(), &record.id), &record).expect("transcript");
+
+        let search = |query| search_meetings(temp.path(), query, None, |_| true, || false);
+        for label in ["speaker_1", "Part 1", "00:00"] {
+            assert_eq!(search(label).total, 0, "{label}");
+        }
+        let passage = search("deadline")
+            .meetings
+            .remove(0)
+            .passage
+            .expect("passage");
+        assert!(passage.contains("deadline: Friday"));
+        assert!(passage.chars().count() < 260, "{}", passage.len());
+    }
+
+    #[test]
+    fn search_leaves_meetings_in_icloud() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        let evicted = save_meeting(root, 1, "Zoom", &["예산"]).id;
+        let transcript_only = save_meeting(root, 2, "Zoom", &["예산"]).id;
+        let read = |path: &Path| {
+            if path == record_path(&meeting_dir(root, &evicted))
+                || path == transcript_path(&meeting_dir(root, &transcript_only))
+            {
+                return Err(std::io::ErrorKind::Deadlock.into());
+            }
+            fs::read_to_string(path)
+        };
+        let search = |hidden: &str| {
+            search_meetings_with(root, "예산", None, |id| id != hidden, || false, read)
+        };
+
+        // The record holds the same words as the transcript that is away.
+        assert_eq!(search("").total, 1);
+        assert_eq!(search("").in_icloud, 1);
+        assert_eq!(search(&evicted).in_icloud, 0);
+    }
+
+    #[test]
+    fn search_stops_when_it_is_superseded() {
+        use std::sync::atomic::AtomicUsize;
+
+        let temp = tempfile::tempdir().expect("tempdir");
+        for hour in 0..20 {
+            save_meeting(temp.path(), hour, "Zoom", &["예산"]);
+        }
+        let reads = AtomicUsize::new(0);
+        let read = |path: &Path| {
+            reads.fetch_add(1, Ordering::Relaxed);
+            fs::read_to_string(path)
+        };
+        let superseded = || reads.load(Ordering::Relaxed) >= 3;
+        search_meetings_with(temp.path(), "예산", None, |_| true, superseded, read);
+        assert!((3..=20).contains(&reads.load(Ordering::Relaxed)));
     }
 
     fn sample_record() -> MeetingRecord {

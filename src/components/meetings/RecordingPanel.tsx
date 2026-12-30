@@ -1,4 +1,5 @@
 import { CircleAlertIcon, InfoIcon, SquareIcon, XIcon } from "lucide-react";
+import { useState } from "react";
 import { LiveWaveform } from "@/components/audio/LiveWaveform";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -13,50 +14,69 @@ import type { RecordingNotice } from "./use-manual-recording";
 export function RecordingPanel({
   status,
   busy,
+  entering,
   onStop,
 }: {
   status: ManualMeetingRecordingStatus;
   busy: boolean;
+  /** The recording has just begun, on a list that was already on screen. */
+  entering: boolean;
   onStop: () => void;
 }) {
+  // Decided once: the panel does not open again while it is on screen.
+  const [opening] = useState(entering);
   return (
-    <section
-      aria-label="Meeting recording"
-      className="mb-7 animate-row-in rounded-xl bg-card px-5 py-4 shadow-raised ring-1 ring-border"
+    <div
+      data-open
+      data-entering={opening ? "" : undefined}
+      className="disclosure -mx-4 -mt-1 data-entering:starting:grid-rows-[0fr]"
     >
-      <div className="flex items-center gap-2 text-sm">
-        <ActivityDot />
-        <span role="status" className="font-medium text-primary">
-          {busy ? "Saving" : "Recording"}
-        </span>
-        <span className="min-w-0 truncate text-muted-foreground">
-          Microphone and system audio
-        </span>
-        <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
-          Stops by itself in {formatClock(status.remaining_ms)}
-        </span>
+      <div className="min-h-0 overflow-hidden">
+        {/* The room around the card is for its ring and shadow. */}
+        <div className="px-4 pt-1 pb-7">
+          <section
+            aria-label="Meeting recording"
+            className={cn(
+              "rounded-xl bg-card px-5 py-4 shadow-raised ring-1 ring-border",
+              opening && "animate-row-in",
+            )}
+          >
+            <div className="flex items-center gap-2 text-sm">
+              <ActivityDot />
+              <span role="status" className="font-medium text-primary">
+                {busy ? "Saving" : "Recording"}
+              </span>
+              <span className="min-w-0 truncate text-muted-foreground">
+                Microphone and system audio
+              </span>
+              <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
+                Stops by itself in {formatClock(status.remaining_ms)}
+              </span>
+            </div>
+            <div className="mt-2 flex items-center gap-6">
+              <p className="shrink-0 text-3xl font-semibold tracking-[-0.02em] tabular-nums">
+                {formatClock(status.elapsed_ms)}
+              </p>
+              <LiveWaveform
+                state={busy ? "idle" : "recording"}
+                className="h-14 min-w-0 flex-1"
+              />
+              <Button type="button" disabled={busy} onClick={onStop}>
+                {busy ? (
+                  <Spinner data-icon="inline-start" />
+                ) : (
+                  <SquareIcon
+                    data-icon="inline-start"
+                    className="size-3 fill-current"
+                  />
+                )}
+                Stop and save
+              </Button>
+            </div>
+          </section>
+        </div>
       </div>
-      <div className="mt-2 flex items-center gap-6">
-        <p className="shrink-0 text-3xl font-semibold tracking-[-0.02em] tabular-nums">
-          {formatClock(status.elapsed_ms)}
-        </p>
-        <LiveWaveform
-          state={busy ? "idle" : "recording"}
-          className="h-14 min-w-0 flex-1"
-        />
-        <Button type="button" disabled={busy} onClick={onStop}>
-          {busy ? (
-            <Spinner data-icon="inline-start" />
-          ) : (
-            <SquareIcon
-              data-icon="inline-start"
-              className="size-3 fill-current"
-            />
-          )}
-          Stop and save
-        </Button>
-      </div>
-    </section>
+    </div>
   );
 }
 

@@ -5,14 +5,16 @@ import {
   Settings2Icon,
   TextIcon,
 } from "lucide-react";
+import { useCommandState } from "cmdk";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { formatLocalDay } from "@/components/DatePagePicker";
+import { MatchPreview } from "@/components/meetings/MatchPreview";
+import { useTextSearch } from "@/components/meetings/use-text-search";
 import {
   SETTINGS_SEARCH,
   settingsSectionLabel,
 } from "@/components/settings/search";
-import { useTranscriptSearch } from "@/components/transcripts/use-transcript-search";
 import {
   Command,
   CommandEmpty,
@@ -25,6 +27,7 @@ import { keepWhileComposing } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
 import { Spinner } from "@/components/ui/spinner";
 import { commandFilter, NAME_END } from "@/lib/command-filter";
+import { isComposingKey } from "@/lib/composition";
 import { shortDay } from "@/lib/day-label";
 import {
   PAGE_KEYWORDS,
@@ -33,13 +36,11 @@ import {
   SETTINGS_SECTIONS,
   type SettingsSection,
 } from "@/lib/navigation";
+import { searchSavedMeetings, searchTranscripts } from "@/lib/tauri-client";
 import { transcriptDay } from "@/lib/transcript-history";
-import {
-  findInText,
-  formatLocalClock,
-  matchPreview,
-} from "@/lib/transcript-reading";
-import type { RecentTranscript } from "@/lib/types";
+import { findInText, formatLocalClock } from "@/lib/transcript-reading";
+import { localDateKey } from "@/lib/transcription-costs";
+import type { MeetingMatch, RecentTranscript } from "@/lib/types";
 import { NAV_ICONS } from "./AppSidebar";
 
 export interface CommandAction {
@@ -54,8 +55,18 @@ export interface CommandAction {
   run: () => void;
 }
 
-/** Enough to recognize the right one; the Transcripts page finds the rest. */
+/** Enough to recognize the right one; the pages find the rest. */
 const SHOWN_TRANSCRIPTS = 12;
+const SHOWN_MEETINGS = 5;
+
+/** Both answers at once, so that no entry moves another one down later. */
+async function searchRecordings(words: string) {
+  const [transcripts, meetings] = await Promise.all([
+    searchTranscripts(words, SHOWN_TRANSCRIPTS),
+    searchSavedMeetings(words, { limit: SHOWN_MEETINGS }),
+  ]);
+  return { transcripts, meetings, total: transcripts.total + meetings.total };
+}
 
 interface CommandPaletteProps {
   actions: readonly CommandAction[];
@@ -67,11 +78,16 @@ interface CommandPaletteProps {
   ) => void;
   /** Opens a transcript with the words that found it. */
   onOpenTranscript: (entry: RecentTranscript, query: string) => void;
+  /**
+   * Opens a meeting at the first place where `words` were said, or at its top
+   * when they are empty. Null opens the list of meetings that have the words.
+   */
+  onOpenMeeting: (id: string | null, words: string) => void;
 }
 
 /**
- * ⌘K: every page, action, and setting by name, and transcripts by what was
- * said. It opens and closes without animation because people open it many times
+ * ⌘K: every page, action, and setting by name, and meetings and transcripts by
+ * what was said. It opens and closes without animation because people open it many times
  * a day.
  */
 export function CommandPalette({
@@ -122,13 +138,14 @@ function Commands({
   onNavigate,
   onOpenSettings,
   onOpenTranscript,
+  onOpenMeeting,
   onClose,
 }: CommandPaletteProps & { onClose: () => void }) {
   const [query, setQuery] = useState("");
   const words = query.trim();
-  const { found, answered, searching, failed } = useTranscriptSearch(
+  const { found, answered, searching, failed } = useTextSearch(
     query,
-    SHOWN_TRANSCRIPTS,
+    searchRecordings,
   );
   const listRef = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(0);
@@ -185,22 +202,36 @@ function Commands({
   ];
 
   // Text that matches nothing yet is often only a syllable on its way to a
-  // word, so the list of the last text stays until the transcripts are searched.
+  // word, so the list of the last text stays until the recordings are searched.
   const transcriptsWith = (text: string) =>
-    found?.transcripts.filter(
+    found?.transcripts.transcripts.filter(
       (entry) => findInText(entry.text, text).length > 0,
+    ) ?? [];
+  const meetingsWith = (text: string) =>
+    found?.meetings.meetings.filter(({ title, passage }) =>
+      [title, passage ?? ""].some((said) => findInText(said, text).length > 0),
     ) ?? [];
   const [listed, setListed] = useState("");
   const current =
     !searching ||
     transcriptsWith(words).length > 0 ||
+    meetingsWith(words).length > 0 ||
     [...pageChoices, ...actionChoices, ...settingChoices].some(
       (choice) =>
         commandFilter(choiceValue(choice), words, choice.keywords) > 0,
     );
   if (current && listed !== words) setListed(words);
   const transcripts = transcriptsWith(listed);
-  const inCloud = found?.in_icloud ?? 0;
+  const meetings = meetingsWith(listed);
+  const beyond = (group: { total: number } | undefined, shown: number) =>
+    group && answered === listed && group.total > shown ? group.total : 0;
+  const allTranscripts = beyond(found?.transcripts, SHOWN_TRANSCRIPTS);
+  const allMeetings = beyond(found?.meetings, SHOWN_MEETINGS);
+  const cloudTranscripts = found?.transcripts.in_icloud ?? 0;
+  const cloudMeetings = found?.meetings.in_icloud ?? 0;
+  const inCloud = cloudTranscripts + cloudMeetings;
+  /** The text for which Enter was pressed before its entries were there. */
+  const entered = useRef<string | null>(null);
 
   const run = (action: () => void) => () => {
     onClose();
@@ -236,8 +267,12 @@ function Commands({
       loop
       filter={commandFilter}
       onKeyDown={(event) => {
+        if (isComposingKey(event.nativeEvent)) return;
+        entered.current = null;
         // The highlighted entry belongs to the text before.
-        if (event.key === "Enter" && listed !== words) event.preventDefault();
+        if (event.key !== "Enter" || listed === words) return;
+        event.preventDefault();
+        entered.current = words;
       }}
       // WebKit also reports a move when the list moves under a resting pointer,
       // and that must not change what Enter runs.
@@ -247,6 +282,7 @@ function Commands({
         }
       }}
     >
+      <LateEnter entered={entered} listRef={listRef} />
       <CommandInput
         asChild
         value={listed}
@@ -258,7 +294,7 @@ function Commands({
         {/* The field shows what is typed; the list follows `listed`. */}
         <input
           value={query}
-          placeholder="Search pages, actions, settings, and transcripts"
+          placeholder="Search pages, settings, meetings, and transcripts"
         />
       </CommandInput>
       {searching ? (
@@ -277,9 +313,9 @@ function Commands({
       >
         <CommandEmpty>
           {searching
-            ? "Searching transcripts…"
+            ? "Searching…"
             : failed
-              ? "Could not search the transcripts"
+              ? "Could not search meetings and transcripts"
               : inCloud > 0
                 ? "Nothing matches on this Mac"
                 : "Nothing matches"}
@@ -289,39 +325,65 @@ function Commands({
         {group("Actions", actionChoices)}
         {listed ? null : pages}
         {group("Settings", settingChoices)}
+        {meetings.length > 0 ? (
+          <CommandGroup heading="Meetings">
+            {meetings.map((meeting) => (
+              <CommandItem
+                key={meeting.id}
+                // cmdk ranks an item again only when its value changes.
+                value={`${NAME_END}${listed}${meeting.id}`}
+                keywords={[listed]}
+                onSelect={run(() =>
+                  onOpenMeeting(meeting.id, meeting.passage ? listed : ""),
+                )}
+              >
+                <NAV_ICONS.meetings aria-hidden="true" />
+                <MeetingText meeting={meeting} words={listed} />
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  {shortDay(localDateKey(new Date(meeting.created_at)), today)}{" "}
+                  {formatLocalClock(meeting.created_at)}
+                </span>
+              </CommandItem>
+            ))}
+            {allMeetings > 0 ? (
+              <CommandItem
+                value={`${NAME_END}${listed} meetings`}
+                keywords={[listed]}
+                onSelect={run(() => onOpenMeeting(null, listed))}
+              >
+                <ArrowRightIcon aria-hidden="true" />
+                Show all {allMeetings} meetings
+              </CommandItem>
+            ) : null}
+          </CommandGroup>
+        ) : null}
         {transcripts.length > 0 ? (
           <CommandGroup heading="Transcripts">
-            {transcripts.map((entry) => {
-              const preview = matchPreview(entry.text, listed);
-              return (
-                <CommandItem
-                  key={entry.transcript_path}
-                  // cmdk ranks an item again only when its value changes.
-                  value={`${NAME_END}${listed}${entry.transcript_path}`}
-                  keywords={[listed]}
-                  onSelect={run(() => onOpenTranscript(entry, listed))}
-                >
-                  <TextIcon aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate">
-                    {preview?.before}
-                    <mark>{preview?.match}</mark>
-                    {preview?.after}
-                  </span>
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                    {shortDay(transcriptDay(entry), today)}{" "}
-                    {formatLocalClock(entry.recorded_at)}
-                  </span>
-                </CommandItem>
-              );
-            })}
-            {found && answered === listed && found.total > SHOWN_TRANSCRIPTS ? (
+            {transcripts.map((entry) => (
+              <CommandItem
+                key={entry.transcript_path}
+                value={`${NAME_END}${listed}${entry.transcript_path}`}
+                keywords={[listed]}
+                onSelect={run(() => onOpenTranscript(entry, listed))}
+              >
+                <TextIcon aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">
+                  <MatchPreview text={entry.text} words={listed} />
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  {shortDay(transcriptDay(entry), today)}{" "}
+                  {formatLocalClock(entry.recorded_at)}
+                </span>
+              </CommandItem>
+            ))}
+            {allTranscripts > 0 ? (
               <CommandItem
                 value={`${NAME_END}${listed}`}
                 keywords={[listed]}
                 onSelect={run(() => onOpenTranscript(transcripts[0], listed))}
               >
                 <ArrowRightIcon aria-hidden="true" />
-                Show all {found.total} transcripts
+                Show all {allTranscripts} transcripts
               </CommandItem>
             ) : null}
           </CommandGroup>
@@ -332,10 +394,64 @@ function Commands({
           role="status"
           className="border-t px-4 py-2 text-xs text-muted-foreground"
         >
-          {inCloud} {inCloud === 1 ? "transcript is" : "transcripts are"} in
-          iCloud and {inCloud === 1 ? "was" : "were"} not searched
+          {[
+            countOf(cloudMeetings, "meeting"),
+            countOf(cloudTranscripts, "transcript"),
+          ]
+            .filter(Boolean)
+            .join(" and ")}{" "}
+          {inCloud === 1 ? "is" : "are"} in iCloud and{" "}
+          {inCloud === 1 ? "was" : "were"} not searched
         </p>
       ) : null}
     </Command>
   );
+}
+
+const countOf = (count: number, name: string) =>
+  count === 0 ? "" : `${count} ${name}${count === 1 ? "" : "s"}`;
+
+/** The name of a found meeting, and what was said in it if that matches. */
+function MeetingText({
+  meeting: { title, passage },
+  words,
+}: {
+  meeting: MeetingMatch;
+  words: string;
+}) {
+  return (
+    <span className="min-w-0 flex-1">
+      <span className="block truncate">{title}</span>
+      {passage ? (
+        <span className="block truncate text-xs text-muted-foreground">
+          <MatchPreview text={passage} words={words} />
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/**
+ * Runs the first entry for the text that Enter was pressed for, as soon as the
+ * list has it. cmdk highlights that entry a moment after it changes the list.
+ */
+function LateEnter({
+  entered,
+  listRef,
+}: {
+  entered: RefObject<string | null>;
+  listRef: RefObject<HTMLElement | null>;
+}) {
+  const search = useCommandState((state) => state.search);
+  const highlighted = useCommandState((state) => state.value);
+  useEffect(() => {
+    if (!search || entered.current !== search) return;
+    const first = listRef.current?.querySelector<HTMLElement>(
+      '[cmdk-item]:not([aria-disabled="true"])',
+    );
+    if (first?.getAttribute("aria-selected") !== "true") return;
+    entered.current = null;
+    first.click();
+  }, [entered, highlighted, listRef, search]);
+  return null;
 }

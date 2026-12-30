@@ -24,6 +24,8 @@ import {
   isDictationTranscript,
 } from "./transcript-history";
 import { findInText } from "./transcript-reading";
+import { meetingTranscriptBlocks } from "./meeting-transcript";
+import { meetingTrashBlocker } from "./meeting-trash";
 import {
   applyListVisibilityRequest,
   emptyListVisibilityState,
@@ -59,6 +61,7 @@ import type {
   SourcePayload,
   MeetingSummary,
   MeetingDetail,
+  MeetingSearch,
   MeetingTranscriptionRequest,
   TranscriptionCostSnapshot,
   TranscriptionCostDetails,
@@ -79,6 +82,7 @@ import type {
   MergeAudioRequest,
   TrashActivityJobsOutcome,
   TrashActivityJobsResult,
+  TrashMeetingsResult,
   TrashTranscriptsResult,
   DictationStatePayload,
 } from "./types";
@@ -2809,6 +2813,41 @@ export async function listMeetings(): Promise<MeetingSummary[]> {
   return invoke<MeetingSummary[]>("list_meetings");
 }
 
+/**
+ * Meetings with `query` in the title or in what was said, newest first: the
+ * hidden ones or the others.
+ */
+export async function searchSavedMeetings(
+  query: string,
+  { limit = null, hidden = false }: { limit?: number | null; hidden?: boolean },
+): Promise<MeetingSearch> {
+  if (!isTauriRuntime()) {
+    const found = [...browserMeetingDetails.values()]
+      .filter(
+        ({ record }) =>
+          browserListVisibility.meetings.includes(record.id) === hidden,
+      )
+      .map((detail) => {
+        const { id, title, created_at } = detail.record;
+        const line = meetingTranscriptBlocks(detail)
+          .flatMap((block) => block.lines)
+          .find(({ text }) => findInText(text, query).length > 0);
+        return { id, title, created_at, passage: line?.text ?? null };
+      })
+      .filter(
+        ({ title, passage }) =>
+          passage !== null || findInText(title, query).length > 0,
+      )
+      .sort((left, right) => right.created_at.localeCompare(left.created_at));
+    return {
+      meetings: found.slice(0, limit ?? undefined),
+      total: found.length,
+      in_icloud: 0,
+    };
+  }
+  return invoke<MeetingSearch>("search_meetings", { query, limit, hidden });
+}
+
 function browserManualMeetingRecordingStatus(): ManualMeetingRecordingStatus {
   const elapsedMs =
     browserManualMeetingStartedAt === null
@@ -2890,6 +2929,49 @@ export async function meetingDetail(id: string): Promise<MeetingDetail> {
     return detail;
   }
   return invoke<MeetingDetail>("meeting_detail", { id });
+}
+
+/** Names a saved meeting. A blank `title` keeps the name it has. */
+export async function renameMeeting(
+  id: string,
+  title: string,
+): Promise<MeetingSummary> {
+  if (!isTauriRuntime()) {
+    const detail = await meetingDetail(id);
+    const name = title.trim().replace(/\s+/g, " ") || detail.record.title;
+    const next = { ...detail, record: { ...detail.record, title: name } };
+    browserMeetingDetails.set(id, next);
+    return browserMeetingSummary(next);
+  }
+  return invoke<MeetingSummary>("rename_meeting", { id, title });
+}
+
+/** Moves whole meetings to the Trash. One that has to stay says why. */
+export async function trashMeetings(
+  ids: readonly string[],
+): Promise<TrashMeetingsResult> {
+  if (!isTauriRuntime()) {
+    const result: TrashMeetingsResult = { removed_ids: [], failures: [] };
+    for (const id of ids) {
+      const blocker = meetingTrashBlocker(
+        browserMeetingDetails.get(id)?.record.status,
+      );
+      if (blocker) {
+        result.failures.push({ id, error: blocker });
+        continue;
+      }
+      browserMeetingDetails.delete(id);
+      result.removed_ids.push(id);
+    }
+    browserListVisibility = {
+      ...browserListVisibility,
+      meetings: browserListVisibility.meetings.filter(
+        (id) => !result.removed_ids.includes(id),
+      ),
+    };
+    return result;
+  }
+  return invoke<TrashMeetingsResult>("trash_meetings", { ids });
 }
 
 export async function startMeetingTranscription(
