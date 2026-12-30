@@ -369,7 +369,7 @@ export function ReportHistoryView({
             />
           )
         ) : (
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-6 compact:gap-3">
             {active.length > 0 ? (
               <ReportGroup title={ACTIVE_GROUP} detail={null}>
                 {active.map((entry) => (
@@ -429,7 +429,7 @@ function ReportGroup({
 }) {
   return (
     <section aria-label={title}>
-      <h2 className="mb-1 flex items-baseline gap-2 text-sm font-semibold">
+      <h2 className="mb-1 flex items-baseline gap-2 text-sm font-semibold compact:mb-0.5 compact:text-xs">
         {title}
         {detail ? (
           <span className="text-xs font-normal text-muted-foreground">
@@ -522,11 +522,15 @@ function EmptyList({
 
 function ListSkeleton() {
   return (
-    <div role="status" aria-label="Loading reports" className="grid gap-5 pt-1">
+    <div
+      role="status"
+      aria-label="Loading reports"
+      className="grid gap-5 pt-1 compact:gap-4"
+    >
       {[0, 1, 2, 3].map((row) => (
         <div key={row} className="grid gap-2">
           <Skeleton className="h-3.5 w-2/5" />
-          <Skeleton className="h-3 w-1/4" />
+          <Skeleton className="h-3 w-1/4 compact:hidden" />
         </div>
       ))}
     </div>

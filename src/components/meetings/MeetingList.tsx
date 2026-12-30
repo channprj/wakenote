@@ -469,7 +469,7 @@ export function MeetingList({
           }
         />
       ) : (
-        <div className="flex flex-col gap-7">
+        <div className="flex flex-col gap-7 compact:gap-3">
           {active.length > 0 ? (
             <Section title="In progress">
               {active.map((meeting) => (
@@ -561,7 +561,10 @@ function Section({
   const headingId = useId();
   return (
     <section aria-labelledby={headingId}>
-      <h2 id={headingId} className="mb-1.5 text-sm font-semibold">
+      <h2
+        id={headingId}
+        className="mb-1.5 text-sm font-semibold compact:mb-0.5 compact:text-xs"
+      >
         {title}
         {detail ? (
           <span className="ml-2 font-normal text-muted-foreground">
@@ -579,11 +582,11 @@ function LoadingRows() {
     <div role="status" aria-label="Loading meetings">
       <Skeleton className="mb-3 h-5 w-32" />
       {["w-64", "w-48", "w-72"].map((width) => (
-        <div key={width} className="flex h-14 items-center gap-3">
+        <div key={width} className="flex h-14 items-center gap-3 compact:h-8.5">
           <Skeleton className="size-4" />
           <div className="flex flex-col gap-1.5">
             <Skeleton className={`h-3.5 ${width}`} />
-            <Skeleton className="h-3 w-40" />
+            <Skeleton className="h-3 w-40 compact:hidden" />
           </div>
         </div>
       ))}

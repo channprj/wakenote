@@ -218,14 +218,14 @@ export function ReportComposer({
                       }
                       onClear={() => select(new Set())}
                       // The first line of the list, in line with its boxes.
-                      className="mr-0 h-9 gap-3 rounded-none border-b px-3"
+                      className="mr-0 h-9 gap-3 rounded-none border-b px-3 compact:h-8"
                     />
                     <ul className="max-h-51 divide-y overflow-y-auto overscroll-contain">
                       {orderedDays.map((day) => {
                         const label = dayLabel(day.day, today);
                         return (
                           <li key={day.day}>
-                            <label className="flex h-10 items-center gap-3 px-3 transition-colors hover:bg-accent">
+                            <label className="flex h-10 items-center gap-3 px-3 transition-colors hover:bg-accent compact:h-8">
                               <Checkbox
                                 checked={selectedDays.has(day.day)}
                                 onCheckedChange={() =>
