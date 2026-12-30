@@ -282,6 +282,7 @@ export function defaultSettings(): AppSettings {
     theme_mode: "dark",
     theme_primary_color: "#000",
     interface_zoom: 100,
+    interface_density: "comfortable",
     system_audio_enabled: false,
     autoplay_next_transcript: false,
     openrouter_model: "z-ai/glm-5.2",

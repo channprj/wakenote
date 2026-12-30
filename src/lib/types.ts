@@ -25,6 +25,7 @@ export type DictationBubblePosition =
   | "bottom_center"
   | "bottom_right";
 export type ThemeMode = "light" | "dark" | "system";
+export type InterfaceDensity = "comfortable" | "compact";
 export type TrayClickAction = "toggle_pause" | "open_menu";
 export type TranscriptionLanguage =
   "auto" | "ko" | "en" | "ja" | "zh" | "es" | "fr" | "de";
@@ -254,6 +255,7 @@ export interface AppSettings {
   theme_primary_color: string;
   /** Size of everything in the main window, in percent. */
   interface_zoom: number;
+  interface_density: InterfaceDensity;
   system_audio_enabled: boolean;
   autoplay_next_transcript: boolean;
   openrouter_model: string;

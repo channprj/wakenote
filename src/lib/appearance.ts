@@ -1,4 +1,4 @@
-import type { AppSettings, ThemeMode } from "./types";
+import type { AppSettings, InterfaceDensity, ThemeMode } from "./types";
 
 /** Accent choices. `value` is what `theme_primary_color` stores. */
 export const ACCENTS = [
@@ -15,24 +15,33 @@ export type AccentId = (typeof ACCENTS)[number]["id"];
 export interface Appearance {
   mode: ThemeMode;
   accent: AccentId;
+  density: InterfaceDensity;
 }
 
 /** Percentages of the "Text size" setting, as in `INTERFACE_ZOOMS` of settings.rs. */
 export const INTERFACE_ZOOMS = [100, 110, 125, 150] as const;
 
 const STORAGE_KEY = "wakenote.appearance";
-const DEFAULT_APPEARANCE: Appearance = { mode: "dark", accent: "teal" };
+const DEFAULT_APPEARANCE: Appearance = {
+  mode: "dark",
+  accent: "teal",
+  density: "comfortable",
+};
 
 export function accentFromColor(color: string): AccentId {
   return ACCENTS.find((accent) => accent.value === color)?.id ?? "teal";
 }
 
 export function appearanceFromSettings(
-  settings: Pick<AppSettings, "theme_mode" | "theme_primary_color">,
+  settings: Pick<
+    AppSettings,
+    "theme_mode" | "theme_primary_color" | "interface_density"
+  >,
 ): Appearance {
   return {
     mode: settings.theme_mode,
     accent: accentFromColor(settings.theme_primary_color),
+    density: settings.interface_density,
   };
 }
 
@@ -54,6 +63,7 @@ export function applyAppearance(appearance: Appearance): () => void {
   const apply = () => {
     root.dataset.theme = resolveTheme(appearance.mode, query?.matches ?? true);
     root.dataset.accent = appearance.accent;
+    root.dataset.density = appearance.density;
   };
   apply();
   try {
@@ -78,6 +88,7 @@ export function rememberedAppearance(): Appearance {
         accent: ACCENTS.some((accent) => accent.id === stored.accent)
           ? stored.accent
           : DEFAULT_APPEARANCE.accent,
+        density: stored.density === "compact" ? "compact" : "comfortable",
       };
     }
   } catch {

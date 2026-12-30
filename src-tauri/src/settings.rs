@@ -362,6 +362,15 @@ pub enum ThemeMode {
     System,
 }
 
+/// How much room the lists and pages of the main window give each row.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum InterfaceDensity {
+    #[default]
+    Comfortable,
+    Compact,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TrayClickAction {
@@ -777,6 +786,8 @@ pub struct AppSettings {
     /// Size of everything in the main window, in percent.
     #[serde(default = "default_interface_zoom")]
     pub interface_zoom: u16,
+    #[serde(default)]
+    pub interface_density: InterfaceDensity,
     /// Master switch for system-audio (Google Meet / YouTube …) capture.
     #[serde(default)]
     pub system_audio_enabled: bool,
@@ -913,6 +924,7 @@ pub struct SettingsPatch {
     pub theme_mode: Option<ThemeMode>,
     pub theme_primary_color: Option<String>,
     pub interface_zoom: Option<u16>,
+    pub interface_density: Option<InterfaceDensity>,
     pub system_audio_enabled: Option<bool>,
     pub autoplay_next_transcript: Option<bool>,
     pub openrouter_model: Option<String>,
@@ -1870,6 +1882,9 @@ impl AppSettings {
         {
             self.interface_zoom = value;
         }
+        if let Some(value) = patch.interface_density {
+            self.interface_density = value;
+        }
         if let Some(value) = patch.system_audio_enabled {
             self.system_audio_enabled = value;
         }
@@ -2024,6 +2039,7 @@ impl Default for AppSettings {
             theme_mode: ThemeMode::Dark,
             theme_primary_color: "#000".to_string(),
             interface_zoom: default_interface_zoom(),
+            interface_density: InterfaceDensity::default(),
             system_audio_enabled: false,
             autoplay_next_transcript: false,
             openrouter_model: default_openrouter_model(),
@@ -3017,6 +3033,7 @@ mod tests {
         assert_eq!(settings.audio_bitrate_kbps, 96);
         assert_eq!(settings.lead_in_padding_ms, 200);
         assert!(!settings.system_audio_enabled);
+        assert_eq!(settings.interface_density, InterfaceDensity::Comfortable);
         assert!(!settings.diagnostic_logging_enabled);
         assert!(!settings.discard_transcript_audio);
         assert!(!settings.show_menu_bar_level);

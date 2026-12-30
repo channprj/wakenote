@@ -67,6 +67,16 @@ export function GeneralSettings({
           }))}
           onValueChange={(zoom) => onPatch({ interface_zoom: Number(zoom) })}
         />
+        <SettingSegmented
+          label="Density"
+          description="Compact shows more on Capture, Transcripts, and the other lists at once."
+          value={settings.interface_density}
+          options={[
+            { value: "comfortable", label: "Comfortable" },
+            { value: "compact", label: "Compact" },
+          ]}
+          onValueChange={(interface_density) => onPatch({ interface_density })}
+        />
       </SettingsGroup>
 
       <SettingsGroup title="Recording">

@@ -6,7 +6,7 @@ const WIDTHS = {
   /** Reading and settings: one column people read top to bottom. */
   narrow: "max-w-[760px]",
   /** Lists and overviews. */
-  default: "max-w-[960px]",
+  default: "max-w-[960px] compact:max-w-[1200px]",
   full: "max-w-none",
 } as const;
 
@@ -70,7 +70,7 @@ export function Page({
           className={column}
         />
         {toolbar ? (
-          <div data-slot="page-toolbar" className={cn(column, "pb-3")}>
+          <div data-slot="page-toolbar" className={cn(column, "pb-3 compact:pb-2")}>
             {toolbar}
           </div>
         ) : null}
@@ -93,7 +93,13 @@ export function Page({
           );
         }}
       >
-        <div className={cn(column, "pt-1", floating ? "pb-36" : "pb-12")}>
+        <div
+          className={cn(
+            column,
+            "pt-1 compact:pt-0",
+            floating ? "pb-36" : "pb-12 compact:pb-8",
+          )}
+        >
           {children}
         </div>
       </div>

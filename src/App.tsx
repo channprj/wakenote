@@ -6,6 +6,8 @@ import {
   MicIcon,
   MonitorIcon,
   MoonIcon,
+  Rows2Icon,
+  Rows4Icon,
   SpellCheckIcon,
   SquareIcon,
   SunIcon,
@@ -371,7 +373,7 @@ export default function App() {
   const appearance = appearanceFromSettings(settings);
   useEffect(
     () => applyAppearance(appearance),
-    [appearance.mode, appearance.accent],
+    [appearance.mode, appearance.accent, appearance.density],
   );
 
   const cancelDictation = useCallback(async () => {
@@ -628,6 +630,8 @@ export default function App() {
     inputAvailability(settings, snapshot.microphones).canStart,
   );
   const live = isInputRunning(status);
+  const otherDensity =
+    settings.interface_density === "compact" ? "comfortable" : "compact";
 
   const commandActions: CommandAction[] = [
     live
@@ -718,6 +722,13 @@ export default function App() {
         keywords: "theme mode 테마 다크 라이트",
         run: () => void patchSettings({ theme_mode: mode }),
       })),
+    {
+      id: "density",
+      label: `Use ${otherDensity} layout`,
+      icon: otherDensity === "compact" ? Rows4Icon : Rows2Icon,
+      keywords: "density spacing dense view 컴팩트 콤팩트 밀도 간격 여백",
+      run: () => void patchSettings({ interface_density: otherDensity }),
+    },
   ];
 
   const reportRoutes = {
