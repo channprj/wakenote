@@ -93,7 +93,7 @@ export const TranscriptRow = memo(function TranscriptRow({
       data-playback={playback ?? undefined}
       onPointerEnter={() => actions.paint(path)}
       className={cn(
-        "group/row relative -mr-2 -ml-8 grid grid-cols-[5.5rem_minmax(0,68ch)_minmax(6.5rem,1fr)] rounded-lg py-1.5 pr-2 text-md transition-colors max-[900px]:-mr-1 max-[900px]:-ml-5 max-[900px]:grid-cols-[4.75rem_minmax(0,1fr)_6rem] max-[900px]:rounded-l-none max-[900px]:pr-1",
+        "group/row relative -mr-2 -ml-8 grid grid-cols-[5.5rem_minmax(0,68ch)_minmax(6.5rem,1fr)] rounded-lg py-1.5 pr-2 text-md transition-colors max-[900px]:-mr-1 max-[900px]:-ml-3 max-[900px]:grid-cols-[4.25rem_minmax(0,1fr)_6rem] max-[900px]:pr-1",
         startsPassage && "not-first:mt-7",
         "hover:bg-accent has-[[aria-expanded=true]]:bg-accent",
         menuOpen && "bg-accent",
@@ -104,7 +104,7 @@ export const TranscriptRow = memo(function TranscriptRow({
       )}
     >
       <div
-        className="flex h-6.5 items-center gap-2 pl-2 select-none max-[900px]:gap-[3px] max-[900px]:pl-[3px]"
+        className="flex h-6.5 items-center gap-2 pl-2 select-none max-[900px]:relative max-[900px]:pl-3"
         onPointerDown={(event) => {
           if (event.button === 0 && !event.ctrlKey && selectable) {
             actions.press(path, event.shiftKey);
@@ -122,7 +122,8 @@ export const TranscriptRow = memo(function TranscriptRow({
             if (event.detail > 0) event.preventDefault();
           }}
           onCheckedChange={(checked) => actions.toggle(path, checked === true)}
-          className="opacity-0 group-hover/row:opacity-100 max-[900px]:size-3.5 group-data-[selecting=true]/list:opacity-100 focus-visible:opacity-100"
+          // A small window has no room for both, so the box takes the time's place.
+          className="peer opacity-0 group-hover/row:opacity-100 min-[900px]:group-data-[selecting=true]/list:opacity-100 focus-visible:opacity-100 data-[state=checked]:opacity-100 max-[900px]:absolute max-[900px]:left-3 max-[900px]:z-1"
         />
         <time
           dateTime={timestamp ? entry.recorded_at : undefined}
@@ -131,6 +132,7 @@ export const TranscriptRow = memo(function TranscriptRow({
             "translate-y-px text-sm text-muted-foreground tabular-nums transition-opacity",
             playback && "text-primary",
             !showsTime && "opacity-0 group-hover/row:opacity-100",
+            "max-[900px]:group-hover/row:opacity-0 max-[900px]:peer-focus-visible:opacity-0 max-[900px]:peer-data-[state=checked]:opacity-0",
           )}
         >
           {clock || "--:--"}
