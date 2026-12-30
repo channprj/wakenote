@@ -133,6 +133,16 @@ function run(
   };
 }
 
+const waiting = (id: string, overrides: Partial<LlmReportRunSnapshot> = {}) =>
+  run(id, {
+    status: "queued",
+    stage: null,
+    started_at: null,
+    iteration: 0,
+    progress: [],
+    ...overrides,
+  });
+
 const ready: TextRoute = {
   provider: "openrouter",
   providerLabel: "OpenRouter",
@@ -1181,7 +1191,7 @@ describe("writing a report", () => {
     ).toBeTruthy();
   });
 
-  it("says why a report cannot run again", async () => {
+  it("runs a report again while another is written", async () => {
     runs = [
       run("live"),
       run("stopped", {
@@ -1191,16 +1201,62 @@ describe("writing a report", () => {
         created_at: new Date(2026, 6, 27, 8).toISOString(),
       }),
     ];
+    client.retryLlmReport.mockImplementation(async () => {
+      runs = [waiting("again", { kind: "summary" }), ...runs];
+      return runs[0];
+    });
     await renderPanel();
     await userEvent.click(
       screen.getByRole("button", { name: "Summary of today" }),
     );
-
     expect(screen.getByText("You canceled this report")).toBeTruthy();
-    expect(screen.getByText(/Another report is being written/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Run again" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Run again" }));
 
-    publishRun(run("live", { revision: 2, status: "cancelled" }));
-    expect(screen.getByRole("button", { name: "Run again" })).toBeTruthy();
+    expect(await screen.findByText("Waiting")).toBeTruthy();
+    expect(
+      screen.getByText(/starts when the report before it is done/),
+    ).toBeTruthy();
+    expect(screen.queryByTitle("Elapsed time")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(client.cancelLlmReport).toHaveBeenCalledWith("again");
+
+    publishRun(run("again", { kind: "summary", revision: 2 }));
+    expect(
+      screen.getByRole("heading", { name: "Writing a summary" }),
+    ).toBeTruthy();
+    expect(screen.getByTitle("Elapsed time")).toBeTruthy();
+  });
+
+  it("lists waiting reports in the order they will be written", async () => {
+    runs = [
+      waiting("last", {
+        created_at: new Date(2026, 6, 27, 11, 59).toISOString(),
+      }),
+      waiting("next", {
+        created_at: new Date(2026, 6, 27, 11, 58).toISOString(),
+      }),
+      run("live"),
+    ];
+    await renderPanel();
+
+    const rows = screen.getAllByRole("listitem");
+    expect(rows.map((item) => item.dataset.key)).toEqual([
+      "run:live",
+      "run:next",
+      "run:last",
+    ]);
+    expect(rows[1].textContent).toContain("Detailed report");
+    expect(rows[1].textContent).toContain("Waiting · today · 2 transcripts");
+    expect(within(rows[1]).queryByTitle("Elapsed time")).toBeNull();
+    await userEvent.click(
+      within(rows[1]).getByRole("button", { name: "Cancel" }),
+    );
+    expect(client.cancelLlmReport).toHaveBeenCalledWith("next");
+
+    await userEvent.type(
+      screen.getByRole("searchbox", { name: "Find reports" }),
+      "waiting",
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 });

@@ -101,7 +101,6 @@ export function ReportHistoryPanel({
 }) {
   const {
     runs,
-    activeRun,
     loading: runsLoading,
     error: runsError,
     refresh: refreshRuns,
@@ -313,13 +312,12 @@ export function ReportHistoryPanel({
 
   const summaryBlocked = routes.summary.blockedReason;
   const detailedBlocked = routes.detailed_report.blockedReason;
-  const hasActiveRun = activeRun !== null;
   const blockers = useMemo(
     () => ({
-      summary: runBlocker(summaryBlocked, hasActiveRun),
-      detailed_report: runBlocker(detailedBlocked, hasActiveRun),
+      summary: runBlocker(summaryBlocked),
+      detailed_report: runBlocker(detailedBlocked),
     }),
-    [summaryBlocked, detailedBlocked, hasActiveRun],
+    [summaryBlocked, detailedBlocked],
   );
 
   return (
@@ -368,7 +366,6 @@ export function ReportHistoryPanel({
         onReloadDays={() => void composer.reloadDays()}
         routes={routes}
         maxIterations={maxIterations}
-        hasActiveRun={hasActiveRun}
         submitting={composer.submitting}
         error={composer.error}
         onGenerate={(kind, days) => void composer.generate(kind, days)}

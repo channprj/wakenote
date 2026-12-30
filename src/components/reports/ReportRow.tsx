@@ -2,6 +2,7 @@ import {
   BookTextIcon,
   CircleAlertIcon,
   CircleSlashIcon,
+  ClockIcon,
   EyeIcon,
   EyeOffIcon,
   FileTextIcon,
@@ -23,6 +24,7 @@ import {
   formatTimeOfDay,
   parseReportPeriod,
   REPORT_STAGE_LABELS,
+  reportKindLabel,
 } from "@/lib/report-text";
 import { formatLocalTimestamp } from "@/lib/transcript-history";
 import type { LlmReportRunSnapshot } from "@/lib/types";
@@ -69,7 +71,7 @@ export const ReportRow = memo(
     const active = run && isActiveLlmReportRun(run);
     const period = parseReportPeriod((report ?? run)?.date_range);
     const description = describeReport(entry.kind, period, today);
-    const title = active ? writingLabel(entry.kind) : (ownTitle ?? description);
+    const title = active ? unfinishedLabel(run) : (ownTitle ?? description);
     const source = report ?? run;
     const facts = [
       !active && ownTitle ? description : null,
@@ -114,7 +116,13 @@ export const ReportRow = memo(
           <p className="truncate text-xs text-muted-foreground tabular-nums">
             {active ? (
               <>
-                <span className="text-primary">{stageLabel(run)}</span>
+                <span
+                  className={
+                    run.status === "queued" ? undefined : "text-primary"
+                  }
+                >
+                  {stageLabel(run)}
+                </span>
                 {passLabel(run)}
               </>
             ) : run ? (
@@ -127,9 +135,11 @@ export const ReportRow = memo(
 
         {active ? (
           <div className="relative z-10 flex shrink-0 items-center gap-1.5">
-            <span className="mr-1.5 text-xs text-muted-foreground">
-              <Elapsed since={run.started_at ?? run.created_at} />
-            </span>
+            {run.status === "queued" ? null : (
+              <span className="mr-1.5 text-xs text-muted-foreground">
+                <Elapsed since={run.started_at ?? run.created_at} />
+              </span>
+            )}
             <Button
               type="button"
               size="sm"
@@ -195,14 +205,19 @@ export const ReportRow = memo(
     ),
 );
 
-export function writingLabel(kind: ReportListEntry["kind"]): string {
+/** Names a report that has not ended yet. */
+export function unfinishedLabel({
+  kind,
+  status,
+}: Pick<LlmReportRunSnapshot, "kind" | "status">): string {
+  if (status === "queued") return reportKindLabel(kind);
   return kind === "summary" ? "Writing a summary" : "Writing a detailed report";
 }
 
 export function stageLabel(run: LlmReportRunSnapshot): string {
   if (run.status === "stopping") return "Canceling";
-  if (run.status === "queued" || !run.stage) return "Waiting to start";
-  return REPORT_STAGE_LABELS[run.stage];
+  if (run.status === "queued") return "Waiting";
+  return REPORT_STAGE_LABELS[run.stage ?? "preparing"];
 }
 
 export function passLabel(run: LlmReportRunSnapshot): string {
@@ -213,6 +228,7 @@ export function passLabel(run: LlmReportRunSnapshot): string {
 
 function EntryIcon({ entry }: { entry: ReportListEntry }) {
   const status = entry.run?.status;
+  if (status === "queued") return <ClockIcon aria-hidden="true" />;
   if (entry.run && isActiveLlmReportRun(entry.run)) {
     return (
       <span

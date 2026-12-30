@@ -477,7 +477,7 @@ describe("tauri live capture client", () => {
     };
 
     const first = await startLlmReport(request);
-    await expect(startLlmReport(request)).rejects.toThrow(first.run_id);
+    expect(first.status).toBe("running");
     await vi.advanceTimersByTimeAsync(20);
     const stopping = await cancelLlmReport(first.run_id);
     expect(stopping.status).toBe("stopping");
@@ -497,10 +497,62 @@ describe("tauri live capture client", () => {
     unsubscribe();
     vi.useRealTimers();
 
-    expect(statuses).toContain("queued");
     expect(statuses).toContain("running");
     expect(statuses).toContain("stopping");
     expect(statuses).toContain("cancelled");
+  });
+
+  it("lets browser reports wait in line", async () => {
+    vi.useFakeTimers();
+    await saveOpenRouterApiKey("sk-or-browser");
+    const ask = (meeting?: { id: string; title: string }) =>
+      startLlmReport({
+        kind: "summary",
+        meeting,
+        transcripts: [
+          {
+            transcript_path: "",
+            audio_path: null,
+            recorded_at: "2026-07-18T09:00:00+09:00",
+            text: "source",
+            source: "system",
+            source_label: null,
+          },
+        ],
+      });
+    const order: string[] = [];
+    const unsubscribe = await subscribeLlmReportRuns(({ run_id, status }) => {
+      const event = `${run_id} ${status}`;
+      if (order.at(-1) !== event) order.push(event);
+    });
+    const [first, second, gone, third] = [
+      await ask(),
+      await ask(),
+      await ask({ id: "gone", title: "Gone" }),
+      await ask(),
+    ];
+    expect([first, second, gone, third].map(({ status }) => status)).toEqual([
+      "running",
+      "queued",
+      "queued",
+      "queued",
+    ]);
+    order.length = 0;
+
+    expect((await cancelLlmReport(second.run_id)).status).toBe("cancelled");
+    await cancelLlmReport(first.run_id);
+    await vi.runAllTimersAsync();
+    unsubscribe();
+    vi.useRealTimers();
+
+    expect(order).toEqual([
+      `${second.run_id} cancelled`,
+      `${first.run_id} stopping`,
+      `${first.run_id} cancelled`,
+      `${gone.run_id} failed`,
+      `${third.run_id} running`,
+      `${third.run_id} completed`,
+    ]);
   });
 
   it("simulates live browser fallback level snapshots while input is active", async () => {

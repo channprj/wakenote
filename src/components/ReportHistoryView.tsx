@@ -39,7 +39,8 @@ import type { ReportActions, RunBlockers } from "./reports/actions";
 import {
   ReportRow,
   type ReportRowProps,
-  writingLabel,
+  stageLabel,
+  unfinishedLabel,
 } from "./reports/ReportRow";
 import { useEscape } from "./reports/use-escape";
 import type { ReportTitles } from "./reports/use-report-titles";
@@ -76,7 +77,7 @@ function shownWords(
   const active = run && isActiveLlmReportRun(run);
   const day = dayLabel(localDay(new Date(createdAt)), today);
   return [
-    active ? writingLabel(kind) : title,
+    active ? `${unfinishedLabel(run)} ${stageLabel(run)}` : title,
     describeReport(kind, parseReportPeriod((report ?? run)?.date_range), today),
     ...(active ? [ACTIVE_GROUP] : [day.title, day.detail]),
     run?.status === "cancelled" ? "Canceled" : null,
@@ -408,7 +409,8 @@ function groupEntries(entries: readonly ReportListEntry[]) {
     else byDay.set(day, [entry]);
   }
   return {
-    active,
+    // In the order in which they are written.
+    active: active.reverse(),
     days: [...byDay].map(([day, dayEntries]) => ({ day, entries: dayEntries })),
   };
 }

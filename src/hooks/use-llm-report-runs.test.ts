@@ -106,6 +106,19 @@ describe("useLlmReportRuns", () => {
     expect(unlisten).toHaveBeenCalledOnce();
   });
 
+  it("knows the report being written from the ones that wait", async () => {
+    mocks.subscribe.mockResolvedValue(vi.fn());
+    const at = (second: number) => `2026-07-18T00:00:0${second}Z`;
+    mocks.list.mockResolvedValue([
+      run({ run_id: "waits", created_at: at(3) }),
+      run({ run_id: "written", created_at: at(2), status: "running" }),
+      run({ run_id: "done", created_at: at(1), status: "completed" }),
+    ]);
+    const { result } = renderHook(() => useLlmReportRuns());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.activeRun?.run_id).toBe("written");
+  });
+
   it("disposes a subscription that resolves after unmount", async () => {
     let resolveSubscription:
       | ((unlisten: () => void) => void)
