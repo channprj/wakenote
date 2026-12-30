@@ -21,6 +21,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { SelectionBar } from "@/components/ui/selection-bar";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useKeptScroll } from "@/hooks/use-kept-scroll";
 import { dayLabel } from "@/lib/day-label";
 import { formatLocalTimestamp } from "@/lib/transcript-history";
 import type { LiveTranscriptionWebhookSettings } from "@/lib/types";
@@ -45,6 +46,12 @@ const FILTERS: Array<{ id: WebhookFilter; label: string }> = [
   { id: "cancelled", label: "Canceled" },
 ];
 
+/** What the page showed last, for the next visit while the app runs. */
+let lastView: { filter: WebhookFilter; page: number } = {
+  filter: "all",
+  page: 1,
+};
+
 /** Keeps the screen still while the app renders for other reasons. */
 export function WebhooksPanel({
   settings,
@@ -67,14 +74,15 @@ const WebhooksScreen = memo(function WebhooksScreen({
   onOpenSettings: () => void;
 }) {
   const listId = useId();
-  const [filter, setFilter] = useState<WebhookFilter>("all");
-  const [page, setPage] = useState(1);
+  const [filter, setFilter] = useState(lastView.filter);
+  const [page, setPage] = useState(lastView.page);
   const [openId, setOpenId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const { data, entries, counts, failed, stale, retrying, refresh, retry } =
     useWebhookHistory(page, filter, settings);
+  useKeptScroll(bodyRef, "webhooks", data !== null);
 
   const canRetryAny = settings.enabled && !data?.storage_warning;
   const retryColumn = canRetryAny && entries.some(webhookFailed);
@@ -123,6 +131,7 @@ const WebhooksScreen = memo(function WebhooksScreen({
   );
 
   const show = (nextFilter: WebhookFilter, nextPage: number) => {
+    lastView = { filter: nextFilter, page: nextPage };
     setFilter(nextFilter);
     setPage(nextPage);
     setOpenId(null);
@@ -149,6 +158,8 @@ const WebhooksScreen = memo(function WebhooksScreen({
   };
   const today = formatLocalTimestamp(new Date()).slice(0, 10);
   const setUp = !settings.enabled && total === 0;
+  // Without any delivery there are no filters to choose from.
+  const emptyFilter = total === 0 ? "all" : filter;
 
   const row = (entry: WebhookHistoryEntry) => (
     <WebhookRow
@@ -344,9 +355,9 @@ const WebhooksScreen = memo(function WebhooksScreen({
             <EmptyState
               className="min-h-80"
               icon={WebhookIcon}
-              title={EMPTY_TITLES[filter]}
+              title={EMPTY_TITLES[emptyFilter]}
               description={
-                filter === "all"
+                emptyFilter === "all"
                   ? "Each finished live transcript is sent and listed here."
                   : undefined
               }

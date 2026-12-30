@@ -160,6 +160,8 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  // The page keeps its filter for the next visit.
+  if (screen.queryByRole("tab", { name: /^All/ })) openTab(/^All/);
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -572,4 +574,23 @@ it("pages through history and starts a filter at its first page", async () => {
   openTab(/^Failed/);
   await shown("filtered");
   expect(api.list).toHaveBeenLastCalledWith(1, "needs_retry");
+});
+
+it("opens again with the filter it was left with", async () => {
+  api.list.mockResolvedValue(page([entry("one"), delivered("two")]));
+  const { unmount } = mount();
+  await shown("one");
+  openTab(/^Failed/);
+  await waitFor(() =>
+    expect(api.list).toHaveBeenLastCalledWith(1, "needs_retry"),
+  );
+  unmount();
+  api.list.mockClear();
+
+  mount();
+  await shown("one");
+  expect(api.list).toHaveBeenCalledWith(1, "needs_retry");
+  expect(
+    screen.getByRole("tab", { name: /^Failed/ }).getAttribute("aria-selected"),
+  ).toBe("true");
 });
