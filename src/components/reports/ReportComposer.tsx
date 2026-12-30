@@ -201,7 +201,7 @@ export function ReportComposer({
                             preset.days.every((day) => selectedDays.has(day))
                           }
                           onClick={() => select(new Set(preset.days))}
-                          className="h-7 rounded-full border px-3 text-sm transition-[color,background-color,border-color] outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-focus aria-pressed:border-primary aria-pressed:bg-primary/8 aria-pressed:text-primary"
+                          className="h-7 rounded-full border border-input px-3 text-sm transition-[color,background-color,border-color] outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-focus aria-pressed:border-primary aria-pressed:bg-primary/8 aria-pressed:text-primary"
                         >
                           {preset.label}
                         </button>

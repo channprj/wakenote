@@ -1,10 +1,10 @@
 import {
   EllipsisIcon,
+  KeyboardIcon,
   MicIcon,
   MonitorSpeakerIcon,
   PauseIcon,
   PlayIcon,
-  TextCursorInputIcon,
   VideoIcon,
   YoutubeIcon,
 } from "lucide-react";
@@ -32,7 +32,7 @@ import { DROPDOWN_PARTS, RowMenuItems } from "./TranscriptMenu";
 import { TranscriptTranslation } from "./TranscriptTranslation";
 
 const SOURCE_ICON: Record<TranscriptSourceKind, typeof MicIcon> = {
-  dictation: TextCursorInputIcon,
+  dictation: KeyboardIcon,
   microphone: MicIcon,
   meet: VideoIcon,
   youtube: YoutubeIcon,
@@ -146,7 +146,7 @@ export const TranscriptRow = memo(function TranscriptRow({
         {namesSource ? (
           <p
             title={source.title}
-            className="flex h-6.5 items-center gap-1.5 text-xs font-medium text-muted-foreground"
+            className="flex h-6.5 translate-y-px items-center gap-1.5 text-xs font-medium text-muted-foreground"
           >
             <SourceIcon aria-hidden="true" className="size-3.5 shrink-0" />
             <span className="truncate">{source.label}</span>

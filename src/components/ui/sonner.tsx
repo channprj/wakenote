@@ -22,6 +22,11 @@ function Toaster(props: ToasterProps) {
       }}
       toastOptions={{
         unstyled: true,
+        // Sonner removes a toast 200 ms after it starts to leave.
+        style: {
+          transitionDuration: "200ms",
+          transitionTimingFunction: "var(--ease-out-soft)",
+        },
         classNames: {
           toast:
             "flex w-full items-start gap-2.5 rounded-xl bg-popover px-4 py-3 text-sm text-popover-foreground shadow-pop",

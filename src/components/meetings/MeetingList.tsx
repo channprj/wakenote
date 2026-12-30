@@ -437,6 +437,7 @@ export function MeetingList({
           <EmptyState
             icon={MessagesSquareIcon}
             title="No meetings yet"
+            className="min-h-96"
             description="Record the microphone and system audio together, or import a recording you already have. Meetings and their transcripts appear here."
           />
         )
@@ -553,12 +554,10 @@ function Section({
   const headingId = useId();
   return (
     <section aria-labelledby={headingId}>
-      <h2 id={headingId} className="mb-1.5 text-sm font-semibold">
+      <h2 id={headingId} className="mb-1 flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
         {title}
         {detail ? (
-          <span className="ml-2 font-normal text-muted-foreground">
-            {detail}
-          </span>
+          <span className="font-normal">{detail}</span>
         ) : null}
       </h2>
       <ul>{children}</ul>

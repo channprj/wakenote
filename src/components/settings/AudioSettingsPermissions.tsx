@@ -39,7 +39,7 @@ export function PermissionSettings({
     return (
       <p
         data-setting="permissions"
-        className="-mb-2 flex items-center gap-2 rounded-md px-1 py-0.5 text-xs text-muted-foreground data-[flash=true]:animate-flash"
+        className="-mx-1 -mb-2 flex items-center gap-2 rounded-md px-1 py-0.5 text-xs text-muted-foreground data-[flash=true]:animate-flash"
       >
         <CircleCheckIcon
           aria-hidden="true"

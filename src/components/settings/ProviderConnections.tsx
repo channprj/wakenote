@@ -266,7 +266,7 @@ function ConnectionRow({
       <div className="flex min-h-14 items-center gap-4 px-4 py-2.5">
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-medium">{name}</h3>
-          <p className="text-xs text-muted-foreground prose-text">
+          <p className="mt-0.5 text-xs text-muted-foreground prose-text">
             {description}
           </p>
         </div>

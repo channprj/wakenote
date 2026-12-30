@@ -60,7 +60,7 @@ export function SettingsGroup({
       className={cn("min-w-0", className)}
     >
       {title ? (
-        <div className="mb-2 flex items-end gap-3 px-1">
+        <div className="mb-2 flex items-end gap-3">
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-sm font-semibold">
               {title}
@@ -130,7 +130,7 @@ export function SettingsDisclosure({
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium">{title}</span>
           {description ? (
-            <span className="block text-xs text-muted-foreground prose-text">
+            <span className="mt-0.5 block text-xs text-muted-foreground prose-text">
               {description}
             </span>
           ) : null}

@@ -751,7 +751,6 @@ export function TranscriptsView({
                 />
                 <Select value={source} onValueChange={setChosenSource}>
                   <SelectTrigger
-                    size="sm"
                     aria-label="Transcript source"
                     className="max-w-44"
                   >
@@ -912,7 +911,7 @@ export function TranscriptsView({
             {heading.title}
           </h2>
           {heading.detail ? (
-            <p className="pt-1.5 text-sm text-muted-foreground">
+            <p className="pt-2 text-sm text-muted-foreground">
               {heading.detail}
             </p>
           ) : null}

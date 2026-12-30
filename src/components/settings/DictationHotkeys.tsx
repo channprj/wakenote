@@ -46,7 +46,7 @@ export function KeyCaps({
               "inline-flex items-center justify-center border border-b-2 bg-muted font-sans font-medium whitespace-nowrap transition-colors",
               small
                 ? "h-5 min-w-5 gap-1 rounded-[5px] px-1.5 text-2xs"
-                : "h-9 min-w-9 gap-1.5 rounded-md px-2.5 text-base",
+                : "h-7 min-w-7 gap-1.5 rounded-md px-2 text-sm",
               pressed && "border-primary bg-primary/10 text-primary",
             )}
           >
@@ -126,7 +126,7 @@ export function HotkeyRow({
             recorder.held ? (
               <KeyCaps shortcut={recorder.held} pressed />
             ) : (
-              <span className="inline-flex h-9 items-center gap-2 rounded-md border border-dashed border-primary px-3 text-base font-medium whitespace-nowrap text-primary">
+              <span className="inline-flex h-7 items-center gap-2 rounded-md border border-dashed border-primary px-2.5 text-sm font-medium whitespace-nowrap text-primary">
                 <span className="size-1.5 animate-pulse-dot rounded-full bg-primary" />
                 Press keys
               </span>

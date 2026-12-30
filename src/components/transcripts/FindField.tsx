@@ -31,10 +31,10 @@ export function FindField({
 }) {
   const active = query.trim() !== "";
   return (
-    <search className="flex h-7 min-w-52 flex-1 items-center rounded-md border border-input bg-card pr-0.5 pl-2 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-focus min-[1200px]:max-w-72">
+    <search className="flex h-8 min-w-52 flex-1 items-center rounded-md border border-input bg-card pr-0.5 pl-2.5 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-focus min-[1200px]:max-w-72">
       <SearchIcon
         aria-hidden="true"
-        className="size-3.5 shrink-0 text-muted-foreground"
+        className="size-4 shrink-0 text-muted-foreground"
       />
       <input
         ref={inputRef}

@@ -69,7 +69,7 @@ const COMPONENTS: Components = {
         "absolute top-[5px] left-0 grid size-4 place-items-center rounded-[4px] border",
         checked
           ? "border-primary bg-primary text-primary-foreground"
-          : "border-foreground/35",
+          : "border-control",
       )}
     >
       {checked ? <CheckIcon className="size-3.5" /> : null}

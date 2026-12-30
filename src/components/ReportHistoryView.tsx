@@ -424,12 +424,10 @@ function ReportGroup({
 }) {
   return (
     <section aria-label={title}>
-      <h2 className="mb-1 flex items-baseline gap-2 text-sm font-semibold">
+      <h2 className="mb-1 flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
         {title}
         {detail ? (
-          <span className="text-xs font-normal text-muted-foreground">
-            {detail}
-          </span>
+          <span className="font-normal">{detail}</span>
         ) : null}
       </h2>
       <ul>{children}</ul>
@@ -504,9 +502,10 @@ function EmptyList({
     <EmptyState
       icon={FileTextIcon}
       title="No reports yet"
+      className="min-h-96"
       description="Turn a day of transcripts into a short summary or a detailed report."
       action={
-        <Button type="button" size="sm" onClick={onNewReport}>
+        <Button type="button" onClick={onNewReport}>
           <PlusIcon data-icon="inline-start" />
           New report
         </Button>

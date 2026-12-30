@@ -103,7 +103,7 @@ export function ActivityFilterBar({
           <TabsTrigger value="attention" aria-controls={listId}>
             Needs attention
             {attentionCount > 0 ? (
-              <span className="text-xs text-muted-foreground tabular-nums">
+              <span className="text-xs tabular-nums">
                 {attentionCount}
               </span>
             ) : null}

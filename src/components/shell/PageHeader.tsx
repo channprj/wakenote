@@ -33,7 +33,7 @@ export function PageHeader({
           {title}
         </h1>
         {meta ? (
-          <div className="min-w-0 truncate text-sm text-muted-foreground tabular-nums">
+          <div className="min-w-0 translate-y-[1.5px] truncate text-sm text-muted-foreground tabular-nums">
             {meta}
           </div>
         ) : null}

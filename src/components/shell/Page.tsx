@@ -54,7 +54,7 @@ export function Page({
     <div
       ref={pageRef}
       data-slot={`${slot}-page`}
-      className="group/page relative flex h-full min-h-0 animate-page-in flex-col"
+      className="group/page relative flex h-full min-h-0 flex-col"
     >
       {/* Reserves the same room for a scroll bar as the body, so both columns
           line up when macOS always shows scroll bars. */}

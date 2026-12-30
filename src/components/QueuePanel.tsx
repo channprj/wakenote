@@ -806,7 +806,10 @@ function Section({
     <section ref={ref} aria-labelledby={headingId}>
       <div className="mb-1 flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <div className="flex min-w-0 items-baseline gap-2">
-          <h2 id={headingId} className="text-sm font-semibold">
+          <h2
+            id={headingId}
+            className="text-xs font-medium text-muted-foreground"
+          >
             {title}
           </h2>
           {detail ? (

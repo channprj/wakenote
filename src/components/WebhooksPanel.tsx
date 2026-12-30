@@ -238,9 +238,9 @@ const WebhooksScreen = memo(function WebhooksScreen({
                       <span
                         className={cn(
                           "text-xs tabular-nums",
-                          id === "needs_retry"
-                            ? "text-destructive"
-                            : "text-muted-foreground",
+                          id === "needs_retry" &&
+                            filter !== id &&
+                            "text-destructive",
                         )}
                       >
                         {tabCounts[id]}
@@ -374,11 +374,9 @@ const WebhooksScreen = memo(function WebhooksScreen({
                 const { title, detail } = dayLabel(group.day, today);
                 return (
                   <section key={group.day} aria-label={title}>
-                    <h2 className="mb-1 flex min-h-8 items-center gap-2 text-sm font-semibold">
+                    <h2 className="mb-1 flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
                       {title}
-                      <span className="text-xs font-normal text-muted-foreground">
-                        {detail}
-                      </span>
+                      <span className="font-normal">{detail}</span>
                     </h2>
                     <ul className="flex flex-col">{group.entries.map(row)}</ul>
                   </section>

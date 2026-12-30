@@ -84,7 +84,7 @@ export function SubtitlesSettings({
     <SettingsStack>
       <div className="sticky top-0 z-10 -mx-1 -mb-5 bg-background px-1 pb-2 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-2 after:bg-linear-to-b after:from-background after:to-transparent">
         <SubtitlePreviewStage settings={settings} />
-        <div className="mt-2 flex min-h-7 items-center justify-between gap-4 px-1">
+        <div className="mt-2 flex min-h-7 items-center justify-between gap-4">
           {error ? (
             <p role="alert" className="text-xs text-destructive">
               {error}
