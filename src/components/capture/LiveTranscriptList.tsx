@@ -19,14 +19,14 @@ const PROGRESS_LABEL: Record<
   Exclude<TranscriptEntryStatus, "final">,
   string
 > = {
-  listening: "Listening",
+  listening: "Recording",
   partial: "Live",
   queued: "Refining",
   failed: "Needs review",
 };
 
 const PLACEHOLDER: Partial<Record<TranscriptEntryStatus, string>> = {
-  listening: "Waiting for speech",
+  listening: "Text appears here",
   failed: "This recording has no transcript yet.",
 };
 

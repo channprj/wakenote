@@ -207,13 +207,17 @@ export function LiveCapsule({
               (live || dictating) && "animate-pulse-dot",
             )}
           />
-          <span
-            role="status"
-            className="truncate max-[900px]:group-data-[rail=true]/sidebar:sr-only"
-          >
+          <span className="truncate max-[900px]:group-data-[rail=true]/sidebar:sr-only">
             {state.label}
           </span>
         </button>
+        {/* Listening and Recording alternate with every pause in speech. A
+            screen reader that said so would talk over the speaker. */}
+        <span role="status" className="sr-only">
+          {state.waveform === "listening" || state.label === "Recording"
+            ? "Input is on"
+            : state.label}
+        </span>
         {dictating ? (
           <Button
             type="button"

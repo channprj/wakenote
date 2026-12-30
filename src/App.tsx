@@ -685,6 +685,8 @@ export default function App() {
         transcriptEntries={transcriptEntries}
         source={capturing || sourceStopped ? detected : null}
         sourceStopped={sourceStopped}
+        dictation={dictation.state}
+        meetingRecording={meetingRecording}
         busy={busy}
         onStart={() => void startCapture()}
         onStop={stopCapture}

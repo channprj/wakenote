@@ -92,6 +92,16 @@ describe("recording", () => {
     expect(onStop).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ["Recording meeting", { meetingRecording: true }, /recording a meeting/],
+    ["Dictating", { dictation: "recording" }, /goes to the app/],
+  ] as const)("does not say Mic off while %s", (label, props, text) => {
+    capture(props);
+    screen.getByRole("heading", { name: label });
+    screen.getByText(text);
+    screen.getByRole("button", { name: "Start input" });
+  });
+
   it("shows a call being recorded, stops it and resumes it", () => {
     const zoom = { source_id: "zoom", label: "Zoom", app_name: "zoom.us" };
     const call = () => screen.getByRole("region", { name: "Zoom recording" });
@@ -402,7 +412,7 @@ describe("latest transcripts", () => {
     capture({
       transcriptEntries: [{ ...transcript, status: "listening", text: "" }],
     });
-    expect(rows()[0]).toContain("Waiting for speech");
+    expect(rows()[0]).toContain("Text appears here");
     cleanup();
 
     capture();

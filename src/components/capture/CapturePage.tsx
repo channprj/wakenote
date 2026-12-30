@@ -17,7 +17,12 @@ import { livePreviewPresentation } from "@/lib/live-transcripts";
 import { isUsableModel } from "@/lib/models";
 import type { PrimaryRoute, SettingsSection } from "@/lib/navigation";
 import type { TranscriptEntry } from "@/lib/transcript-log";
-import type { AppSettings, AppSnapshot, SourcePayload } from "@/lib/types";
+import type {
+  AppSettings,
+  AppSnapshot,
+  DictationStage,
+  SourcePayload,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { CaptureNotices } from "./CaptureNotices";
 import { LiveTranscriptList } from "./LiveTranscriptList";
@@ -31,6 +36,8 @@ export interface CapturePageProps {
   /** The app whose sound is being recorded, or was until someone stopped it. */
   source?: SourcePayload | null;
   sourceStopped?: boolean;
+  dictation?: DictationStage;
+  meetingRecording?: boolean;
   busy: boolean;
   onStart: () => void;
   onStop: () => void;
@@ -49,6 +56,8 @@ export function CapturePage({
   transcriptEntries,
   source = null,
   sourceStopped = false,
+  dictation = "idle",
+  meetingRecording = false,
   busy,
   onStart,
   onStop,
@@ -62,13 +71,15 @@ export function CapturePage({
 }: CapturePageProps) {
   const { settings, status, microphones, models } = snapshot;
   const running = isInputRunning(status);
-  const state = liveCapsuleState(status, "idle");
+  const state = liveCapsuleState(status, dictation, meetingRecording);
   const startReason = startLiveCaptureDisabledReason(
     settings,
     status,
     inputAvailability(settings, microphones).canStart,
   );
-  const guidance = captureGuidance(snapshot, startReason);
+  const guidance =
+    otherRecording(dictation, meetingRecording) ??
+    captureGuidance(snapshot, startReason);
   const preview = livePreviewPresentation(settings.selected_model, models);
   const chosen = models.find((model) => model.id === settings.selected_model);
   const previewDiffers =
@@ -134,10 +145,7 @@ export function CapturePage({
             >
               {state.label}
             </h2>
-            <p
-              role="status"
-              className="mt-1 flex min-h-7 flex-wrap items-center gap-x-2 text-base text-muted-foreground"
-            >
+            <p className="mt-1 flex min-h-7 flex-wrap items-center gap-x-2 text-base text-muted-foreground">
               {guidance.text}
               {guidance.fix ? (
                 <Button
@@ -238,14 +246,32 @@ export function CapturePage({
   );
 }
 
+interface Guidance {
+  text: string;
+  fix?: { label: string; patch: Partial<AppSettings> };
+}
+
+/** What else uses the microphone, which the heading then names. */
+function otherRecording(
+  dictation: DictationStage,
+  meetingRecording: boolean,
+): Guidance | null {
+  if (dictation === "recording") {
+    return { text: "What you say goes to the app you are typing in." };
+  }
+  if (dictation === "transcribing") {
+    return { text: "The text goes to the app you are typing in." };
+  }
+  return meetingRecording
+    ? { text: "The microphone is recording a meeting." }
+    : null;
+}
+
 /** One sentence on what happens next, and the switch that unblocks it. */
 function captureGuidance(
   { settings, status, queue }: AppSnapshot,
   startReason: string | null,
-): {
-  text: string;
-  fix?: { label: string; patch: Partial<AppSettings> };
-} {
+): Guidance {
   if (settings.pause_all) {
     return {
       text: "All capture is paused.",

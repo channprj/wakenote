@@ -124,6 +124,18 @@ describe("LiveCapsule", () => {
     expect(screen.queryByRole("button", { name: "Stop input" })).toBeNull();
   });
 
+  it("tells a screen reader about changes, not about pauses in speech", () => {
+    const spoken = () => screen.getByRole("status").textContent;
+    const { show } = mount({ live_input_active: false });
+    expect(spoken()).toBe("Mic off");
+    show({ live_input_active: true, tray_state: "listening" }, "idle");
+    expect(spoken()).toBe("Input is on");
+    show({ live_input_active: true, tray_state: "recording" }, "idle");
+    expect(spoken()).toBe("Input is on");
+    show({ live_input_active: true, tray_state: "listening" }, "recording");
+    expect(spoken()).toBe("Dictating");
+  });
+
   it("shows and stops a meeting recording from any page", () => {
     const onStopMeeting = vi.fn();
     const onOpenMeetings = vi.fn();
