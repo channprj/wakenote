@@ -108,6 +108,83 @@ describe("MeetingReader playback", () => {
     expect(player.current?.seek?.key).not.toBe(first);
   });
 
+  it("pauses at the timestamp of the passage that is playing, and goes on", async () => {
+    render(<MeetingReader {...props({ id: "toggle" })} />);
+    const stamp = (name: string) => screen.getByRole("button", { name });
+    stamp("Play from 1:00").focus();
+    await userEvent.keyboard("{Enter}");
+    playAt(75);
+    const started = player.current?.seek;
+
+    expect(document.activeElement).toBe(stamp("Pause passage from 1:00"));
+    await userEvent.keyboard("{Enter}");
+    expect(player.current?.paused).toBe(true);
+
+    expect(document.activeElement).toBe(stamp("Continue passage from 1:00"));
+    await userEvent.keyboard(" ");
+    expect(player.current?.paused).toBe(false);
+    // It goes on from 1:15 and does not start the passage over.
+    expect(player.current?.seek).toBe(started);
+
+    await userEvent.click(stamp("Play from 0:00"));
+    expect(player.current?.paused).toBe(false);
+    expect(player.current?.seek?.seconds).toBe(0);
+  });
+
+  it("plays and pauses with K outside text fields, menus, and dialogs", async () => {
+    render(<MeetingReader {...props()} />);
+    const paused = () => player.current?.paused;
+    const press = (init: KeyboardEventInit = {}) =>
+      fireEvent.keyDown(document.activeElement!, {
+        // What a Korean keyboard layout reports.
+        key: "ㅏ",
+        code: "KeyK",
+        ...init,
+      });
+    press();
+    expect(paused()).toBe(false);
+    press({ repeat: true });
+    press({ metaKey: true });
+    press({ isComposing: true });
+    expect(paused()).toBe(false);
+    press();
+    expect(paused()).toBe(true);
+
+    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+    press();
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: /Find in transcript/ }),
+    );
+    await userEvent.keyboard("k");
+    expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("k");
+    expect(paused()).toBe(true);
+  });
+
+  it("lets Space scroll the transcript away from the line being played", () => {
+    const view = render(<MeetingReader {...props({ id: "space" })} />);
+    act(() => player.current?.onPausedChange(false));
+    playAt(65);
+    const back = () => screen.queryByRole("button", { name: "Back to now" });
+    // On a button, Space presses it.
+    const stamp = screen.getByRole("button", { name: "Play from 0:00" });
+    fireEvent.keyDown(stamp, { key: " " });
+    expect(back()).toBeNull();
+    fireEvent.keyDown(view.container.querySelector("[data-passage]")!, {
+      key: " ",
+    });
+    expect(back()).toBeTruthy();
+  });
+
+  it("plays from a timestamp while text is selected", async () => {
+    render(<MeetingReader {...props({ id: "selected" })} />);
+    window
+      .getSelection()
+      ?.selectAllChildren(screen.getByText("The first part."));
+    fireEvent.click(screen.getByRole("button", { name: "Play from 1:00" }));
+    expect(player.current?.seek?.seconds).toBe(60);
+    window.getSelection()?.removeAllRanges();
+  });
+
   it("does not start playing when the click ends a text selection", async () => {
     render(<MeetingReader {...props()} />);
     const text = screen.getByText("The first part.");

@@ -23,17 +23,20 @@ import { forgetScroll } from "@/hooks/use-kept-scroll";
 import { mockModels } from "@/lib/app-state";
 import type {
   ListVisibilityState,
+  LlmReportRunSnapshot,
   ManualMeetingRecordingStatus,
   MeetingDetail,
   SetListVisibilityRequest,
 } from "@/lib/types";
 import { meetingDetailOf, meetingSummary } from "./meetings/test-meetings";
+import { meetingReportRuns } from "./meetings/use-meeting-reports";
 
 const mocks = vi.hoisted(() => {
   const backend = {
     cancelMeeting: vi.fn(),
     importMeetingRecording: vi.fn(),
     isTauriRuntime: vi.fn(),
+    listLlmReportRuns: vi.fn(),
     listMeetings: vi.fn(),
     loadListVisibility: vi.fn(),
     loadManualMeetingRecordingStatus: vi.fn(),
@@ -42,9 +45,11 @@ const mocks = vi.hoisted(() => {
     openTranscriptFolder: vi.fn(),
     resumeMeeting: vi.fn(),
     setListVisibility: vi.fn(),
+    startLlmReport: vi.fn(),
     startManualMeetingRecording: vi.fn(),
     startMeetingTranscription: vi.fn(),
     stopManualMeetingRecording: vi.fn(),
+    subscribeLlmReportRuns: vi.fn(),
   };
   return {
     backend,
@@ -100,6 +105,7 @@ function recording(
 
 let handlers: Map<string, (event: { payload: unknown }) => void>;
 let unlisten: Mock;
+let publishRun: (run: LlmReportRunSnapshot) => void;
 const emit = (name: string, payload: unknown) =>
   act(() => handlers.get(name)?.({ payload }));
 
@@ -120,6 +126,11 @@ beforeEach(() => {
   backend.isTauriRuntime.mockReturnValue(false);
   backend.importMeetingRecording.mockResolvedValue(null);
   backend.listMeetings.mockResolvedValue([]);
+  backend.listLlmReportRuns.mockResolvedValue([]);
+  backend.subscribeLlmReportRuns.mockImplementation(async (onRun) => {
+    publishRun = (run) => act(() => onRun(run));
+    return vi.fn();
+  });
   backend.loadListVisibility.mockResolvedValue(nothingHidden);
   backend.loadManualMeetingRecordingStatus.mockImplementation(async () =>
     recording(),
@@ -137,6 +148,7 @@ afterEach(() => {
   cleanup();
   Object.assign(meetingsPlace, untouched);
   forgetScroll("meetings");
+  meetingReportRuns.clear();
   vi.useRealTimers();
 });
 
@@ -1302,5 +1314,197 @@ describe("running transcriptions", () => {
       await act(async () => {});
     }
     expect(unlisten).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("reports on meetings", () => {
+  const sync = meetingSummary({
+    id: "sync",
+    title: "Design sync",
+    status: "completed",
+  });
+  const call = meetingSummary({
+    id: "call",
+    title: "Zoom",
+    status: "recorded",
+  });
+  const report = (
+    overrides: Partial<LlmReportRunSnapshot> = {},
+  ): LlmReportRunSnapshot => ({
+    run_id: "run-1",
+    parent_run_id: null,
+    revision: 1,
+    status: "running",
+    stage: "generating",
+    kind: "summary",
+    created_at: "2026-08-12T02:00:00Z",
+    updated_at: "2026-08-12T02:00:00Z",
+    started_at: "2026-08-12T02:00:00Z",
+    finished_at: null,
+    iteration: 1,
+    max_iterations: 3,
+    message: "Drafting report",
+    detail: null,
+    error: null,
+    progress: [],
+    model: "z-ai/glm-5.2",
+    selected_count: 2,
+    date_range: "2026-08-12",
+    report_id: null,
+    report_path: null,
+    completion_reason: null,
+    success_criteria_met: null,
+    quality_feedback: null,
+    usage: null,
+    ...overrides,
+  });
+  const reports = {
+    blockers: { summary: null, detailed_report: null } as {
+      summary: string | null;
+      detailed_report: string | null;
+    },
+    onOpen: vi.fn(),
+    onOpenSettings: vi.fn(),
+  };
+  const button = (name: string) => screen.getByRole("button", { name });
+  const openSync = async () =>
+    userEvent.click(await screen.findByRole("button", { name: "Design sync" }));
+  const openMenu = async (name: string) =>
+    userEvent.click(await screen.findByRole("button", { name }));
+
+  beforeEach(() => {
+    reports.onOpen.mockReset();
+    reports.onOpenSettings.mockReset();
+    backend.listMeetings.mockResolvedValue([sync, call]);
+    backend.meetingDetail.mockImplementation(async (id: string) =>
+      id === "sync"
+        ? meetingDetailOf(sync, ["We ship on Monday.", "Agreed."])
+        : meetingDetailOf(call),
+    );
+    backend.startLlmReport.mockImplementation(async ({ kind }) => {
+      const run = report({ kind });
+      publishRun(run);
+      return run;
+    });
+  });
+
+  it("summarizes the open meeting and leads to the result", async () => {
+    renderPanel({ reports });
+    await openSync();
+    await userEvent.click(button("Summarize"));
+
+    const [{ kind, transcripts }] = backend.startLlmReport.mock.calls[0];
+    expect(kind).toBe("summary");
+    expect(
+      transcripts.map((entry: { text: string; source_label: string }) => [
+        entry.source_label,
+        entry.text,
+      ]),
+    ).toEqual([
+      ["Design sync", "We ship on Monday."],
+      ["Design sync", "Agreed."],
+    ]);
+    expect(screen.getByText("Summary in progress")).toBeTruthy();
+    // A second press while it runs starts nothing, and keeps the focus.
+    await userEvent.click(button("Summarize"));
+    expect(backend.startLlmReport).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(button("Summarize"));
+
+    publishRun(report({ revision: 2, status: "completed", report_id: "r" }));
+    expect(screen.getByText("Summary is ready")).toBeTruthy();
+    await userEvent.click(button("Open summary"));
+    expect(reports.onOpen).toHaveBeenCalledWith("run-1");
+  });
+
+  it("starts from a row, on the meeting that then shows its progress", async () => {
+    renderPanel({ reports });
+    await openMenu("More actions for Design sync");
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Create detailed report" }),
+    );
+    expect(await screen.findByText("Detailed report in progress")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Design sync" })).toBeTruthy();
+    expect(backend.startLlmReport.mock.calls[0][0].kind).toBe(
+      "detailed_report",
+    );
+  });
+
+  it("offers reports only for a finished meeting with text", async () => {
+    renderPanel({ reports });
+    await openMenu("More actions for Zoom");
+    expect(screen.queryByRole("menuitem", { name: "Summarize" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+
+    backend.meetingDetail.mockResolvedValue(meetingDetailOf(sync));
+    await openSync();
+    expect(await screen.findByText("No speech found")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Summarize" })).toBeNull();
+  });
+
+  it("says where to set up a provider before anything starts", async () => {
+    const reason = "Add an OpenRouter API key in Settings › Integrations";
+    renderPanel({
+      reports: {
+        ...reports,
+        blockers: { summary: reason, detailed_report: null },
+      },
+    });
+    await openSync();
+    expect(screen.queryByText(`${reason}.`)).toBeNull();
+    await userEvent.click(button("Summarize"));
+    expect(screen.getByText(`${reason}.`)).toBeTruthy();
+    expect(backend.startLlmReport).not.toHaveBeenCalled();
+    await userEvent.click(button("Open settings"));
+    expect(reports.onOpenSettings).toHaveBeenCalled();
+  });
+
+  it("waits for a report on something else, without calling it its own", async () => {
+    backend.listLlmReportRuns.mockResolvedValue([report({ run_id: "other" })]);
+    renderPanel({ reports });
+    await openSync();
+    expect(screen.queryByText("Summary in progress")).toBeNull();
+    await userEvent.click(button("Summarize"));
+    expect(backend.startLlmReport).not.toHaveBeenCalled();
+    expect(screen.getByText("Another report is being written")).toBeTruthy();
+    await userEvent.click(button("Open report"));
+    expect(reports.onOpen).toHaveBeenCalledWith("other");
+
+    publishRun(report({ run_id: "other", revision: 2, status: "completed" }));
+    expect(screen.queryByText("Another report is being written")).toBeNull();
+    // The next report elsewhere is none of this meeting's business.
+    publishRun(report({ run_id: "next" }));
+    expect(screen.queryByText("Another report is being written")).toBeNull();
+  });
+
+  it("shows a failed start and a failed run until they are dismissed", async () => {
+    backend.startLlmReport.mockRejectedValueOnce("The disk is full");
+    renderPanel({ reports });
+    await openSync();
+    await userEvent.click(button("Summarize"));
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Could not start the report",
+    );
+    expect(screen.getByText("The disk is full")).toBeTruthy();
+
+    await userEvent.click(button("Summarize"));
+    expect(screen.queryByText("The disk is full")).toBeNull();
+    publishRun(
+      report({ revision: 2, status: "failed", error: "OpenRouter: HTTP 402" }),
+    );
+    expect(screen.getByText("OpenRouter: HTTP 402")).toBeTruthy();
+    await userEvent.click(button("Dismiss: Summary failed"));
+    expect(screen.queryByText("Summary failed")).toBeNull();
+  });
+
+  it("still knows the report of a meeting after the page was left", async () => {
+    renderPanel({ reports });
+    await openSync();
+    await userEvent.click(button("Summarize"));
+    cleanup();
+    backend.listLlmReportRuns.mockResolvedValue([
+      report({ revision: 5, status: "completed" }),
+    ]);
+    renderPanel({ reports });
+    expect(await screen.findByText("Summary is ready")).toBeTruthy();
   });
 });

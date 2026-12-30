@@ -1,3 +1,4 @@
+import { PauseIcon, PlayIcon } from "lucide-react";
 import { memo, useMemo } from "react";
 import {
   speakerName,
@@ -12,24 +13,29 @@ const SPEAKER_TINTS = ["blue", "orange", "violet", "teal", "pink"];
 
 /**
  * The transcript as reading text. Everything with a time can be played: the
- * timestamp is the button, and the text itself is a larger mouse target.
+ * timestamp is the button, and the text itself is a larger mouse target. The
+ * timestamp of the passage that is playing pauses it and goes on with it.
  */
 export function TranscriptDocument({
   blocks,
   matches,
   currentMatch,
   playingLine,
+  paused,
   live,
   onPlayFrom,
+  onTogglePlay,
 }: {
   blocks: readonly TranscriptBlock[];
   matches: readonly TranscriptMatch[];
   currentMatch: TranscriptMatch | undefined;
   /** Index of the line being played, or -1. */
   playingLine: number;
+  paused: boolean;
   /** More text is still being added. */
   live: boolean;
   onPlayFrom: (ms: number) => void;
+  onTogglePlay: () => void;
 }) {
   const tints = useMemo(() => {
     const speakers = new Set<string>();
@@ -61,9 +67,15 @@ export function TranscriptDocument({
       aria-label={live ? "Live transcript" : undefined}
       className="flex flex-col"
       onClick={(event) => {
+        const target = event.target as Element;
+        const button = target.closest("button");
+        if (button?.hasAttribute("data-toggle")) {
+          onTogglePlay();
+          return;
+        }
         // Dragging over the text selects it and must not start playback.
-        if (window.getSelection()?.isCollapsed === false) return;
-        const start = (event.target as Element)
+        if (!button && window.getSelection()?.isCollapsed === false) return;
+        const start = target
           .closest("[data-start]")
           ?.getAttribute("data-start");
         if (start) onPlayFrom(Number(start));
@@ -83,6 +95,7 @@ export function TranscriptDocument({
             matches={matchesByBlock.get(block.key)}
             currentMatch={within(currentMatch?.line) ? currentMatch : undefined}
             playingLine={within(playingLine) ? playingLine : -1}
+            paused={paused && within(playingLine)}
           />
         );
       })}
@@ -97,6 +110,7 @@ const Block = memo(function Block({
   matches,
   currentMatch,
   playingLine,
+  paused,
 }: {
   block: TranscriptBlock;
   tint: string | undefined;
@@ -104,8 +118,12 @@ const Block = memo(function Block({
   matches: readonly TranscriptMatch[] | undefined;
   currentMatch: TranscriptMatch | undefined;
   playingLine: number;
+  /** The playback stands still in this block. */
+  paused: boolean;
 }) {
   const start = block.lines[0].startMs;
+  const current = playingLine >= 0;
+  const ToggleIcon = paused ? PlayIcon : PauseIcon;
   return (
     <div
       data-passage
@@ -119,13 +137,26 @@ const Block = memo(function Block({
         <button
           type="button"
           data-start={start}
-          aria-label={`Play from ${formatClock(start)}`}
+          data-toggle={current || undefined}
+          aria-label={`${!current ? "Play" : paused ? "Continue passage" : "Pause passage"} from ${formatClock(start)}`}
           className={cn(
-            "-ml-1.5 h-[26px] self-start justify-self-start rounded-md px-1.5 text-xs text-muted-foreground tabular-nums transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus",
-            playingLine >= 0 && "text-primary",
+            "group/stamp relative -ml-1.5 h-[26px] self-start justify-self-start rounded-md px-1.5 text-xs text-muted-foreground tabular-nums transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus",
+            current && "text-primary hover:text-primary",
           )}
         >
-          {formatClock(start)}
+          {current ? (
+            <>
+              <span className="transition-opacity group-hover/stamp:opacity-0 group-focus-visible/stamp:opacity-0">
+                {formatClock(start)}
+              </span>
+              <ToggleIcon
+                aria-hidden="true"
+                className="absolute inset-0 m-auto size-3.5 fill-current opacity-0 transition-opacity group-hover/stamp:opacity-100 group-focus-visible/stamp:opacity-100"
+              />
+            </>
+          ) : (
+            formatClock(start)
+          )}
         </button>
       )}
       <div className="max-w-[68ch] min-w-0">

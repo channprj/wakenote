@@ -78,6 +78,21 @@ afterEach(() => {
 });
 
 describe("ReportComposer", () => {
+  it("says that meetings are summarized elsewhere and leads there", async () => {
+    const onOpenMeetings = vi.fn();
+    renderComposer({ onOpenMeetings });
+    expect(screen.getByText(/^Meetings are not included/).textContent).toBe(
+      "Meetings are not included. Summarize them from Meetings.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Meetings" }));
+    expect(onOpenMeetings).toHaveBeenCalledOnce();
+  });
+
+  it("says so too when there are no transcripts", () => {
+    renderComposer({ days: [] });
+    expect(screen.getByText(/^Meetings are not included/)).toBeTruthy();
+  });
+
   it("preserves the edited day selection while days refresh", async () => {
     const onGenerate = vi.fn();
     const props = {

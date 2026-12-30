@@ -30,6 +30,7 @@ import type {
   MeetingSummary,
   MeetingTranscriptionRequest,
   ModelDescriptor,
+  LlmReportKind,
   TranscriptionLanguage,
 } from "@/lib/types";
 import type { ListVisibilityMode } from "./HiddenToggle";
@@ -39,7 +40,12 @@ import {
   MeetingTranscriptionDialog,
   type MeetingTranscriptionDialogProps,
 } from "./meetings/MeetingTranscriptionDialog";
+import { MeetingReportContext } from "./meetings/MeetingReportMenu";
 import { useManualRecording } from "./meetings/use-manual-recording";
+import {
+  type MeetingReportAccess,
+  useMeetingReports,
+} from "./meetings/use-meeting-reports";
 import { useMeetings } from "./meetings/use-meetings";
 
 const HIDDEN_TOAST = "meetings-hidden";
@@ -69,6 +75,7 @@ export function MeetingTranscriptionPanel({
   transcriptionLanguageHints,
   onMeetingModelChange,
   onOpenModelSettings,
+  reports,
   listRequest,
 }: {
   onPermissionRequired: (feature: PermissionFeature) => Promise<boolean>;
@@ -78,6 +85,8 @@ export function MeetingTranscriptionPanel({
   transcriptionLanguageHints?: TranscriptionLanguage[];
   onMeetingModelChange: (modelId: string) => void;
   onOpenModelSettings: () => void;
+  /** Without it, meetings offer no summary or detailed report. */
+  reports?: MeetingReportAccess;
   /**
    * Each new value closes the open meeting and shows the list. The page comes
    * back as it was left, whatever the value is by then.
@@ -334,6 +343,18 @@ export function MeetingTranscriptionPanel({
   });
 
   const openMeeting = useStable((id: string) => void open(id));
+
+  const { offered, blockers, onReport, reportState } =
+    useMeetingReports(reports);
+  // The open meeting shows how its report is doing, so a row opens it.
+  const report = useStable((id: string, kind: LlmReportKind) => {
+    if (detail?.record.id !== id) openMeeting(id);
+    void onReport(id, kind);
+  });
+  const reportCommands = useMemo(
+    () => (offered ? { blockers, onReport: report } : null),
+    [blockers, offered, report],
+  );
   // A meeting that finished, or started again, is no longer being canceled.
   const cancelingNow = useMemo(
     () =>
@@ -353,7 +374,7 @@ export function MeetingTranscriptionPanel({
   }, [canceling, cancelingNow, meetings]);
 
   return (
-    <>
+    <MeetingReportContext value={reportCommands}>
       {!settled ? null : detail ? (
         <MeetingReader
           key={detail.record.id}
@@ -362,6 +383,7 @@ export function MeetingTranscriptionPanel({
           canceling={cancelingNow.has(detail.record.id)}
           hidden={visibility.state.meetings.includes(detail.record.id)}
           models={models}
+          report={reportState(detail.record.id)}
           onBack={close}
           onTranscribe={() => void transcribe(detail.record)}
           onResume={() => void resume(detail.record.id)}
@@ -416,7 +438,7 @@ export function MeetingTranscriptionPanel({
           onSubmit={start}
         />
       ) : null}
-    </>
+    </MeetingReportContext>
   );
 }
 
