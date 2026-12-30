@@ -97,7 +97,12 @@ export function usePageFocus(visits: number) {
  */
 export function useFocusKeeper() {
   useEffect(() => {
-    let place: Place | null = null;
+    // The first page takes the focus before this listens.
+    const first = document.activeElement;
+    let place =
+      first instanceof HTMLElement && first !== document.body
+        ? placeOf(first)
+        : null;
     /** The control last used in each dialog. ⌘K can open over another one. */
     const inside = new WeakMap<Element, HTMLElement>();
     const isLost = () =>

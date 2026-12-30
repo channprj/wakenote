@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { startInView } from "@/components/meetings/passage";
 
 /** Rows a page takes on beyond its size before it is cut around the reader. */
 const GROWTH = 100;
@@ -302,6 +303,7 @@ export function useSteadyList<Item>({
       if (place?.list === list && place.anchor.scrollTop > 0) {
         anchor.current = place.anchor;
         settle(true);
+        startInView(scroller, `[${attribute}]`);
         return;
       }
     }

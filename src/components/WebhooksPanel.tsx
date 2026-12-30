@@ -10,6 +10,7 @@ import {
   type ReactNode,
   useCallback,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -37,6 +38,7 @@ import { Pager } from "./activity/Pager";
 import { useRowSelection } from "./activity/use-row-selection";
 import { useWebhookHistory } from "./activity/use-webhook-history";
 import { WebhookRow } from "./activity/WebhookRow";
+import { startInView } from "./meetings/passage";
 
 const FILTERS: Array<{ id: WebhookFilter; label: string }> = [
   { id: "all", label: "All" },
@@ -82,7 +84,11 @@ const WebhooksScreen = memo(function WebhooksScreen({
   const bodyRef = useRef<HTMLDivElement>(null);
   const { data, entries, counts, failed, stale, retrying, refresh, retry } =
     useWebhookHistory(page, filter, settings);
-  useKeptScroll(bodyRef, "webhooks", data !== null);
+  const loaded = data !== null;
+  useKeptScroll(bodyRef, "webhooks", loaded);
+  useLayoutEffect(() => {
+    if (loaded && bodyRef.current) startInView(bodyRef.current, "li");
+  }, [loaded]);
 
   const canRetryAny = settings.enabled && !data?.storage_warning;
   const retryColumn = canRetryAny && entries.some(webhookFailed);

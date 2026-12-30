@@ -187,8 +187,9 @@ export function SettingsSidebar({
                 onFocus={(event) => {
                   const list = listRef.current;
                   if (list?.contains(event.relatedTarget)) return;
-                  event.preventDefault();
+                  // The tab list takes note of the focus unless it is stopped.
                   if (section === item.id) return;
+                  event.preventDefault();
                   list
                     ?.querySelector<HTMLElement>('[data-active="true"]')
                     ?.focus();

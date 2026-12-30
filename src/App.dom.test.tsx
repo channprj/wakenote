@@ -474,6 +474,22 @@ describe("settings sections", () => {
     expect(await screen.findByText(/^Earlier recordings stay in/)).toBeTruthy();
   });
 
+  it("leaves the menu with one Tab after a click in it", async () => {
+    const user = await openSettings();
+    const tab = screen.getByRole("tab", { name: "Audio" });
+    expect(document.activeElement).toBe(tab);
+    await user.tab({ shift: true });
+    expect(screen.getByRole("tablist").contains(document.activeElement)).toBe(
+      false,
+    );
+    await user.tab();
+    expect(document.activeElement).toBe(tab);
+    await user.tab();
+    expect(screen.getByRole("tablist").contains(document.activeElement)).toBe(
+      false,
+    );
+  });
+
   it("changes the section with the arrow keys", async () => {
     const user = await openSettings();
     await user.keyboard("{ArrowDown}");

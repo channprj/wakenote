@@ -8,7 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   Dialog,
@@ -115,6 +115,23 @@ describe("useFocusKeeper", () => {
     await waitFor(() => expect(focused()).toBe("Hide three"));
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(focused()).toBe("Hide one"));
+  });
+
+  it("keeps the place of a control that had the focus before", async () => {
+    function First() {
+      useLayoutEffect(() => focus("Edit"), []);
+      return null;
+    }
+    render(
+      <>
+        <Harness />
+        <First />
+      </>,
+    );
+    act(() => screen.getByRole("button", { name: "Edit" }).click());
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(focused()).toBe("Edit"));
   });
 
   it("returns to the control that opened a dialog", async () => {

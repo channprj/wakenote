@@ -31,7 +31,7 @@ export function Sidebar({
       className="group/sidebar flex h-full w-56 shrink-0 flex-col border-r bg-sidebar max-[900px]:data-[rail=true]:w-19"
     >
       <div data-tauri-drag-region="deep" className="h-13 shrink-0" />
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3">
+      <div className="more-below flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3">
         {children}
       </div>
       {footer ? <div className="shrink-0 px-3 pt-2 pb-3">{footer}</div> : null}

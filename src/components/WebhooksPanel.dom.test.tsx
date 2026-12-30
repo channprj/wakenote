@@ -615,3 +615,18 @@ it("opens again with the filter it was left with", async () => {
     screen.getByRole("tab", { name: /^Failed/ }).getAttribute("aria-selected"),
   ).toBe("true");
 });
+
+it("goes on from what is in view when it comes back scrolled", async () => {
+  const body = () => document.querySelector('[data-slot="page-body"]')!;
+  api.list.mockResolvedValue(page([entry("one"), delivered("two")]));
+  const { unmount } = mount();
+  await shown("one");
+  expect(document.activeElement).toBe(body());
+  body().scrollTop = 120;
+  unmount();
+
+  mount();
+  await shown("one");
+  expect(body().scrollTop).toBe(120);
+  expect(document.activeElement?.tagName).toBe("LI");
+});

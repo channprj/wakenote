@@ -79,7 +79,11 @@ export function Page({
         ref={bodyRef}
         data-slot="page-body"
         tabIndex={-1}
-        className="relative outline-none min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
+        className={cn(
+          "relative outline-none min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable]",
+          // What gets the focus scrolls clear of the bar.
+          floating && "scroll-pb-32",
+        )}
         onScroll={(event) => {
           // Written to the DOM directly: scrolling must not render the page.
           if (event.target !== event.currentTarget) return;
@@ -89,7 +93,7 @@ export function Page({
           );
         }}
       >
-        <div className={cn(column, "pt-1", floating ? "pb-28" : "pb-12")}>
+        <div className={cn(column, "pt-1", floating ? "pb-36" : "pb-12")}>
           {children}
         </div>
       </div>
