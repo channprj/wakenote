@@ -198,6 +198,22 @@ export function findInText(text: string, query: string): TextRange[] {
   }));
 }
 
+/** The first match of `query` with a little text before it, or null. */
+export function matchPreview(
+  text: string,
+  query: string,
+): { before: string; match: string; after: string } | null {
+  const [found] = findInText(text, query);
+  if (!found) return null;
+  const line = (part: string) => part.replace(/\s+/g, " ");
+  const before = line(text.slice(0, found.start)).trimStart();
+  return {
+    before: before.length > 24 ? `…${before.slice(-20)}` : before,
+    match: line(text.slice(found.start, found.end)),
+    after: line(text.slice(found.end, found.end + 160)),
+  };
+}
+
 export interface TranscriptMatch extends TextRange {
   path: string;
 }

@@ -11,7 +11,11 @@ import type {
   RecentTranscript,
 } from "@/lib/types";
 import { formatLocalDay } from "./DatePagePicker";
-import { type ReadingChoice, TranscriptsView } from "./TranscriptsView";
+import {
+  type ReadingChoice,
+  type TranscriptFind,
+  TranscriptsView,
+} from "./TranscriptsView";
 import type { TranscriptNotice } from "./transcripts/TranscriptNotices";
 import { useTranscriptActions } from "./transcripts/use-transcript-actions";
 import { useTranscriptDays } from "./transcripts/use-transcript-days";
@@ -37,6 +41,7 @@ export function TranscriptsPanel({
   translation,
   initialSourceFilter,
   initialActiveDay,
+  initialFind,
 }: {
   customSources?: readonly CustomSourceEntry[];
   models?: readonly Pick<ModelDescriptor, "id" | "display_name" | "status">[];
@@ -53,6 +58,7 @@ export function TranscriptsPanel({
   /** A source to open with; "all" or nothing keeps the last one. */
   initialSourceFilter?: string;
   initialActiveDay?: string | null;
+  initialFind?: TranscriptFind;
 }) {
   const archive = useTranscriptDays();
   const actions = useTranscriptActions(archive, onOpenReports);
@@ -206,6 +212,7 @@ export function TranscriptsPanel({
             }
           : lastChoice
       }
+      initialFind={initialFind}
       onChoose={rememberChoice}
       onOpenDay={archive.openDay}
       onReloadDay={archive.reloadDay}

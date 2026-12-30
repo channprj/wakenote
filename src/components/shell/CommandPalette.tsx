@@ -1,11 +1,13 @@
 import type { LucideIcon } from "lucide-react";
-import { ChartColumnIcon, Settings2Icon } from "lucide-react";
+import { ChartColumnIcon, Settings2Icon, TextIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useState } from "react";
+import { formatLocalDay } from "@/components/DatePagePicker";
 import {
   SETTINGS_SEARCH,
   settingsSectionLabel,
 } from "@/components/settings/search";
+import { useTranscriptSearch } from "@/components/transcripts/use-transcript-search";
 import {
   Command,
   CommandEmpty,
@@ -17,6 +19,7 @@ import {
 import { keepWhileComposing } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
 import { commandFilter, NAME_END } from "@/lib/command-filter";
+import { shortDay } from "@/lib/day-label";
 import {
   PAGE_KEYWORDS,
   PRIMARY_NAV,
@@ -24,6 +27,9 @@ import {
   SETTINGS_SECTIONS,
   type SettingsSection,
 } from "@/lib/navigation";
+import { transcriptDay } from "@/lib/transcript-history";
+import { formatLocalClock, matchPreview } from "@/lib/transcript-reading";
+import type { RecentTranscript } from "@/lib/types";
 import { NAV_ICONS } from "./AppSidebar";
 
 export interface CommandAction {
@@ -38,6 +44,9 @@ export interface CommandAction {
   run: () => void;
 }
 
+/** Enough to recognize the right one; the Transcripts page finds the rest. */
+const SHOWN_TRANSCRIPTS = 12;
+
 interface CommandPaletteProps {
   actions: readonly CommandAction[];
   onNavigate: (route: PrimaryRoute) => void;
@@ -46,11 +55,14 @@ interface CommandPaletteProps {
     label?: string,
     fallback?: string,
   ) => void;
+  /** Opens a transcript with the words that found it. */
+  onOpenTranscript: (entry: RecentTranscript, query: string) => void;
 }
 
 /**
- * ⌘K: every page, action, and setting by name. It opens and closes without
- * animation because people open it many times a day.
+ * ⌘K: every page, action, and setting by name, and transcripts by what was
+ * said. It opens and closes without animation because people open it many times
+ * a day.
  */
 export function CommandPalette({
   open,
@@ -84,10 +96,12 @@ function Commands({
   actions,
   onNavigate,
   onOpenSettings,
+  onOpenTranscript,
   onClose,
 }: CommandPaletteProps & { onClose: () => void }) {
   const [query, setQuery] = useState("");
   const words = query.trim();
+  const { found, searching } = useTranscriptSearch(query, SHOWN_TRANSCRIPTS);
   const run = (action: () => void) => () => {
     onClose();
     action();
@@ -118,15 +132,18 @@ function Commands({
       {page("costs", "Cloud usage", ChartColumnIcon)}
     </CommandGroup>
   );
+  const today = formatLocalDay(new Date());
   return (
     <Command label="Search and commands" loop filter={commandFilter}>
       <CommandInput
         value={query}
         onValueChange={setQuery}
-        placeholder="Search pages, actions, and settings"
+        placeholder="Search pages, actions, settings, and transcripts"
       />
       <CommandList>
-        <CommandEmpty>Nothing matches</CommandEmpty>
+        <CommandEmpty>
+          {searching ? "Searching transcripts…" : "Nothing matches"}
+        </CommandEmpty>
         {/* A name typed here means the page first, not an action that starts. */}
         {words ? pages : null}
         <CommandGroup heading="Actions">
@@ -183,6 +200,33 @@ function Commands({
             </CommandItem>
           ))}
         </CommandGroup>
+        {found.length > 0 ? (
+          <CommandGroup heading="Transcripts">
+            {found.map((entry) => {
+              const preview = matchPreview(entry.text, words);
+              return (
+                <CommandItem
+                  key={entry.transcript_path}
+                  // cmdk ranks an item again only when its value changes.
+                  value={`${NAME_END}${words}${entry.transcript_path}`}
+                  keywords={[words]}
+                  onSelect={run(() => onOpenTranscript(entry, words))}
+                >
+                  <TextIcon aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">
+                    {preview?.before}
+                    <mark>{preview?.match}</mark>
+                    {preview?.after}
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    {shortDay(transcriptDay(entry), today)}{" "}
+                    {formatLocalClock(entry.recorded_at)}
+                  </span>
+                </CommandItem>
+              );
+            })}
+          </CommandGroup>
+        ) : null}
       </CommandList>
     </Command>
   );

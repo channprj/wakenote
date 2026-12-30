@@ -16,3 +16,14 @@ export function dayLabel(
   if (daysAgo === 1) return { title: "Yesterday", detail: full };
   return { title: full, detail: null };
 }
+
+/** The same day in little room: "Yesterday", "Dec 24", or "Dec 24, 2025". */
+export function shortDay(day: string, todayDay: string): string {
+  const { title, detail } = dayLabel(day, todayDay);
+  if (detail) return title;
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(day.slice(0, 4) === todayDay.slice(0, 4) ? {} : { year: "numeric" }),
+  }).format(new Date(`${day}T12:00:00`));
+}

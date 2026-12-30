@@ -172,14 +172,14 @@ The shelf follows System Settings and closes when the permission is granted, Sys
 | Screen | Use it for |
 | --- | --- |
 | Capture | Live microphone state, recording waveform, microphone and model choice, sensitivity, and the newest decoded phrases |
-| Transcripts | Per-day capture history, text search, source filter, newest/oldest ordering, pages, playback, selection, bundle Trash, transcribing again, export, and report creation |
+| Transcripts | Per-day capture history, text search in one day or all, source filter, newest/oldest ordering, pages, playback, selection, bundle Trash, transcribing again, export, and report creation |
 | Meetings | Manual long-form recording, audio import, resumable transcription, a reader that follows playback, and optional speaker labels |
 | Reports | Summary or detailed-report composition, progress, history, and rendered Markdown |
 | Activity | Per-day queue status, an all-dates review of failures and warnings, audio import, retry, skip, safe running-job cancellation, transcribing again in bulk, and Trash actions |
 | Webhooks | Webhook deliveries from the last 24 hours and retries |
 | Settings | General, Audio, Transcription, Dictation, Subtitles, Storage, and Integrations |
 
-**Search** at the top of the sidebar (**Command+K**) opens the command palette. It opens any page or setting and runs actions such as **New report**, **Record meeting**, and **Start input** or **Stop input**. Inside Settings, **Search settings** finds an option by name, in English or Korean, and jumps to it.
+**Search** at the top of the sidebar (**Command+K**) opens the command palette. It opens any page or setting, finds transcripts by what was said on any day, and runs actions such as **New report**, **Record meeting**, and **Start input** or **Stop input**. Inside Settings, **Search settings** finds an option by name, in English or Korean, and jumps to it.
 
 The status at the bottom of the sidebar shows the recording state on every screen, with a button to start or stop input. Outside Capture it also shows the latest text. **Settings › General › Theme** offers **Light**, **Dark**, and **System**, which follows macOS.
 
@@ -531,7 +531,7 @@ The example at the top of the page follows each change, and changing a presentat
 
 ### History navigation and Trash
 
-**Transcripts** and **Activity** open newest-first and can switch to oldest-first. Both navigate one local calendar day at a time. In Transcripts, **More day actions** holds **Order** and **Per page**, which is 50 rows unless you choose 30, 100, or 200. Changing the day, source, order, or page size returns to the first page and clears the selection. This bounds browser DOM and audio-control work, while the existing per-day `all.json` remains the disk index rather than a server-style cursor. **Find in this day** (**Command+F**) searches the text of the open day.
+**Transcripts** and **Activity** open newest-first and can switch to oldest-first. Both navigate one local calendar day at a time. In Transcripts, **More day actions** holds **Order** and **Per page**, which is 50 rows unless you choose 30, 100, or 200. Changing the day, source, order, or page size returns to the first page and clears the selection. This bounds browser DOM and audio-control work, while the existing per-day `all.json` remains the disk index rather than a server-style cursor. **Find in this day** (**Command+F**) searches the text of the open day. The row below the field names the other days whose transcripts have the same words; choose one to open it at the first match. To search every day at once, press **Command+K** and type what was said. Both search the transcripts that are on this Mac, without hidden ones and without those that iCloud has removed from it.
 
 Activity's **Needs attention** tab, and **Warnings and errors** and **Resolved** under **Filters › Status**, review outcomes rather than one day's work, so they gather every match across all dates and hide the date picker. Canceled and skipped jobs do not count as needing attention. Rows keep a day heading. Once a row is selected, **Select all** takes every match across dates and pages, and **Move to Trash** acts on that whole selection.
 

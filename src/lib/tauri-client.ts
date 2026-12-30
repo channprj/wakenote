@@ -23,6 +23,7 @@ import {
   formatTranscriptsForTextExport,
   isDictationTranscript,
 } from "./transcript-history";
+import { findInText } from "./transcript-reading";
 import {
   applyListVisibilityRequest,
   emptyListVisibilityState,
@@ -719,6 +720,24 @@ export async function loadTranscriptsForDay(
   }
 
   return invoke<RecentTranscript[]>("transcripts_for_day", { day, download });
+}
+
+/** Newest transcripts of any day whose text contains `query`, hidden ones left out. */
+export async function searchTranscripts(
+  query: string,
+  limit: number,
+): Promise<RecentTranscript[]> {
+  if (!isTauriRuntime()) {
+    return (browserSnapshot.recent_transcripts ?? [])
+      .filter(
+        ({ text, transcript_path }) =>
+          findInText(text, query).length > 0 &&
+          !browserListVisibility.transcripts.includes(transcript_path),
+      )
+      .slice(0, limit);
+  }
+
+  return invoke<RecentTranscript[]>("search_transcripts", { query, limit });
 }
 
 export async function rebuildTranscriptDayIndex(

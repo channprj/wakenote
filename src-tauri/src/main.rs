@@ -4702,6 +4702,40 @@ async fn transcripts_for_day(
     .map_err(|error| error.to_string())
 }
 
+/// Every new search makes the ones before it stop.
+static TRANSCRIPT_SEARCH: AtomicU64 = AtomicU64::new(0);
+
+#[tauri::command]
+async fn search_transcripts(
+    state: State<'_, BackendState>,
+    query: String,
+    limit: usize,
+) -> Result<Vec<RecentTranscript>, String> {
+    let search = TRANSCRIPT_SEARCH.fetch_add(1, Ordering::Relaxed) + 1;
+    let (save_root, hidden) = {
+        let backend = state.lock().map_err(|error| error.to_string())?;
+        (
+            expand_user_path(backend.settings().save_root),
+            backend
+                .load_list_visibility()
+                .map_err(|error| error.to_string())?
+                .transcripts,
+        )
+    };
+    let limit = normalize_recent_transcript_limit(Some(limit));
+    tauri::async_runtime::spawn_blocking(move || {
+        wakenote::commands::search_transcripts_from_save_root(
+            &save_root,
+            &query,
+            limit,
+            &hidden,
+            || TRANSCRIPT_SEARCH.load(Ordering::Relaxed) != search,
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 async fn export_all_transcript_days(
     state: State<'_, BackendState>,
@@ -9806,6 +9840,7 @@ fn main() {
             recent_dictations,
             transcript_days,
             transcripts_for_day,
+            search_transcripts,
             export_all_transcript_days,
             export_transcript_day,
             rebuild_transcript_day_index,

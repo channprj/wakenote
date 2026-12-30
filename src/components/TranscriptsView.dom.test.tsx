@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as client from "@/lib/tauri-client";
 import type { RecentTranscript } from "@/lib/types";
 import { TranscriptsView } from "./TranscriptsView";
 import {
@@ -27,6 +28,11 @@ const { toast } = vi.hoisted(() => ({
   }),
 }));
 vi.mock("sonner", () => ({ toast }));
+vi.mock("@/lib/tauri-client", async (original) => ({
+  ...(await original<typeof client>()),
+  searchTranscripts: vi.fn().mockResolvedValue([]),
+}));
+const searchTranscripts = vi.mocked(client.searchTranscripts);
 
 installDomStubs();
 const writeText = vi.fn();
@@ -280,6 +286,67 @@ describe("find in the day", () => {
     await user.keyboard("{Escape}");
     expect((field as HTMLInputElement).value).toBe("");
     expect(document.querySelector("mark")).toBeNull();
+  });
+});
+
+describe("find on other days", () => {
+  const yesterday = transcript({
+    text: "budget and roadmap",
+    recorded_at: "2026-05-09T10:00:00+09:00",
+    transcript_path: "/WakeNote/20260509/100000.txt",
+  });
+  const scrolledTo = () =>
+    vi
+      .mocked(HTMLElement.prototype.scrollIntoView)
+      .mock.contexts.map((element) => (element as HTMLElement).textContent);
+
+  it("leads from a day without the words to one that has them", async () => {
+    const user = userEvent.setup();
+    searchTranscripts.mockResolvedValue([yesterday]);
+    render(
+      <TranscriptsView
+        {...viewProps({ [DAY]: threeEntries, "2026-05-09": [yesterday] })}
+        initialChoice={{ source: "dictation" }}
+      />,
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Find in this day" }),
+      "roadmap",
+    );
+    expect(screen.getByText("Not on this day")).toBeTruthy();
+    await user.click(
+      await screen.findByRole("button", { name: "Yesterday 1" }),
+    );
+
+    expect(screen.getByRole("heading", { name: "Yesterday" })).toBeTruthy();
+    expect(shownTexts()).toEqual(["budget and roadmap"]);
+    expect(screen.getByText("1 of 1")).toBeTruthy();
+    expect(await screen.findByText("Only on this day")).toBeTruthy();
+  });
+
+  it("shows the transcript a search opened once its day is read", () => {
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    const find = {
+      query: "notes",
+      path: morning.transcript_path,
+      start: morning.text.indexOf("notes"),
+    };
+    const { rerender } = render(
+      <TranscriptsView {...viewProps({})} initialFind={find} />,
+    );
+    expect(scrolledTo()).toEqual([]);
+    rerender(
+      <TranscriptsView
+        {...viewProps({ [DAY]: threeEntries })}
+        initialFind={find}
+      />,
+    );
+    expect(screen.getByText("3 of 3")).toBeTruthy();
+    expect(scrolledTo()).toEqual(["notes"]);
+    expect(
+      document.querySelector("mark[data-current='true']")?.closest("p")
+        ?.textContent,
+    ).toBe("morning notes");
   });
 });
 

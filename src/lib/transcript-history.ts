@@ -119,6 +119,16 @@ export function transcriptDayFromRecordingReference(
   return transcriptDayFromTimestamp(fallbackDate.toISOString());
 }
 
+/** The day a transcript is filed under; its local date can differ after travel. */
+export function transcriptDay(
+  entry: Pick<RecentTranscript, "recorded_at" | "transcript_path">,
+): string {
+  const filed = transcriptDayFromAudioPath(entry.transcript_path);
+  return isYearMonthDayLabel(filed)
+    ? filed
+    : transcriptDayFromRecordingReference(entry.recorded_at);
+}
+
 export function audioPathBasename(audioPath: string): string {
   const segments = audioPath.replaceAll("\\", "/").split("/");
   return segments.filter(Boolean).at(-1) ?? audioPath;

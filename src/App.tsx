@@ -42,6 +42,7 @@ import {
 } from "./components/shell/CommandPalette";
 import { LiveCapsule } from "./components/shell/LiveCapsule";
 import { TranscriptsPanel } from "./components/TranscriptsPanel";
+import type { TranscriptFind } from "./components/TranscriptsView";
 import { AppUpdates } from "./components/shell/AppUpdates";
 import { Toaster } from "./components/ui/sonner";
 import { WebhooksPanel } from "./components/WebhooksPanel";
@@ -71,8 +72,8 @@ import {
 } from "./lib/permission-guidance";
 import * as backend from "./lib/tauri-client";
 import { textRoute } from "./lib/text-route";
-import { formatLocalTimestamp } from "./lib/transcript-history";
-import { transcriptSource } from "./lib/transcript-reading";
+import { formatLocalTimestamp, transcriptDay } from "./lib/transcript-history";
+import { findInText, transcriptSource } from "./lib/transcript-reading";
 import type { TranscriptEntry } from "./lib/transcript-log";
 import type { AppSnapshot, QueueJob, SourcePayload } from "./lib/types";
 import { shouldHandleFrontendHideShortcut } from "./lib/window-shortcuts";
@@ -84,6 +85,14 @@ const TranscriptionCostsPage = lazy(
 interface ReportsLink {
   runId?: string;
   compose?: boolean;
+  /** A new link opens the page again, even from the page itself. */
+  key: number;
+}
+
+interface TranscriptsLink {
+  source: "all" | "dictation";
+  day: string | null;
+  find?: TranscriptFind;
   /** A new link opens the page again, even from the page itself. */
   key: number;
 }
@@ -113,10 +122,8 @@ export default function App() {
     null,
   );
   const [commandsOpen, setCommandsOpen] = useState(false);
-  const [transcriptsLink, setTranscriptsLink] = useState<{
-    source: "all" | "dictation";
-    day: string | null;
-  } | null>(null);
+  const [transcriptsLink, setTranscriptsLink] =
+    useState<TranscriptsLink | null>(null);
   const [reportsLink, setReportsLink] = useState<ReportsLink | null>(null);
   const routeBeforeSettings = useRef<PrimaryRoute>("capture");
   const onboardingHandled = useRef(false);
@@ -188,6 +195,13 @@ export default function App() {
     (link: Omit<ReportsLink, "key">) => {
       navigate("reports");
       setReportsLink({ ...link, key: Date.now() });
+    },
+    [navigate],
+  );
+  const openTranscripts = useCallback(
+    (link: Omit<TranscriptsLink, "key">) => {
+      navigate("transcripts");
+      setTranscriptsLink({ ...link, key: Date.now() });
     },
     [navigate],
   );
@@ -426,7 +440,8 @@ export default function App() {
       if (model && isUsableModel(model)) return true;
       // A model that is being installed is worth the wait.
       if (model && isModelBusy(model.status)) return false;
-      const options = job.transcription_options ?? settings.transcription_options;
+      const options =
+        job.transcription_options ?? settings.transcription_options;
       return fallbackFor(job.model_id, models, options) !== undefined;
     };
     return (
@@ -463,15 +478,13 @@ export default function App() {
       onSuspendDictationShortcut: backend.suspendDictationShortcut,
       onResumeDictationShortcut: backend.resumeDictationShortcut,
       onPressedModifierShortcut: backend.pressedModifierShortcut,
-      onOpenDictationHistory: (entry) => {
-        navigate("transcripts");
-        setTranscriptsLink({
+      onOpenDictationHistory: (entry) =>
+        openTranscripts({
           source: "dictation",
           day: entry
             ? formatLocalTimestamp(entry.recorded_at).slice(0, 10)
             : null,
-        });
-      },
+        }),
       onChooseSaveRoot: run(backend.chooseSaveRoot),
       onRevealSaveFolder: run(backend.revealSaveFolder),
       onChooseModelDirectory: run(backend.chooseModelDirectory),
@@ -511,6 +524,7 @@ export default function App() {
     ensurePermission,
     navigate,
     openSettings,
+    openTranscripts,
     patchSettings,
     refreshQuietly,
     runAction,
@@ -648,8 +662,10 @@ export default function App() {
     ),
     transcripts: () => (
       <TranscriptsPanel
+        key={transcriptsLink?.key}
         initialSourceFilter={transcriptsLink?.source}
         initialActiveDay={transcriptsLink?.day}
+        initialFind={transcriptsLink?.find}
         translation={{
           enabled: settings.transcription_translation_enabled,
           language: settings.transcription_translation_language,
@@ -687,10 +703,7 @@ export default function App() {
         routes={reportRoutes}
         maxIterations={settings.llm_max_iterations}
         onOpenIntegrationSettings={() => openSettings("integrations")}
-        onOpenSourceDay={(day) => {
-          navigate("transcripts");
-          setTranscriptsLink({ source: "all", day });
-        }}
+        onOpenSourceDay={(day) => openTranscripts({ source: "all", day })}
       />
     ),
     activity: () => (
@@ -809,6 +822,14 @@ export default function App() {
           actions={commandActions}
           onNavigate={navigate}
           onOpenSettings={openSettings}
+          onOpenTranscript={(entry, query) => {
+            const [match] = findInText(entry.text, query);
+            openTranscripts({
+              source: "all",
+              day: transcriptDay(entry),
+              find: { query, path: entry.transcript_path, start: match.start },
+            });
+          }}
         />
         <Toaster />
       </Tabs.Root>

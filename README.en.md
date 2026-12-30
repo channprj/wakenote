@@ -48,7 +48,7 @@ Recording starts when the sound rises above a threshold and stops when the room 
   </picture>
 </p>
 
-**Transcripts** keeps what you said, day by day. Search a day, hear any line in the original voice, or export the whole day at once.
+**Transcripts** keeps what you said, day by day. Press **⌘K** to find what was said even when you do not remember the day, hear any line in the original voice, or export a whole day at once.
 
 ## Both sides of a meeting, in one file
 

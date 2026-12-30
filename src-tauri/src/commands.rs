@@ -4304,6 +4304,70 @@ fn recent_transcripts_matching_from_save_root(
     transcripts
 }
 
+/// Newest transcripts whose text contains `query`, letter case ignored. Files
+/// that iCloud keeps off this Mac stay there and are not found. The search ends
+/// early with what it has once `superseded` says that nobody waits for it.
+pub fn search_transcripts_from_save_root(
+    root: &Path,
+    query: &str,
+    limit: usize,
+    hidden: &BTreeSet<String>,
+    superseded: impl Fn() -> bool,
+) -> Vec<RecentTranscript> {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let mut days = collect_day_keys(root);
+    // Newest day first.
+    days.sort_by(|left, right| right.cmp(left));
+
+    let mut found = Vec::new();
+    // Reading many small files is mostly waiting, so days are read side by side.
+    for days in days.chunks(8) {
+        if found.len() >= limit || superseded() {
+            break;
+        }
+        std::thread::scope(|scope| {
+            let query = query.as_str();
+            let readers: Vec<_> = days
+                .iter()
+                .map(|day| scope.spawn(move || transcripts_containing(root, day, query)))
+                .collect();
+            for reader in readers {
+                found.extend(reader.join().unwrap_or_default());
+            }
+        });
+        found.retain(|entry: &RecentTranscript| !hidden.contains(&entry.transcript_path));
+    }
+    found.truncate(limit);
+    found
+}
+
+/// One day's transcripts that contain the lower-case `query`, newest first.
+fn transcripts_containing(root: &Path, day: &str, query: &str) -> Vec<RecentTranscript> {
+    let _dataless_guard = DatalessMaterializationGuard::disabled();
+    let mut paths = Vec::new();
+    collect_day_sidecar_paths(&root.join(day), &mut paths);
+    collect_day_sidecar_paths(&root.join("uploaded").join(day), &mut paths);
+    paths.sort_by(|left, right| {
+        transcript_path_sort_key(right).cmp(&transcript_path_sort_key(left))
+    });
+    let candidates = paths
+        .iter()
+        .filter_map(|path| {
+            let text = fs::read_to_string(path).ok()?;
+            text.to_lowercase()
+                .contains(query)
+                .then(|| transcript_display_candidate_from_text(path, text.trim().to_string()))
+        })
+        .collect();
+    prefer_dictation_transcripts(candidates)
+        .into_iter()
+        .map(|candidate| candidate.transcript)
+        .collect()
+}
+
 /// Unique compact `YYYYMMDD` day codes that have a folder under `root`
 /// (top-level) or `root/uploaded`. Order is unspecified (caller sorts).
 fn collect_day_keys(root: &Path) -> Vec<String> {
@@ -5653,6 +5717,56 @@ mod tests {
 
         assert!(error.contains("090000.txt"), "{error}");
         assert!(error.contains("failed to read transcript"), "{error}");
+    }
+
+    #[test]
+    fn search_finds_text_on_any_day_newest_first_without_hidden_ones() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path();
+        for (path, text) in [
+            ("20250101/090000.txt", "Release 노트 초안\n"),
+            ("20260510/090000.txt", "nothing here"),
+            ("20260510/100000.txt", "the RELEASE notes"),
+            ("20260510/200000.txt", "release 노트 마무리"),
+            ("uploaded/20260511/memo.txt", "imported release"),
+            ("20260512/090000.txt", "a hidden release"),
+        ] {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().expect("day")).expect("day");
+            std::fs::write(path, text).expect("transcript");
+        }
+        let hidden = root.join("20260512/090000.txt");
+        let hidden = BTreeSet::from([hidden.to_string_lossy().to_string()]);
+        let search = |query: &str, limit, superseded| {
+            search_transcripts_from_save_root(root, query, limit, &hidden, || superseded)
+                .into_iter()
+                .map(|entry| {
+                    let path = Path::new(&entry.transcript_path);
+                    let path = path.strip_prefix(root).expect("inside the archive");
+                    path.to_string_lossy().to_string()
+                })
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            search(" Release ", 10, false),
+            [
+                "uploaded/20260511/memo.txt",
+                "20260510/200000.txt",
+                "20260510/100000.txt",
+                "20250101/090000.txt",
+            ]
+        );
+        assert_eq!(
+            search("release", 2, false),
+            ["uploaded/20260511/memo.txt", "20260510/200000.txt"]
+        );
+        assert_eq!(
+            search("노트", 10, false),
+            ["20260510/200000.txt", "20250101/090000.txt"]
+        );
+        assert!(search("  ", 10, false).is_empty());
+        assert!(search("release", 10, true).is_empty());
     }
 
     #[test]

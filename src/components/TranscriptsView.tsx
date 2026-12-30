@@ -63,6 +63,7 @@ import {
 } from "./DatePagePicker";
 import { HiddenToggle, type ListVisibilityMode } from "./HiddenToggle";
 import { FindField } from "./transcripts/FindField";
+import { OtherDays } from "./transcripts/OtherDays";
 import { TranscriptDayMenu } from "./transcripts/TranscriptDayMenu";
 import {
   CONTEXT_PARTS,
@@ -113,6 +114,13 @@ const NO_LABELS: Readonly<Record<string, string>> = {};
 const TYPING_TARGETS =
   "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox']";
 
+/** Words to find when the page opens, and the transcript to show first. */
+export interface TranscriptFind {
+  query: string;
+  path: string;
+  start: number;
+}
+
 /** What the reader chose; the page opens with it again in the same session. */
 export interface ReadingChoice {
   day: string | null;
@@ -143,6 +151,7 @@ export interface TranscriptsViewProps {
   visibilityBusy?: boolean;
   visibilityAnnouncement?: string;
   initialChoice?: Partial<ReadingChoice>;
+  initialFind?: TranscriptFind;
   today?: Date;
   onChoose?: (choice: Partial<ReadingChoice>) => void;
   onOpenDay?: (day: string) => void;
@@ -180,6 +189,7 @@ export function TranscriptsView({
   visibilityBusy = false,
   visibilityAnnouncement = "",
   initialChoice = {},
+  initialFind,
   today = new Date(),
   onChoose,
   onOpenDay,
@@ -212,9 +222,9 @@ export function TranscriptsView({
     entry: RecentTranscript;
     paused: boolean;
   } | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialFind?.query ?? "");
   const [cursor, setCursor] = useState<{ path: string; start: number } | null>(
-    null,
+    initialFind ?? null,
   );
   const [contextPath, setContextPath] = useState<string | null>(null);
   const [trashTargets, setTrashTargets] = useState<Entries | null>(null);
@@ -222,7 +232,7 @@ export function TranscriptsView({
   const listRef = useRef<HTMLUListElement>(null);
   const findRef = useRef<HTMLInputElement>(null);
   // Counts requests to bring the current match into view.
-  const [reveal, setReveal] = useState(0);
+  const [reveal, setReveal] = useState(initialFind ? 1 : 0);
   const revealed = useRef(0);
   const textWasSelected = useRef(false);
   const selectionCopy = useCopy();
@@ -323,7 +333,7 @@ export function TranscriptsView({
 
   // A match can be on another page, so this may need a second render to show it.
   useEffect(() => {
-    if (reveal === revealed.current || query !== searched) return;
+    if (reveal === revealed.current || query !== searched || !loaded) return;
     const position = match
       ? entries.findIndex((entry) => entry.transcript_path === match.path)
       : -1;
@@ -336,7 +346,16 @@ export function TranscriptsView({
     listRef.current
       ?.querySelector("mark[data-current='true']")
       ?.scrollIntoView({ block: "center" });
-  }, [reveal, match, query, searched, entries, pageSize, pagination.page]);
+  }, [
+    reveal,
+    match,
+    query,
+    searched,
+    loaded,
+    entries,
+    pageSize,
+    pagination.page,
+  ]);
 
   const changeQuery = (next: string) => {
     setQuery(next);
@@ -520,6 +539,15 @@ export function TranscriptsView({
     onChoose?.({ source: next });
   };
 
+  /** Shows the first match of another day, whatever this day was filtered by. */
+  const openFoundDay = (next: string) => {
+    chooseDay(next);
+    chooseSource(ALL_SOURCES);
+    setMode("visible");
+    setCursor(null);
+    setReveal((count) => count + 1);
+  };
+
   let empty: ReactNode = null;
   if (loadError && !loaded) {
     empty = (
@@ -582,6 +610,14 @@ export function TranscriptsView({
         }
         actions={
           <>
+            <HiddenToggle
+              mode={mode}
+              hiddenCount={hiddenCount}
+              onModeChange={(next) => {
+                setMode(next);
+                setRequestedPage(1);
+              }}
+            />
             {entries.length > 0 ? (
               <CopyButton
                 size="default"
@@ -662,16 +698,15 @@ export function TranscriptsView({
                     ))}
                   </SelectContent>
                 </Select>
-                <HiddenToggle
-                  mode={mode}
-                  hiddenCount={hiddenCount}
-                  onModeChange={(next) => {
-                    setMode(next);
-                    setRequestedPage(1);
-                  }}
-                />
               </div>
             </div>
+            <OtherDays
+              query={query}
+              day={day}
+              todayDay={todayDay}
+              foundHere={matches.length > 0}
+              onOpenDay={openFoundDay}
+            />
             <TranscriptNotices notices={notices} />
           </>
         }

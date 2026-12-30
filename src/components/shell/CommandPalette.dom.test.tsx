@@ -6,6 +6,9 @@ import { MicIcon } from "lucide-react";
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
+import * as client from "@/lib/tauri-client";
+import type { RecentTranscript } from "@/lib/types";
+import { transcript } from "../transcripts/test-helpers";
 import { CommandPalette } from "./CommandPalette";
 
 beforeAll(() => {
@@ -18,14 +21,22 @@ beforeAll(() => {
 });
 afterEach(cleanup);
 
+vi.mock("@/lib/tauri-client", async (original) => ({
+  ...(await original<typeof client>()),
+  searchTranscripts: vi.fn().mockResolvedValue([]),
+}));
+const searchTranscripts = vi.mocked(client.searchTranscripts);
+
 function Harness({
   onNavigate,
   run,
   disabled = false,
+  onOpenTranscript = () => {},
 }: {
   onNavigate: (route: string) => void;
   run: () => void;
   disabled?: boolean;
+  onOpenTranscript?: (entry: RecentTranscript, query: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   useAppShortcuts({
@@ -62,6 +73,7 @@ function Harness({
       ]}
       onNavigate={onNavigate}
       onOpenSettings={() => {}}
+      onOpenTranscript={onOpenTranscript}
     />
   );
 }
@@ -116,6 +128,44 @@ describe("CommandPalette", () => {
 
     expect(onNavigate).toHaveBeenCalledWith(route);
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it("finds what was said and opens it with the words", async () => {
+    const user = userEvent.setup();
+    const onOpenTranscript = vi.fn();
+    const said = transcript({
+      text: "어제 회의에서 렌더링 마무리를 이야기했다",
+      transcript_path: "/WakeNote/20260509/090000.txt",
+    });
+    searchTranscripts.mockResolvedValue([said]);
+    render(
+      <Harness
+        onNavigate={vi.fn()}
+        run={vi.fn()}
+        onOpenTranscript={onOpenTranscript}
+      />,
+    );
+
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.type(screen.getByRole("combobox"), "렌더링 마무리");
+    expect(screen.getByText("Searching transcripts…")).toBeTruthy();
+    const option = await screen.findByRole("option", { name: /렌더링/ });
+    expect(option.querySelector("mark")?.textContent).toBe("렌더링 마무리");
+    expect(searchTranscripts).toHaveBeenCalledOnce();
+    await user.keyboard("{Enter}");
+
+    expect(onOpenTranscript).toHaveBeenCalledWith(said, "렌더링 마무리");
+  });
+
+  it("says that nothing matches only after the transcripts were searched", async () => {
+    const user = userEvent.setup();
+    searchTranscripts.mockResolvedValue([]);
+    render(<Harness onNavigate={vi.fn()} run={vi.fn()} />);
+
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.type(screen.getByRole("combobox"), "zzqq");
+    expect(screen.queryByText("Nothing matches")).toBeNull();
+    expect(await screen.findByText("Nothing matches")).toBeTruthy();
   });
 
   it("offers only what the words really name", async () => {
