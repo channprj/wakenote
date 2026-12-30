@@ -311,7 +311,7 @@ export function SettingSelect<T extends string>({
         >
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className="max-w-96">
           {optionGroups.map((group) => (
             <SelectGroup key={group.label ?? "ungrouped"}>
               {group.label ? <SelectLabel>{group.label}</SelectLabel> : null}
@@ -321,7 +321,8 @@ export function SettingSelect<T extends string>({
                   value={option.value}
                   disabled={option.disabled}
                 >
-                  {option.label}
+                  {/* A long name ends in an ellipsis instead of being cut. */}
+                  <span className="truncate">{option.label}</span>
                 </SelectItem>
               ))}
             </SelectGroup>

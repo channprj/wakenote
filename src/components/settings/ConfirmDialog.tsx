@@ -18,6 +18,7 @@ export function ConfirmDialog({
   description,
   action,
   onConfirm,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -25,10 +26,12 @@ export function ConfirmDialog({
   description: ReactNode;
   action: string;
   onConfirm: () => void;
+  /** Takes over where focus goes when there is no trigger to return to. */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
