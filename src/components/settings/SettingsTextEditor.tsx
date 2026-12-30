@@ -7,7 +7,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { isComposingKey } from "@/lib/composition";
 import { cn } from "@/lib/utils";
 
-/** Text that is saved on purpose. Save appears once the draft differs. */
+/** Unsaved drafts by label, for as long as the app runs. */
+const keptDrafts = new Map<string, { draft: string; baseline: string }>();
+
+export function forgetSettingsDrafts() {
+  keptDrafts.clear();
+}
+
+/**
+ * Text that is saved on purpose. Save appears once the draft differs, and a
+ * draft that was not saved is still there after a look at another page.
+ */
 export function SettingsTextEditor({
   label,
   description,
@@ -28,8 +38,11 @@ export function SettingsTextEditor({
   onSave: (value: string) => void | Promise<void>;
 }) {
   const id = useId();
-  const [draft, setDraft] = useState(value);
-  const [baseline, setBaseline] = useState(value);
+  const [kept] = useState(() => keptDrafts.get(label));
+  const [draft, setDraft] = useState(kept?.draft ?? value);
+  const [baseline, setBaseline] = useState(
+    kept && kept.draft !== value ? kept.baseline : value,
+  );
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +58,11 @@ export function SettingsTextEditor({
       setBaseline(value);
     }
   }, [value]);
+
+  useEffect(() => {
+    if (dirty) keptDrafts.set(label, { draft, baseline });
+    else keptDrafts.delete(label);
+  }, [label, dirty, draft, baseline]);
 
   async function save() {
     if (savingRef.current || !dirty || (!allowEmpty && !draft.trim())) return;

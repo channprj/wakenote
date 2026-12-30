@@ -8,9 +8,12 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SettingsTextEditor } from "./SettingsTextEditor";
+import { forgetSettingsDrafts, SettingsTextEditor } from "./SettingsTextEditor";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  forgetSettingsDrafts();
+});
 
 describe("settings text editing", () => {
   it("can explicitly clear an optional model override", async () => {
@@ -144,5 +147,40 @@ describe("settings text editing", () => {
       expect(screen.getByRole("status").textContent).toBe("Saved"),
     );
     expect(save).toHaveBeenCalledExactlyOnceWith("ab");
+  });
+
+  it("still has an unsaved draft after a look at another page", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const editor = (value: string) => (
+      <SettingsTextEditor label="Prompt" value={value} onSave={save} />
+    );
+    const text = () =>
+      (screen.getByRole("textbox") as HTMLTextAreaElement).value;
+    const first = render(editor("original"));
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "half a thought" },
+    });
+    first.unmount();
+
+    const second = render(editor("original"));
+    expect(text()).toBe("half a thought");
+    expect(screen.getByRole("status").textContent).toBe("Unsaved changes");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel Prompt changes" }),
+    );
+    second.unmount();
+
+    const third = render(editor("original"));
+    expect(text()).toBe("original");
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "a whole thought" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save Prompt" }));
+    third.unmount();
+    await act(async () => {});
+
+    render(editor("a whole thought"));
+    expect(text()).toBe("a whole thought");
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
