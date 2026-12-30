@@ -71,6 +71,8 @@ export interface MeetingReaderProps {
   canceling: boolean;
   /** The meeting is hidden from the normal list. */
   hidden: boolean;
+  /** The words that found the meeting. It opens where they were said. */
+  initialFind?: string;
   models: ModelDescriptor[];
   onBack: () => void;
   onTranscribe: () => void;
@@ -89,6 +91,7 @@ export function MeetingReader({
   live,
   canceling,
   hidden,
+  initialFind,
   models,
   onBack,
   onTranscribe,
@@ -117,7 +120,9 @@ export function MeetingReader({
         passageInView(body.current, "[data-passage]"),
     );
   };
-  useEffect(() => startReading(), []);
+  useEffect(() => {
+    if (!initialFind) startReading();
+  }, []);
 
   const [playback] = useState(() => {
     const kept = playbacks.get(record.id) ?? { seconds: 0, following: true };
@@ -152,6 +157,7 @@ export function MeetingReader({
       reveal("[data-current-match]");
     },
     () => startReading(body.current?.querySelector("[data-current-match]")),
+    initialFind,
   );
   useEscape(true, find.open ? find.close : onBack);
 

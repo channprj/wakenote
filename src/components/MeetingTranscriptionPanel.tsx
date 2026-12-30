@@ -49,7 +49,24 @@ export const meetingsPlace = {
   detail: null as MeetingDetail | null,
   mode: "visible" as ListVisibilityMode,
   query: "",
+  /** The words that led to a meeting, which opens where they were said. */
+  find: null as { id: string; words: string } | null,
 };
+
+/**
+ * Prepares the page for a search that led to it: one meeting, where `words` were
+ * said, or the list of meetings that have them. The page has to be created
+ * after this.
+ */
+export async function leadToMeetings(id: string | null, words: string) {
+  const detail = id === null ? null : await meetingDetail(id);
+  Object.assign(meetingsPlace, {
+    detail,
+    mode: "visible",
+    query: id === null ? words : "",
+    find: id === null ? null : { id, words },
+  } satisfies typeof meetingsPlace);
+}
 
 /** What the transcription dialog is about to work on. */
 type TranscriptionTarget = Pick<
@@ -91,6 +108,9 @@ export function MeetingTranscriptionPanel({
   const [mode, setMode] = useState(meetingsPlace.mode);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
   const [query, setQuery] = useState(meetingsPlace.query);
+  const [find, setFind] = useState(meetingsPlace.find);
+  /** A search led here, so a recording must not take the meeting away. */
+  const [asked] = useState(find !== null);
   const [canceling, setCanceling] = useState<ReadonlySet<string>>(new Set());
   const [importing, setImporting] = useState(false);
   const [target, setTarget] = useState<TranscriptionTarget | null>(null);
@@ -100,7 +120,7 @@ export function MeetingTranscriptionPanel({
   const openedId = useRef<string | null>(null);
   if (detail) openedId.current = detail.record.id;
   useEffect(() => {
-    Object.assign(meetingsPlace, { detail, mode, query });
+    Object.assign(meetingsPlace, { detail, mode, query, find: null });
   }, [detail, mode, query]);
 
   const recorder = useManualRecording({
@@ -117,11 +137,11 @@ export function MeetingTranscriptionPanel({
   // A page that comes back during a recording shows it, not the open meeting.
   // The open one waits for that answer, so that it never appears and goes.
   const { known, recording } = recorder;
-  const [settled, setSettled] = useState(detail === null);
+  const [settled, setSettled] = useState(detail === null || asked);
   useLayoutEffect(() => {
-    if (recording) close();
+    if (recording && !asked) close();
     if (known) setSettled(true);
-  }, [close, known, recording]);
+  }, [asked, close, known, recording]);
 
   useEffect(() => {
     if (visibility.error) reportError(visibility.error);
@@ -333,7 +353,14 @@ export function MeetingTranscriptionPanel({
     });
   });
 
-  const openMeeting = useStable((id: string) => void open(id));
+  const openMeeting = useStable((id: string, words?: string) => {
+    setFind(words ? { id, words } : null);
+    void open(id);
+  });
+  const leaveMeeting = () => {
+    setFind(null);
+    close();
+  };
   // A meeting that finished, or started again, is no longer being canceled.
   const cancelingNow = useMemo(
     () =>
@@ -361,8 +388,9 @@ export function MeetingTranscriptionPanel({
           live={library.liveById[detail.record.id]}
           canceling={cancelingNow.has(detail.record.id)}
           hidden={visibility.state.meetings.includes(detail.record.id)}
+          initialFind={find?.id === detail.record.id ? find.words : undefined}
           models={models}
-          onBack={close}
+          onBack={leaveMeeting}
           onTranscribe={() => void transcribe(detail.record)}
           onResume={() => void resume(detail.record.id)}
           onCancel={() => void cancel(detail.record.id)}

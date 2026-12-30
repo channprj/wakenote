@@ -708,6 +708,24 @@ export interface MeetingDetail {
   audio_path: string;
 }
 
+/** A meeting whose title or words contain what was searched for. */
+export interface MeetingMatch {
+  id: string;
+  title: string;
+  created_at: string;
+  /** The words around the first match, or null when only the title matches. */
+  passage: string | null;
+}
+
+export interface MeetingSearch {
+  /** The newest meetings with a match, up to the limit. */
+  meetings: MeetingMatch[];
+  /** How many meetings have a match, also beyond the limit. */
+  total: number;
+  /** Meetings that iCloud removed from this Mac. They were not searched. */
+  in_icloud: number;
+}
+
 export interface MeetingProgressPayload {
   id: string;
   status: MeetingStatus;

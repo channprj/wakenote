@@ -6025,6 +6025,42 @@ fn meeting_detail(state: State<'_, BackendState>, id: String) -> Result<MeetingD
     wakenote::meeting::meeting_detail(&meeting_save_root(&state)?, &id)
 }
 
+/// A new search stops the one before it. ⌘K asks for the first few and the page
+/// of meetings for all, so each stops only its own.
+static MEETING_SEARCHES: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+
+#[tauri::command]
+async fn search_meetings(
+    state: State<'_, BackendState>,
+    query: String,
+    limit: Option<usize>,
+    hidden: bool,
+) -> Result<wakenote::meeting::MeetingSearch, String> {
+    let newest = &MEETING_SEARCHES[usize::from(limit.is_some())];
+    let search = newest.fetch_add(1, Ordering::Relaxed) + 1;
+    let (save_root, hidden_ids) = {
+        let backend = state.lock().map_err(|error| error.to_string())?;
+        (
+            expand_user_path(backend.settings().save_root),
+            backend
+                .load_list_visibility()
+                .map_err(|error| error.to_string())?
+                .meetings,
+        )
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        wakenote::meeting::search_meetings(
+            &save_root,
+            &query,
+            limit,
+            |id| hidden_ids.contains(id) == hidden,
+            || newest.load(Ordering::Relaxed) != search,
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
 fn validate_meeting_transcription_request(
     model: &ModelDescriptor,
     model_directory: &Path,
@@ -9896,6 +9932,7 @@ fn main() {
             list_meetings,
             import_meeting_recording,
             meeting_detail,
+            search_meetings,
             start_meeting_transcription,
             cancel_meeting,
             resume_meeting

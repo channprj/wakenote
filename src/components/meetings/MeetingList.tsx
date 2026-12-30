@@ -43,7 +43,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useFindShortcut } from "@/hooks/use-find-shortcut";
 import { useKeptScroll } from "@/hooks/use-kept-scroll";
 import { isComposingKey } from "@/lib/composition";
-import { groupMeetingsByDay, searchMeetings } from "@/lib/meeting-days";
+import { groupMeetingsByDay } from "@/lib/meeting-days";
 import {
   canStartMeetingTranscription,
   isMeetingActive,
@@ -64,10 +64,10 @@ import {
 import { startInView } from "./passage";
 import { RecordingNoticeBar, RecordingPanel } from "./RecordingPanel";
 import type { useManualRecording } from "./use-manual-recording";
+import { useMeetingSearch } from "./use-meeting-search";
 import type { LiveMeeting } from "./use-meetings";
 
-/** A list shorter than this is faster to read than to search. */
-const SEARCHABLE_FROM = 12;
+const NO_MEETINGS: MeetingSummary[] = [];
 
 export interface MeetingListProps extends Omit<MeetingActions, "onSelect"> {
   /** Meetings in the current mode, or null while they load. */
@@ -123,11 +123,13 @@ export function MeetingList({
 }: MeetingListProps) {
   const today = localDateKey(new Date());
   const hidden = mode === "hidden";
-  const searchable = (meetings?.length ?? 0) >= SEARCHABLE_FROM;
-  const shown = useMemo(
-    () => searchMeetings(meetings ?? [], searchable ? query : "", today),
-    [meetings, query, searchable, today],
+  const searchable = (meetings?.length ?? 0) > 1;
+  const search = useMeetingSearch(
+    meetings ?? NO_MEETINGS,
+    searchable ? query : "",
+    hidden,
   );
+  const { shown, passages, words } = search;
   const active = shown.filter((meeting) => isMeetingActive(meeting.status));
   const days = useMemo(
     () =>
@@ -256,7 +258,7 @@ export function MeetingList({
               ref={searchRef}
               type="search"
               aria-label="Search meetings"
-              placeholder="Search by title, file, or date"
+              placeholder="Search titles and what was said"
               value={query}
               className="pl-8"
               onChange={(event) => onQueryChange(event.target.value)}
@@ -267,6 +269,17 @@ export function MeetingList({
                 onQueryChange("");
               }}
             />
+            {search.searching ? (
+              // The delay starts over with each key, so only a slow search
+              // shows it.
+              <span
+                key={query}
+                aria-hidden="true"
+                className="absolute top-2 right-9 animate-in text-muted-foreground delay-500 fill-mode-backwards fade-in"
+              >
+                <Spinner />
+              </span>
+            ) : null}
             {query === "" ? (
               <Kbd className="pointer-events-none absolute top-1.5 right-2">
                 ⌘F
@@ -389,7 +402,13 @@ export function MeetingList({
       ) : order.length === 0 ? (
         <EmptyState
           icon={SearchIcon}
-          title="No meetings match"
+          title={
+            search.searching
+              ? "Searching…"
+              : search.failed
+                ? "What was said could not be searched"
+                : "No meetings match"
+          }
           action={
             <Button
               type="button"
@@ -409,6 +428,8 @@ export function MeetingList({
                   key={meeting.id}
                   meeting={meeting}
                   live={liveById[meeting.id]}
+                  passage={passages.get(meeting.id)}
+                  words={passages.has(meeting.id) ? words : undefined}
                   canceling={canceling.has(meeting.id)}
                   hidden={hidden}
                   selected={selection.has(meeting.id)}
@@ -430,6 +451,8 @@ export function MeetingList({
                   key={meeting.id}
                   meeting={meeting}
                   modelLabel={formatModelLabel(meeting.model_id, models)}
+                  passage={passages.get(meeting.id)}
+                  words={passages.has(meeting.id) ? words : undefined}
                   hidden={hidden}
                   selected={selection.has(meeting.id)}
                   selecting={selecting}

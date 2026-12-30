@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MicIcon } from "lucide-react";
@@ -21,7 +22,7 @@ import {
 } from "vitest";
 import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
 import * as client from "@/lib/tauri-client";
-import type { RecentTranscript } from "@/lib/types";
+import type { MeetingMatch, RecentTranscript } from "@/lib/types";
 import { transcript } from "../transcripts/test-helpers";
 import { CommandPalette } from "./CommandPalette";
 
@@ -38,7 +39,9 @@ afterEach(cleanup);
 vi.mock("@/lib/tauri-client", async (original) => ({
   ...(await original<typeof client>()),
   searchTranscripts: vi.fn(),
+  searchSavedMeetings: vi.fn(),
 }));
+const searchMeetings = vi.mocked(client.searchSavedMeetings);
 const searchTranscripts = vi.mocked(client.searchTranscripts);
 const answer = (transcripts: RecentTranscript[] = [], in_icloud = 0) => ({
   transcripts: transcripts.slice(0, 12),
@@ -48,6 +51,19 @@ const answer = (transcripts: RecentTranscript[] = [], in_icloud = 0) => ({
 });
 beforeEach(() => {
   searchTranscripts.mockReset().mockResolvedValue(answer());
+  searchMeetings.mockReset().mockResolvedValue(meetingAnswer());
+});
+const meetingAnswer = (meetings: MeetingMatch[] = [], in_icloud = 0) => ({
+  meetings: meetings.slice(0, 5),
+  total: meetings.length,
+  in_icloud,
+});
+const meeting = (overrides: Partial<MeetingMatch> = {}): MeetingMatch => ({
+  id: "20260509-090000-zoom",
+  title: "Zoom",
+  created_at: "2026-05-09T09:00:00Z",
+  passage: "Two people move to the recording pipeline for six weeks.",
+  ...overrides,
 });
 
 function Harness({
@@ -55,11 +71,13 @@ function Harness({
   run,
   disabled = false,
   onOpenTranscript = () => {},
+  onOpenMeeting = () => {},
 }: {
   onNavigate: (route: string) => void;
   run: () => void;
   disabled?: boolean;
   onOpenTranscript?: (entry: RecentTranscript, query: string) => void;
+  onOpenMeeting?: (id: string | null, words: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   useAppShortcuts({
@@ -97,6 +115,7 @@ function Harness({
       onNavigate={onNavigate}
       onOpenSettings={() => {}}
       onOpenTranscript={onOpenTranscript}
+      onOpenMeeting={onOpenMeeting}
     />
   );
 }
@@ -217,11 +236,12 @@ describe("CommandPalette", () => {
     );
     expect(options()).toEqual(listed);
     await user.keyboard("{Enter}");
-    expect(onNavigate).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog")).toBeTruthy();
 
+    // That Enter was for the unfinished word.
     compose("회의록");
     expect(options()).toEqual([expect.stringContaining("회의록")]);
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeTruthy();
     compose("회의롣");
     expect(options()).toHaveLength(1);
     expect(await screen.findByText("Nothing matches")).toBeTruthy();
@@ -254,9 +274,131 @@ describe("CommandPalette", () => {
     expect(onOpenTranscript).toHaveBeenCalledWith(said[0], "roadmap");
   });
 
-  it("says that transcripts in iCloud were not searched", async () => {
+  it("finds a meeting by what was said and opens it there", async () => {
+    const user = userEvent.setup();
+    const onOpenMeeting = vi.fn();
+    searchMeetings.mockResolvedValue(meetingAnswer([meeting()]));
+    searchTranscripts.mockResolvedValue(
+      answer([transcript({ text: "the recording pipeline" })]),
+    );
+    render(
+      <Harness
+        onNavigate={vi.fn()}
+        run={vi.fn()}
+        onOpenMeeting={onOpenMeeting}
+      />,
+    );
+
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.type(screen.getByRole("combobox"), "recording pipeline");
+    const group = await screen.findByRole("group", { name: "Meetings" });
+    const [option] = within(group).getAllByRole("option");
+    expect(option.textContent).toContain("Zoom");
+    expect(option.textContent).toContain("May 9");
+    expect(option.querySelector("mark")?.textContent).toBe(
+      "recording pipeline",
+    );
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    await user.keyboard("{Enter}");
+
+    expect(onOpenMeeting).toHaveBeenCalledWith(
+      "20260509-090000-zoom",
+      "recording pipeline",
+    );
+  });
+
+  it("opens a meeting found by its title without searching inside it", async () => {
+    const user = userEvent.setup();
+    const onOpenMeeting = vi.fn();
+    searchMeetings.mockResolvedValue(
+      meetingAnswer([meeting({ title: "Quarterly planning", passage: null })]),
+    );
+    render(
+      <Harness
+        onNavigate={vi.fn()}
+        run={vi.fn()}
+        onOpenMeeting={onOpenMeeting}
+      />,
+    );
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.type(screen.getByRole("combobox"), "quarterly");
+    await user.click(
+      await screen.findByRole("option", { name: /Quarterly planning/ }),
+    );
+    expect(onOpenMeeting).toHaveBeenCalledWith("20260509-090000-zoom", "");
+  });
+
+  it("leads to every meeting when there are more than it lists", async () => {
+    const user = userEvent.setup();
+    const onOpenMeeting = vi.fn();
+    searchMeetings.mockResolvedValue(
+      meetingAnswer(
+        Array.from({ length: 9 }, (_, index) => meeting({ id: `m-${index}` })),
+      ),
+    );
+    render(
+      <Harness
+        onNavigate={vi.fn()}
+        run={vi.fn()}
+        onOpenMeeting={onOpenMeeting}
+      />,
+    );
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.type(screen.getByRole("combobox"), "pipeline");
+    await user.click(
+      await screen.findByRole("option", { name: "Show all 9 meetings" }),
+    );
+    expect(onOpenMeeting).toHaveBeenCalledWith(null, "pipeline");
+  });
+
+  it("runs an Enter that came before the results, once they are there", async () => {
+    const user = userEvent.setup();
+    const onOpenTranscript = vi.fn();
+    const said = transcript({ text: "See you on Thursday" });
+    searchTranscripts.mockResolvedValue(answer([said]));
+    render(
+      <Harness
+        onNavigate={vi.fn()}
+        run={vi.fn()}
+        onOpenTranscript={onOpenTranscript}
+      />,
+    );
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.type(screen.getByRole("combobox"), "Thursday{Enter}");
+    expect(onOpenTranscript).not.toHaveBeenCalled();
+
+    await waitFor(() =>
+      expect(onOpenTranscript).toHaveBeenCalledWith(said, "Thursday"),
+    );
+    expect(onOpenTranscript).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("forgets an early Enter when another key follows", async () => {
+    const user = userEvent.setup();
+    const onOpenTranscript = vi.fn();
+    searchTranscripts.mockResolvedValue(
+      answer([transcript({ text: "See you on Thursday" })]),
+    );
+    render(
+      <Harness
+        onNavigate={vi.fn()}
+        run={vi.fn()}
+        onOpenTranscript={onOpenTranscript}
+      />,
+    );
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.type(screen.getByRole("combobox"), "Thursday{Enter}{ArrowLeft}");
+    await screen.findByRole("option", { name: /Thursday/ });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onOpenTranscript).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("says that recordings in iCloud were not searched", async () => {
     const user = userEvent.setup();
     searchTranscripts.mockResolvedValue(answer([], 120));
+    searchMeetings.mockResolvedValue(meetingAnswer([], 1));
     render(<Harness onNavigate={vi.fn()} run={vi.fn()} />);
 
     await user.keyboard("{Meta>}[KeyK]{/Meta}");
@@ -264,7 +406,7 @@ describe("CommandPalette", () => {
 
     expect(await screen.findByText("Nothing matches on this Mac")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe(
-      "120 transcripts are in iCloud and were not searched",
+      "1 meeting and 120 transcripts are in iCloud and were not searched",
     );
   });
 
@@ -277,7 +419,7 @@ describe("CommandPalette", () => {
     await user.type(screen.getByRole("combobox"), "roadmap");
 
     expect(
-      await screen.findByText("Could not search the transcripts"),
+      await screen.findByText("Could not search meetings and transcripts"),
     ).toBeTruthy();
   });
 

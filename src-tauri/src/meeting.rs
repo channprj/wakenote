@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::audio_codec::convert_to_pcm_wav;
 use crate::cloud_realtime::{RealtimeStoredResult, realtime_result_store};
 use crate::cloud_transcription::TranscriptionCredentials;
+use crate::commands::DatalessMaterializationGuard;
 use crate::dictionary::DictionaryContext;
 use crate::queue::QueueIssueCode;
 use crate::recorder::encode_wav_to_m4a;
@@ -275,6 +276,27 @@ pub struct MeetingDetail {
     pub record: MeetingRecord,
     pub transcript: String,
     pub audio_path: String,
+}
+
+/// A meeting whose title or words contain what was searched for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MeetingMatch {
+    pub id: String,
+    pub title: String,
+    pub created_at: DateTime<Utc>,
+    /// The words around the first place where it was said. None when only the
+    /// title matches.
+    pub passage: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct MeetingSearch {
+    /// The newest meetings with a match, up to the limit.
+    pub meetings: Vec<MeetingMatch>,
+    /// How many meetings have a match, also beyond the limit.
+    pub total: usize,
+    /// Meetings that iCloud removed from this Mac. They were not searched.
+    pub in_icloud: usize,
 }
 
 // ---------------------------------------------------------------------------
@@ -1014,6 +1036,125 @@ pub fn meeting_detail(save_root: &Path, id: &str) -> Result<MeetingDetail, Strin
         transcript,
         audio_path,
     })
+}
+
+/// Searches the meetings that `listed` accepts by title and by what was said,
+/// letter case ignored. Files that iCloud removed from this Mac stay there. The
+/// search ends early once `superseded` says that nobody waits for it.
+pub fn search_meetings(
+    save_root: &Path,
+    query: &str,
+    limit: Option<usize>,
+    listed: impl Fn(&str) -> bool + Sync,
+    superseded: impl Fn() -> bool + Sync,
+) -> MeetingSearch {
+    search_meetings_with(save_root, query, limit, listed, superseded, |path| {
+        fs::read_to_string(path)
+    })
+}
+
+fn search_meetings_with(
+    save_root: &Path,
+    query: &str,
+    limit: Option<usize>,
+    listed: impl Fn(&str) -> bool + Sync,
+    superseded: impl Fn() -> bool + Sync,
+    read: impl Fn(&Path) -> std::io::Result<String> + Sync,
+) -> MeetingSearch {
+    let query = query.trim().to_lowercase();
+    let mut search = MeetingSearch::default();
+    if query.is_empty() {
+        return search;
+    }
+    let ids: Vec<String> = fs::read_dir(meetings_root(save_root))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|id| is_valid_meeting_id(id) && listed(id))
+        .collect();
+
+    let search_part = |ids: &[String]| {
+        let _dataless_guard = DatalessMaterializationGuard::disabled();
+        let mut found = Vec::new();
+        let mut in_icloud = 0;
+        for id in ids {
+            if superseded() {
+                break;
+            }
+            match search_meeting(&meeting_dir(save_root, id), &query, &read) {
+                Ok(meeting) => found.extend(meeting),
+                // The guard makes macOS answer this for a file that is only in iCloud.
+                Err(error) if error.kind() == std::io::ErrorKind::Deadlock => in_icloud += 1,
+                Err(_) => {}
+            }
+        }
+        (found, in_icloud)
+    };
+    // Reading many files is mostly waiting, so they are read side by side.
+    std::thread::scope(|scope| {
+        let readers: Vec<_> = ids
+            .chunks(ids.len().div_ceil(8).max(1))
+            .map(|ids| scope.spawn(|| search_part(ids)))
+            .collect();
+        for reader in readers {
+            let (found, in_icloud) = reader.join().unwrap_or_default();
+            search.meetings.extend(found);
+            search.in_icloud += in_icloud;
+        }
+    });
+    search
+        .meetings
+        .sort_by_key(|meeting| std::cmp::Reverse(meeting.created_at));
+    search.total = search.meetings.len();
+    search.meetings.truncate(limit.unwrap_or(usize::MAX));
+    search
+}
+
+fn search_meeting(
+    dir: &Path,
+    query: &str,
+    read: impl Fn(&Path) -> std::io::Result<String>,
+) -> std::io::Result<Option<MeetingMatch>> {
+    let record: MeetingRecord = serde_json::from_str(&read(&record_path(dir))?)?;
+    let transcript = read(&transcript_path(dir)).unwrap_or_else(|_| record.transcript_text());
+    let passage = passage_with(&transcript, query);
+    let matches = passage.is_some() || record.title.to_lowercase().contains(query);
+    Ok(matches.then_some(MeetingMatch {
+        id: record.id,
+        title: record.title,
+        created_at: record.created_at,
+        passage,
+    }))
+}
+
+/// The first place where the lower-case `query` was said, with some text around it.
+fn passage_with(transcript: &str, query: &str) -> Option<String> {
+    const BEFORE: usize = 40;
+    const AFTER: usize = 160;
+    transcript.lines().map(spoken_text).find_map(|line| {
+        let lower = line.to_lowercase();
+        let before = lower[..lower.find(query)?].chars().count();
+        // A few letters change their length in lower case, which moves the
+        // passage by as much and leaves the match in it.
+        Some(
+            line.chars()
+                .skip(before.saturating_sub(BEFORE))
+                .take(BEFORE + query.chars().count() + AFTER)
+                .collect(),
+        )
+    })
+}
+
+/// A transcript line without the time, part and speaker in front of a turn.
+fn spoken_text(line: &str) -> &str {
+    line.strip_prefix('[')
+        .and_then(|line| line.split_once("] Part "))
+        .filter(|(time, _)| time.chars().all(|c| c.is_ascii_digit() || c == ':'))
+        .and_then(|(_, line)| line.split_once(" · "))
+        .and_then(|(_, line)| line.split_once(": "))
+        .map_or(line, |(_, text)| text)
 }
 
 pub fn start_recorded_meeting_transcription(
@@ -2642,6 +2783,135 @@ mod tests {
                 .status,
             MeetingStatus::Processing
         );
+    }
+
+    /// Saves a finished meeting, one hour later for each `hour`.
+    fn save_meeting(root: &Path, hour: u32, title: &str, parts: &[&str]) -> MeetingRecord {
+        let mut record = sample_record();
+        record.id = format!("20260614-{hour:02}0000-sync");
+        record.title = title.to_string();
+        record.created_at = Utc.with_ymd_and_hms(2026, 6, 14, hour, 0, 0).unwrap();
+        record.status = MeetingStatus::Completed;
+        record.segments = parts
+            .iter()
+            .enumerate()
+            .map(|(index, text)| segment(index, 0, 1, MeetingSegmentStatus::Completed, text))
+            .collect();
+        let dir = meeting_dir(root, &record.id);
+        fs::create_dir_all(&dir).expect("meeting directory");
+        write_transcript(&dir, &record).expect("transcript");
+        record.save_atomic(&record_path(&dir)).expect("record");
+        record
+    }
+
+    #[test]
+    fn search_finds_titles_and_spoken_words_newest_first() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        save_meeting(
+            root,
+            1,
+            "Zoom",
+            &["Good morning", "두 명은 녹음 파이프라인으로"],
+        );
+        save_meeting(root, 2, "녹음 계획", &["Nothing here"]);
+        let hidden = save_meeting(root, 3, "Zoom", &["숨긴 녹음"]).id;
+        save_meeting(root, 4, "Google Meet", &["The RECORDING pipeline"]);
+
+        let search =
+            |query: &str, limit| search_meetings(root, query, limit, |id| id != hidden, || false);
+        let found = search(" 녹음 ", None);
+        assert_eq!(found.total, 2);
+        assert_eq!(found.in_icloud, 0);
+        let titles = |found: &MeetingSearch| {
+            found
+                .meetings
+                .iter()
+                .map(|meeting| (meeting.title.clone(), meeting.passage.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            titles(&found),
+            [
+                ("녹음 계획".to_string(), None),
+                (
+                    "Zoom".to_string(),
+                    Some("두 명은 녹음 파이프라인으로".to_string())
+                ),
+            ]
+        );
+        let newest = search("녹음", Some(1));
+        assert_eq!((newest.meetings.len(), newest.total), (1, 2));
+        assert_eq!(search("recording PIPE", None).total, 1);
+        assert_eq!(search("  ", None), MeetingSearch::default());
+    }
+
+    #[test]
+    fn search_reads_what_was_said_and_not_the_speaker_labels() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let mut record = save_meeting(temp.path(), 1, "Zoom", &["ignored"]);
+        record.speaker_turns = vec![SpeakerTurn {
+            speaker_id: "speaker_1".to_string(),
+            part_index: 0,
+            start_ms: 0,
+            end_ms: 1,
+            text: format!("{} deadline: Friday {}", "a".repeat(400), "b".repeat(400)),
+        }];
+        write_transcript(&meeting_dir(temp.path(), &record.id), &record).expect("transcript");
+
+        let search = |query| search_meetings(temp.path(), query, None, |_| true, || false);
+        for label in ["speaker_1", "Part 1", "00:00"] {
+            assert_eq!(search(label).total, 0, "{label}");
+        }
+        let passage = search("deadline")
+            .meetings
+            .remove(0)
+            .passage
+            .expect("passage");
+        assert!(passage.contains("deadline: Friday"));
+        assert!(passage.chars().count() < 260, "{}", passage.len());
+    }
+
+    #[test]
+    fn search_leaves_meetings_in_icloud() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        let evicted = save_meeting(root, 1, "Zoom", &["예산"]).id;
+        let transcript_only = save_meeting(root, 2, "Zoom", &["예산"]).id;
+        let read = |path: &Path| {
+            if path == record_path(&meeting_dir(root, &evicted))
+                || path == transcript_path(&meeting_dir(root, &transcript_only))
+            {
+                return Err(std::io::ErrorKind::Deadlock.into());
+            }
+            fs::read_to_string(path)
+        };
+        let search = |hidden: &str| {
+            search_meetings_with(root, "예산", None, |id| id != hidden, || false, read)
+        };
+
+        // The record holds the same words as the transcript that is away.
+        assert_eq!(search("").total, 1);
+        assert_eq!(search("").in_icloud, 1);
+        assert_eq!(search(&evicted).in_icloud, 0);
+    }
+
+    #[test]
+    fn search_stops_when_it_is_superseded() {
+        use std::sync::atomic::AtomicUsize;
+
+        let temp = tempfile::tempdir().expect("tempdir");
+        for hour in 0..20 {
+            save_meeting(temp.path(), hour, "Zoom", &["예산"]);
+        }
+        let reads = AtomicUsize::new(0);
+        let read = |path: &Path| {
+            reads.fetch_add(1, Ordering::Relaxed);
+            fs::read_to_string(path)
+        };
+        let superseded = || reads.load(Ordering::Relaxed) >= 3;
+        search_meetings_with(temp.path(), "예산", None, |_| true, superseded, read);
+        assert!((3..=20).contains(&reads.load(Ordering::Relaxed)));
     }
 
     fn sample_record() -> MeetingRecord {

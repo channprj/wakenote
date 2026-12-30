@@ -25,6 +25,7 @@ import type {
   ListVisibilityState,
   ManualMeetingRecordingStatus,
   MeetingDetail,
+  MeetingSearch,
   SetListVisibilityRequest,
 } from "@/lib/types";
 import { meetingDetailOf, meetingSummary } from "./meetings/test-meetings";
@@ -41,6 +42,7 @@ const mocks = vi.hoisted(() => {
     meetingDetail: vi.fn(),
     openTranscriptFolder: vi.fn(),
     resumeMeeting: vi.fn(),
+    searchSavedMeetings: vi.fn(),
     setListVisibility: vi.fn(),
     startManualMeetingRecording: vi.fn(),
     startMeetingTranscription: vi.fn(),
@@ -64,6 +66,7 @@ vi.mock("sonner", () => ({ toast: mocks.toast }));
 vi.mock("@/components/audio/AudioPlayer", () => ({ AudioPlayer: () => null }));
 
 import {
+  leadToMeetings,
   meetingsPlace,
   MeetingTranscriptionPanel,
 } from "./MeetingTranscriptionPanel";
@@ -131,6 +134,18 @@ beforeEach(() => {
     }),
   );
   backend.startMeetingTranscription.mockResolvedValue({});
+  backend.searchSavedMeetings.mockImplementation(async () => foundMeetings({}));
+});
+/** An answer of the search: the passage of each found meeting. */
+const foundMeetings = (passages: Record<string, string>): MeetingSearch => ({
+  meetings: Object.entries(passages).map(([id, passage]) => ({
+    id,
+    title: id,
+    created_at: "2026-08-12T01:00:00Z",
+    passage,
+  })),
+  total: Object.keys(passages).length,
+  in_icloud: 0,
 });
 const untouched = { ...meetingsPlace };
 afterEach(() => {
@@ -551,7 +566,94 @@ describe("the meeting list", () => {
     expect(screen.queryByRole("toolbar")).toBeNull();
   });
 
-  it("filters a long list by title", async () => {
+  it("finds a meeting by what was said and opens it there", async () => {
+    const meetings = ["Zoom", "Budget"].map((title) =>
+      meetingSummary({ id: title, title, status: "completed" }),
+    );
+    backend.listMeetings.mockResolvedValue(meetings);
+    backend.meetingDetail.mockResolvedValue(
+      meetingDetailOf(meetings[0], [
+        "Good morning.",
+        "Two people move to the recording pipeline.",
+      ]),
+    );
+    backend.searchSavedMeetings.mockImplementation(async (words: string) =>
+      foundMeetings(
+        "the recording pipeline".includes(words)
+          ? { Zoom: "Two people move to the recording pipeline." }
+          : {},
+      ),
+    );
+    renderPanel();
+    const field = await screen.findByRole("searchbox");
+    await userEvent.type(field, "recording pipe");
+    const passage = await screen.findByText("recording pipe");
+    expect(passage.tagName).toBe("MARK");
+    expect(backend.searchSavedMeetings).toHaveBeenCalledWith(
+      "recording pipe",
+      {},
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    // More of the same words need no new answer.
+    await userEvent.type(field, "line");
+    expect(screen.getByText("recording pipeline").tagName).toBe("MARK");
+
+    await userEvent.click(screen.getByRole("button", { name: "Zoom" }));
+    const find = await screen.findByRole<HTMLInputElement>("textbox", {
+      name: "Find in transcript",
+    });
+    expect(find.value).toBe("recording pipeline");
+    expect(document.activeElement).toBe(find);
+    expect(screen.getByText("1 of 1")).toBeTruthy();
+
+    // The list keeps the search, and a second visit starts at the top again.
+    await userEvent.click(screen.getByRole("button", { name: "Meetings" }));
+    expect((await screen.findByRole<HTMLInputElement>("searchbox")).value).toBe(
+      "recording pipeline",
+    );
+  });
+
+  it("does not say that nothing matches before the words were searched", async () => {
+    backend.listMeetings.mockResolvedValue(
+      ["Zoom", "Budget"].map((title) => meetingSummary({ id: title, title })),
+    );
+    let respond: (found: MeetingSearch) => void = () => {};
+    backend.searchSavedMeetings.mockReturnValue(
+      new Promise((resolve) => {
+        respond = resolve;
+      }),
+    );
+    renderPanel();
+    await userEvent.type(await screen.findByRole("searchbox"), "deadline");
+    await waitFor(() =>
+      expect(backend.searchSavedMeetings).toHaveBeenCalledOnce(),
+    );
+    expect(screen.queryByText("No meetings match")).toBeNull();
+    await act(async () => respond(foundMeetings({})));
+    expect(await screen.findByText("No meetings match")).toBeTruthy();
+  });
+
+  it("searches the hidden meetings in their own list", async () => {
+    backend.listMeetings.mockResolvedValue(
+      ["a", "b"].map((id) => meetingSummary({ id, title: id })),
+    );
+    backend.loadListVisibility.mockResolvedValue({
+      ...nothingHidden,
+      meetings: ["a", "b"],
+    });
+    renderPanel();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Show 2 hidden" }),
+    );
+    await userEvent.type(screen.getByRole("searchbox"), "deadline");
+    await waitFor(() =>
+      expect(backend.searchSavedMeetings).toHaveBeenCalledWith("deadline", {
+        hidden: true,
+      }),
+    );
+  });
+
+  it("filters a list by title", async () => {
     backend.listMeetings.mockResolvedValue(
       Array.from({ length: 12 }, (_, index) =>
         meetingSummary({ id: `${index}`, title: `Sync ${index}` }),
@@ -567,7 +669,9 @@ describe("the meeting list", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     await userEvent.clear(field);
     await userEvent.type(field, "nothing");
-    await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Clear search" }),
+    );
     expect(screen.getAllByRole("listitem")).toHaveLength(12);
 
     // Escape belongs to the input method until its word is done.
@@ -697,6 +801,58 @@ describe("the meeting list", () => {
       ),
     );
     expect(screen.getByRole("button", { name: "Only one" })).toBeTruthy();
+  });
+});
+
+describe("a search that leads here", () => {
+  const meetings = ["First", "Second"].map((title) =>
+    meetingSummary({ id: title, title, status: "completed" }),
+  );
+  beforeEach(() => {
+    backend.listMeetings.mockResolvedValue(meetings);
+    backend.meetingDetail.mockImplementation(async (id: string) =>
+      meetingDetailOf(
+        meetings.find((meeting) => meeting.id === id)!,
+        ["One word and another word."],
+      ),
+    );
+  });
+
+  it("opens the meeting where the words were said, also during a recording", async () => {
+    backend.loadManualMeetingRecordingStatus.mockImplementation(async () =>
+      recording({ state: "recording" }),
+    );
+    await leadToMeetings("Second", "word");
+    const view = renderPanel();
+    expect(screen.getByRole("heading", { name: "Second" })).toBeTruthy();
+    expect(await screen.findByText("1 of 2")).toBeTruthy();
+    await waitFor(() =>
+      expect(backend.loadManualMeetingRecordingStatus).toHaveBeenCalled(),
+    );
+    await act(async () => {});
+    expect(screen.getByRole("heading", { name: "Second" })).toBeTruthy();
+    view.unmount();
+
+    // The words are for the first visit only.
+    backend.loadManualMeetingRecordingStatus.mockImplementation(async () =>
+      recording(),
+    );
+    renderPanel();
+    expect(await screen.findByRole("heading", { name: "Second" })).toBeTruthy();
+    expect(screen.queryByRole("search")).toBeNull();
+  });
+
+  it("shows the list of the meetings that have the words", async () => {
+    backend.searchSavedMeetings.mockResolvedValue(
+      foundMeetings({ Second: "One word and another word." }),
+    );
+    await leadToMeetings(null, "another");
+    renderPanel();
+    expect(await screen.findByText("another")).toBeTruthy();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe(
+      "another",
+    );
   });
 });
 

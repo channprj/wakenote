@@ -32,6 +32,7 @@ import {
 } from "@/lib/meeting-progress";
 import type { MeetingStatus, MeetingSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { MatchPreview } from "./MatchPreview";
 import type { LiveMeeting } from "./use-meetings";
 
 /** A row of a page's list: a 16 px icon, then the text. */
@@ -43,7 +44,8 @@ export const LIST_ROW = cn(
 
 /** What a row can ask for. Every callback keeps its identity between renders. */
 export interface MeetingActions {
-  onOpen: (id: string) => void;
+  /** `words` are what the search found in the meeting. */
+  onOpen: (id: string, words?: string) => void;
   onTranscribe: (meeting: MeetingSummary) => void;
   onResume: (id: string) => void;
   onCancel: (id: string) => void;
@@ -60,6 +62,10 @@ interface MeetingRowProps extends MeetingActions {
   selected: boolean;
   /** Something is selected, so every checkbox stays visible. */
   selecting: boolean;
+  /** What was said around the first match of the search. */
+  passage?: string;
+  /** The searched words that `passage` has. */
+  words?: string;
 }
 
 const STATUS_ICON: Partial<Record<MeetingStatus, ReactNode>> = {
@@ -75,6 +81,8 @@ export const MeetingRow = memo(function MeetingRow({
   hidden,
   selected,
   selecting,
+  passage,
+  words,
   ...actions
 }: MeetingRowProps) {
   const { id, title, status } = meeting;
@@ -89,7 +97,7 @@ export const MeetingRow = memo(function MeetingRow({
       onSelect={actions.onSelect}
     >
       <div className="min-w-0 flex-1">
-        <Title meeting={meeting} onOpen={actions.onOpen} />
+        <Title meeting={meeting} words={words} onOpen={actions.onOpen} />
         <p className="truncate text-xs text-muted-foreground tabular-nums">
           {resumable ? (
             <>
@@ -115,6 +123,7 @@ export const MeetingRow = memo(function MeetingRow({
             <span className="text-warning"> · Partial audio</span>
           ) : null}
         </p>
+        <Passage passage={passage} words={words} />
       </div>
       <div className="grid shrink-0 items-center justify-items-end *:col-start-1 *:row-start-1">
         {status === "recorded" ? (
@@ -158,6 +167,8 @@ export const ActiveMeetingRow = memo(function ActiveMeetingRow({
   hidden,
   selected,
   selecting,
+  passage,
+  words,
   ...actions
 }: Omit<MeetingRowProps, "modelLabel"> & {
   live: LiveMeeting | undefined;
@@ -175,7 +186,7 @@ export const ActiveMeetingRow = memo(function ActiveMeetingRow({
       onSelect={actions.onSelect}
     >
       <div className="min-w-0 flex-1">
-        <Title meeting={meeting} onOpen={actions.onOpen} />
+        <Title meeting={meeting} words={words} onOpen={actions.onOpen} />
         <p className="truncate text-xs text-muted-foreground tabular-nums">
           {run.queued
             ? "Queued · starts when the meeting before it is done"
@@ -194,7 +205,8 @@ export const ActiveMeetingRow = memo(function ActiveMeetingRow({
             </span>
           </div>
         )}
-        {live?.latestText ? (
+        <Passage passage={passage} words={words} />
+        {live?.latestText && !passage ? (
           <p className="mt-1 truncate text-xs text-muted-foreground">
             {live.latestText}
           </p>
@@ -275,17 +287,31 @@ function Row({
   );
 }
 
+/** The words that the search found, when they were said in the meeting. */
+function Passage({
+  passage,
+  words,
+}: Pick<MeetingRowProps, "passage" | "words">) {
+  if (!passage || !words) return null;
+  return (
+    <p className="mt-0.5 truncate text-xs">
+      <MatchPreview text={passage} words={words} />
+    </p>
+  );
+}
+
 /** Opens the meeting. The whole row is its target. */
 function Title({
   meeting,
+  words,
   onOpen,
-}: Pick<MeetingRowProps, "meeting" | "onOpen">) {
+}: Pick<MeetingRowProps, "meeting" | "words" | "onOpen">) {
   return (
     <button
       type="button"
       title={meeting.title}
       data-meeting-open={meeting.id}
-      onClick={() => onOpen(meeting.id)}
+      onClick={() => onOpen(meeting.id, words)}
       className="block max-w-full truncate text-left text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-focus"
     >
       {meeting.title}

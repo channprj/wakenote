@@ -4457,13 +4457,13 @@ fn push_day_keys(parent: &Path, days: &mut BTreeSet<String>) {
 }
 
 #[cfg(target_os = "macos")]
-struct DatalessMaterializationGuard {
+pub(crate) struct DatalessMaterializationGuard {
     previous_policy: Option<std::ffi::c_int>,
 }
 
 #[cfg(target_os = "macos")]
 impl DatalessMaterializationGuard {
-    fn disabled() -> Self {
+    pub(crate) fn disabled() -> Self {
         const IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES: std::ffi::c_int = 3;
         const IOPOL_SCOPE_THREAD: std::ffi::c_int = 1;
         const IOPOL_MATERIALIZE_DATALESS_FILES_OFF: std::ffi::c_int = 1;
@@ -4523,11 +4523,11 @@ unsafe extern "C" {
 }
 
 #[cfg(not(target_os = "macos"))]
-struct DatalessMaterializationGuard;
+pub(crate) struct DatalessMaterializationGuard;
 
 #[cfg(not(target_os = "macos"))]
 impl DatalessMaterializationGuard {
-    fn disabled() -> Self {
+    pub(crate) fn disabled() -> Self {
         Self
     }
 }
