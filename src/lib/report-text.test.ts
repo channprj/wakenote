@@ -47,6 +47,11 @@ describe("reportTitle", () => {
         "| a | b |\n| --- | --- |\n\n---\n\n```\ncode\n```\n\nActual text",
         "Actual text",
       ],
+      [
+        "a sentence without the time of its passage",
+        "# Summary\n\nThe team ships search first. [4:16] [1:02:03]",
+        "The team ships search first.",
+      ],
       ["escaped marks as written", "Use snake\\_case\\*", "Use snake_case*"],
       ["nothing", "\n\n", null],
     ];

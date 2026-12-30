@@ -25,6 +25,8 @@ function plainText(line: string): string {
       mark.startsWith("\\") ? mark.slice(1) : "",
     )
     .replace(/\\([\\`*_{}[\]()#+\-.!~|>])/g, "$1")
+    // The times of the passages that a meeting's report rests on.
+    .replace(/\s*\[\d+:\d{2}(?::\d{2})?\]/g, "")
     .trim();
 }
 

@@ -161,7 +161,7 @@ const Block = memo(function Block({
       className={cn(
         "grid gap-x-4 rounded-lg py-2.5 data-[flash=true]:-mx-3 data-[flash=true]:animate-flash data-[flash=true]:px-3",
         start !== null && "grid-cols-[3.25rem_minmax(0,1fr)]",
-        block.lettersRestart && "mt-3 border-t pt-5",
+        block.lettersRestart && "mt-3 rounded-none border-t pt-5",
       )}
     >
       {start === null ? null : (
