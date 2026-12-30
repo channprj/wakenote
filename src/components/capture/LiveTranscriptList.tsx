@@ -64,6 +64,9 @@ export function LiveTranscriptList({
     );
   }
 
+  // Animations wait while the window is covered or closed. Every row that came
+  // in the meantime would then open at once when the window is back.
+  const moves = opened.current && !document.hidden;
   const sources = new Set(visible.map((entry) => entry.source_label));
   return (
     <ol aria-label="Latest transcripts" className="grid">
@@ -77,7 +80,7 @@ export function LiveTranscriptList({
           entry={entry}
           showSource={sources.size > 1}
           closed={index >= RECENT_TRANSCRIPT_LIMIT}
-          enters={opened.current && entry.status === "listening"}
+          moves={moves}
         />
       ))}
     </ol>
@@ -88,15 +91,17 @@ function TranscriptRow({
   entry,
   showSource,
   closed,
-  enters,
+  moves,
 }: {
   entry: TranscriptEntry;
   showSource: boolean;
   closed: boolean;
-  /** Eases its height open; read once, when the row mounts. */
-  enters: boolean;
+  /** Whether the row may ease open or closed. */
+  moves: boolean;
 }) {
-  const [entering, setEntering] = useState(enters);
+  const [entering, setEntering] = useState(
+    moves && entry.status === "listening",
+  );
   if (closed && entering) setEntering(false);
   const text = entry.text.trim();
   const recorded = formatLocalTimestamp(entry.recorded_at || entry.started_at);
@@ -112,7 +117,10 @@ function TranscriptRow({
       inert={closed}
       // A row that returns takes the place of one that left at once, so it has
       // to be there at once too.
-      className="disclosure -mx-3 not-data-entering:data-[open=true]:transition-none data-entering:starting:grid-rows-[0fr]"
+      className={cn(
+        "disclosure -mx-3 data-entering:starting:grid-rows-[0fr]",
+        !(moves && (closed || entering)) && "transition-none",
+      )}
     >
       <div className="min-h-0 overflow-hidden">
         <div

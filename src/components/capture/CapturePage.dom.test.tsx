@@ -415,6 +415,30 @@ describe("latest transcripts", () => {
     expect(oldest?.hasAttribute("inert")).toBe(true);
   });
 
+  it("puts rows in place at once while nobody can see the window", () => {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    const waiting = (chunk_id: number): TranscriptEntry => ({
+      ...transcript,
+      chunk_id,
+      status: "listening",
+      text: "",
+    });
+    const items = () =>
+      within(
+        screen.getByRole("list", { name: "Latest transcripts" }),
+      ).getAllByRole("listitem", { hidden: true });
+    const { list } = capture({ transcriptEntries: [waiting(0)] });
+    list([1, 2, 3, 4, 5, 6].map(waiting));
+    expect(items()).toHaveLength(6);
+    for (const row of items()) {
+      expect(row.dataset.entering).toBeUndefined();
+      expect(row.className).toContain("transition-none");
+    }
+    hidden.mockRestore();
+    list([1, 2, 3, 4, 5, 6, 7].map(waiting));
+    expect(items()[0].dataset.entering).toBeDefined();
+  });
+
   it("brings a pushed-out row back at once when the new one is dropped", () => {
     const waiting = (chunk_id: number): TranscriptEntry => ({
       ...transcript,
