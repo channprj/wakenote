@@ -1,18 +1,22 @@
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use chrono::{TimeZone, Utc};
+use tauri_plugin_global_shortcut::Shortcut;
 use wakenote::dictation::{
-    DictationAction, DictationCaptureHealth, DictationHotkeyMode, DictationMicrophoneInput,
-    DictationMixSession, DictationModifierShortcuts, DictationProcessOutcome, DictationRecording,
-    DictationRuntime, DictationShortcutEvent, DictationStage, ModifierShortcut,
-    ModifierShortcutRuntime, ShortcutAction, ShortcutRegistrationChange,
-    active_dictation_shortcuts, archive_dictation_recording, candidate_dictation_settings,
-    modifier_shortcut, prepare_dictation_audio, shortcut_registration_change,
-    transcribe_and_type_dictation_recording, transcribe_dictation_recording,
-    transcribe_dictation_recording_execution, validate_dictation_shortcut,
+    DictationAction, DictationCancelKeys, DictationCaptureHealth, DictationHotkeyMode,
+    DictationMicrophoneInput, DictationMixSession, DictationModifierShortcuts,
+    DictationProcessOutcome, DictationRecording, DictationRuntime, DictationShortcutEvent,
+    DictationStage, ModifierShortcut, ModifierShortcutRuntime, ShortcutAction,
+    ShortcutRegistrationChange, active_dictation_shortcuts, archive_dictation_recording,
+    candidate_dictation_settings, dictation_cancel_shortcuts, modifier_shortcut,
+    prepare_dictation_audio, shortcut_registration_change, transcribe_and_type_dictation_recording,
+    transcribe_dictation_recording, transcribe_dictation_recording_execution,
+    validate_dictation_shortcut,
 };
 use wakenote::dictionary::DictionaryContext;
 use wakenote::live_capture::{
@@ -85,6 +89,162 @@ fn hold_toggle_and_enhanced_hotkeys_do_not_take_over_each_others_recordings() {
             );
         }
     }
+}
+
+#[test]
+fn letting_go_of_a_hold_hotkey_after_a_cancel_starts_and_types_nothing() {
+    use DictationAction::*;
+    use DictationShortcutEvent::*;
+    for mode in [DictationHotkeyMode::Hold, DictationHotkeyMode::Enhanced] {
+        let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+        assert_eq!(runtime.handle_hotkey_event(Pressed, mode), StartRecording);
+        assert_eq!(runtime.held_hotkey(), Some(mode));
+        assert!(runtime.cancel_active());
+        assert_eq!(runtime.held_hotkey(), None);
+        // Key repeat of the shortcut that is still down.
+        assert_eq!(runtime.handle_hotkey_event(Pressed, mode), Ignore);
+        assert_eq!(runtime.handle_hotkey_event(Released, mode), Ignore);
+        assert_eq!(runtime.stage(), DictationStage::Idle);
+        assert_eq!(runtime.handle_hotkey_event(Pressed, mode), StartRecording);
+    }
+}
+
+fn shortcuts<const N: usize>(names: [&str; N]) -> Vec<Shortcut> {
+    names.map(|name| name.parse().unwrap()).to_vec()
+}
+
+#[test]
+fn escape_cancels_from_another_app_only_while_a_dictation_runs() {
+    use DictationHotkeyMode::*;
+    let settings = AppSettings {
+        dictation_enabled: true,
+        dictation_toggle_shortcut: "f6".into(),
+        enhance_prompt_enabled: true,
+        ..Default::default()
+    };
+    let keys = |stage, focused, held| dictation_cancel_shortcuts(&settings, stage, focused, held);
+    for stage in [DictationStage::Recording, DictationStage::Transcribing] {
+        assert_eq!(keys(stage, false, None), shortcuts(["escape"]));
+        // The window and its open menus and dialogs handle Escape themselves.
+        assert_eq!(keys(stage, true, Some(Hold)), []);
+    }
+    assert_eq!(keys(DictationStage::Idle, false, Some(Hold)), []);
+
+    let held = |mode| keys(DictationStage::Recording, false, Some(mode));
+    assert_eq!(held(Hold), shortcuts(["escape", "ctrl+shift+escape"]));
+    assert_eq!(held(Enhanced), shortcuts(["escape", "ctrl+alt+escape"]));
+    assert_eq!(held(Toggle), shortcuts(["escape"]));
+}
+
+#[test]
+fn cancel_keys_never_take_the_users_shortcuts_or_force_quit() {
+    let keys = |hold: &str, mode: &str| {
+        let settings = AppSettings {
+            dictation_enabled: true,
+            dictation_shortcut: hold.into(),
+            mode_shortcuts: [("business".to_string(), mode.to_string())].into(),
+            ..Default::default()
+        };
+        dictation_cancel_shortcuts(
+            &settings,
+            DictationStage::Recording,
+            false,
+            Some(DictationHotkeyMode::Hold),
+        )
+    };
+    assert_eq!(keys("rightalt", "f7"), shortcuts(["escape", "alt+escape"]));
+    assert_eq!(keys("alt+cmd+d", "f7"), shortcuts(["escape"]));
+    assert_eq!(keys("shift+alt+cmd", "f7"), shortcuts(["escape"]));
+    assert_eq!(keys("ctrl+shift", "ctrl+shift+esc"), shortcuts(["escape"]));
+    assert_eq!(keys("ctrl+escape", "f7"), shortcuts(["escape"]));
+    assert_eq!(
+        keys("ctrl+shift", "escape"),
+        shortcuts(["ctrl+shift+escape"])
+    );
+}
+
+/// Other apps lose a key for as long as it is in `taken`.
+fn update_cancel_keys(
+    keys: &mut DictationCancelKeys,
+    taken: &mut Vec<Shortcut>,
+    wanted: &[Shortcut],
+    now: Instant,
+) {
+    let taken = RefCell::new(taken);
+    keys.update(
+        wanted,
+        now,
+        |key| {
+            assert!(!taken.borrow().contains(&key), "registered twice");
+            taken.borrow_mut().push(key);
+            true
+        },
+        |key| {
+            taken.borrow_mut().retain(|held| *held != key);
+            true
+        },
+    );
+}
+
+#[test]
+fn cancel_keys_go_back_to_other_apps_when_the_dictation_ends() {
+    let now = Instant::now();
+    let mut keys = DictationCancelKeys::default();
+    let mut taken = Vec::new();
+    let both = shortcuts(["escape", "ctrl+shift+escape"]);
+    for _ in 0..2 {
+        update_cancel_keys(&mut keys, &mut taken, &both, now);
+        update_cancel_keys(&mut keys, &mut taken, &both, now);
+        assert_eq!(taken, both);
+        update_cancel_keys(&mut keys, &mut taken, &both[..1], now);
+        assert_eq!(taken, both[..1]);
+        update_cancel_keys(&mut keys, &mut taken, &[], now);
+        assert!(taken.is_empty());
+        assert_eq!(keys.wait(now), None);
+    }
+}
+
+#[test]
+fn escape_that_cancelled_does_not_repeat_into_the_other_app() {
+    let now = Instant::now();
+    let mut keys = DictationCancelKeys::default();
+    let mut taken = Vec::new();
+    let escape = shortcuts(["escape"]);
+    update_cancel_keys(&mut keys, &mut taken, &escape, now);
+    keys.pressed(now);
+    update_cancel_keys(&mut keys, &mut taken, &[], now);
+    assert_eq!(taken, escape, "the key is still down");
+    keys.released();
+    update_cancel_keys(&mut keys, &mut taken, &[], now);
+    assert!(taken.is_empty());
+
+    // The release may never arrive.
+    update_cancel_keys(&mut keys, &mut taken, &escape, now);
+    keys.pressed(now);
+    update_cancel_keys(&mut keys, &mut taken, &[], now);
+    let later = now + keys.wait(now).expect("a limit");
+    assert_eq!(keys.wait(later), Some(Duration::ZERO));
+    update_cancel_keys(&mut keys, &mut taken, &[], later);
+    assert!(taken.is_empty());
+    assert_eq!(keys.wait(later), None);
+}
+
+#[test]
+fn a_cancel_key_that_fails_to_register_or_release_is_tried_again() {
+    let now = Instant::now();
+    let mut keys = DictationCancelKeys::default();
+    let escape = shortcuts(["escape"]);
+    let attempts = Cell::new(0);
+    let attempt = |works: bool| {
+        attempts.set(attempts.get() + 1);
+        works
+    };
+    keys.update(&escape, now, |_| attempt(false), |_| unreachable!());
+    keys.update(&escape, now, |_| attempt(true), |_| unreachable!());
+    keys.update(&[], now, |_| unreachable!(), |_| attempt(false));
+    keys.update(&[], now, |_| unreachable!(), |_| attempt(true));
+    keys.update(&[], now, |_| unreachable!(), |_| unreachable!());
+    assert_eq!(attempts.get(), 4);
 }
 
 #[test]

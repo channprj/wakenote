@@ -43,13 +43,14 @@ use wakenote::commands::{
     validate_audio_playback_file, with_live_runtime_warning,
 };
 use wakenote::dictation::{
-    DICTATION_MAX_RECORDING_DURATION, DICTATION_STATE_EVENT, DictationAction,
+    DICTATION_MAX_RECORDING_DURATION, DICTATION_STATE_EVENT, DictationAction, DictationCancelKeys,
     DictationCaptureHealth, DictationCaptureResult, DictationHotkeyMode, DictationMicrophoneInput,
     DictationModifierShortcuts, DictationRecording, DictationRuntime, DictationShortcutEvent,
     DictationSlotFailure, DictationStage, DictationStatePayload, ModifierShortcut,
     PhysicalModifierKey, ShortcutAction, active_dictation_shortcuts, archive_dictation_recording,
-    candidate_dictation_settings, modifier_shortcut, normalize_dictation_patch,
-    prepare_dictation_audio, transcribe_dictation_recording_execution, validate_dictation_shortcut,
+    candidate_dictation_settings, dictation_cancel_shortcuts, modifier_shortcut,
+    normalize_dictation_patch, prepare_dictation_audio, transcribe_dictation_recording_execution,
+    validate_dictation_shortcut,
 };
 use wakenote::dictionary::DictionaryContext;
 use wakenote::dictionary_file::{
@@ -137,6 +138,7 @@ const UPDATE_PAUSE_MEETING_MIC_WAIT: Duration = Duration::from_secs(10);
 type DictationState = Arc<Mutex<DictationRuntime<CpalAudioInput>>>;
 type DictationShortcutDispatcher = mpsc::Sender<(DictationShortcutEvent, ShortcutAction)>;
 type ModifierShortcutState = Arc<Mutex<DictationModifierShortcuts>>;
+type DictationCancelKeyDispatcher = mpsc::Sender<DictationCancelKeyEvent>;
 #[derive(Default)]
 struct DictationShortcutSuspension(AtomicBool);
 type InputMonitorState = Arc<Mutex<InputMonitorRuntime>>;
@@ -1845,6 +1847,7 @@ fn maybe_show_debug_overlay_caption_from_env(app: &AppHandle) {
 
 fn emit_dictation_state(app: &AppHandle, payload: DictationStatePayload) {
     let _ = app.emit(DICTATION_STATE_EVENT, payload);
+    refresh_dictation_cancel_keys(app);
 }
 
 fn emit_permission_guidance(app: &AppHandle, payload: PermissionGuidancePayload) {
@@ -1988,6 +1991,111 @@ fn spawn_dictation_shortcut_worker(app: AppHandle) -> Result<DictationShortcutDi
         })
         .map_err(|error| format!("could not start the dictation shortcut worker: {error}"))?;
     Ok(sender)
+}
+
+enum DictationCancelKeyEvent {
+    /// The dictation, the keys held for it, or the focused window changed.
+    Changed,
+    Pressed,
+    Released,
+}
+
+fn refresh_dictation_cancel_keys(app: &AppHandle) {
+    send_dictation_cancel_key_event(app, DictationCancelKeyEvent::Changed);
+}
+
+fn send_dictation_cancel_key_event(app: &AppHandle, event: DictationCancelKeyEvent) {
+    if let Some(dispatcher) = app.try_state::<DictationCancelKeyDispatcher>() {
+        let _ = dispatcher.send(event);
+    }
+}
+
+fn wanted_dictation_cancel_keys(app: &AppHandle) -> Vec<Shortcut> {
+    let Some((stage, held)) = app.try_state::<DictationState>().and_then(|state| {
+        state
+            .lock()
+            .ok()
+            .map(|runtime| (runtime.stage(), runtime.held_hotkey()))
+    }) else {
+        return Vec::new();
+    };
+    if stage == DictationStage::Idle {
+        return Vec::new();
+    }
+    let focused = app
+        .get_webview_window(MAIN_WINDOW_LABEL)
+        .is_some_and(|window| window.is_focused().unwrap_or(false));
+    let settings = app
+        .try_state::<BackendState>()
+        .and_then(|state| state.lock().ok().map(|backend| backend.settings()))
+        .unwrap_or_default();
+    dictation_cancel_shortcuts(&settings, stage, focused, held)
+}
+
+/// Registers and releases Escape on one thread, which reads the state after
+/// every change, so changes that overlap still end with the right keys. Not on
+/// the main thread: it would wait there while a microphone opens.
+fn spawn_dictation_cancel_key_worker(
+    app: AppHandle,
+) -> Result<DictationCancelKeyDispatcher, String> {
+    let (sender, receiver) = mpsc::channel();
+    thread::Builder::new()
+        .name("dictation-cancel-key".to_string())
+        .spawn(move || {
+            let mut keys = DictationCancelKeys::default();
+            loop {
+                let event = match keys.wait(Instant::now()) {
+                    Some(limit) => receiver.recv_timeout(limit),
+                    None => receiver
+                        .recv()
+                        .map_err(|_| mpsc::RecvTimeoutError::Disconnected),
+                };
+                match event {
+                    Ok(DictationCancelKeyEvent::Changed) => {}
+                    Ok(DictationCancelKeyEvent::Pressed) => {
+                        keys.pressed(Instant::now());
+                        if let Err(error) = cancel_dictation_runtime(&app) {
+                            log_error!("[dictation] Escape could not cancel: {error}");
+                        }
+                    }
+                    Ok(DictationCancelKeyEvent::Released) => keys.released(),
+                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                }
+                keys.update(
+                    &wanted_dictation_cancel_keys(&app),
+                    Instant::now(),
+                    |key| register_dictation_cancel_key(&app, key),
+                    |key| {
+                        app.global_shortcut()
+                            .unregister(key)
+                            .inspect_err(|error| {
+                                log_error!("[dictation] could not release {key}: {error}");
+                            })
+                            .is_ok()
+                    },
+                );
+            }
+        })
+        .map_err(|error| format!("could not start the dictation cancel key worker: {error}"))?;
+    Ok(sender)
+}
+
+fn register_dictation_cancel_key(app: &AppHandle, key: Shortcut) -> bool {
+    app.global_shortcut()
+        .on_shortcut(key, |app, _, event| {
+            send_dictation_cancel_key_event(
+                app,
+                match event.state {
+                    ShortcutState::Pressed => DictationCancelKeyEvent::Pressed,
+                    ShortcutState::Released => DictationCancelKeyEvent::Released,
+                },
+            );
+        })
+        .inspect_err(|error| {
+            log_error!("[dictation] could not use {key} to cancel: {error}");
+        })
+        .is_ok()
 }
 
 enum ParsedDictationShortcut {
@@ -3561,6 +3669,7 @@ fn handle_dictation_shortcut_event(
         let mut runtime = state.lock().map_err(|error| error.to_string())?;
         runtime.handle_hotkey_event(event, mode)
     };
+    refresh_dictation_cancel_keys(app);
     match action {
         DictationAction::Ignore => Ok(()),
         DictationAction::Cancel => {
@@ -3586,7 +3695,13 @@ fn handle_dictation_shortcut_event(
             );
             refresh_tray_from_backend(app);
             play_dictation_cue_nonblocking_on_failure(app, DictationCue::Start, &settings);
-            let recording_id = start_dictation_capture(app, state.inner(), settings)?;
+            let started = start_dictation_capture(app, state.inner(), settings);
+            // Opening a microphone takes long enough to cancel meanwhile.
+            if state.lock().map_err(|error| error.to_string())?.stage() == DictationStage::Idle {
+                restore_overlay_after_dictation(app);
+                return Ok(());
+            }
+            let recording_id = started?;
             let app_for_limit = app.clone();
             tauri::async_runtime::spawn(async move {
                 stop_dictation_after_limit(app_for_limit, recording_id).await;
@@ -9525,6 +9640,9 @@ fn main() {
                 api.prevent_close();
                 let _ = window.hide();
             }
+            if matches!(event, tauri::WindowEvent::Focused(_)) {
+                refresh_dictation_cancel_keys(window.app_handle());
+            }
         })
         .setup(|app| {
             #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
@@ -9605,6 +9723,7 @@ fn main() {
             app.manage(input_monitor_state);
             app.manage(dictation_state);
             app.manage(dictation_shortcut_dispatcher);
+            app.manage(spawn_dictation_cancel_key_worker(app.handle().clone())?);
             app.manage(DictationShortcutSuspension::default());
             app.manage(modifier_shortcut_state.clone());
             app.manage(live_transcriber_state.clone());

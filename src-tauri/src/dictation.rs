@@ -24,6 +24,9 @@ use crate::voice_leveling::AudioFrameProcessor;
 
 pub const DICTATION_PRESS_DEBOUNCE: Duration = Duration::from_millis(300);
 pub const DICTATION_MAX_RECORDING_DURATION: Duration = Duration::from_secs(10 * 60);
+/// How long the cancel key stays registered after a press when nothing reports
+/// that it was let go.
+const DICTATION_CANCEL_KEY_HOLD: Duration = Duration::from_secs(2);
 pub const DICTATION_STATE_EVENT: &str = "dictation-state";
 static NEXT_TEMP_WAV_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -286,6 +289,54 @@ impl DictationModifierShortcuts {
                     .map(|event| (event, *mode))
             })
             .collect()
+    }
+}
+
+/// Escape as a global shortcut. Other apps do not receive the keys in `taken`.
+#[derive(Debug, Default)]
+pub struct DictationCancelKeys {
+    taken: Vec<Shortcut>,
+    release_by: Option<Instant>,
+}
+
+impl DictationCancelKeys {
+    /// The press that cancels also ends the dictation. The key stays taken
+    /// until it is let go, or its repeats would reach the app in front.
+    pub fn pressed(&mut self, now: Instant) {
+        self.release_by = Some(now + DICTATION_CANCEL_KEY_HOLD);
+    }
+
+    pub fn released(&mut self) {
+        self.release_by = None;
+    }
+
+    /// The time after which `update` is due even if nothing happens.
+    pub fn wait(&self, now: Instant) -> Option<Duration> {
+        self.release_by
+            .map(|release_by| release_by.saturating_duration_since(now))
+    }
+
+    /// Takes the `wanted` keys and gives back the others. A callback returns
+    /// whether it worked; what failed is tried again on the next update.
+    pub fn update(
+        &mut self,
+        wanted: &[Shortcut],
+        now: Instant,
+        mut register: impl FnMut(Shortcut) -> bool,
+        mut unregister: impl FnMut(Shortcut) -> bool,
+    ) {
+        if self.release_by.is_some_and(|release_by| now >= release_by) {
+            self.release_by = None;
+        }
+        if self.release_by.is_none() {
+            self.taken
+                .retain(|key| wanted.contains(key) || !unregister(*key));
+        }
+        for key in wanted {
+            if !self.taken.contains(key) && register(*key) {
+                self.taken.push(*key);
+            }
+        }
     }
 }
 
@@ -561,6 +612,12 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
 
     pub fn stage(&self) -> DictationStage {
         self.stage
+    }
+
+    /// The hotkey that started this dictation, while its keys are down.
+    pub fn held_hotkey(&self) -> Option<DictationHotkeyMode> {
+        self.active_hotkey
+            .filter(|mode| self.hotkey_pressed[mode.index()])
     }
 
     pub fn payload(&self, error: Option<String>) -> DictationStatePayload {
@@ -1184,6 +1241,55 @@ pub fn active_dictation_shortcuts(settings: &AppSettings) -> Vec<(String, Shortc
             .map(|(id, shortcut)| (shortcut.clone(), SelectMode(id.clone()))),
     );
     shortcuts
+}
+
+/// The keys that cancel the dictation from another app: Escape, also together
+/// with the modifiers of the shortcut that is `held`. None while WakeNote is
+/// focused, where a menu or dialog in front takes the first Escape.
+pub fn dictation_cancel_shortcuts(
+    settings: &AppSettings,
+    stage: DictationStage,
+    app_focused: bool,
+    held: Option<DictationHotkeyMode>,
+) -> Vec<Shortcut> {
+    if app_focused
+        || !matches!(
+            stage,
+            DictationStage::Recording | DictationStage::Transcribing
+        )
+    {
+        return Vec::new();
+    }
+    let active = active_dictation_shortcuts(settings);
+    let modifiers = active
+        .iter()
+        .find(|(_, action)| held.is_some_and(|mode| *action == ShortcutAction::Dictate(mode)))
+        .and_then(|(shortcut, _)| validate_dictation_shortcut(shortcut).ok())
+        .map(|shortcut| {
+            shortcut
+                .split('+')
+                .map(logical_modifier)
+                .filter(|part| matches!(*part, "ctrl" | "alt" | "shift" | "cmd"))
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let mut keys = vec!["escape".to_string()];
+    // Option+Command+Escape opens Force Quit.
+    let force_quit = ["alt", "cmd"]
+        .iter()
+        .all(|part| modifiers.iter().any(|modifier| modifier == part));
+    if !modifiers.is_empty() && !force_quit {
+        keys.push(format!("{}+escape", modifiers.join("+")));
+    }
+    let used = active
+        .iter()
+        .filter_map(|(shortcut, _)| shortcut.parse::<Shortcut>().ok())
+        .collect::<Vec<_>>();
+    keys.iter()
+        .filter_map(|key| key.parse::<Shortcut>().ok())
+        .filter(|key| !used.contains(key))
+        .collect()
 }
 
 pub fn dictation_shortcuts_overlap(left: &str, right: &str) -> Result<bool, String> {
