@@ -230,7 +230,7 @@ The default save folder is `~/Documents/WakeNote`. WakeNote shows only what is i
 | `YYYYMMDD/all.json` | Derived transcript-day index; individual sidecars remain authoritative |
 | `uploaded/YYYYMMDD/` | Audio imported into the normal transcription queue |
 | `meetings/<id>/audio.m4a` | Durable audio created by manual Meeting recording; imported meeting audio keeps its original supported codec |
-| `meetings/<id>/meeting.json` | Long-form meeting state, segments, progress, and optional speaker turns |
+| `meetings/<id>/meeting.json` | Long-form meeting state, segments, progress, optional speaker turns, and the names given to speakers |
 | `reports/*.md` and `*.json` | Persisted report body and metadata |
 | `reports/.runs/*.json` | Active and terminal report-run state |
 | `logs/YYYY/MM/YYMMDD.log` | Error and event lines, written only while **Settings › Storage › Diagnostic logs** is on |
@@ -720,9 +720,11 @@ Progress is checkpointed to `meeting.json` after each segment so **Resume** can 
 
 Open a finished meeting to read it. The transcript follows playback. Click in the text to play from about that place: WakeNote estimates the time from where you clicked in the passage and starts a few seconds early. The time beside a passage plays it from its exact start; while it plays, the time pauses it, and goes on when you press it again. **K** plays and pauses from anywhere on the page, while **Space** scrolls. If you scroll away, **Back to now** returns to the spoken line. **Find in transcript** (**Command+F**) searches the text. **Escape** returns to the list, where **Command+F** goes to the search field.
 
+**Name the speakers.** In a finished meeting whose speakers all come from one part, each name above a passage is a button. Click **Speaker A**, type a name, and press **Return**: every passage of that speaker changes, on the page, in copied text, and in summaries you create from then on. **Reset to Speaker A** brings the letter back. Two speakers can have the same name, which helps when one person was taken for two. `transcript.txt` keeps the letters, and transcribing the meeting again clears the names. When a recording was transcribed in several parts and the letters start over after each divider, the page says so and offers no names.
+
 **Copy transcript** copies the text as the page shows it: a paragraph for each passage, with the name of the speaker in front when there are speakers. **Copy with times** in the page's menu also puts the time of each passage first, such as `[4:16]`. A line `---` in the copy stands where speaker letters start over.
 
-**Summarize** at the top of a finished meeting turns it into a summary with key points, decisions, and action items. The menu of the meeting, on its page and in the list, also has **Create detailed report**. A notice above the transcript shows the progress and then links to the result, which is kept in **Reports**. This sends the meeting's title and text, with the time of each passage, to the provider chosen under [Reports](#reports). A meeting is sent in one request, so a long one needs a model whose context can hold all of it. Speaker labels start over in each part of a recording, so check who said what before you rely on it. If you correct `transcript.txt` by hand, the corrected text is used.
+**Summarize** at the top of a finished meeting turns it into a summary with key points, decisions, and action items. The menu of the meeting, on its page and in the list, also has **Create detailed report**. A notice above the transcript shows the progress and then links to the result, which is kept in **Reports**. This sends the meeting's title and text, with the time of each passage, to the provider chosen under [Reports](#reports). A meeting is sent in one request, so a long one needs a model whose context can hold all of it. When speaker letters start over in each part of a recording, the report cannot tell who is who across parts, so check who said what before you rely on it. If you correct `transcript.txt` by hand, the corrected text is used.
 
 The search field above the list finds meetings by title, file name, day, and what was said. A meeting found by its words shows them in its row and opens where they were said. Hidden meetings are found only in the **Hidden** list.
 
