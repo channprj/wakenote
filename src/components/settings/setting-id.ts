@@ -41,6 +41,11 @@ export function revealSetting(
       const control =
         row.querySelector<HTMLElement>(CONTROL) ?? row.querySelector("button");
       control?.focus({ preventScroll: true });
+      if (!row.contains(document.activeElement)) {
+        // A control that is off or missing cannot take the focus.
+        row.tabIndex = -1;
+        row.focus({ preventScroll: true });
+      }
     },
     folded ? REVEAL_MS : 0,
   );

@@ -55,6 +55,20 @@ describe("jumping to a setting", () => {
     expect(document.activeElement?.tagName).toBe("INPUT");
   });
 
+  it("focuses the row when its control is turned off", () => {
+    vi.useFakeTimers();
+    const { container } = render(
+      <SettingRow label="Show dB unit">
+        <button type="button" role="switch" aria-checked="false" disabled />
+      </SettingRow>,
+    );
+    revealSetting(container, "Show dB unit");
+    act(() => void vi.runAllTimers());
+    expect(document.activeElement).toBe(
+      container.querySelector('[data-setting="show-db-unit"]'),
+    );
+  });
+
   it("goes to the deciding setting when the one searched for is hidden", () => {
     vi.useFakeTimers();
     const { container } = render(

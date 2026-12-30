@@ -54,6 +54,11 @@
     outline-offset: 2px;
   }
 
+  /* The card around the settings would cut off an outline outside its rows. */
+  [data-setting]:focus-visible {
+    outline-offset: -2px;
+  }
+
   ::selection {
     background: color-mix(in oklch, var(--primary) 28%, transparent);
   }
