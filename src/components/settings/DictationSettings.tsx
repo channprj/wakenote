@@ -162,7 +162,7 @@ function DictationShortcuts({
             ? "Press the keys, speak, and the text appears at your cursor in any app."
             : "Press keys, speak, and the text appears at your cursor in any app. Turn this on to change the dictation settings below."
         }
-        help="To cancel, press Escape in WakeNote or choose Cancel Current Operation from the menu bar."
+        help="To cancel, press Escape in WakeNote or choose Cancel Dictation from the menu bar."
         checked={on}
         onCheckedChange={(dictation_enabled) =>
           void actions.onPatch({ dictation_enabled })

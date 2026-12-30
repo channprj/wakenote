@@ -1,5 +1,0 @@
-Turn the spoken draft into instructions for an AI assistant. State what the assistant should do and what it needs to work with. For a message, specify the recipient and the points to convey.
-
-Keep the speaker's final intent, reasons, examples, constraints, exclusions, and degree of certainty. Do not invent a role, requirements, deadlines, limits, or output format. If the task depends on missing information, ask the assistant to clarify it.
-
-Keep a simple request to one to three direct sentences without headings. For a multi-part task, group related points under short headings only where useful, such as Goal, Context, Inputs, Requirements, or Output format. Write headings in the same language as the prompt.
