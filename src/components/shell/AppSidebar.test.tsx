@@ -71,7 +71,7 @@ describe("AppSidebar", () => {
       "Meetings",
       "Transcripts",
       "Reports",
-      "Activity",
+      "Activity, 99+ need attention",
       "Webhooks",
       "Settings",
     ]) {

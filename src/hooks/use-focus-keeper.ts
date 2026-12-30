@@ -9,12 +9,14 @@ const DIALOG = '[role="dialog"], [role="alertdialog"]';
 const LAYER = `${DIALOG}, [role="menu"], [role="listbox"]`;
 
 /** Where to start on a whole page or sidebar that took another one's place. */
-const START = '[data-slot="page-body"], [data-active="true"]';
+const PAGE = '[data-slot="page-body"]';
+const START = `${PAGE}, [data-active="true"]`;
 
 interface Place {
   element: HTMLElement;
   /** Its position among the controls of its row. */
   position: number;
+  onPage: boolean;
   /** Every ancestor, with the child that led to the element. */
   path: { parent: Element; index: number }[];
 }
@@ -33,7 +35,12 @@ function placeOf(element: HTMLElement): Place {
   const position = row
     ? [...row.querySelectorAll(FOCUSABLE)].indexOf(element)
     : 0;
-  return { element, position: Math.max(0, position), path };
+  return {
+    element,
+    position: Math.max(0, position),
+    onPage: element.closest(PAGE) !== null,
+    path,
+  };
 }
 
 function controlIn(container: Element | undefined, position: number) {
@@ -105,7 +112,9 @@ export function useFocusKeeper() {
         return;
       }
       if (!place) return;
-      const { element } = place;
+      const { element, onPage } = place;
+      // The next page is still loading. Its arrival runs this again.
+      if (onPage && !document.querySelector(PAGE)) return;
       // A control that is disabled while it works gets focus back afterwards.
       if (element.isConnected && element.matches(":disabled")) return;
       const next = element.isConnected ? element : successor(place);

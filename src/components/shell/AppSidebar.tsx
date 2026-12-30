@@ -103,6 +103,11 @@ export function AppSidebar({
                         : NAV_ICONS[item.id]
                     }
                     label={item.label}
+                    aria-label={
+                      attention
+                        ? `${item.label}, ${attentionCountLabel(queueAttentionCount)} need attention`
+                        : item.label
+                    }
                     active={active}
                     data-route={item.id}
                     aria-current={active ? "page" : undefined}
@@ -112,18 +117,35 @@ export function AppSidebar({
                     onClick={() => onNavigate(item.id)}
                     trailing={
                       attention ? (
-                        <StatusBadge
-                          tone={queueAttentionTone}
-                          className="h-4.5 min-w-4.5 px-1.5 text-2xs tabular-nums max-[900px]:absolute max-[900px]:top-0 max-[900px]:right-0"
-                        >
-                          {attentionCountLabel(queueAttentionCount)}
-                        </StatusBadge>
+                        <>
+                          <StatusBadge
+                            tone={queueAttentionTone}
+                            className={cn(
+                              "h-4.5 min-w-4.5 px-1.5 text-2xs tabular-nums",
+                              railHiddenClass,
+                            )}
+                          >
+                            {attentionCountLabel(queueAttentionCount)}
+                          </StatusBadge>
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "absolute top-1 left-1/2 ml-1 size-2 rounded-full ring-2 ring-sidebar min-[900px]:hidden",
+                              queueAttentionTone === "danger"
+                                ? "bg-destructive"
+                                : "bg-warning",
+                            )}
+                          />
+                        </>
                       ) : null
                     }
                   />
                 </TooltipTrigger>
                 <TooltipContent side="right" sideOffset={8}>
                   {item.label}
+                  {attention
+                    ? ` · ${attentionCountLabel(queueAttentionCount)} need attention`
+                    : null}
                   <span className="opacity-60">
                     {settings ? "⌘," : `⌘${index + 1}`}
                   </span>

@@ -53,8 +53,15 @@ export function useNavHighlight<Element extends HTMLElement>(
     if (!pill) return;
     pill.style.opacity = active ? "1" : "0";
     if (!active) return;
+    // A highlight that was nowhere yet appears in place.
+    const appears = pill.style.transform === "";
+    if (appears) pill.style.transition = "none";
     pill.style.transform = `translateY(${active.offsetTop}px)`;
     pill.style.height = `${active.offsetHeight}px`;
+    if (appears) {
+      void pill.offsetTop;
+      pill.style.transition = "";
+    }
   }, [activeKey]);
   return { listRef, pillRef };
 }

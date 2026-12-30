@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -28,6 +35,13 @@ function Harness() {
   };
   return (
     <main>
+      <button
+        type="button"
+        data-active="true"
+        onClick={() => setPage("reader")}
+      >
+        Sidebar
+      </button>
       {page === "list" ? (
         <section>
           <p>Some text</p>
@@ -53,6 +67,11 @@ function Harness() {
           <button type="button" onClick={() => setPage("reader")}>
             Read
           </button>
+          <div data-slot="page-body" tabIndex={-1}>
+            <button type="button" onClick={() => setPage("loading")}>
+              Load
+            </button>
+          </div>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogContent>
               <DialogTitle>Edit</DialogTitle>
@@ -63,7 +82,7 @@ function Harness() {
             </DialogContent>
           </Dialog>
         </section>
-      ) : (
+      ) : page === "loading" ? null : (
         <article>
           <div data-slot="page-body" tabIndex={-1}>
             Words
@@ -138,6 +157,16 @@ describe("useFocusKeeper", () => {
     render(<Harness />);
     focus("Read");
     await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(focused()).toBe("Words"));
+  });
+
+  it("waits for a page that is still loading instead of the sidebar", async () => {
+    render(<Harness />);
+    focus("Load");
+    await userEvent.keyboard("{Enter}");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.click(screen.getByText("Sidebar"));
     await waitFor(() => expect(focused()).toBe("Words"));
   });
 
