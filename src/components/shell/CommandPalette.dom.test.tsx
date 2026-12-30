@@ -223,7 +223,8 @@ describe("CommandPalette", () => {
     );
 
     await user.keyboard("{Meta>}[KeyK]{/Meta}");
-    await user.type(screen.getByRole("combobox"), "렌더링 마무리");
+    await user.click(screen.getByRole("combobox"));
+    await user.paste("렌더링 마무리");
     const option = await screen.findByRole("option", { name: /렌더링/ });
     expect(option.querySelector("mark")?.textContent).toBe("렌더링 마무리");
     expect(searchTranscripts).toHaveBeenCalledOnce();
