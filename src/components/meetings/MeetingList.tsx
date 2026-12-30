@@ -201,11 +201,8 @@ export function MeetingList({
           />
           <DefaultModelMenu
             models={models}
-            value={resolveMeetingModelId(
-              meetingModelId,
-              selectedModelId,
-              models,
-            )}
+            configuredId={meetingModelId.trim()}
+            selectedId={selectedModelId}
             onChange={onMeetingModelChange}
             onOpenSettings={onOpenModelSettings}
           />
@@ -516,16 +513,21 @@ function LoadingRows() {
 
 function DefaultModelMenu({
   models,
-  value,
+  configuredId,
+  selectedId,
   onChange,
   onOpenSettings,
 }: {
   models: ModelDescriptor[];
-  value: string;
+  /** Empty follows the transcription model. */
+  configuredId: string;
+  selectedId: string;
   onChange: (modelId: string) => void;
   onOpenSettings: () => void;
 }) {
   const groups = groupModelsByLocation(meetingTranscriptionModels(models));
+  const followed = resolveMeetingModelId("", selectedId, models);
+  const selectedName = formatModelLabel(selectedId, models);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -545,7 +547,23 @@ function DefaultModelMenu({
             </DropdownMenuItem>
           </>
         ) : (
-          <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
+          <DropdownMenuRadioGroup
+            value={
+              configuredId &&
+              resolveMeetingModelId(configuredId, selectedId, models)
+            }
+            onValueChange={onChange}
+          >
+            <DropdownMenuRadioItem value="">
+              <span>
+                Same as transcription
+                <span className="block max-w-60 text-xs text-muted-foreground">
+                  {followed === selectedId
+                    ? selectedName
+                    : `Uses ${formatModelLabel(followed, models)} while ${selectedName} cannot transcribe meetings.`}
+                </span>
+              </span>
+            </DropdownMenuRadioItem>
             {groups.map((group) => (
               <DropdownMenuGroup key={group.kind} aria-label={group.label}>
                 <DropdownMenuLabel>{group.label}</DropdownMenuLabel>

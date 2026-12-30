@@ -189,11 +189,66 @@ describe("next action of a model", () => {
       "https://models.example/whisper.bin: Dns Failed: resolve dns name 'models.example:443'",
       "The download failed. Check the network, then retry.",
     ],
+    [
+      "https://models.example/whisper.bin: Connection Failed: tls connection init failed",
+      "The download failed. Check the network, then retry.",
+    ],
+    [
+      "io error: timed out reading response",
+      "The download failed. Check the network, then retry.",
+    ],
+    [
+      "io error: response body closed before all bytes were read",
+      "The download failed. Check the network, then retry.",
+    ],
+    [
+      // The server answered, so the network works.
+      "https://models.example/network/whisper.bin: status code 404",
+      "The download failed. Retry, or choose another model.",
+    ],
+    [
+      "io error: Permission denied (os error 13)",
+      "The files could not be saved. Check the model folder under Advanced, then retry.",
+    ],
+    [
+      "io error: Read-only file system (os error 30)",
+      "The files could not be saved. Check the model folder under Advanced, then retry.",
+    ],
     [NEEDS_PYTHON, NEEDS_PYTHON],
   ])("explains %j", (detail, text) => {
     expect(
       modelProblem(
         model("whisper-small", { status: "error", download_error: detail }),
+      ),
+    ).toEqual({ text, failed: true, detail });
+  });
+
+  const SETUP = "Setup failed. Retry, or choose another model.";
+  const NETWORK = "The download failed. Check the network, then retry.";
+  it.each([
+    ["Qwen3-ASR setup exited with exit status: 1", SETUP],
+    ["Qwen3-ASR setup verification failed", SETUP],
+    [
+      "Collecting networkx\nERROR: Could not build wheels for tokenizers",
+      SETUP,
+    ],
+    [
+      "error: Failed to fetch: `https://pypi.org/simple/torch/`\n  Caused by: dns error: failed to lookup address information",
+      NETWORK,
+    ],
+    [
+      "requests.exceptions.ConnectionError: (MaxRetryError(\"HTTPSConnectionPool(host='huggingface.co', port=443): Max retries exceeded\"))",
+      NETWORK,
+    ],
+    [
+      "huggingface_hub.errors.LocalEntryNotFoundError: cannot find the requested files. Please check your internet connection and try again.",
+      NETWORK,
+    ],
+    [NEEDS_PYTHON, NEEDS_PYTHON],
+  ])("explains a failed Qwen3-ASR setup: %j", (detail, text) => {
+    expect(
+      modelProblem(
+        model("qwen3-asr-0.6b", { status: "error", download_error: detail }),
       ),
     ).toEqual({ text, failed: true, detail });
   });

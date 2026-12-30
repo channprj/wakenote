@@ -9,7 +9,9 @@ import {
   CHAT_SERVER,
   joinWords,
   providerUses,
+  serverSummary,
   SPEECH_SERVER,
+  SPEECH_SERVER_MODEL,
 } from "@/lib/model-choice";
 import type { AppSnapshot, CustomEndpointStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -26,6 +28,11 @@ interface ConnectionField {
   label: string;
   placeholder: string;
   required?: boolean;
+}
+
+interface TranscriptionUse {
+  inUse: boolean;
+  onUse: () => void;
 }
 
 /** Accounts and servers WakeNote can use. A saved key is never shown again. */
@@ -70,12 +77,14 @@ export function ProviderConnections({
     saved: CustomEndpointStatus | null,
     onSave: SettingsActions["onSaveCustomEndpoint"],
     onRemove: () => void | Promise<void>,
+    transcription?: TranscriptionUse,
   ) => (
     <ConnectionRow
       name={name}
+      transcription={transcription}
       description={
         saved
-          ? `${saved.model} at ${serverHost(saved.base_url)} · ${saved.api_key_configured ? "API key saved" : "No API key"}`
+          ? `${serverSummary(saved)} · ${saved.api_key_configured ? "API key saved" : "No API key"}`
           : description
       }
       connected={saved !== null}
@@ -141,6 +150,10 @@ export function ProviderConnections({
         snapshot.custom_endpoint,
         actions.onSaveCustomEndpoint,
         actions.onDeleteCustomEndpoint,
+        {
+          inUse: snapshot.settings.selected_model === SPEECH_SERVER_MODEL,
+          onUse: () => actions.onPatch({ selected_model: SPEECH_SERVER_MODEL }),
+        },
       )}
       {serverRow(
         CHAT_SERVER,
@@ -154,14 +167,6 @@ export function ProviderConnections({
   );
 }
 
-function serverHost(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-}
-
 function ConnectionRow({
   name,
   description,
@@ -170,6 +175,7 @@ function ConnectionRow({
   thing,
   hint,
   saved = {},
+  transcription,
   fields,
   onSave,
   onRemove,
@@ -182,6 +188,8 @@ function ConnectionRow({
   thing: "key" | "server";
   hint?: string;
   saved?: Partial<FieldValues>;
+  /** For the one connection that is a transcription model of its own. */
+  transcription?: TranscriptionUse;
   fields: ConnectionField[];
   onSave: (values: FieldValues) => void | Promise<void>;
   onRemove: () => void | Promise<void>;
@@ -267,13 +275,28 @@ function ConnectionRow({
             <TriangleAlertIcon className="size-3.5" aria-hidden="true" />
             Needed for {joinWords(uses.models).toLowerCase()}
           </span>
+        ) : connected && transcription && !transcription.inUse ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              transcription.onUse();
+              // This button goes away.
+              openRef.current?.focus();
+            }}
+          >
+            Use for transcription
+          </Button>
         ) : (
           <span className="shrink-0 text-xs text-muted-foreground">
             {!connected
               ? "Not set up"
-              : thing === "key"
-                ? "Key saved"
-                : "Server saved"}
+              : transcription
+                ? "Used for transcription"
+                : thing === "key"
+                  ? "Key saved"
+                  : "Server saved"}
           </span>
         )}
         <Button

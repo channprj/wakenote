@@ -84,20 +84,21 @@ export function meetingTranscriptionModels(models: ModelDescriptor[]) {
   return models.filter(isMeetingTranscriptionModel);
 }
 
+/** An empty choice follows the transcription model. */
 export function resolveMeetingModelId(
   configuredModelId: string,
-  legacySelectedModelId: string,
+  selectedModelId: string,
   models: ModelDescriptor[],
 ) {
   const available = meetingTranscriptionModels(models);
-  const configured = configuredModelId.trim();
-  if (available.some((model) => model.id === configured)) {
-    return configured;
-  }
-  if (available.some((model) => model.id === legacySelectedModelId)) {
-    return legacySelectedModelId;
-  }
-  return available[0]?.id ?? "";
+  // The built-in model goes before the rest: another one could send the audio
+  // to a provider nobody chose.
+  const wanted = [configuredModelId.trim(), selectedModelId, "tiny-asr"];
+  return (
+    wanted.find((id) => available.some((model) => model.id === id)) ??
+    available[0]?.id ??
+    ""
+  );
 }
 
 export const billingProvider = (model: ModelDescriptor) =>

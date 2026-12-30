@@ -1,6 +1,7 @@
 import type {
   AppSettings,
   AppSnapshot,
+  CustomEndpointStatus,
   ModelDescriptor,
   ModelStatus,
 } from "./types";
@@ -150,8 +151,30 @@ function formatBytes(bytes: number, round: (value: number) => number): string {
   );
 }
 
+// Names what broke, never only "network": an installer log lists packages such
+// as networkx.
+const NETWORK_ERROR = new RegExp(
+  [
+    "\\bdns\\b",
+    "name resolution|nodename nor servname",
+    "connection ?(failed|error|reset|refused|closed|aborted|broken|timed)",
+    "network (error|is (unreachable|down))",
+    "timed out|(read|connect) ?timeout",
+    "\\bunreachable\\b",
+    "error sending request|failed to fetch|max retries exceeded",
+    "check your (internet )?connection",
+    "proxy ?error|proxy failed to connect",
+    "closed before all bytes",
+    "certificate verify failed",
+  ].join("|"),
+  "i",
+);
+
 /** What went wrong with a download, and what to do about it. */
-function downloadProblem(error: string): string {
+function downloadProblem(
+  error: string,
+  runtime: ModelDescriptor["provider_runtime"],
+): string {
   const sizes = error.match(
     /^not enough disk space .*need (\d+) bytes, have (\d+) bytes/,
   );
@@ -172,7 +195,16 @@ function downloadProblem(error: string): string {
   }
   // Already says what to install.
   if (error.startsWith("Qwen3-ASR setup requires")) return error;
-  return "The download failed. Check the network, then retry.";
+  // An address can contain any of these words.
+  if (NETWORK_ERROR.test(error.replace(/https?:\/\/\S+/g, ""))) {
+    return "The download failed. Check the network, then retry.";
+  }
+  if (error.startsWith("io error:")) {
+    return "The files could not be saved. Check the model folder under Advanced, then retry.";
+  }
+  return runtime === "qwen3-asr"
+    ? "Setup failed. Retry, or choose another model."
+    : "The download failed. Retry, or choose another model.";
 }
 
 export interface ModelProblem {
@@ -183,14 +215,17 @@ export interface ModelProblem {
 }
 
 export function modelProblem(
-  model: Pick<ModelDescriptor, "status" | "download_error" | "display_name">,
+  model: Pick<
+    ModelDescriptor,
+    "status" | "download_error" | "display_name" | "provider_runtime"
+  >,
 ): ModelProblem | null {
   if (model.download_error === CANCELED) {
     return { text: "Download canceled.", failed: false };
   }
   if (model.download_error) {
     return {
-      text: downloadProblem(model.download_error),
+      text: downloadProblem(model.download_error, model.provider_runtime),
       failed: true,
       detail: model.download_error,
     };
@@ -210,6 +245,22 @@ export type ProviderCredentials = Pick<
 
 export const SPEECH_SERVER = "OpenAI-compatible speech server";
 export const CHAT_SERVER = "OpenAI-compatible chat server";
+/** The model that sends audio to the speech server. */
+export const SPEECH_SERVER_MODEL = "custom-endpoint";
+
+/** "whisper-1 at 192.168.0.10:8000" */
+export function serverSummary({
+  base_url,
+  model,
+}: Pick<CustomEndpointStatus, "base_url" | "model">): string {
+  let host = base_url;
+  try {
+    host = new URL(base_url).host;
+  } catch {
+    // Shown as it was saved.
+  }
+  return `${model} at ${host}`;
+}
 
 export interface ModelProvider {
   /** Also the label of its row in Settings › Integrations. */

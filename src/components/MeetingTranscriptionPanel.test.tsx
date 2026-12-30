@@ -481,6 +481,44 @@ describe("the meeting list", () => {
     expect(onMeetingModelChange).toHaveBeenCalledWith("soniox-async-v5");
   });
 
+  it("offers the transcription model as the default, and names it", async () => {
+    const onMeetingModelChange = vi.fn();
+    const view = renderPanel({
+      onMeetingModelChange,
+      meetingModelId: "soniox-async-v5",
+      selectedModelId: "whisper-medium",
+    });
+    const open = async () => {
+      await userEvent.click(
+        await screen.findByRole("button", {
+          name: "Default model for meetings",
+        }),
+      );
+      return screen.getByRole("menuitemradio", {
+        name: /^Same as transcription/,
+      });
+    };
+    let same = await open();
+    expect(same.getAttribute("aria-checked")).toBe("false");
+    expect(same.textContent).toBe("Same as transcriptionWhisper Medium");
+    await userEvent.click(same);
+    expect(onMeetingModelChange).toHaveBeenCalledWith("");
+
+    view.rerender(
+      panel({ meetingModelId: "", selectedModelId: "whisper-large" }),
+    );
+    same = await open();
+    expect(same.getAttribute("aria-checked")).toBe("true");
+    expect(same.textContent).toBe(
+      "Same as transcriptionUses Tiny ASR while Whisper Large cannot transcribe meetings.",
+    );
+    expect(
+      screen
+        .getByRole("menuitemradio", { name: "Tiny ASR" })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+  });
+
   it("extends a selection with Shift and clears it with Escape", async () => {
     backend.listMeetings.mockResolvedValue(
       ["One", "Two", "Three", "Four"].map((title, index) =>
