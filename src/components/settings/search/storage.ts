@@ -4,7 +4,7 @@ export const storageEntries: readonly SettingEntry[] = [
   {
     label: "Save folder",
     keywords:
-      "save root location path directory finder where archive 저장 폴더 위치 경로",
+      "save root location path directory finder where archive storage 저장 폴더 위치 경로",
   },
   {
     label: "Audio format",

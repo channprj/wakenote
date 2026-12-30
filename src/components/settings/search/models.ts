@@ -39,7 +39,7 @@ export const modelsEntries: readonly SettingEntry[] = [
   {
     label: "Cloud usage",
     keywords:
-      "cost price pricing spending spent money bill billing invoice 비용 요금 사용량 청구 지출",
+      "cost price pricing spending spent money bill billing invoice budget limit 비용 요금 사용량 청구 지출 한도",
   },
   {
     label: "Streaming",

@@ -194,6 +194,22 @@ describe("changing the save folder", () => {
     },
   );
 
+  it.each(["/Users/Shared/Notes", "/Volumes/Archive"])(
+    "still names the last folder after the field was emptied for %s",
+    async (next) => {
+      const { user, input } = renderFolder({}, () => next);
+      await user.clear(input);
+      await user.click(screen.getByRole("button", { name: "Change…" }));
+      expect(input.value).toBe(next);
+      expect(
+        await screen.findByText("Earlier recordings stay in ~/Notes."),
+      ).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: "Undo" }));
+      expect(input.value).toBe("~/Notes");
+      await waitFor(() => expect(notice()).toBeNull());
+    },
+  );
+
   it("takes the notice back when the change could not be saved", async () => {
     const { change } = renderFolder({});
     change("/Volumes/Gone");

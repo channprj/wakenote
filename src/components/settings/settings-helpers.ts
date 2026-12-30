@@ -11,7 +11,7 @@ export function isSameFolder(a: string, b: string): boolean {
   const key = (path: string) =>
     path
       .trim()
-      .replace(/^\/Users\/[^/]+(?=\/|$)/, "~")
+      .replace(/^\/Users\/(?!Shared(?:\/|$))[^/]+(?=\/|$)/, "~")
       .replace(/\/+$/, "");
   return key(a) === key(b);
 }

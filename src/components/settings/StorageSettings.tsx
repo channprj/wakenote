@@ -233,10 +233,11 @@ function useSaveFolderNotice(
   const offered = useRef<string | null>(null);
   useEffect(() => {
     const before = last.current;
-    last.current = { folder, confirmed };
-    if (isSameFolder(before.folder, folder)) return;
+    // An emptied field is not a place. The folder from before it still counts.
+    if (folder.trim()) last.current = { folder, confirmed };
     // By Undo, or because the change could not be saved.
     const returned = offered.current === folder;
+    if (!returned && isSameFolder(before.folder, folder)) return;
     offered.current = null;
     if (returned || !before.confirmed || !before.folder.trim()) {
       toast.dismiss(FOLDER_TOAST);
