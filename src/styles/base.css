@@ -93,9 +93,10 @@
 }
 
 /* Reduced motion removes movement and keeps short color and opacity changes.
-   Spinners keep turning because they are the only sign that work continues. */
+   Spinners keep turning because they are the only sign that work continues, and
+   the tint on a row that was just opened or added is the only sign of which. */
 @media (prefers-reduced-motion: reduce) {
-  *:not(.animate-spin),
+  *:not(.animate-spin, [data-flash]),
   *::before,
   *::after {
     scroll-behavior: auto !important;

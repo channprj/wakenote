@@ -2,7 +2,11 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SettingNumberInput, SettingSlider } from "./settings-controls";
+import {
+  SettingNumberInput,
+  SettingSlider,
+  SettingSwitch,
+} from "./settings-controls";
 
 vi.mock("@/components/ui/slider", () => ({
   Slider: ({
@@ -73,4 +77,19 @@ describe("settings input commits", () => {
     fireEvent.pointerUp(input);
     expect(save).toHaveBeenCalledExactlyOnceWith(40);
   });
+});
+
+it("fades the name of a disabled setting but not the reason below it", () => {
+  render(
+    <SettingSwitch
+      label="Streaming"
+      description="Whisper Medium does not support streaming."
+      checked={false}
+      disabled
+      onCheckedChange={vi.fn()}
+    />,
+  );
+  const faded = (element: HTMLElement) => element.closest('[class*="opacity"]');
+  expect(faded(screen.getByText("Streaming"))).not.toBeNull();
+  expect(faded(screen.getByText(/does not support/))).toBeNull();
 });

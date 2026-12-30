@@ -200,7 +200,7 @@ function DictationShortcuts({
       ) : null}
       <HotkeyRow
         field="dictation_shortcut"
-        label="Hold-to-dictate hotkey"
+        label="Hold-to-dictate shortcut"
         description="Hold while you speak. Let go to type."
         value={settings.dictation_shortcut}
         resetTo={defaultSettings().dictation_shortcut}
@@ -209,7 +209,7 @@ function DictationShortcuts({
       />
       <HotkeyRow
         field="dictation_toggle_shortcut"
-        label="Toggle dictation hotkey"
+        label="Toggle dictation shortcut"
         description="Press once to start, and again to type."
         value={settings.dictation_toggle_shortcut}
         resetTo=""

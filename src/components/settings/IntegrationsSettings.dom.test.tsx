@@ -101,6 +101,24 @@ describe("Integrations settings", () => {
     },
   );
 
+  it("says what is saved without claiming that it works", () => {
+    renderIntegrations({
+      openai_key_configured: true,
+      soniox_key_configured: false,
+      custom_endpoint: {
+        base_url: "https://speech.example/v1",
+        model: "whisper-1",
+        api_key_configured: false,
+      },
+    });
+    const row = (name: string) =>
+      screen.getByRole("heading", { name }).closest("[data-setting]")!;
+    expect(row("OpenAI").textContent).toContain("Key saved");
+    expect(row(SPEECH_SERVER).textContent).toContain("Server saved");
+    expect(row("Soniox").textContent).toContain("Not set up");
+    expect(screen.queryByText(/connected/i)).toBeNull();
+  });
+
   it("discards a draft on Escape", async () => {
     const { actions, user } = renderIntegrations({
       soniox_key_configured: false,

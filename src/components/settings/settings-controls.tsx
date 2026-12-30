@@ -154,8 +154,9 @@ export function SettingsDisclosure({
 
 /**
  * One setting: name and explanation on the left, its control on the right.
- * `stacked` puts a wide control such as a text editor underneath. Search finds
- * the row by its label, so a label is used once per page.
+ * `stacked` puts a wide control such as a text editor underneath, "narrow" only
+ * in a narrow window. Search finds the row by its label, so a label is used once
+ * per page.
  */
 export function SettingRow({
   label,
@@ -173,7 +174,7 @@ export function SettingRow({
   help?: string;
   htmlFor?: string;
   disabled?: boolean;
-  stacked?: boolean;
+  stacked?: boolean | "narrow";
   children?: ReactNode;
   className?: string;
 }) {
@@ -185,19 +186,17 @@ export function SettingRow({
       data-disabled={disabled || undefined}
       className={cn(
         "flex min-h-12 min-w-0 gap-x-6 gap-y-2.5 px-4 py-2.5 data-[flash=true]:animate-flash",
-        stacked ? "flex-col" : "items-center justify-between",
+        stacked === true ? "flex-col" : "items-center justify-between",
+        stacked === "narrow" && "max-[920px]:flex-col max-[920px]:items-start",
         className,
       )}
     >
-      <div
-        className={cn(
-          "min-w-0",
-          !stacked && "flex-1",
-          disabled && "opacity-55",
-        )}
-      >
+      <div className={cn("min-w-0", stacked !== true && "flex-1")}>
         <div className="flex items-center gap-1">
-          <Label htmlFor={htmlFor} className="text-sm font-medium">
+          <Label
+            htmlFor={htmlFor}
+            className={cn("text-sm font-medium", disabled && "opacity-55")}
+          >
             {label}
           </Label>
           {help ? <FieldHelp label={label} description={help} /> : null}
@@ -212,7 +211,10 @@ export function SettingRow({
         <div
           className={cn(
             "min-w-0",
-            stacked ? "w-full" : "flex max-w-[60%] shrink-0 items-center gap-2",
+            stacked === true
+              ? "w-full"
+              : "flex max-w-[60%] shrink-0 items-center gap-2",
+            stacked === "narrow" && "max-[920px]:max-w-full",
           )}
         >
           {children}
@@ -498,7 +500,7 @@ export function SettingNumberInput({
         aria-label={label}
         type="number"
         inputMode="numeric"
-        className="w-24 text-right tabular-nums"
+        className="w-24 text-right tabular-nums [&::-webkit-inner-spin-button]:-mr-1 [&::-webkit-inner-spin-button]:ml-1.5"
         value={draft}
         min={min}
         max={max}

@@ -29,12 +29,20 @@ import type {
   DictionaryFileStatus,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { flashRow } from "./setting-id";
 import { SettingNotice } from "./SettingNotice";
 import {
   SettingsDisclosure,
   SettingsGroup,
   SettingSwitch,
 } from "./settings-controls";
+
+/** Points out the row of an entry that was just added. */
+function showRow(row: HTMLElement | null) {
+  if (!row) return;
+  row.scrollIntoView?.({ block: "nearest" });
+  flashRow(row);
+}
 
 const SHORT_LIST = 6;
 const FILE_EXAMPLE = `# Canonical term = aliases
@@ -64,6 +72,7 @@ export function DictionarySettingsCard({
   const [deleting, setDeleting] = useState<DictionaryEntry | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const [added, setAdded] = useState<DictionaryEntry | null>(null);
   const [error, setError] = useState<string | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const deleted = useRef(false);
@@ -93,16 +102,21 @@ export function DictionarySettingsCard({
       title="Dictionary"
       description="Names and terms WakeNote should spell your way, in dictation and transcripts."
       action={
-        <Button
-          ref={addRef}
-          size="sm"
-          variant="outline"
-          aria-label="Add Dictionary entry"
-          onClick={() => setEditing("new")}
-        >
-          <PlusIcon data-icon="inline-start" />
-          Add entry
-        </Button>
+        <>
+          <span role="status" className="sr-only">
+            {added ? `${added.term} added` : null}
+          </span>
+          <Button
+            ref={addRef}
+            size="sm"
+            variant="outline"
+            aria-label="Add Dictionary entry"
+            onClick={() => setEditing("new")}
+          >
+            <PlusIcon data-icon="inline-start" />
+            Add entry
+          </Button>
+        </>
       }
     >
       <SettingSwitch
@@ -127,7 +141,8 @@ export function DictionarySettingsCard({
           {visible.map((entry) => (
             <li
               key={entry.id}
-              className="group/row flex min-h-9 items-center pr-3 transition-colors hover:bg-accent"
+              ref={entry.id === added?.id ? showRow : undefined}
+              className="group/row flex min-h-9 scroll-my-16 items-center pr-3 transition-colors hover:bg-accent data-[flash=true]:animate-flash"
             >
               <button
                 type="button"
@@ -171,7 +186,10 @@ export function DictionarySettingsCard({
                 variant="ghost"
                 aria-expanded={showAll}
                 className="aria-expanded:bg-transparent"
-                onClick={() => setShowAll((current) => !current)}
+                onClick={() => {
+                  setAdded(null);
+                  setShowAll((current) => !current);
+                }}
               >
                 {showAll ? "Show fewer" : `Show all ${dictionary.length}`}
               </Button>
@@ -227,6 +245,10 @@ export function DictionarySettingsCard({
             entry={editing === "new" ? null : editing}
             dictionary={dictionary}
             onPatch={onPatch}
+            onAdded={(entry) => {
+              setShowAll(true);
+              setAdded(entry);
+            }}
             onClose={() => setEditing(null)}
           />
         ) : null}
@@ -275,12 +297,14 @@ function DictionaryEntryDialog({
   entry,
   dictionary,
   onPatch,
+  onAdded,
   onClose,
 }: {
   /** Null adds a new entry. */
   entry: DictionaryEntry | null;
   dictionary: DictionaryEntry[];
   onPatch: SavePatch;
+  onAdded: (entry: DictionaryEntry) => void;
   onClose: () => void;
 }) {
   const id = useId();
@@ -317,6 +341,7 @@ function DictionaryEntryDialog({
           ? dictionary.map((other) => (other.id === entry.id ? next : other))
           : [...dictionary, next],
       });
+      if (!entry) onAdded(next);
       onClose();
     } catch (caught) {
       setError(errorText(caught));

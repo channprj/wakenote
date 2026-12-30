@@ -52,4 +52,13 @@ describe("settings search index", () => {
     );
     expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
   });
+
+  it.each([
+    ["hotkey", "Hold-to-dictate shortcut"],
+    ["hotkey", "Toggle dictation shortcut"],
+    ["rounds", "Maximum report passes"],
+  ])("still finds by %j the setting %j", (word, label) => {
+    const entry = SETTINGS_SEARCH.find((entry) => entry.label === label);
+    expect(entry?.keywords?.split(" ")).toContain(word);
+  });
 });

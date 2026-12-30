@@ -123,8 +123,8 @@ export function IntegrationsSettings({
           />
         ) : null}
         <SettingSlider
-          label="Maximum report rounds"
-          description="Each round checks the report and improves it. More rounds take longer and cost more."
+          label="Maximum report passes"
+          description="Each pass checks the report and improves it. More passes take longer and cost more."
           value={settings.llm_max_iterations}
           min={1}
           max={30}

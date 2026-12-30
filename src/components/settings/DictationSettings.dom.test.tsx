@@ -42,8 +42,8 @@ describe("Dictation settings", () => {
     );
 
     for (const name of [
-      "Change Hold-to-dictate hotkey",
-      "Set Toggle dictation hotkey",
+      "Change Hold-to-dictate shortcut",
+      "Set Toggle dictation shortcut",
       "Change Enhanced Prompt shortcut",
       "Change Next mode shortcut",
     ]) {
@@ -238,7 +238,7 @@ describe("Dictation settings", () => {
     );
 
     const shortcut = screen.getByRole("button", {
-      name: "Change Hold-to-dictate hotkey",
+      name: "Change Hold-to-dictate shortcut",
     });
     await user.click(shortcut);
     expect(actions.onSuspendDictationShortcut).toHaveBeenCalledOnce();
@@ -296,7 +296,7 @@ describe("Dictation settings", () => {
     );
 
     await user.click(
-      screen.getByRole("button", { name: "Change Hold-to-dictate hotkey" }),
+      screen.getByRole("button", { name: "Change Hold-to-dictate shortcut" }),
     );
 
     await waitFor(() => {
@@ -322,7 +322,7 @@ describe("Dictation settings", () => {
     );
 
     const shortcut = screen.getByRole("button", {
-      name: "Change Hold-to-dictate hotkey",
+      name: "Change Hold-to-dictate shortcut",
     });
     await user.click(shortcut);
     fireEvent.keyDown(shortcut, {
@@ -360,7 +360,7 @@ describe("Dictation settings", () => {
     );
 
     const shortcut = screen.getByRole("button", {
-      name: "Change Hold-to-dictate hotkey",
+      name: "Change Hold-to-dictate shortcut",
     });
     await user.click(shortcut);
     fireEvent.keyDown(shortcut, { code: "Escape", key: "Escape" });
@@ -383,7 +383,7 @@ describe("Dictation settings", () => {
     );
 
     await user.click(
-      screen.getByRole("button", { name: "Change Hold-to-dictate hotkey" }),
+      screen.getByRole("button", { name: "Change Hold-to-dictate shortcut" }),
     );
     view.unmount();
     await act(async () => {});
@@ -404,7 +404,7 @@ describe("Dictation settings", () => {
       />,
     );
     const toggle = screen.getByRole("button", {
-      name: "Set Toggle dictation hotkey",
+      name: "Set Toggle dictation shortcut",
     });
     expect(screen.getByText("Not set")).toBeTruthy();
     await user.click(toggle);
@@ -442,7 +442,7 @@ describe("Dictation settings", () => {
       />,
     );
     await user.click(
-      screen.getByRole("button", { name: "Clear Toggle dictation hotkey" }),
+      screen.getByRole("button", { name: "Clear Toggle dictation shortcut" }),
     );
     expect(actions.onPatch).toHaveBeenLastCalledWith({
       dictation_toggle_shortcut: "",
@@ -455,7 +455,9 @@ describe("Dictation settings", () => {
     actions.onSavePatch = vi
       .fn()
       .mockRejectedValue(
-        new Error("Toggle dictation hotkey overlaps Hold-to-dictate hotkey."),
+        new Error(
+          "Toggle dictation shortcut overlaps Hold-to-dictate shortcut.",
+        ),
       );
     const snapshot = mockSnapshot();
     snapshot.settings.dictation_enabled = true;
@@ -468,7 +470,7 @@ describe("Dictation settings", () => {
       />,
     );
     const toggle = screen.getByRole("button", {
-      name: "Change Toggle dictation hotkey",
+      name: "Change Toggle dictation shortcut",
     });
     await user.click(toggle);
     fireEvent.keyDown(toggle, { code: "Space", key: " ", altKey: true });
@@ -477,7 +479,7 @@ describe("Dictation settings", () => {
     );
     expect(
       screen.getByText(
-        "Toggle dictation hotkey overlaps Hold-to-dictate hotkey.",
+        "Toggle dictation shortcut overlaps Hold-to-dictate shortcut.",
       ),
     ).toBeTruthy();
     expect(
@@ -506,7 +508,7 @@ describe("Dictation settings", () => {
   it("refuses keys needed for typing and does not save the modifier held with them", async () => {
     const { actions, user } = recorderPage();
     await user.click(
-      screen.getByRole("button", { name: "Change Hold-to-dictate hotkey" }),
+      screen.getByRole("button", { name: "Change Hold-to-dictate shortcut" }),
     );
     press("keyDown", { code: "ShiftLeft", key: "Shift", shiftKey: true });
     press("keyDown", { code: "KeyA", key: "A", shiftKey: true });
@@ -526,7 +528,7 @@ describe("Dictation settings", () => {
   it("cancels on Tab and when focus leaves, and listens again", async () => {
     const { actions, user } = recorderPage();
     const change = screen.getByRole("button", {
-      name: "Change Hold-to-dictate hotkey",
+      name: "Change Hold-to-dictate shortcut",
     });
     await user.click(change);
     await user.tab();
@@ -548,7 +550,7 @@ describe("Dictation settings", () => {
       .mockRejectedValue(new Error("Hotkey is busy"));
     const { user } = recorderPage(actions);
     await user.click(
-      screen.getByRole("button", { name: "Change Hold-to-dictate hotkey" }),
+      screen.getByRole("button", { name: "Change Hold-to-dictate shortcut" }),
     );
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Hotkey is busy",
@@ -949,9 +951,7 @@ describe("Dictation settings", () => {
       dialog.getByRole("button", { name: "Save" }).hasAttribute("disabled"),
     ).toBe(true);
     expect(dialog.getByText("Instructions cannot be empty.")).toBeTruthy();
-    await user.click(
-      dialog.getByRole("button", { name: "Reset to default" }),
-    );
+    await user.click(dialog.getByRole("button", { name: "Reset to default" }));
     expect(instructions.value).toBe(defaultModePrompt("business"));
     await user.click(dialog.getByRole("button", { name: "Save" }));
     expect(actions.onPatch).toHaveBeenLastCalledWith({ mode_prompts: {} });
@@ -980,7 +980,11 @@ describe("Dictation settings", () => {
     expect(actions.onPatch).not.toHaveBeenCalled();
 
     await user.click(set);
-    fireEvent.keyDown(set, { code: "ControlLeft", key: "Control", ctrlKey: true });
+    fireEvent.keyDown(set, {
+      code: "ControlLeft",
+      key: "Control",
+      ctrlKey: true,
+    });
     fireEvent.keyUp(set, { code: "ControlLeft", key: "Control" });
     expect(dialog.getByRole("alert").textContent).toContain("Add a main key");
     fireEvent.keyDown(set, {
@@ -1118,11 +1122,7 @@ describe("Dictation settings", () => {
       />,
     );
 
-    for (const feature of [
-      "Clean up mode",
-      "Translation",
-      "Enhanced Prompt",
-    ]) {
+    for (const feature of ["Clean up mode", "Translation", "Enhanced Prompt"]) {
       expect(
         screen.getByText(
           new RegExp(`${feature} is on but cannot run.*chat server`),

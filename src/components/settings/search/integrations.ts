@@ -44,8 +44,8 @@ export const integrationsEntries: readonly SettingEntry[] = [
     fallback: "Summary provider",
   },
   {
-    label: "Maximum report rounds",
-    keywords: "agent iterations loop revisions 반복",
+    label: "Maximum report passes",
+    keywords: "rounds agent iterations loop revisions 반복",
   },
   {
     label: "Summary prompt",
