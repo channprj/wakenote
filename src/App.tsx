@@ -609,7 +609,7 @@ export default function App() {
       id: "import",
       label: "Import audio files",
       icon: UploadIcon,
-      keywords: "transcribe file mp3 m4a wav 가져오기 파일",
+      keywords: "transcribe file m4a wav 가져오기 파일",
       run: () => {
         navigate("activity");
         void runAction(backend.chooseAudioFiles);
