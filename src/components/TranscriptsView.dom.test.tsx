@@ -12,10 +12,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "@/lib/tauri-client";
 import type { RecentTranscript } from "@/lib/types";
-import { TranscriptsView } from "./TranscriptsView";
+import { TranscriptsView, type TranscriptsViewProps } from "./TranscriptsView";
 import {
   DAY,
   installDomStubs,
+  installRowLayout,
+  pageBody,
+  scrollPageTo,
   transcript,
   viewProps,
 } from "./transcripts/test-helpers";
@@ -48,6 +51,17 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** `count` transcripts, a second apart, named "Line 1" and up. */
+const lines = (count: number) =>
+  Array.from({ length: count }, (_, index) =>
+    transcript({
+      text: `Line ${index + 1}`,
+      recorded_at: new Date(
+        Date.parse(`${DAY}T01:00:00+09:00`) + index * 1000,
+      ).toISOString(),
+    }),
+  );
+
 const at = (
   clock: string,
   text: string,
@@ -70,8 +84,9 @@ const row = (text: string) => {
   return item;
 };
 const shownTexts = () =>
-  within(screen.getByRole("list", { name: "Transcripts" }))
-    .getAllByRole("listitem")
+  // An open menu hides the list from assistive technology.
+  within(screen.getByRole("list", { name: "Transcripts", hidden: true }))
+    .getAllByRole("listitem", { hidden: true })
     .map((item) => item.querySelector("p.prose-text")?.textContent);
 const checked = () =>
   screen
@@ -97,11 +112,11 @@ describe("reading a day", () => {
 
   it("reverses the order from the day menu and remembers the choice", async () => {
     const user = userEvent.setup();
-    const onChoose = vi.fn();
-    render(
+    const onLeave = vi.fn();
+    const view = render(
       <TranscriptsView
         {...viewProps({ [DAY]: threeEntries })}
-        onChoose={onChoose}
+        onLeave={onLeave}
       />,
     );
     await openDayMenu(user);
@@ -110,14 +125,17 @@ describe("reading a day", () => {
       await screen.findByRole("menuitemradio", { name: "Oldest first" }),
     );
     expect(shownTexts()[0]).toBe("morning notes");
-    expect(onChoose).toHaveBeenCalledWith({ order: "oldest" });
+    view.unmount();
+    expect(onLeave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ day: null, order: "oldest" }),
+    );
   });
 
   it("opens with the choices it is given", () => {
     render(
       <TranscriptsView
         {...viewProps({ "2026-05-09": [morning, noon] })}
-        initialChoice={{ day: "2026-05-09", source: "dictation" }}
+        initialPlace={{ day: "2026-05-09", source: "dictation" }}
       />,
     );
     expect(screen.getByRole("heading", { name: "Yesterday" })).toBeTruthy();
@@ -183,6 +201,154 @@ describe("reading a day", () => {
       screen.queryByRole("navigation", { name: "Transcript pages" }),
     ).toBeNull();
   }, 20_000);
+});
+
+describe("while sentences arrive", () => {
+  const show = (count: number, props: Partial<TranscriptsViewProps> = {}) => {
+    const all = lines(count + 200);
+    const page = (shown: number) => (
+      <TranscriptsView
+        {...viewProps({ [DAY]: all.slice(0, shown) })}
+        {...props}
+      />
+    );
+    const view = render(page(count));
+    return { arrive: (total: number) => view.rerender(page(total)) };
+  };
+  const top = (text: string) => row(text).getBoundingClientRect().top;
+  const turn = (direction: string) =>
+    fireEvent.click(
+      screen.getByRole("button", { name: `${direction} Transcript page` }),
+    );
+
+  it("leaves the text being read where it is, also at the end of a full page", () => {
+    installRowLayout();
+    const { arrive } = show(120);
+    scrollPageTo(1600);
+    const [first, last] = [top("Line 80"), top("Line 71")];
+    for (const total of [121, 122, 135]) {
+      arrive(total);
+      expect(top("Line 80")).toBe(first);
+      expect(top("Line 71")).toBe(last);
+    }
+    expect(shownTexts()[0]).toBe("Line 135");
+
+    // Back at the top the page has its own length again.
+    scrollPageTo(0);
+    arrive(136);
+    expect(shownTexts()).toHaveLength(50);
+  }, 20_000);
+
+  it("holds the row under the pointer when one above it is taken away", () => {
+    installRowLayout();
+    const all = lines(60);
+    const page = (entries: RecentTranscript[]) => (
+      <TranscriptsView {...viewProps({ [DAY]: entries })} />
+    );
+    const { rerender } = render(page(all));
+    scrollPageTo(800);
+    fireEvent.pointerOver(screen.getByText("Line 35"));
+    const before = top("Line 35");
+    rerender(page(all.filter(({ text }) => text !== "Line 38")));
+    expect(top("Line 35")).toBe(before);
+  });
+
+  it("keeps a long reading session to a page that is quick to draw", () => {
+    installRowLayout();
+    const { arrive } = show(120);
+    scrollPageTo(1600);
+    const before = top("Line 80");
+    for (let total = 140; total <= 320; total += 20) arrive(total);
+    expect(top("Line 80")).toBe(before);
+    expect(shownTexts().length).toBeLessThanOrEqual(150);
+  }, 20_000);
+
+  it("shows them at the top, but not under an open menu", async () => {
+    installRowLayout();
+    const user = userEvent.setup();
+    const { arrive } = show(20);
+    arrive(21);
+    expect(shownTexts()[0]).toBe("Line 21");
+    expect(pageBody().scrollTop).toBe(0);
+
+    fireEvent.contextMenu(screen.getByText("Line 15"));
+    arrive(22);
+    expect(shownTexts()[0]).toBe("Line 21");
+    await user.keyboard("{Escape}");
+    expect(shownTexts()[0]).toBe("Line 22");
+
+    const menu = within(row("Line 15")).getByRole("button", { name: /^More/ });
+    await user.click(menu);
+    arrive(23);
+    expect(shownTexts()[0]).toBe("Line 22");
+    await user.click(screen.getByRole("menuitem", { name: "Move to Trash…" }));
+    arrive(24);
+    expect(shownTexts()[0]).toBe("Line 22");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(shownTexts()[0]).toBe("Line 24");
+    expect(pageBody().scrollTop).toBe(0);
+
+    // Too many arrived to keep the row on screen from the top.
+    const before = top("Line 15");
+    fireEvent.contextMenu(screen.getByText("Line 15"));
+    arrive(60);
+    await user.keyboard("{Escape}");
+    expect(top("Line 15")).toBe(before);
+  }, 20_000);
+
+  it("turns pages without skipping or repeating a row", () => {
+    const { arrive } = show(120, {
+      hiddenByDay: new Map([[DAY, [transcript()]]]),
+    });
+    turn("Next");
+    expect(shownTexts()[0]).toBe("Line 70");
+    arrive(123);
+    expect(shownTexts()[0]).toBe("Line 70");
+    expect(shownTexts()).toHaveLength(50);
+    expect(screen.getByText("54–103 of 123")).toBeTruthy();
+    expect(screen.getByText("Page 2 of 3")).toBeTruthy();
+    turn("Next");
+    expect(shownTexts()[0]).toBe("Line 20");
+    expect(screen.getByText("Page 3 of 3")).toBeTruthy();
+    turn("Previous");
+    expect(shownTexts()[0]).toBe("Line 70");
+    turn("Previous");
+    expect(shownTexts().at(-1)).toBe("Line 71");
+    expect(shownTexts()[0]).toBe("Line 123");
+
+    // Another list and back is a new start.
+    turn("Next");
+    fireEvent.click(screen.getByRole("button", { name: /^Hidden/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Hidden/ }));
+    expect(shownTexts()[0]).toBe("Line 123");
+  });
+
+  it("keeps selected rows that moved to the next page", () => {
+    const onSetHidden = vi.fn().mockResolvedValue(true);
+    const { arrive } = show(60, { onSetHidden });
+    const box = (text: string) => within(row(text)).getByRole("checkbox");
+    fireEvent.click(box("Line 11"));
+    fireEvent.click(box("Line 30"));
+    arrive(62);
+    expect(screen.queryByText("Line 11")).toBeNull();
+    expect(screen.getByText("2 selected")).toBeTruthy();
+
+    // Everything between, although the first row pressed is off the page.
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    fireEvent.click(box("Line 13"));
+    arrive(64);
+    fireEvent.pointerDown(row("Line 16").querySelector("time")!, {
+      button: 0,
+      shiftKey: true,
+    });
+    expect(screen.getByText("4 selected")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Select all" }));
+    expect(screen.getByText("52 selected")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Select all" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hide selected" }));
+    expect(onSetHidden.mock.calls[0][0]).toHaveLength(52);
+  });
 });
 
 describe("days that show no text", () => {
@@ -253,6 +419,19 @@ describe("days that show no text", () => {
 });
 
 describe("find in the day", () => {
+  it("leaves full screen and the cursor keys of macOS alone", () => {
+    render(<TranscriptsView {...viewProps({ [DAY]: threeEntries })} />);
+    for (const init of [
+      { ctrlKey: true, code: "KeyF" },
+      { ctrlKey: true, metaKey: true, code: "KeyF" },
+      { ctrlKey: true, code: "KeyA" },
+    ]) {
+      expect(fireEvent.keyDown(document.body, init)).toBe(true);
+    }
+    expect(document.activeElement).toBe(document.body);
+    expect(checked()).toEqual([false, false, false]);
+  });
+
   it("marks matches and steps through them across pages", async () => {
     const user = userEvent.setup();
     const entries = Array.from({ length: 51 }, (_, index) =>
@@ -306,7 +485,7 @@ describe("find on other days", () => {
     render(
       <TranscriptsView
         {...viewProps({ [DAY]: threeEntries, "2026-05-09": [yesterday] })}
-        initialChoice={{ source: "dictation" }}
+        initialPlace={{ source: "dictation" }}
       />,
     );
     await user.type(

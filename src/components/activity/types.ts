@@ -12,4 +12,6 @@ export interface ActivityRowActions {
   reprocess: (id: number, modelId: string) => void;
   reveal: (path: string) => void;
   trash: (id: number) => void;
+  /** Its menu opened or closed. */
+  menu: (id: number, open: boolean) => void;
 }

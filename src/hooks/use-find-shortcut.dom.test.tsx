@@ -23,19 +23,23 @@ const press = (init: KeyboardEventInit) =>
 const field = () => screen.getByRole<HTMLInputElement>("textbox");
 
 describe("useFindShortcut", () => {
-  it("selects the field's text with Command or Control, in any layout", () => {
+  it("selects the field's text with Command, in any layout", () => {
     render(<Field />);
-    for (const init of [
-      { metaKey: true, key: "ㄹ" },
-      { ctrlKey: true, key: "f" },
-    ]) {
+    for (const key of ["ㄹ", "f"]) {
       field().blur();
       field().setSelectionRange(0, 0);
       // Not prevented would mean that the app left the key to the browser.
-      expect(press(init)).toBe(false);
+      expect(press({ metaKey: true, key })).toBe(false);
       expect(document.activeElement).toBe(field());
       expect(field().selectionEnd).toBe("standup".length);
     }
+  });
+
+  it("leaves Control to the cursor and Control+Command to full screen", () => {
+    render(<Field />);
+    expect(press({ ctrlKey: true, key: "f" })).toBe(true);
+    expect(press({ ctrlKey: true, metaKey: true, key: "f" })).toBe(true);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("leaves other keys, words in progress, and dialogs alone", () => {
