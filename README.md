@@ -79,9 +79,9 @@
   </picture>
 </p>
 
-- **군말을 덜어 냅니다.** **Auto-process dictation**을 켜면 직접 연결한 AI 모델이 “음”, “어” 같은 군말을 지운 뒤 커서에 입력합니다. 원문은 **Transcripts**에 그대로 남습니다.
-- **문체를 정합니다.** 문단을 나누거나, 말투를 다듬거나, 직접 쓴 지시문을 따르게 할 수 있습니다. [문체 설정](USAGE.md#writing-style)에서 예문으로 먼저 시험해 보세요.
-- **번역하거나 AI에 줄 프롬프트로 바꿉니다.** 한국어로 말하고 다른 언어로 입력하거나, 떠오르는 대로 말한 내용을 AI에 바로 줄 수 있는 프롬프트로 정리합니다. 설정 방법은 [번역과 Enhanced Prompt](USAGE.md#translation-and-enhanced-prompt)에 있습니다.
+- **군말을 덜어 냅니다.** 출력 모드를 **Clean up**으로 두면 직접 연결한 AI 모델이 “음”, “어” 같은 군말을 지운 뒤 커서에 입력합니다. 원문은 **Transcripts**에 그대로 남습니다.
+- **상대에 맞춰 씁니다.** 거래처에는 **Business**, 친구에게는 **Friend**, AI에는 **Prompt**. 어느 앱에서든 **Control+Option+M**을 누르면 다음 [출력 모드](USAGE.md#output-modes)로 바뀝니다. 직접 쓴 지시문으로 모드를 새로 만들 수도 있습니다.
+- **번역하거나 AI에 줄 프롬프트로 바꿉니다.** 한국어로 말하고 다른 언어로 입력합니다. 모드를 바꾸지 않고 전용 단축키로 프롬프트만 바로 쓸 수도 있습니다. 설정 방법은 [번역과 Enhanced Prompt](USAGE.md#translation-and-enhanced-prompt)에 있습니다.
 
 받아쓰기를 쓰려면 **Settings › Dictation**에서 **Dictate with a shortcut**을 켜고 손쉬운 사용(Accessibility) 권한을 허용하세요. 단축키를 바꾸거나 한 번 눌러 시작하는 방식으로 쓰는 법은 [받아쓰기 사용법](USAGE.md#shortcut-dictation)에 있습니다.
 

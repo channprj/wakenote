@@ -79,9 +79,9 @@ In any app, hold **Control+Shift**, talk, and let go. What you said is typed whe
   </picture>
 </p>
 
-- **It drops the filler.** Turn on **Auto-process dictation** and the AI model you connect removes words like “um” and “you know” before typing. The original stays in **Transcripts**.
-- **You set the style.** Split speech into paragraphs, smooth the wording, or give your own instructions. Try it on a sample first in [Writing style](USAGE.md#writing-style).
-- **Translate it, or turn it into a prompt.** Speak one language and type another, or turn a spoken draft into a clean prompt. See [Translation and Enhanced Prompt](USAGE.md#translation-and-enhanced-prompt).
+- **It drops the filler.** Set the output mode to **Clean up** and the AI model you connect removes words like “um” and “you know” before typing. The original stays in **Transcripts**.
+- **It suits the reader.** **Business** for a client, **Friend** for a friend, **Prompt** for an AI assistant. Press **Control+Option+M** in any app for the next [output mode](USAGE.md#output-modes), or write your own.
+- **Translate it, or turn it into a prompt.** Speak one language and type another. A separate shortcut writes a prompt without changing the mode. See [Translation and Enhanced Prompt](USAGE.md#translation-and-enhanced-prompt).
 
 To use dictation, turn on **Dictate with a shortcut** in **Settings › Dictation** and allow the Accessibility permission. [Shortcut dictation](USAGE.md#shortcut-dictation) explains how to change the keys or press once to start.
 
