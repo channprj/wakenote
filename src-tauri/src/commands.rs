@@ -303,40 +303,103 @@ fn tray_status_has_microphone_connection_failure(status: &AppStatus) -> bool {
                 .unwrap_or(false))
 }
 
+/// A menu item that turns a feature on and off. The text repeats the check mark
+/// in words.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TrayMenuPresentation {
-    pub recording_checked: bool,
-    pub recording_text: &'static str,
-    pub transcription_checked: bool,
-    pub subtitles_checked: bool,
-    pub auto_type_checked: bool,
-    pub auto_type_text: &'static str,
-    pub pause_all_checked: bool,
-    pub active_model_text: String,
-    pub active_microphone_text: String,
-    pub threshold_text: String,
+pub struct TrayToggle {
+    pub checked: bool,
+    pub text: String,
 }
 
-pub fn tray_menu_presentation(settings: &AppSettings, status: &AppStatus) -> TrayMenuPresentation {
+impl TrayToggle {
+    fn new(name: &str, checked: bool) -> Self {
+        Self {
+            checked,
+            text: format!("{name}: {}", if checked { "On" } else { "Off" }),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrayOutputMode {
+    pub id: String,
+    pub name: String,
+    pub selected: bool,
+    pub shortcut: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrayMenuPresentation {
+    pub status_text: String,
+    pub recording: TrayToggle,
+    pub transcription: TrayToggle,
+    pub subtitles: TrayToggle,
+    pub auto_type: TrayToggle,
+    pub dictation: TrayToggle,
+    pub output_mode_text: String,
+    pub output_modes: Vec<TrayOutputMode>,
+    pub next_mode_shortcut: Option<String>,
+    pub microphone_text: String,
+    pub model_text: String,
+    pub threshold_text: String,
+    pub pause_text: &'static str,
+    pub cancel_text: &'static str,
+    pub cancel_enabled: bool,
+}
+
+pub fn tray_menu_presentation(
+    settings: &AppSettings,
+    status: &AppStatus,
+    dictation_stage: DictationStage,
+) -> TrayMenuPresentation {
+    let icon = tray_presentation_for_dictation(dictation_stage)
+        .unwrap_or_else(|| tray_runtime_presentation(settings, status).icon);
+    let dictating = matches!(
+        dictation_stage,
+        DictationStage::Recording | DictationStage::Transcribing
+    );
+    // Mode shortcuts are only registered while Dictation is on.
+    let shortcut = |shortcut: Option<&String>| {
+        shortcut
+            .filter(|shortcut| settings.dictation_enabled && !shortcut.is_empty())
+            .cloned()
+    };
     TrayMenuPresentation {
-        recording_checked: settings.recording_enabled,
-        recording_text: if settings.recording_enabled {
-            "Recording On"
-        } else {
-            "Recording Off"
-        },
-        transcription_checked: settings.transcription_enabled,
-        subtitles_checked: settings.show_floating_overlay,
-        auto_type_checked: settings.auto_transcript_input_enabled,
-        auto_type_text: if settings.auto_transcript_input_enabled {
-            "Auto Type On"
-        } else {
-            "Auto Type Off"
-        },
-        pause_all_checked: settings.pause_all,
-        active_model_text: format!("Model: {}", status.active_model),
-        active_microphone_text: format!("Microphone: {}", status.active_microphone),
+        status_text: icon.tooltip.trim_start_matches("WakeNote: ").into(),
+        recording: TrayToggle::new("Recording", settings.recording_enabled),
+        transcription: TrayToggle::new("Transcription", settings.transcription_enabled),
+        subtitles: TrayToggle::new("Subtitles", settings.show_floating_overlay),
+        auto_type: TrayToggle::new("Auto-type", settings.auto_transcript_input_enabled),
+        dictation: TrayToggle::new("Dictation", settings.dictation_enabled),
+        output_mode_text: format!(
+            "Output Mode: {}",
+            settings.output_mode_name(&settings.dictation_mode)
+        ),
+        output_modes: settings
+            .output_modes()
+            .into_iter()
+            .map(|mode| TrayOutputMode {
+                selected: mode.id == settings.dictation_mode,
+                shortcut: shortcut(settings.mode_shortcuts.get(&mode.id)),
+                id: mode.id,
+                name: mode.name,
+            })
+            .collect(),
+        next_mode_shortcut: shortcut(Some(&settings.mode_cycle_shortcut)),
+        microphone_text: format!("Microphone: {}", status.active_microphone),
+        model_text: format!("Model: {}", status.active_model),
         threshold_text: format!("Threshold: {:.0} dBFS", status.threshold_dbfs),
+        pause_text: if settings.pause_all {
+            "Resume All"
+        } else {
+            "Pause All"
+        },
+        cancel_text: if dictating {
+            "Cancel Dictation"
+        } else {
+            "Cancel Transcription"
+        },
+        cancel_enabled: dictating || status.queue.running_count > 0,
     }
 }
 
@@ -2879,7 +2942,10 @@ impl AppBackend {
         {
             return Ok(());
         }
+        self.cancel_running_transcription()
+    }
 
+    pub fn cancel_running_transcription(&mut self) -> Result<(), String> {
         match self.queue.cancel_current("cancelled by user") {
             Ok(()) => {
                 self.persist_queue();

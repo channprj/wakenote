@@ -16,6 +16,7 @@ use wakenote::commands::{
     with_live_runtime_warning, with_runtime_warning,
 };
 use wakenote::debug_log;
+use wakenote::dictation::DictationStage;
 use wakenote::live_capture::AudioFrame;
 use wakenote::meeting::{MeetingStatus, list_meetings, meeting_detail};
 use wakenote::models::{ModelStatus, ModelStore, default_model_registry};
@@ -3737,26 +3738,120 @@ fn tray_menu_presentation_reflects_current_settings_and_status() {
         ..SettingsPatch::default()
     });
 
-    let menu = tray_menu_presentation(&backend.settings(), &backend.app_status());
+    let menu = tray_menu_presentation(
+        &backend.settings(),
+        &backend.app_status(),
+        DictationStage::Idle,
+    );
 
-    assert!(menu.recording_checked);
-    assert_eq!(menu.recording_text, "Recording On");
-    assert!(!menu.transcription_checked);
-    assert!(menu.subtitles_checked);
-    assert!(menu.pause_all_checked);
-    assert_eq!(menu.active_model_text, "Model: whisper-small");
-    assert_eq!(menu.active_microphone_text, "Microphone: USB Mic");
+    assert_eq!(menu.status_text, "Paused");
+    assert_eq!(menu.pause_text, "Resume All");
+    assert_eq!(menu.model_text, "Model: whisper-small");
+    assert_eq!(menu.microphone_text, "Microphone: USB Mic");
     assert_eq!(menu.threshold_text, "Threshold: -37 dBFS");
+}
 
+#[test]
+fn tray_toggles_say_on_exactly_when_they_are_checked() {
+    let mut backend = AppBackend::default();
+    for on in [true, false] {
+        backend.update_settings(SettingsPatch {
+            recording_enabled: Some(on),
+            transcription_enabled: Some(on),
+            show_floating_overlay: Some(on),
+            auto_transcript_input_enabled: Some(on),
+            dictation_enabled: Some(on),
+            ..SettingsPatch::default()
+        });
+        let menu = tray_menu_presentation(
+            &backend.settings(),
+            &backend.app_status(),
+            DictationStage::Idle,
+        );
+        for (toggle, name) in [
+            (menu.recording, "Recording"),
+            (menu.transcription, "Transcription"),
+            (menu.subtitles, "Subtitles"),
+            (menu.auto_type, "Auto-type"),
+            (menu.dictation, "Dictation"),
+        ] {
+            assert_eq!(toggle.checked, on, "{name}");
+            let state = if on { "On" } else { "Off" };
+            assert_eq!(toggle.text, format!("{name}: {state}"));
+        }
+        assert_eq!(menu.pause_text, "Pause All");
+    }
+}
+
+#[test]
+fn tray_lists_the_output_modes_with_the_shortcuts_that_work_now() {
+    let mut backend = AppBackend::default();
     backend.update_settings(SettingsPatch {
-        recording_enabled: Some(false),
+        dictation_mode: Some("business".into()),
+        mode_shortcuts: Some([("robot".to_string(), "ctrl+alt+r".to_string())].into()),
+        dictation_enabled: Some(true),
         ..SettingsPatch::default()
     });
+    let menu = |backend: &AppBackend| {
+        tray_menu_presentation(
+            &backend.settings(),
+            &backend.app_status(),
+            DictationStage::Idle,
+        )
+    };
+    let on = menu(&backend);
+    assert_eq!(on.output_mode_text, "Output Mode: Business");
+    assert_eq!(on.output_modes.len(), 10);
+    for mode in &on.output_modes {
+        assert_eq!(mode.selected, mode.id == "business");
+        let shortcut = (mode.id == "robot").then_some("ctrl+alt+r");
+        assert_eq!(mode.shortcut.as_deref(), shortcut);
+    }
+    assert_eq!(on.next_mode_shortcut.as_deref(), Some("ctrl+alt+m"));
 
-    let menu = tray_menu_presentation(&backend.settings(), &backend.app_status());
+    backend.update_settings(SettingsPatch {
+        dictation_enabled: Some(false),
+        ..SettingsPatch::default()
+    });
+    let off = menu(&backend);
+    assert_eq!(off.next_mode_shortcut, None);
+    assert!(off.output_modes.iter().all(|mode| mode.shortcut.is_none()));
+}
 
-    assert!(!menu.recording_checked);
-    assert_eq!(menu.recording_text, "Recording Off");
+#[test]
+fn tray_cancel_names_what_it_stops_and_is_disabled_without_work() {
+    let backend = AppBackend::default();
+    let settings = backend.settings();
+    let mut status = backend.app_status();
+    for (stage, running, status_text, text, enabled) in [
+        (DictationStage::Idle, 0, None, "Cancel Transcription", false),
+        (DictationStage::Idle, 1, None, "Cancel Transcription", true),
+        (
+            DictationStage::Recording,
+            1,
+            Some("Dictation recording"),
+            "Cancel Dictation",
+            true,
+        ),
+        (
+            DictationStage::Error,
+            0,
+            Some("Dictation failed"),
+            "Cancel Transcription",
+            false,
+        ),
+    ] {
+        status.queue.running_count = running;
+        let menu = tray_menu_presentation(&settings, &status, stage);
+        assert_eq!(
+            (menu.cancel_text, menu.cancel_enabled),
+            (text, enabled),
+            "{stage:?} running={running}"
+        );
+        if let Some(expected) = status_text {
+            assert_eq!(menu.status_text, expected);
+        }
+    }
 }
 
 #[test]

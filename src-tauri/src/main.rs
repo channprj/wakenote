@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc;
 use std::sync::{
-    Arc, Condvar, Mutex,
+    Arc, Condvar, Mutex, PoisonError,
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
 use std::thread;
@@ -1417,16 +1417,20 @@ fn recognized_source_infos(settings: &AppSettings) -> Vec<RecognizedSourceInfo> 
         .collect()
 }
 
-#[derive(Clone)]
 struct TrayMenuItems {
+    /// What the menu shows now, so an unchanged mode list is left alone.
+    shown: Mutex<Option<TrayMenuPresentation>>,
+    status: MenuItem<Wry>,
     recording: CheckMenuItem<Wry>,
     transcription: CheckMenuItem<Wry>,
     subtitles: CheckMenuItem<Wry>,
     auto_type: CheckMenuItem<Wry>,
-    active_model: MenuItem<Wry>,
-    active_mic: MenuItem<Wry>,
+    dictation: CheckMenuItem<Wry>,
+    output_mode: Submenu<Wry>,
+    microphone: MenuItem<Wry>,
+    model: MenuItem<Wry>,
     threshold: MenuItem<Wry>,
-    pause_all: CheckMenuItem<Wry>,
+    pause: MenuItem<Wry>,
     cancel: MenuItem<Wry>,
 }
 
@@ -9869,146 +9873,125 @@ fn main() {
         });
 }
 
+const TRAY_OUTPUT_MODE_PREFIX: &str = "output-mode:";
+
+/// Fills in the texts and check marks with `apply_tray_menu`.
+fn build_tray_menu(app: &tauri::AppHandle) -> tauri::Result<(Menu<Wry>, TrayMenuItems)> {
+    let info = || MenuItem::new(app, "", false, None::<&str>);
+    let toggle = |id: &str| CheckMenuItem::with_id(app, id, "", true, false, None::<&str>);
+    let action = |id: &str, text: &str, accelerator: Option<&str>| {
+        MenuItem::with_id(app, id, text, true, accelerator)
+    };
+    let items = TrayMenuItems {
+        shown: Mutex::default(),
+        status: info()?,
+        recording: toggle("toggle-recording")?,
+        transcription: toggle("toggle-transcription")?,
+        subtitles: toggle("toggle-subtitles")?,
+        auto_type: toggle("toggle-auto-type")?,
+        dictation: toggle("toggle-dictation")?,
+        output_mode: Submenu::new(app, "", true)?,
+        microphone: info()?,
+        model: info()?,
+        threshold: info()?,
+        pause: action("pause-all", "", None)?,
+        cancel: action("cancel-current-operation", "", None)?,
+    };
+    let separator = || PredefinedMenuItem::separator(app);
+    let menu = Menu::with_items(
+        app,
+        &[
+            &items.status,
+            &action("open-window", "Open WakeNote", None)?,
+            &separator()?,
+            &items.recording,
+            &items.transcription,
+            &items.subtitles,
+            &items.auto_type,
+            &items.dictation,
+            &separator()?,
+            &items.output_mode,
+            &separator()?,
+            &items.microphone,
+            &items.model,
+            &items.threshold,
+            &separator()?,
+            &items.pause,
+            &items.cancel,
+            &separator()?,
+            &action("reveal-save-folder", "Reveal Save Folder", None)?,
+            &action("quit", "Quit WakeNote", Some("CmdOrCtrl+Q"))?,
+        ],
+    )?;
+    Ok((menu, items))
+}
+
+fn apply_tray_menu(
+    app: &tauri::AppHandle,
+    items: &TrayMenuItems,
+    menu: TrayMenuPresentation,
+) -> tauri::Result<()> {
+    items.status.set_text(&menu.status_text)?;
+    for (item, toggle) in [
+        (&items.recording, &menu.recording),
+        (&items.transcription, &menu.transcription),
+        (&items.subtitles, &menu.subtitles),
+        (&items.auto_type, &menu.auto_type),
+        (&items.dictation, &menu.dictation),
+    ] {
+        item.set_checked(toggle.checked)?;
+        item.set_text(&toggle.text)?;
+    }
+    items.output_mode.set_text(&menu.output_mode_text)?;
+    items.microphone.set_text(&menu.microphone_text)?;
+    items.model.set_text(&menu.model_text)?;
+    items.threshold.set_text(&menu.threshold_text)?;
+    items.pause.set_text(menu.pause_text)?;
+    items.cancel.set_text(menu.cancel_text)?;
+    items.cancel.set_enabled(menu.cancel_enabled)?;
+
+    let mut shown = items.shown.lock().unwrap_or_else(PoisonError::into_inner);
+    if shown.as_ref().is_some_and(|shown| {
+        shown.output_modes == menu.output_modes
+            && shown.next_mode_shortcut == menu.next_mode_shortcut
+    }) {
+        return Ok(());
+    }
+    while items.output_mode.remove_at(0)?.is_some() {}
+    for mode in &menu.output_modes {
+        items.output_mode.append(&CheckMenuItem::with_id(
+            app,
+            format!("{TRAY_OUTPUT_MODE_PREFIX}{}", mode.id),
+            &mode.name,
+            true,
+            mode.selected,
+            mode.shortcut.as_deref(),
+        )?)?;
+    }
+    items
+        .output_mode
+        .append(&PredefinedMenuItem::separator(app)?)?;
+    items.output_mode.append(&MenuItem::with_id(
+        app,
+        "next-output-mode",
+        "Next Mode",
+        true,
+        menu.next_mode_shortcut.as_deref(),
+    )?)?;
+    *shown = Some(menu);
+    Ok(())
+}
+
 fn setup_tray(
     app: &mut tauri::App,
     initial_settings: Option<&AppSettings>,
     initial_status: Option<&AppStatus>,
 ) -> tauri::Result<TrayMenuItems> {
-    let initial_menu = initial_settings
-        .zip(initial_status)
-        .map(|(settings, status)| tray_menu_presentation(settings, status));
-    let recording = CheckMenuItem::with_id(
-        app,
-        "toggle-recording",
-        initial_menu
-            .as_ref()
-            .map(|menu| menu.recording_text)
-            .unwrap_or("Recording On"),
-        true,
-        initial_menu
-            .as_ref()
-            .map(|menu| menu.recording_checked)
-            .unwrap_or(true),
-        None::<&str>,
-    )?;
-    let transcription = CheckMenuItem::with_id(
-        app,
-        "toggle-transcription",
-        "Transcription On",
-        true,
-        initial_menu
-            .as_ref()
-            .map(|menu| menu.transcription_checked)
-            .unwrap_or(true),
-        None::<&str>,
-    )?;
-    let subtitles = CheckMenuItem::with_id(
-        app,
-        "toggle-subtitles",
-        "Subtitles On",
-        true,
-        initial_menu
-            .as_ref()
-            .map(|menu| menu.subtitles_checked)
-            .unwrap_or(false),
-        None::<&str>,
-    )?;
-    let auto_type = CheckMenuItem::with_id(
-        app,
-        "toggle-auto-type",
-        initial_menu
-            .as_ref()
-            .map(|menu| menu.auto_type_text)
-            .unwrap_or("Auto Type Off"),
-        true,
-        initial_menu
-            .as_ref()
-            .map(|menu| menu.auto_type_checked)
-            .unwrap_or(false),
-        None::<&str>,
-    )?;
-    let active_model = MenuItem::with_id(
-        app,
-        "active-model",
-        initial_menu
-            .as_ref()
-            .map(|menu| menu.active_model_text.as_str())
-            .unwrap_or("Model: whisper-medium"),
-        false,
-        None::<&str>,
-    )?;
-    let active_mic = MenuItem::with_id(
-        app,
-        "active-microphone",
-        initial_menu
-            .as_ref()
-            .map(|menu| menu.active_microphone_text.as_str())
-            .unwrap_or("Microphone: System Default"),
-        false,
-        None::<&str>,
-    )?;
-    let threshold = MenuItem::with_id(
-        app,
-        "threshold",
-        initial_menu
-            .as_ref()
-            .map(|menu| menu.threshold_text.as_str())
-            .unwrap_or("Threshold: -45 dBFS"),
-        false,
-        None::<&str>,
-    )?;
-    let reveal = MenuItem::with_id(
-        app,
-        "reveal-save-folder",
-        "Reveal Save Folder",
-        true,
-        None::<&str>,
-    )?;
-    let open = MenuItem::with_id(app, "open-settings", "Open Settings", true, None::<&str>)?;
-    let pause_all = CheckMenuItem::with_id(
-        app,
-        "pause-all",
-        "Pause All",
-        true,
-        initial_menu
-            .as_ref()
-            .map(|menu| menu.pause_all_checked)
-            .unwrap_or(false),
-        None::<&str>,
-    )?;
-    let cancel = MenuItem::with_id(
-        app,
-        "cancel-current-operation",
-        "Cancel Current Operation",
-        true,
-        None::<&str>,
-    )?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, Some("CmdOrCtrl+Q"))?;
-    let separator_one = PredefinedMenuItem::separator(app)?;
-    let separator_two = PredefinedMenuItem::separator(app)?;
-    let separator_three = PredefinedMenuItem::separator(app)?;
-    let separator_four = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(
-        app,
-        &[
-            &open,
-            &separator_one,
-            &recording,
-            &transcription,
-            &subtitles,
-            &auto_type,
-            &active_model,
-            &active_mic,
-            &threshold,
-            &separator_two,
-            &reveal,
-            &pause_all,
-            &separator_three,
-            &cancel,
-            &separator_four,
-            &quit,
-        ],
-    )?;
+    let (menu, items) = build_tray_menu(app.handle())?;
+    if let Some((settings, status)) = initial_settings.zip(initial_status) {
+        let menu = tray_menu_presentation(settings, status, DictationStage::Idle);
+        apply_tray_menu(app.handle(), &items, menu)?;
+    }
 
     let presentation = initial_settings
         .zip(initial_status)
@@ -10043,17 +10026,7 @@ fn setup_tray(
         wakenote::menu_bar_icon::remember_menu_bar_icon_position(&tray, presentation.visible);
     }
 
-    Ok(TrayMenuItems {
-        recording,
-        transcription,
-        subtitles,
-        auto_type,
-        active_model,
-        active_mic,
-        threshold,
-        pause_all,
-        cancel,
-    })
+    Ok(items)
 }
 
 fn tray_presentation_update_payload(
@@ -10075,7 +10048,7 @@ fn tray_presentation_snapshot(
 ) -> TrayPresentationSnapshot {
     TrayPresentationSnapshot {
         runtime: tray_runtime_presentation(settings, status),
-        menu: tray_menu_presentation(settings, status),
+        menu: tray_menu_presentation(settings, status, dictation_stage),
         show_menu_on_left_click: tray_show_menu_on_left_click(settings),
         dictation_stage,
         level_replaces_icon: tray_level_replaces_icon(settings, status),
@@ -10186,27 +10159,10 @@ fn apply_tray_presentation(
     let _ = tray.set_show_menu_on_left_click(tray_show_menu_on_left_click(settings));
 
     if let Some(items) = app.try_state::<TrayMenuItems>() {
-        let menu = tray_menu_presentation(settings, status);
-        let _ = items.recording.set_checked(menu.recording_checked);
-        let _ = items.recording.set_text(menu.recording_text);
-        let _ = items.transcription.set_checked(menu.transcription_checked);
-        let _ = items.subtitles.set_checked(menu.subtitles_checked);
-        let _ = items.auto_type.set_checked(menu.auto_type_checked);
-        let _ = items.auto_type.set_text(menu.auto_type_text);
-        let _ = items.pause_all.set_checked(menu.pause_all_checked);
-        let _ = items.active_model.set_text(menu.active_model_text);
-        let _ = items.active_mic.set_text(menu.active_microphone_text);
-        let _ = items.threshold.set_text(menu.threshold_text);
-        let _ = items.cancel.set_text(
-            if matches!(
-                dictation_stage,
-                DictationStage::Recording | DictationStage::Transcribing
-            ) {
-                "Cancel Dictation"
-            } else {
-                "Cancel Current Operation"
-            },
-        );
+        let menu = tray_menu_presentation(settings, status, dictation_stage);
+        if let Err(error) = apply_tray_menu(app, &items, menu) {
+            log_error!("[tray] could not update the menu: {error}");
+        }
     }
 }
 
@@ -10312,6 +10268,8 @@ fn handle_tray_menu(app: &tauri::AppHandle, id: &str) {
             auto_transcript_input_enabled: Some(!settings.auto_transcript_input_enabled),
             ..SettingsPatch::default()
         }),
+        "toggle-dictation" => toggle_dictation_from_tray(app),
+        "next-output-mode" => select_output_mode(app, AppSettings::next_output_mode),
         "pause-all" => patch_from_tray(app, |settings| SettingsPatch {
             pause_all: Some(!settings.pause_all),
             ..SettingsPatch::default()
@@ -10332,7 +10290,7 @@ fn handle_tray_menu(app: &tauri::AppHandle, id: &str) {
             }
             let state = app.state::<BackendState>();
             let presentation = if let Ok(mut backend) = state.lock() {
-                let _ = backend.cancel_current_operation();
+                let _ = backend.cancel_running_transcription();
                 Some((backend.settings(), backend.app_status()))
             } else {
                 None
@@ -10341,7 +10299,7 @@ fn handle_tray_menu(app: &tauri::AppHandle, id: &str) {
                 update_tray_presentation(app, &settings, &status);
             }
         }
-        "open-settings" => {
+        "open-window" => {
             let show_dock_icon = app
                 .try_state::<BackendState>()
                 .and_then(|state| {
@@ -10359,7 +10317,58 @@ fn handle_tray_menu(app: &tauri::AppHandle, id: &str) {
             mark_intentional_quit(app, "tray menu");
             app.exit(0);
         }
-        _ => {}
+        id => {
+            if let Some(mode) = id.strip_prefix(TRAY_OUTPUT_MODE_PREFIX) {
+                select_output_mode(app, |_| mode.into());
+            }
+        }
+    }
+    redraw_tray_menu(app);
+}
+
+/// macOS flips the check mark of a clicked item by itself, which is wrong when
+/// the change failed or the chosen mode was already selected.
+fn redraw_tray_menu(app: &tauri::AppHandle) {
+    if let Some(items) = app.try_state::<TrayMenuItems>() {
+        *items.shown.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+    if let Some(cache) = app.try_state::<TrayPresentationCache>() {
+        *cache.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+    refresh_tray_from_backend(app);
+}
+
+/// Another app may own one of Dictation's shortcuts, so turning it on can fail.
+fn toggle_dictation_from_tray(app: &tauri::AppHandle) {
+    let Ok(current) = app
+        .state::<BackendState>()
+        .lock()
+        .map(|backend| backend.settings())
+    else {
+        return;
+    };
+    let patch = SettingsPatch {
+        dictation_enabled: Some(!current.dictation_enabled),
+        ..SettingsPatch::default()
+    };
+    let registered = candidate_dictation_settings(&current, &patch).and_then(|next| {
+        cancel_dictation_runtime(app)?;
+        reconcile_dictation_shortcut_registration(app, &current, &next)?;
+        Ok(next)
+    });
+    match registered {
+        Ok(next) => {
+            patch_from_tray(app, |_| patch);
+            preload_dictation_model(app, &next);
+        }
+        Err(error) => {
+            log_error!("[dictation] could not turn on from the menu bar: {error}");
+            show_idle_bubble(
+                app,
+                overlay::DictationOverlayState::Error,
+                "Dictation shortcut unavailable".into(),
+            );
+        }
     }
 }
 
@@ -12435,7 +12444,7 @@ mod tests {
                 AppMenuAction::HideSettingsWindow,
             ),
             ("quit", AppMenuAction::IntentionalQuit),
-            ("open-settings", AppMenuAction::Noop),
+            ("open-window", AppMenuAction::Noop),
         ] {
             assert_eq!(app_menu_action(menu_id), expected, "{menu_id}");
         }
