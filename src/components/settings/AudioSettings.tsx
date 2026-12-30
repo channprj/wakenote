@@ -36,7 +36,7 @@ import type { SettingsActions } from "./types";
 const TIMING = [
   {
     key: "attack_ms",
-    label: "Attack",
+    label: "Start after speech of",
     min: 50,
     max: 2_000,
     description:
@@ -44,14 +44,14 @@ const TIMING = [
   },
   {
     key: "release_ms",
-    label: "Release",
+    label: "End after silence of",
     min: 250,
     max: 5_000,
     description: "How long it must stay quiet before a recording can end.",
   },
   {
     key: "pre_roll_ms",
-    label: "Pre-roll",
+    label: "Keep before the start",
     min: 0,
     max: 1_500,
     description:
@@ -59,21 +59,21 @@ const TIMING = [
   },
   {
     key: "lead_in_padding_ms",
-    label: "Lead-in",
+    label: "Silence added at the start",
     min: 0,
     max: 2_000,
     description: "Silence added to the beginning of each saved file.",
   },
   {
     key: "post_roll_ms",
-    label: "Post-roll",
+    label: "Keep after the end",
     min: 0,
     max: 2_000,
-    description: "Sound kept after the release time, before the file closes.",
+    description: "Sound kept after the silence that ends a recording.",
   },
   {
     key: "min_chunk_ms",
-    label: "Min chunk",
+    label: "Shortest recording",
     min: 100,
     max: 5_000,
     description: "A recording shorter than this does not end on silence.",
@@ -171,7 +171,7 @@ function TimingRows({
         />
       ))}
       <SettingSlider
-        label="Max chunk"
+        label="Longest recording"
         description={`A longer recording continues in another file. Now ${formatChunkDuration(settings.max_chunk_ms)}.`}
         value={settings.max_chunk_ms / 1_000}
         min={10}

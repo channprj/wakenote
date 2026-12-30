@@ -187,7 +187,7 @@ The status at the bottom of the sidebar shows the recording state on every scree
 
 ### Capture lifecycle
 
-The speech gate starts a chunk only after the input remains above Threshold for the Attack duration. It closes only after the input remains below Threshold for Release, while Pre-roll, Lead-in, and Post-roll protect the edges. **Max chunk** splits continuous audio into bounded recordings. These timing values are under **Settings › Audio › Recording timing**.
+The speech gate starts a chunk only after the input remains above Threshold for the **Start after speech of** duration. It closes only after the input remains below Threshold for **End after silence of**, while **Keep before the start**, **Silence added at the start**, and **Keep after the end** protect the edges. **Longest recording** splits continuous audio into bounded recordings. These timing values are under **Settings › Audio › Recording timing**.
 
 With two configured microphones, **Microphone processing** offers three modes. **Keep separate** writes independent Primary and Secondary artifacts. **Blend both** is the default: it buffers up to 220 ms, estimates fractional delay and clock drift, corrects gain and polarity, and blends only while alignment confidence is sufficient. **Use the clearest** instead writes one sufficiently loud, clean source at a time, using switching hysteresis and a 50 ms equal-power crossfade so two room responses are never summed. Every mode retains physical-device identity in metadata and transcript filters. Either slot may follow System Default, and both slots may name the same physical microphone. That device is opened and leveled once, and both slots use that capture.
 
@@ -333,13 +333,13 @@ Settings patches are clamped or normalized by the Rust backend.
 | Threshold | `-40 dBFS` | `-90 … -10` |
 | Voice-aware auto level | `on` | Local RNN speech detection, adaptive digital gain, and digital peak limiting |
 | Primary / Secondary input volume | Current macOS value | `0 … 100%`; system-authoritative and not reset with recording defaults |
-| Attack | `200 ms` | `50 … 2,000 ms` |
-| Release | `1,000 ms` | `250 … 5,000 ms` |
-| Pre-roll | `400 ms` | `0 … 1,500 ms` |
-| Lead-in | `200 ms` | `0 … 2,000 ms` |
-| Post-roll | `400 ms` | `0 … 2,000 ms` |
-| Min chunk | `800 ms` | `100 … 5,000 ms` |
-| Max chunk | `180 sec` | `10 … 900 sec` |
+| Start after speech of | `200 ms` | `50 … 2,000 ms` |
+| End after silence of | `1,000 ms` | `250 … 5,000 ms` |
+| Keep before the start | `400 ms` | `0 … 1,500 ms` |
+| Silence added at the start | `200 ms` | `0 … 2,000 ms` |
+| Keep after the end | `400 ms` | `0 … 2,000 ms` |
+| Shortest recording | `800 ms` | `100 … 5,000 ms` |
+| Longest recording | `180 sec` | `10 … 900 sec` |
 | Audio format | `m4a` | `m4a`, `mp3`, `wav` |
 | Compressed bitrate | `96 kbps` | `64`, `96`, `128 kbps`; ignored for WAV |
 | Save folder | `~/Documents/WakeNote` | user-selected directory |
@@ -782,7 +782,7 @@ Use the actual path if WakeNote is installed somewhere other than `/Applications
 - Choose **Calibrate** in **Settings › Audio** and compare your speech level with **Room noise**.
 - A more negative Threshold is more sensitive and may capture background noise.
 - In **Settings › General**, confirm **Recording** is on and **Pause all** is off.
-- Check **Attack** and **Min chunk** under **Recording timing** if short utterances are missing.
+- Check **Start after speech of** and **Shortest recording** under **Recording timing** if short utterances are missing.
 
 ### A queue job stays pending
 

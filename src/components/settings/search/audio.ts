@@ -40,32 +40,32 @@ export const audioEntries: readonly SettingEntry[] = [
     keywords: "calibrate sensitivity threshold room noise 자동 보정 감도 소음",
   },
   {
-    label: "Attack",
-    keywords: "timing start 시작 시간",
+    label: "Start after speech of",
+    keywords: "attack timing sound start 시작 시간",
   },
   {
-    label: "Release",
-    keywords: "timing silence stop 무음 종료",
+    label: "End after silence of",
+    keywords: "release timing silence stop 무음 종료",
   },
   {
-    label: "Pre-roll",
-    keywords: "timing before start cut 앞부분 잘림",
+    label: "Keep before the start",
+    keywords: "pre-roll preroll timing before start cut 앞부분 잘림",
   },
   {
-    label: "Lead-in",
-    keywords: "timing padding silence 앞 여백",
+    label: "Silence added at the start",
+    keywords: "lead-in timing padding silence 앞 여백",
   },
   {
-    label: "Post-roll",
-    keywords: "timing after end 뒷부분",
+    label: "Keep after the end",
+    keywords: "post-roll timing after end 뒷부분",
   },
   {
-    label: "Min chunk",
-    keywords: "timing minimum length 최소 길이",
+    label: "Shortest recording",
+    keywords: "min chunk timing minimum length 최소 길이",
   },
   {
-    label: "Max chunk",
-    keywords: "timing maximum length split 최대 길이 분할",
+    label: "Longest recording",
+    keywords: "max chunk timing maximum length split 최대 길이 분할",
   },
   {
     label: "Reset to defaults",

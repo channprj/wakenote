@@ -219,7 +219,7 @@ export function CapturePage({
             thresholdDbfs={settings.threshold_dbfs}
             status={status}
             onPatch={onPatch}
-            onManage={() => onOpenSettings("audio")}
+            onManage={() => onOpenSettings("audio", "Threshold")}
           />
         </div>
       </section>

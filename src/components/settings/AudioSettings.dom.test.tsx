@@ -512,6 +512,27 @@ describe("Audio settings", () => {
     );
   });
 
+  it("names each timing value by what it does", () => {
+    render(
+      <SettingsPage
+        section="audio"
+        snapshot={mockSnapshot()}
+        actions={makeActions()}
+      />,
+    );
+    for (const name of [
+      "Start after speech of",
+      "End after silence of",
+      "Keep before the start",
+      "Silence added at the start",
+      "Keep after the end",
+      "Shortest recording",
+      "Longest recording",
+    ]) {
+      screen.getByRole("slider", { name, hidden: true });
+    }
+  });
+
   it("saves the longest recording in milliseconds", () => {
     const actions = makeActions();
     render(
@@ -522,7 +543,7 @@ describe("Audio settings", () => {
       />,
     );
     const slider = screen.getByRole("slider", {
-      name: "Max chunk",
+      name: "Longest recording",
       hidden: true,
     });
     expect(slider.getAttribute("aria-valuenow")).toBe("180");
