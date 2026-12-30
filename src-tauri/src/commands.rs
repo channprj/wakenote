@@ -739,8 +739,6 @@ pub struct StartedTranscriptionJob {
     pub suppress_low_confidence_transcripts: bool,
     pub dictionary: DictionaryContext,
     pub transcription_options: TranscriptionOptions,
-    pub fallback_supports_diarization: bool,
-    pub diarization_required: bool,
     pub credentials: Result<TranscriptionCredentials, String>,
 }
 
@@ -3052,8 +3050,6 @@ impl AppBackend {
             runtime.clone(),
             runtime,
             started.transcription_options.fallback_model_id.clone(),
-            started.fallback_supports_diarization,
-            started.diarization_required,
         );
         let worker = TranscriptionWorker::with_options_and_dictionary(
             fallback,
@@ -3294,15 +3290,6 @@ impl AppBackend {
                 &job.model_id,
                 &options_for_job(&job, &requested_transcription_options),
             );
-            let fallback_supports_diarization = transcription_options
-                .fallback_model_id
-                .as_deref()
-                .and_then(|fallback_id| models.iter().find(|model| model.id == fallback_id))
-                .is_some_and(|model| model.capabilities.diarization);
-            let diarization_required = models
-                .iter()
-                .find(|model| model.id == job.model_id)
-                .is_some_and(|model| model.capabilities.diarization);
             started_jobs.push(StartedTranscriptionJob {
                 live_metadata: self
                     .pending_live_metadata
@@ -3315,8 +3302,6 @@ impl AppBackend {
                 suppress_low_confidence_transcripts,
                 dictionary: dictionary.clone(),
                 transcription_options,
-                fallback_supports_diarization,
-                diarization_required,
                 credentials: credentials.clone(),
             });
         }

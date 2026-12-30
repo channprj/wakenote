@@ -3,7 +3,7 @@ use std::fmt;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Once, OnceLock};
 
 use chrono::{DateTime, Utc};
@@ -18,8 +18,8 @@ use whisper_rs::{
 use crate::audio_codec::convert_to_pcm_wav;
 use crate::cloud_realtime::{RealtimeStoredResult, realtime_result_store};
 use crate::cloud_transcription::{
-    CUSTOM_ENDPOINT_PROVIDER, CloudTranscriptionClient, CloudTranscriptionError, FailureCategory,
-    TranscriptionCredentials, TranscriptionFailure,
+    CUSTOM_ENDPOINT_PROVIDER, CloudTranscriptionClient, CloudTranscriptionError,
+    CloudTranscriptionResult, FailureCategory, TranscriptionCredentials, TranscriptionFailure,
 };
 use crate::dictionary::DictionaryContext;
 use crate::models::{
@@ -38,7 +38,7 @@ use crate::transcription_cost::estimated_provider_cost_usd;
 
 const WHISPER_SAMPLE_RATE: usize = 16_000;
 const MIN_TRANSCRIBABLE_SAMPLES: usize = WHISPER_SAMPLE_RATE / 2;
-const MIN_TRANSCRIBABLE_RMS: f32 = 0.003;
+pub(crate) const MIN_TRANSCRIBABLE_RMS: f32 = 0.003;
 const MAX_NO_SPEECH_PROBABILITY: f32 = 0.75;
 const MIN_AVERAGE_TOKEN_PROBABILITY: f32 = 0.20;
 const MIN_DEGENERATE_TOKEN_COUNT: usize = 12;
@@ -222,44 +222,26 @@ pub struct FallbackTranscriber<P, L> {
     primary: P,
     secondary: L,
     fallback_model_id: Option<String>,
-    fallback_supports_diarization: bool,
-    diarization_required: bool,
     is_cancelled: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     notice: Option<FallbackNotice>,
 }
 
 impl<P, L> FallbackTranscriber<P, L> {
-    pub fn new(
-        primary: P,
-        secondary: L,
-        fallback_model_id: impl Into<String>,
-        fallback_supports_diarization: bool,
-        diarization_required: bool,
-    ) -> Self {
+    pub fn new(primary: P, secondary: L, fallback_model_id: impl Into<String>) -> Self {
         Self {
             primary,
             secondary,
             fallback_model_id: Some(fallback_model_id.into()),
-            fallback_supports_diarization,
-            diarization_required,
             is_cancelled: None,
             notice: None,
         }
     }
 
-    pub fn configured(
-        primary: P,
-        secondary: L,
-        fallback_model_id: Option<String>,
-        fallback_supports_diarization: bool,
-        diarization_required: bool,
-    ) -> Self {
+    pub fn configured(primary: P, secondary: L, fallback_model_id: Option<String>) -> Self {
         Self {
             primary,
             secondary,
             fallback_model_id,
-            fallback_supports_diarization,
-            diarization_required,
             is_cancelled: None,
             notice: None,
         }
@@ -296,8 +278,7 @@ impl<P: Transcriber, L: Transcriber> Transcriber for FallbackTranscriber<P, L> {
                 let Some(fallback_model_id) = self.fallback_model_id.as_deref() else {
                     return Err(primary);
                 };
-                let cancelled = self.is_cancelled.as_ref().is_some_and(|check| check());
-                if (self.diarization_required && !self.fallback_supports_diarization) || cancelled {
+                if self.is_cancelled.as_ref().is_some_and(|check| check()) {
                     return Err(primary);
                 }
                 let requested_model_id = request.model_id.to_string();
@@ -1060,6 +1041,7 @@ pub struct RuntimeTranscriber {
     soniox_async: SonioxAsyncClient,
     streaming_enabled: bool,
     partial_callback: Option<TranscriptionPartialCallback>,
+    speaker_labels: bool,
     recorded_realtime: Option<RecordedRealtimeOptions>,
     realtime_result_key: Option<PathBuf>,
 }
@@ -1093,6 +1075,7 @@ impl RuntimeTranscriber {
             soniox_async: SonioxAsyncClient::default(),
             streaming_enabled: false,
             partial_callback: None,
+            speaker_labels: false,
             recorded_realtime: None,
             realtime_result_key: None,
         }
@@ -1110,6 +1093,7 @@ impl RuntimeTranscriber {
             soniox_async: SonioxAsyncClient::default(),
             streaming_enabled: false,
             partial_callback: None,
+            speaker_labels: false,
             recorded_realtime: None,
             realtime_result_key: None,
         }
@@ -1135,6 +1119,7 @@ impl RuntimeTranscriber {
             soniox_async,
             streaming_enabled: false,
             partial_callback: None,
+            speaker_labels: false,
             recorded_realtime: None,
             realtime_result_key: None,
         })
@@ -1152,6 +1137,32 @@ impl RuntimeTranscriber {
 
     fn model_runtime(&self, model_id: &str) -> String {
         model_runtime_for_id(&self.model_directory, model_id)
+    }
+
+    /// Asks for speakers where the model tells them apart only on request.
+    pub fn with_speaker_labels(mut self, enabled: bool) -> Self {
+        self.speaker_labels = enabled;
+        self
+    }
+
+    /// Sends a whole recording to Soniox in one request, so that every speaker
+    /// keeps the same id from start to end.
+    pub fn transcribe_speakers_with_soniox(
+        &self,
+        request: TranscriptionRequest<'_>,
+        duration_ms: u64,
+        cancel: &Arc<AtomicBool>,
+    ) -> Result<TranscriptionExecution, TranscriptionError> {
+        self.soniox_async
+            .transcribe_speakers(
+                request.audio_path,
+                duration_ms,
+                request.language_hints,
+                request.dictionary,
+                cancel,
+            )
+            .map(|result| cloud_execution(result, request.model_id, "Soniox"))
+            .map_err(|error| TranscriptionError::Failure(error.into_failure()))
     }
 
     pub fn with_recorded_realtime(mut self, options: Option<RecordedRealtimeOptions>) -> Self {
@@ -1182,6 +1193,44 @@ impl RuntimeTranscriber {
             RealtimeStoredResult::Failed(failure) => Err(TranscriptionError::Failure(failure)),
         }
     }
+}
+
+fn cloud_execution(
+    result: CloudTranscriptionResult,
+    model_id: &str,
+    provider: &str,
+) -> TranscriptionExecution {
+    TranscriptionExecution {
+        text: result.text,
+        speaker_turns: result
+            .speaker_turns
+            .into_iter()
+            .map(|turn| SpeakerTurn {
+                speaker_id: turn.speaker_id,
+                part_index: 0,
+                start_ms: turn.start_ms,
+                end_ms: turn.end_ms,
+                text: turn.text,
+            })
+            .collect(),
+        requested_model_id: model_id.to_string(),
+        effective_model_id: model_id.to_string(),
+        fallback_from_model_id: None,
+        usage: Some(TranscriptionUsage {
+            provider: Some(provider.to_string()),
+            audio_duration_ms: 0,
+            provider_cost_usd: None,
+        }),
+        issue: None,
+    }
+}
+
+pub fn model_labels_speakers(model_directory: impl AsRef<Path>, model_id: &str) -> bool {
+    ModelStore::new(expand_user_path(model_directory.as_ref().to_string_lossy()))
+        .load_model_registry()
+        .unwrap_or_else(|_| default_model_registry())
+        .get(model_id)
+        .is_some_and(|model| model.capabilities.diarization)
 }
 
 pub fn model_runtime_for_id(model_directory: impl AsRef<Path>, model_id: &str) -> String {
@@ -1319,29 +1368,7 @@ impl Transcriber for RuntimeTranscriber {
                         }
                     },
                 )
-                .map(|result| TranscriptionExecution {
-                    text: result.text,
-                    speaker_turns: result
-                        .speaker_turns
-                        .into_iter()
-                        .map(|turn| SpeakerTurn {
-                            speaker_id: turn.speaker_id,
-                            part_index: 0,
-                            start_ms: turn.start_ms,
-                            end_ms: turn.end_ms,
-                            text: turn.text,
-                        })
-                        .collect(),
-                    requested_model_id: model_id.clone(),
-                    effective_model_id: model_id,
-                    fallback_from_model_id: None,
-                    usage: Some(TranscriptionUsage {
-                        provider: Some("OpenAI".to_string()),
-                        audio_duration_ms: 0,
-                        provider_cost_usd: None,
-                    }),
-                    issue: None,
-                })
+                .map(|result| cloud_execution(result, &model_id, "OpenAI"))
                 .map_err(|error| TranscriptionError::Failure(error.into_failure()));
         }
         if matches!(runtime.as_str(), "openrouter-stt" | "custom-endpoint-stt") {
@@ -1374,6 +1401,10 @@ impl Transcriber for RuntimeTranscriber {
                     issue: None,
                 })
                 .map_err(|error| TranscriptionError::Failure(error.into_failure()));
+        }
+        if runtime == "soniox-async-stt" && self.speaker_labels {
+            // The limit is on the length, and this is a short part.
+            return self.transcribe_speakers_with_soniox(request, 0, &Arc::default());
         }
         if runtime == "soniox-async-stt" {
             let model_id = request.model_id.to_string();
@@ -2516,13 +2547,7 @@ mod tests {
     fn fallback_transcriber_repeats_the_request_with_the_other_model_once() {
         let primary = ScriptedTranscriber::new(Err(billing_failure()));
         let local = ScriptedTranscriber::new(Ok("WakeNote transcript".into()));
-        let fallback = FallbackTranscriber::new(
-            primary.clone(),
-            local.clone(),
-            "whisper-medium",
-            false,
-            false,
-        );
+        let fallback = FallbackTranscriber::new(primary.clone(), local.clone(), "whisper-medium");
         let directory = tempfile::tempdir().expect("tempdir");
         let audio = directory.path().join("capture.wav");
         std::fs::write(&audio, b"audio").expect("audio");
@@ -2566,9 +2591,8 @@ mod tests {
     fn fallback_transcriber_does_not_start_the_fallback_for_a_cancelled_job() {
         let primary = ScriptedTranscriber::new(Err(billing_failure()));
         let secondary = ScriptedTranscriber::new(Ok("must not run".into()));
-        let fallback =
-            FallbackTranscriber::new(primary, secondary.clone(), "soniox-async-v5", false, false)
-                .with_cancellation(Arc::new(|| true));
+        let fallback = FallbackTranscriber::new(primary, secondary.clone(), "soniox-async-v5")
+            .with_cancellation(Arc::new(|| true));
         let directory = tempfile::tempdir().expect("tempdir");
         let audio = directory.path().join("capture.wav");
 
@@ -2599,14 +2623,12 @@ mod tests {
             })
         };
         let notices = Arc::new(Mutex::new(Vec::new()));
-        let run = |primary_error: &TranscriptionError, diarization_required| {
+        let run = |primary_error: &TranscriptionError| {
             let notices = notices.clone();
             FallbackTranscriber::new(
                 ScriptedTranscriber::new(Err(primary_error.clone())),
                 ScriptedTranscriber::new(Ok("from the fallback".into())),
                 "whisper-medium",
-                false,
-                diarization_required,
             )
             .with_notice(Arc::new(move |requested, effective, reason| {
                 let notice = (requested.to_string(), effective.to_string(), reason);
@@ -2649,7 +2671,7 @@ mod tests {
                 QueueIssueCode::Unknown,
             ),
         ] {
-            let execution = run(&error, false).expect("the fallback transcribes");
+            let execution = run(&error).expect("the fallback transcribes");
             assert_eq!(execution.text, "from the fallback");
             assert_eq!(
                 notices.lock().expect("notices").pop(),
@@ -2668,10 +2690,8 @@ mod tests {
             TranscriptionError::M4a("truncated".into()),
             TranscriptionError::Wav("truncated".into()),
         ] {
-            assert_eq!(run(&error, false), Err(error));
+            assert_eq!(run(&error), Err(error));
         }
-        // The fallback cannot tell speakers apart.
-        assert_eq!(run(&billing_failure(), true), Err(billing_failure()));
         assert!(notices.lock().expect("notices").is_empty());
     }
 
@@ -2702,8 +2722,6 @@ mod tests {
                 "local decode failed".into(),
             ))),
             "whisper-medium",
-            false,
-            false,
         );
         let error = fallback
             .transcribe_execution(TranscriptionRequest {

@@ -160,7 +160,7 @@ pub fn capabilities_for_model(
             file_transcription: true,
             realtime: false,
             streaming: StreamingCapability::Unsupported,
-            diarization: false,
+            diarization: true,
             cost_reporting: CostReportingCapability::DurationEstimate,
             maximum_request_bytes: None,
             selectable_contexts: vec![
@@ -259,8 +259,7 @@ pub fn validate_model_options(
                 // fallback has to use a different provider. Runtime ids start
                 // with that provider: openai-stt, openai-realtime, soniox-...
                 Some(primary) if !primary.offline => {
-                    (fallback.offline || billing_provider(fallback) != billing_provider(primary))
-                        && (!primary.capabilities.diarization || fallback.capabilities.diarization)
+                    fallback.offline || billing_provider(fallback) != billing_provider(primary)
                 }
                 // Whoever chose a local model did not agree to upload the audio.
                 _ => fallback.offline,
@@ -2350,6 +2349,10 @@ mod tests {
                 "openai-gpt-4o-transcribe-diarize",
             ),
             ("custom-endpoint", "whisper-small"),
+            // Only a meeting asks for speakers, and it checks that itself.
+            ("soniox-async-v5", "whisper-small"),
+            ("soniox-async-v5", "openai-gpt-transcribe"),
+            ("openai-gpt-4o-transcribe-diarize", "whisper-small"),
             // Not installed, or gone from the registry.
             ("whisper-medium", "whisper-small"),
             ("removed-model", "whisper-small"),
@@ -2361,12 +2364,6 @@ mod tests {
         }
         for (primary_id, fallback_id) in [
             ("soniox-realtime-v5", "soniox-async-v5"),
-            // Speaker turns would be lost.
-            (
-                "openai-gpt-4o-transcribe-diarize",
-                "openrouter-qwen3-asr-flash",
-            ),
-            ("openai-gpt-4o-transcribe-diarize", "whisper-small"),
             // The audio would leave this Mac unasked.
             ("whisper-medium", "openai-gpt-transcribe"),
             ("removed-model", "openai-gpt-transcribe"),
