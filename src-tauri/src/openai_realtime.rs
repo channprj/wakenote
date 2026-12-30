@@ -763,6 +763,7 @@ fn publish_completed_result(
             requested_model_id: model_id.to_string(),
             effective_model_id: model_id.to_string(),
             fallback_from_model_id: None,
+            fallback_reason: None,
             usage: Some(TranscriptionUsage {
                 provider: Some("OpenAI".to_string()),
                 audio_duration_ms,

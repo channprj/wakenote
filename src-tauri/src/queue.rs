@@ -115,6 +115,9 @@ pub struct QueueJob {
     pub id: u64,
     pub audio_path: PathBuf,
     pub model_id: String,
+    /// The fallback model, when it wrote the transcript in place of `model_id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effective_model_id: Option<String>,
     pub status: QueueJobStatus,
     pub error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -134,6 +137,12 @@ pub struct QueueJob {
 }
 
 impl QueueJob {
+    fn clear_result(&mut self) {
+        self.error = None;
+        self.issue = None;
+        self.effective_model_id = None;
+    }
+
     pub fn is_reprocessable(&self) -> bool {
         !self.audio_discarded
             && matches!(
@@ -215,6 +224,7 @@ impl TranscriptionQueue {
             id,
             audio_path,
             model_id: model_id.into(),
+            effective_model_id: None,
             status: QueueJobStatus::Pending,
             error: None,
             issue: None,
@@ -252,8 +262,7 @@ impl TranscriptionQueue {
                 if job.status == QueueJobStatus::Completed {
                     job.model_id = model_id.clone();
                     job.status = QueueJobStatus::Pending;
-                    job.error = None;
-                    job.issue = None;
+                    job.clear_result();
                     job.is_read = false;
                     enqueued.push(job.id);
                 }
@@ -284,8 +293,7 @@ impl TranscriptionQueue {
             job.replay_recorded_audio = true;
             job.audio_discarded = false;
             job.status = QueueJobStatus::Pending;
-            job.error = None;
-            job.issue = None;
+            job.clear_result();
             job.is_read = false;
             return Ok(job.id);
         }
@@ -309,8 +317,7 @@ impl TranscriptionQueue {
             .iter_mut()
             .find(|job| job.status == QueueJobStatus::Pending)?;
         job.status = QueueJobStatus::Running;
-        job.error = None;
-        job.issue = None;
+        job.clear_result();
         Some(job.clone())
     }
 
@@ -347,8 +354,7 @@ impl TranscriptionQueue {
             .iter_mut()
             .find(|job| job.status == QueueJobStatus::Pending && matches(job))?;
         job.status = QueueJobStatus::Running;
-        job.error = None;
-        job.issue = None;
+        job.clear_result();
         Some(job.clone())
     }
 
@@ -400,6 +406,12 @@ impl TranscriptionQueue {
         Ok(())
     }
 
+    pub fn set_effective_model_id(&mut self, id: u64, model_id: Option<String>) {
+        if let Some(job) = self.job_mut(id) {
+            job.effective_model_id = model_id;
+        }
+    }
+
     pub fn mark_audio_discarded(&mut self, id: u64) {
         if let Some(job) = self.job_mut(id) {
             job.audio_discarded = true;
@@ -444,8 +456,7 @@ impl TranscriptionQueue {
             return Err(format!("job {id} cannot be retried from {:?}", job.status));
         }
         job.status = QueueJobStatus::Pending;
-        job.error = None;
-        job.issue = None;
+        job.clear_result();
         job.is_read = false;
         Ok(())
     }

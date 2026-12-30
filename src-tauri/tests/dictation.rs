@@ -546,6 +546,7 @@ impl Transcriber for UsageTranscriber {
             requested_model_id: request.model_id.to_string(),
             effective_model_id: request.model_id.to_string(),
             fallback_from_model_id: None,
+            fallback_reason: None,
             usage: Some(TranscriptionUsage {
                 provider: Some("OpenAI".to_string()),
                 audio_duration_ms: 1_000,

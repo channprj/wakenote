@@ -830,16 +830,16 @@ impl Default for AppBackend {
     }
 }
 
-/// Keeps the user's fallback switch even when the selected model cannot use
-/// that fallback. Each job and dictation run checks it against its own model,
-/// and switching back to a compatible model should find it still on.
+/// Keeps the user's fallback even when the selected model cannot use it. Each
+/// job and dictation run checks it against its own model, and switching back to
+/// a compatible model should find it still on.
 fn saved_transcription_options(
     models: &[ModelDescriptor],
     settings: &AppSettings,
 ) -> TranscriptionOptions {
     let requested = &settings.transcription_options;
     TranscriptionOptions {
-        cost_limit_fallback_enabled: requested.cost_limit_fallback_enabled,
+        fallback_model_id: requested.fallback_model_id.clone(),
         ..validate_model_options(models, &settings.selected_model, requested)
     }
 }
@@ -2941,14 +2941,7 @@ impl AppBackend {
         let fallback = FallbackTranscriber::configured(
             runtime.clone(),
             runtime,
-            if started.transcription_options.cost_limit_fallback_enabled {
-                started
-                    .transcription_options
-                    .cost_limit_fallback_model_id
-                    .clone()
-            } else {
-                None
-            },
+            started.transcription_options.fallback_model_id.clone(),
             started.fallback_supports_diarization,
             started.diarization_required,
         );
@@ -3055,10 +3048,12 @@ impl AppBackend {
     }
 
     pub fn should_process_transcriptions(&self) -> bool {
-        let selectable_model_ids = selectable_model_ids(&self.settings.model_directory);
+        let can_start = self.startable_job_filter(&self.model_registry());
         !self.settings.pause_all
             && self.settings.transcription_enabled
-            && self.queue.has_pending_for_model_ids(&selectable_model_ids)
+            && self
+                .queue
+                .any_job(|job| job.status == QueueJobStatus::Pending && can_start(job))
     }
 
     pub fn start_next_transcription_job(&mut self) -> Option<StartedTranscriptionJob> {
@@ -3070,6 +3065,29 @@ impl AppBackend {
         max_running: usize,
     ) -> Vec<StartedTranscriptionJob> {
         self.start_transcription_jobs_matching(max_running, false)
+    }
+
+    /// A job whose own model is not installed can still start when a fallback
+    /// takes over. A model that is on its way is worth the wait.
+    fn startable_job_filter(
+        &self,
+        models: &[ModelDescriptor],
+    ) -> impl Fn(&QueueJob) -> bool + use<> {
+        let selectable_model_ids = selectable_model_ids(&self.settings.model_directory);
+        let models = models.to_vec();
+        let options = self.settings.transcription_options.clone();
+        move |job| {
+            selectable_model_ids.contains(&job.model_id)
+                || (!models.iter().any(|model| {
+                    model.id == job.model_id && model_is_being_installed(model.status)
+                }) && validate_model_options(
+                    &models,
+                    &job.model_id,
+                    job.transcription_options.as_ref().unwrap_or(&options),
+                )
+                .fallback_model_id
+                .is_some())
+        }
     }
 
     /// Jobs an update must finish before exit because a relaunch loses part of
@@ -3103,12 +3121,11 @@ impl AppBackend {
         if self.settings.pause_all || !self.settings.transcription_enabled {
             return false;
         }
-        let selectable_model_ids = selectable_model_ids(&self.settings.model_directory);
-        let cannot_resume = self.unresumable_job_filter(&self.model_registry());
+        let models = self.model_registry();
+        let can_start = self.startable_job_filter(&models);
+        let cannot_resume = self.unresumable_job_filter(&models);
         self.queue.any_job(|job| {
-            job.status == QueueJobStatus::Pending
-                && selectable_model_ids.contains(&job.model_id)
-                && cannot_resume(job)
+            job.status == QueueJobStatus::Pending && can_start(job) && cannot_resume(job)
         })
     }
 
@@ -3147,20 +3164,19 @@ impl AppBackend {
             return Vec::new();
         }
 
-        let selectable_model_ids = selectable_model_ids(&self.settings.model_directory);
         let model_directory = self.model_directory_path();
         let language = self.settings.transcription_language;
         let suppress_low_confidence_transcripts = self.settings.suppress_low_confidence_transcripts;
         let dictionary = DictionaryContext::from_settings(&self.settings);
         let models = self.model_registry();
+        let can_start = self.startable_job_filter(&models);
         let cannot_resume = self.unresumable_job_filter(&models);
         let requested_transcription_options = self.settings.transcription_options.clone();
         let credentials = self.transcription_credentials();
         let mut started_jobs = Vec::new();
 
         while let Some(job) = self.queue.start_next_matching_up_to(max_running, |job| {
-            selectable_model_ids.contains(&job.model_id)
-                && (!unresumable_only || cannot_resume(job))
+            can_start(job) && (!unresumable_only || cannot_resume(job))
         }) {
             self.active_transcription_jobs.insert(job.id);
             let requested_options = job
@@ -3170,7 +3186,7 @@ impl AppBackend {
             let transcription_options =
                 validate_model_options(&models, &job.model_id, &requested_options);
             let fallback_supports_diarization = transcription_options
-                .cost_limit_fallback_model_id
+                .fallback_model_id
                 .as_deref()
                 .and_then(|fallback_id| models.iter().find(|model| model.id == fallback_id))
                 .is_some_and(|model| model.capabilities.diarization);
@@ -3364,9 +3380,9 @@ impl AppBackend {
             .collect()
     }
 
-    /// Surface a runtime warning when the queue has pending jobs but the
-    /// selected model is not installed, so the user understands why nothing
-    /// is being transcribed.
+    /// Surface a runtime warning when pending jobs cannot start because their
+    /// model is not installed and no fallback takes over, so the user
+    /// understands why nothing is being transcribed.
     fn queue_blocked_warning(&self, queue: &QueueSnapshot) -> Option<String> {
         if queue.pending_count == 0 {
             return None;
@@ -3374,12 +3390,12 @@ impl AppBackend {
         if !self.settings.transcription_enabled || self.settings.pause_all {
             return None;
         }
-        let installed = selectable_model_ids(&self.settings.model_directory);
+        let can_start = self.startable_job_filter(&self.model_registry());
         let stuck_models: HashSet<String> = queue
             .jobs
             .iter()
             .filter(|job| job.status == crate::queue::QueueJobStatus::Pending)
-            .filter(|job| !installed.contains(&job.model_id))
+            .filter(|job| !can_start(job))
             .map(|job| job.model_id.clone())
             .collect();
         if stuck_models.is_empty() {
@@ -4793,14 +4809,15 @@ fn model_has_selectable_runtime(store: &ModelStore, model: &ModelDescriptor) -> 
     }
 }
 
-fn download_record_blocks_model_selection(record: &crate::models::ModelDownloadRecord) -> bool {
+fn model_is_being_installed(status: ModelStatus) -> bool {
     matches!(
-        record.status,
-        ModelStatus::Downloading
-            | ModelStatus::Verifying
-            | ModelStatus::Extracting
-            | ModelStatus::Error
+        status,
+        ModelStatus::Downloading | ModelStatus::Verifying | ModelStatus::Extracting
     )
+}
+
+fn download_record_blocks_model_selection(record: &crate::models::ModelDownloadRecord) -> bool {
+    model_is_being_installed(record.status) || record.status == ModelStatus::Error
 }
 
 pub fn with_runtime_warning(status: AppStatus, dropped_frames: u64) -> AppStatus {

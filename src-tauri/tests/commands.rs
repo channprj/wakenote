@@ -2810,6 +2810,7 @@ fn backend_transcription_waits_without_failing_when_job_model_is_unavailable() {
         let mut backend = AppBackend::default();
         backend.update_settings(SettingsPatch {
             model_directory: Some(model_directory.to_string()),
+            transcription_options: Some(without_fallback()),
             ..SettingsPatch::default()
         });
         backend.enqueue_audio_file(&audio_path, Some(model_id.to_string()));
@@ -3335,6 +3336,7 @@ fn backend_auto_transcription_waits_for_usable_selected_model() {
     let mut backend = AppBackend::default();
     backend.update_settings(SettingsPatch {
         model_directory: Some(model_directory.to_string_lossy().to_string()),
+        transcription_options: Some(without_fallback()),
         ..SettingsPatch::default()
     });
     backend.enqueue_audio_file(&audio_path, Some("ready-local".to_string()));
@@ -3348,6 +3350,52 @@ fn backend_auto_transcription_waits_for_usable_selected_model() {
     });
 
     assert!(backend.should_process_transcriptions());
+}
+
+fn without_fallback() -> TranscriptionOptions {
+    TranscriptionOptions {
+        fallback_model_id: None,
+        ..TranscriptionOptions::default()
+    }
+}
+
+#[test]
+fn a_job_starts_on_the_fallback_unless_its_own_model_is_being_installed() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let model_directory = tmp.path().join("models");
+    write_ready_local_models(&model_directory, &["whisper-small", "whisper-medium"]);
+    std::fs::remove_file(model_directory.join("whisper-medium.bin")).expect("not installed");
+    let audio_path = tmp.path().join("pending.wav");
+    std::fs::write(&audio_path, b"wav bytes").expect("audio");
+    let mut backend = AppBackend::default();
+    backend.update_settings(SettingsPatch {
+        model_directory: Some(model_directory.to_string_lossy().to_string()),
+        transcription_options: Some(TranscriptionOptions {
+            fallback_model_id: Some("whisper-small".into()),
+            ..TranscriptionOptions::default()
+        }),
+        ..SettingsPatch::default()
+    });
+    backend.enqueue_audio_file(&audio_path, Some("whisper-medium".to_string()));
+
+    let store = ModelStore::new(&model_directory);
+    store
+        .record_download_progress("whisper-medium", 1, Some(2))
+        .expect("downloading");
+    assert!(!backend.should_process_transcriptions());
+    assert!(backend.start_next_transcription_job().is_none());
+
+    std::fs::remove_file(store.download_state_path()).expect("download abandoned");
+    assert!(backend.should_process_transcriptions());
+    assert_eq!(backend.app_status().runtime_warning, None);
+    let started = backend
+        .start_next_transcription_job()
+        .expect("the fallback can take the job");
+    assert_eq!(started.job.model_id, "whisper-medium");
+    assert_eq!(
+        started.transcription_options.fallback_model_id.as_deref(),
+        Some("whisper-small")
+    );
 }
 
 #[test]
@@ -3395,6 +3443,7 @@ fn backend_auto_transcription_waits_for_pending_job_model_readiness() {
     backend.update_settings(SettingsPatch {
         model_directory: Some(model_directory.to_string_lossy().to_string()),
         selected_model: Some("ready-local".to_string()),
+        transcription_options: Some(without_fallback()),
         ..SettingsPatch::default()
     });
     backend.enqueue_audio_file(&audio_path, Some("missing-local".to_string()));
@@ -4312,8 +4361,7 @@ fn queued_transcription_keeps_the_options_present_when_it_was_enqueued() {
     let mut backend = AppBackend::default();
     let queued_options = TranscriptionOptions {
         streaming_enabled: true,
-        cost_limit_fallback_enabled: true,
-        cost_limit_fallback_model_id: Some("whisper-medium".into()),
+        fallback_model_id: Some("whisper-medium".into()),
     };
     backend.update_settings(SettingsPatch {
         model_directory: Some(model_directory.to_string_lossy().to_string()),
@@ -4340,8 +4388,7 @@ fn switching_the_primary_model_keeps_the_saved_fallback_choice() {
     let mut backend = AppBackend::default();
     let fallback = TranscriptionOptions {
         streaming_enabled: false,
-        cost_limit_fallback_enabled: true,
-        cost_limit_fallback_model_id: Some("soniox-async-v5".into()),
+        fallback_model_id: Some("soniox-async-v5".into()),
     };
     backend.update_settings(SettingsPatch {
         model_directory: Some(tmp.path().to_string_lossy().to_string()),
@@ -4359,11 +4406,7 @@ fn switching_the_primary_model_keeps_the_saved_fallback_choice() {
     }
 
     let saved = backend.settings().transcription_options;
-    assert!(saved.cost_limit_fallback_enabled);
-    assert_eq!(
-        saved.cost_limit_fallback_model_id,
-        fallback.cost_limit_fallback_model_id
-    );
+    assert_eq!(saved.fallback_model_id, fallback.fallback_model_id);
 }
 
 fn same_studio_microphones() -> Vec<CaptureMicrophoneEntry> {

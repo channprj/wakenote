@@ -154,6 +154,7 @@ mod tests {
             requested_model_id: model_id.into(),
             effective_model_id: model_id.into(),
             fallback_from_model_id: None,
+            fallback_reason: None,
             speaker_turns: Vec::new(),
             usage: None,
             issue: None,

@@ -83,6 +83,8 @@ pub struct TranscriptionExecution {
     pub requested_model_id: String,
     pub effective_model_id: String,
     pub fallback_from_model_id: Option<String>,
+    /// What stopped the requested model when another one took over.
+    pub fallback_reason: Option<QueueIssueCode>,
     pub usage: Option<TranscriptionUsage>,
     pub issue: Option<QueueJobIssue>,
 }
@@ -95,6 +97,7 @@ impl TranscriptionExecution {
             requested_model_id: model_id.to_string(),
             effective_model_id: model_id.to_string(),
             fallback_from_model_id: None,
+            fallback_reason: None,
             usage: None,
             issue: None,
         }
@@ -138,8 +141,23 @@ impl TranscriptionError {
         }
     }
 
-    fn is_billing_limit(&self) -> bool {
-        matches!(self, Self::Failure(failure) if failure.category == FailureCategory::BillingLimit)
+    /// Whether another model could still transcribe the same audio. Not when the
+    /// audio itself cannot be read, and not when the answer was "nothing said" or
+    /// "stop".
+    pub fn another_model_may_succeed(&self) -> bool {
+        match self {
+            Self::Failure(failure) => !matches!(
+                failure.category,
+                FailureCategory::EmptyTranscript
+                    | FailureCategory::Local
+                    | FailureCategory::Cancelled
+            ),
+            Self::ModelMissing(_) | Self::Engine(_) => true,
+            Self::FallbackFailed { .. }
+            | Self::UnsupportedAudioFormat(_)
+            | Self::M4a(_)
+            | Self::Wav(_) => false,
+        }
     }
 
     fn queue_issue(&self) -> QueueJobIssue {
@@ -176,9 +194,11 @@ impl TranscriptionError {
             Self::UnsupportedAudioFormat(_) | Self::M4a(_) | Self::Wav(_) => {
                 QueueJobIssue::error(QueueIssueCode::AudioDecode, message)
             }
-            Self::FallbackFailed { .. } | Self::Engine(_) => {
-                QueueJobIssue::error(QueueIssueCode::Unknown, message)
+            // The chosen model is what needs fixing, so its problem names the issue.
+            Self::FallbackFailed { primary, .. } => {
+                QueueJobIssue::error(primary.queue_issue().code, message)
             }
+            Self::Engine(_) => QueueJobIssue::error(QueueIssueCode::Unknown, message),
         }
     }
 }
@@ -261,7 +281,7 @@ impl<P: Transcriber, L: Transcriber> Transcriber for FallbackTranscriber<P, L> {
     ) -> Result<TranscriptionExecution, TranscriptionError> {
         match self.primary.transcribe_execution(request) {
             Ok(execution) => Ok(execution),
-            Err(primary) if primary.is_billing_limit() => {
+            Err(primary) if primary.another_model_may_succeed() => {
                 let Some(fallback_model_id) = self.fallback_model_id.as_deref() else {
                     return Err(primary);
                 };
@@ -279,6 +299,7 @@ impl<P: Transcriber, L: Transcriber> Transcriber for FallbackTranscriber<P, L> {
                         execution.requested_model_id = requested_model_id.clone();
                         execution.effective_model_id = fallback_model_id.to_string();
                         execution.fallback_from_model_id = Some(requested_model_id);
+                        execution.fallback_reason = Some(primary.queue_issue().code);
                         Ok(execution)
                     }
                     Err(fallback) => Err(TranscriptionError::FallbackFailed {
@@ -314,6 +335,8 @@ pub struct TranscriptionJobOutcome {
     pub requested_model_id: Option<String>,
     pub effective_model_id: Option<String>,
     pub fallback_from_model_id: Option<String>,
+    /// What stopped the requested model when another one took over.
+    pub fallback_reason: Option<QueueIssueCode>,
     pub usage: Option<TranscriptionUsage>,
     pub issue: Option<QueueJobIssue>,
 }
@@ -351,6 +374,7 @@ impl TranscriptionJobOutcome {
             requested_model_id: None,
             effective_model_id: None,
             fallback_from_model_id: None,
+            fallback_reason: None,
             usage: None,
             issue: None,
         }
@@ -363,6 +387,7 @@ impl TranscriptionJobOutcome {
             requested_model_id: Some(execution.requested_model_id.clone()),
             effective_model_id: Some(execution.effective_model_id.clone()),
             fallback_from_model_id: execution.fallback_from_model_id.clone(),
+            fallback_reason: execution.fallback_reason,
             usage: execution.usage.clone(),
             issue: execution.issue.clone(),
         }
@@ -375,6 +400,7 @@ impl TranscriptionJobOutcome {
             requested_model_id: None,
             effective_model_id: None,
             fallback_from_model_id: None,
+            fallback_reason: None,
             usage: None,
             issue: Some(issue),
         }
@@ -392,6 +418,7 @@ impl TranscriptionJobOutcome {
             requested_model_id: None,
             effective_model_id: None,
             fallback_from_model_id: None,
+            fallback_reason: None,
             usage: None,
             issue: Some(issue),
         }
@@ -935,6 +962,12 @@ pub fn apply_outcome_at(
     if let Some(issue) = outcome.issue.as_mut() {
         issue.occurred_at = Some(occurred_at.to_rfc3339());
     }
+    queue.set_effective_model_id(
+        outcome.id,
+        outcome
+            .fallback_from_model_id
+            .and(outcome.effective_model_id),
+    );
 
     match outcome.status {
         TranscriptionJobStatus::Completed => match outcome.issue {
@@ -1279,6 +1312,7 @@ impl Transcriber for RuntimeTranscriber {
                     requested_model_id: model_id.clone(),
                     effective_model_id: model_id,
                     fallback_from_model_id: None,
+                    fallback_reason: None,
                     usage: Some(TranscriptionUsage {
                         provider: Some("OpenAI".to_string()),
                         audio_duration_ms: 0,
@@ -1310,6 +1344,7 @@ impl Transcriber for RuntimeTranscriber {
                     requested_model_id: model_id.clone(),
                     effective_model_id: model_id,
                     fallback_from_model_id: None,
+                    fallback_reason: None,
                     usage: Some(TranscriptionUsage {
                         provider: Some(provider.to_string()),
                         audio_duration_ms: 0,
@@ -1334,6 +1369,7 @@ impl Transcriber for RuntimeTranscriber {
                     requested_model_id: model_id.clone(),
                     effective_model_id: model_id,
                     fallback_from_model_id: None,
+                    fallback_reason: None,
                     usage: Some(TranscriptionUsage {
                         provider: Some("Soniox".to_string()),
                         audio_duration_ms: 0,
@@ -2382,16 +2418,6 @@ mod tests {
         })
     }
 
-    fn provider_failure() -> TranscriptionError {
-        TranscriptionError::Failure(crate::cloud_transcription::TranscriptionFailure {
-            provider: Some("OpenAI"),
-            http_status: Some(500),
-            provider_code: None,
-            safe_message: "OpenAI transcription failed with HTTP 500".into(),
-            category: crate::cloud_transcription::FailureCategory::Provider,
-        })
-    }
-
     fn write_test_wav(path: &Path, amplitude: f32) {
         let mut writer = hound::WavWriter::create(
             path,
@@ -2441,7 +2467,7 @@ mod tests {
     }
 
     #[test]
-    fn fallback_transcriber_retries_one_billing_failure_with_identical_context() {
+    fn fallback_transcriber_repeats_the_request_with_the_other_model_once() {
         let primary = ScriptedTranscriber::new(Err(billing_failure()));
         let local = ScriptedTranscriber::new(Ok("WakeNote transcript".into()));
         let fallback = FallbackTranscriber::new(
@@ -2481,6 +2507,10 @@ mod tests {
             execution.fallback_from_model_id.as_deref(),
             Some("openai-gpt-transcribe")
         );
+        assert_eq!(
+            execution.fallback_reason,
+            Some(QueueIssueCode::BillingLimit)
+        );
         let primary_calls = primary.calls.lock().expect("primary calls");
         let local_calls = local.calls.lock().expect("local calls");
         assert_eq!(primary_calls.len(), 1);
@@ -2510,34 +2540,83 @@ mod tests {
             })
             .expect_err("cancelled");
 
-        assert!(error.is_billing_limit());
+        assert_eq!(error, billing_failure());
         assert!(secondary.calls.lock().expect("calls").is_empty());
     }
 
     #[test]
-    fn fallback_transcriber_never_switches_on_non_billing_or_incompatible_requests() {
-        for (primary_error, diarization_required) in
-            [(provider_failure(), false), (billing_failure(), true)]
-        {
-            let primary = ScriptedTranscriber::new(Err(primary_error.clone()));
-            let local = ScriptedTranscriber::new(Ok("must not run".into()));
-            let fallback = FallbackTranscriber::new(
-                primary,
-                local.clone(),
+    fn fallback_transcriber_switches_only_when_another_model_can_help() {
+        use crate::cloud_transcription::FailureCategory;
+        let failure = |category| {
+            TranscriptionError::Failure(crate::cloud_transcription::TranscriptionFailure {
+                provider: Some("OpenAI"),
+                http_status: None,
+                provider_code: None,
+                safe_message: "failed".into(),
+                category,
+            })
+        };
+        let run = |primary_error: &TranscriptionError, diarization_required| {
+            FallbackTranscriber::new(
+                ScriptedTranscriber::new(Err(primary_error.clone())),
+                ScriptedTranscriber::new(Ok("from the fallback".into())),
                 "whisper-medium",
                 false,
                 diarization_required,
-            );
-            let result = fallback.transcribe_execution(TranscriptionRequest {
+            )
+            .transcribe_execution(TranscriptionRequest {
                 language_hints: &[],
                 audio_path: Path::new("/tmp/audio.wav"),
                 model_id: "openai-gpt-transcribe",
                 language: TranscriptionLanguage::Auto,
                 dictionary: &DictionaryContext::default(),
-            });
-            assert_eq!(result, Err(primary_error));
-            assert!(local.calls.lock().expect("local calls").is_empty());
+            })
+        };
+
+        for (error, reason) in [
+            (
+                failure(FailureCategory::BillingLimit),
+                QueueIssueCode::BillingLimit,
+            ),
+            (failure(FailureCategory::RateLimit), QueueIssueCode::RateLimit),
+            (
+                failure(FailureCategory::Authentication),
+                QueueIssueCode::Authentication,
+            ),
+            (failure(FailureCategory::Provider), QueueIssueCode::Provider),
+            (
+                failure(FailureCategory::Transport),
+                QueueIssueCode::Transport,
+            ),
+            (
+                failure(FailureCategory::InvalidResponse),
+                QueueIssueCode::InvalidResponse,
+            ),
+            (
+                TranscriptionError::ModelMissing("/models/a.bin".into()),
+                QueueIssueCode::Model,
+            ),
+            (
+                TranscriptionError::Engine("no context".into()),
+                QueueIssueCode::Unknown,
+            ),
+        ] {
+            let execution = run(&error, false).expect("the fallback transcribes");
+            assert_eq!(execution.text, "from the fallback");
+            assert_eq!(execution.fallback_reason, Some(reason));
         }
+        for error in [
+            failure(FailureCategory::EmptyTranscript),
+            failure(FailureCategory::Local),
+            failure(FailureCategory::Cancelled),
+            TranscriptionError::UnsupportedAudioFormat("ogg".into()),
+            TranscriptionError::M4a("truncated".into()),
+            TranscriptionError::Wav("truncated".into()),
+        ] {
+            assert_eq!(run(&error, false), Err(error));
+        }
+        // The fallback cannot tell speakers apart.
+        assert_eq!(run(&billing_failure(), true), Err(billing_failure()));
     }
 
     #[test]
@@ -2563,6 +2642,7 @@ mod tests {
         assert!(error.to_string().contains("OpenAI transcription failed"));
         assert!(error.to_string().contains("whisper-medium"));
         assert!(error.to_string().contains("local decode failed"));
+        assert_eq!(error.queue_issue().code, QueueIssueCode::BillingLimit);
     }
 
     #[test]

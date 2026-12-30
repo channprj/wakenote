@@ -224,42 +224,44 @@ pub fn model_supports_reprocessing(model: &ModelDescriptor) -> bool {
             ))
 }
 
+/// The options as `selected_model_id` can use them: streaming only where it
+/// exists, and the fallback only when it could take over for that model.
 pub fn validate_model_options(
     models: &[ModelDescriptor],
     selected_model_id: &str,
     requested: &crate::settings::TranscriptionOptions,
 ) -> crate::settings::TranscriptionOptions {
-    let mut normalized = requested.clone();
-    let Some(primary) = models.iter().find(|model| model.id == selected_model_id) else {
-        normalized.streaming_enabled = false;
-        normalized.cost_limit_fallback_enabled = false;
-        return normalized;
-    };
-
-    normalized.streaming_enabled = match primary.capabilities.streaming {
+    let primary = models.iter().find(|model| model.id == selected_model_id);
+    let streaming_enabled = primary.is_some_and(|model| match model.capabilities.streaming {
         StreamingCapability::Required => true,
         StreamingCapability::Optional => requested.streaming_enabled,
         StreamingCapability::Unsupported => false,
-    };
-
-    let fallback_available = !primary.offline
-        && requested
-            .cost_limit_fallback_model_id
-            .as_deref()
-            .and_then(|fallback_id| models.iter().find(|model| model.id == fallback_id))
-            .is_some_and(|fallback| {
-                // A billing limit covers the whole provider account, so an API
-                // fallback has to bill a different provider. Runtime ids start
+    });
+    let can_take_over = |fallback: &ModelDescriptor| {
+        fallback.id != selected_model_id
+            && matches!(fallback.status, ModelStatus::Installed | ModelStatus::Ready)
+            && fallback.capabilities.file_transcription
+            && match primary {
+                // One account usually fails for all of its models, so an API
+                // fallback has to use a different provider. Runtime ids start
                 // with that provider: openai-stt, openai-realtime, soniox-...
-                (fallback.offline || billing_provider(fallback) != billing_provider(primary))
-                    && fallback.id != primary.id
-                    && matches!(fallback.status, ModelStatus::Installed | ModelStatus::Ready)
-                    && fallback.capabilities.file_transcription
-                    && (!primary.capabilities.diarization || fallback.capabilities.diarization)
-            });
-    normalized.cost_limit_fallback_enabled =
-        requested.cost_limit_fallback_enabled && fallback_available;
-    normalized
+                Some(primary) if !primary.offline => {
+                    (fallback.offline || billing_provider(fallback) != billing_provider(primary))
+                        && (!primary.capabilities.diarization || fallback.capabilities.diarization)
+                }
+                // Whoever chose a local model did not agree to upload the audio.
+                _ => fallback.offline,
+            }
+    };
+    crate::settings::TranscriptionOptions {
+        streaming_enabled,
+        fallback_model_id: requested.fallback_model_id.clone().filter(|fallback_id| {
+            models
+                .iter()
+                .find(|model| model.id == *fallback_id)
+                .is_some_and(can_take_over)
+        }),
+    }
 }
 
 fn billing_provider(model: &ModelDescriptor) -> &str {
@@ -2211,8 +2213,7 @@ mod tests {
         let mut registry = default_model_registry().into_values().collect::<Vec<_>>();
         let requested = crate::settings::TranscriptionOptions {
             streaming_enabled: false,
-            cost_limit_fallback_enabled: false,
-            cost_limit_fallback_model_id: None,
+            fallback_model_id: None,
         };
 
         let live = validate_model_options(&registry, "openai-gpt-live-transcribe", &requested);
@@ -2234,37 +2235,31 @@ mod tests {
             "openai-gpt-transcribe",
             &crate::settings::TranscriptionOptions {
                 streaming_enabled: true,
-                cost_limit_fallback_enabled: true,
-                cost_limit_fallback_model_id: Some("whisper-medium".into()),
+                fallback_model_id: Some("whisper-medium".into()),
             },
         );
         assert!(optional.streaming_enabled);
-        assert!(optional.cost_limit_fallback_enabled);
+        assert_eq!(
+            optional.fallback_model_id.as_deref(),
+            Some("whisper-medium")
+        );
     }
 
-    fn cost_limit_fallback_enabled(
-        registry: &[ModelDescriptor],
-        primary_id: &str,
-        fallback_id: &str,
-    ) -> bool {
-        let normalized = validate_model_options(
+    fn can_take_over(registry: &[ModelDescriptor], primary_id: &str, fallback_id: &str) -> bool {
+        validate_model_options(
             registry,
             primary_id,
             &crate::settings::TranscriptionOptions {
                 streaming_enabled: false,
-                cost_limit_fallback_enabled: true,
-                cost_limit_fallback_model_id: Some(fallback_id.into()),
+                fallback_model_id: Some(fallback_id.into()),
             },
-        );
-        assert_eq!(
-            normalized.cost_limit_fallback_model_id.as_deref(),
-            Some(fallback_id)
-        );
-        normalized.cost_limit_fallback_enabled
+        )
+        .fallback_model_id
+        .is_some()
     }
 
     #[test]
-    fn unavailable_fallback_keeps_its_id_but_cannot_enable() {
+    fn a_fallback_must_be_another_ready_model_that_reads_files() {
         let registry = default_model_registry().into_values().collect::<Vec<_>>();
         for fallback_id in [
             "whisper-medium",
@@ -2275,15 +2270,20 @@ mod tests {
             "soniox-realtime-v5",
         ] {
             assert!(
-                !cost_limit_fallback_enabled(&registry, "openai-gpt-transcribe", fallback_id),
+                !can_take_over(&registry, "openai-gpt-transcribe", fallback_id),
                 "{fallback_id}"
             );
         }
     }
 
     #[test]
-    fn api_models_from_another_provider_can_be_cost_limit_fallbacks() {
-        let registry = default_model_registry().into_values().collect::<Vec<_>>();
+    fn an_api_fallback_uses_another_provider_and_never_replaces_a_local_model() {
+        let mut registry = default_model_registry().into_values().collect::<Vec<_>>();
+        registry
+            .iter_mut()
+            .find(|model| model.id == "whisper-small")
+            .expect("local model")
+            .status = ModelStatus::Ready;
         for (primary_id, fallback_id) in [
             ("openai-gpt-transcribe", "openrouter-qwen3-asr-flash"),
             ("openai-gpt-transcribe", "soniox-async-v5"),
@@ -2293,25 +2293,31 @@ mod tests {
                 "openrouter-qwen3-asr-flash",
                 "openai-gpt-4o-transcribe-diarize",
             ),
+            ("custom-endpoint", "whisper-small"),
+            // Not installed, or gone from the registry.
+            ("whisper-medium", "whisper-small"),
+            ("removed-model", "whisper-small"),
         ] {
             assert!(
-                cost_limit_fallback_enabled(&registry, primary_id, fallback_id),
+                can_take_over(&registry, primary_id, fallback_id),
                 "{primary_id} -> {fallback_id}"
             );
         }
         for (primary_id, fallback_id) in [
-            // A billing limit covers the whole provider account.
             ("soniox-realtime-v5", "soniox-async-v5"),
             // Speaker turns would be lost.
             (
                 "openai-gpt-4o-transcribe-diarize",
                 "openrouter-qwen3-asr-flash",
             ),
-            // Fallback recovers API charges only.
+            ("openai-gpt-4o-transcribe-diarize", "whisper-small"),
+            // The audio would leave this Mac unasked.
             ("whisper-medium", "openai-gpt-transcribe"),
+            ("removed-model", "openai-gpt-transcribe"),
+            ("whisper-small", "whisper-small"),
         ] {
             assert!(
-                !cost_limit_fallback_enabled(&registry, primary_id, fallback_id),
+                !can_take_over(&registry, primary_id, fallback_id),
                 "{primary_id} -> {fallback_id}"
             );
         }
@@ -2329,7 +2335,7 @@ mod tests {
         renamed.engine = "OpenAI Whisper".into();
         registry.push(renamed);
 
-        assert!(!cost_limit_fallback_enabled(
+        assert!(!can_take_over(
             &registry,
             "openai-gpt-transcribe",
             "openai-whisper-1"

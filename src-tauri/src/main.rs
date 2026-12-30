@@ -35,7 +35,7 @@ use wakenote::commands::{
     MicrophoneDevice, RecentTranscript, StartedTranscriptionJob, TrashActivityJobsResult,
     TrashTranscriptsResult, TrayMenuPresentation, TrayRuntimePresentation, TrayState,
     UploadedAudio, live_preview_model_id, main_window_close_action,
-    microphone_devices_from_input_devices, open_containing_folder_request,
+    microphone_devices_from_input_devices, model_registry_snapshot, open_containing_folder_request,
     recorded_at_for_audio_path, refresh_transcript_day_index_for_recording_path,
     reveal_save_folder_request, tray_icon_image_for_presentation, tray_level_color,
     tray_level_replaces_icon, tray_level_title, tray_menu_presentation,
@@ -97,7 +97,7 @@ use wakenote::permissions::{
     PermissionGuidancePayload,
 };
 use wakenote::persistence::{ListVisibilityState, SetListVisibilityRequest};
-use wakenote::queue::QueueSnapshot;
+use wakenote::queue::{QueueIssueCode, QueueSnapshot};
 use wakenote::recorder::{ChunkMetadata, TranscriptionSidecar};
 use wakenote::settings::{
     AppSettings, CaptureMicrophoneEntry, DictationCueSound, DictationCueVolume,
@@ -646,6 +646,7 @@ struct MeetingJobSpec {
     save_root: PathBuf,
     model_directory: PathBuf,
     model_id: String,
+    fallback_model_id: Option<String>,
     suppress_low_confidence: bool,
     dictionary: DictionaryContext,
 }
@@ -938,9 +939,31 @@ struct LiveFailedPayload {
 }
 
 #[derive(Debug, Clone, Serialize)]
-struct TranscriptionModelFallbackPayload {
-    requested_model_id: String,
-    effective_model_id: String,
+struct TranscriptionModelFallbackPayload<'a> {
+    requested_model_id: &'a str,
+    effective_model_id: &'a str,
+    reason: QueueIssueCode,
+}
+
+fn emit_transcription_model_fallback(
+    app: &AppHandle,
+    requested_model_id: &str,
+    effective_model_id: &str,
+    reason: QueueIssueCode,
+) {
+    log_event!(
+        "[wakenote] model fallback requested={requested_model_id} effective={effective_model_id} reason={reason:?}"
+    );
+    if let Err(error) = app.emit(
+        EVENT_TRANSCRIPTION_MODEL_FALLBACK,
+        TranscriptionModelFallbackPayload {
+            requested_model_id,
+            effective_model_id,
+            reason,
+        },
+    ) {
+        log_error!("[wakenote] WARN emit model fallback failed: {error}");
+    }
 }
 
 /// Requests to show the overlay window. A delayed hide compares this count, so
@@ -2658,11 +2681,7 @@ fn process_dictation_recording(
         });
     let transcriber =
         transcriber.with_file_streaming(transcription_options.streaming_enabled, partial_callback);
-    let fallback_model_id = if transcription_options.cost_limit_fallback_enabled {
-        transcription_options.cost_limit_fallback_model_id.clone()
-    } else {
-        None
-    };
+    let fallback_model_id = transcription_options.fallback_model_id;
     let fallback_supports_diarization = fallback_model_id
         .as_deref()
         .and_then(|model_id| models.iter().find(|model| model.id == model_id))
@@ -2838,9 +2857,24 @@ fn process_dictation_recording(
             if let Some(entry) = cost_entry {
                 upsert_transcription_cost(app, entry);
             }
+            if let Some(reason) = execution.fallback_reason {
+                emit_transcription_model_fallback(
+                    app,
+                    &execution.requested_model_id,
+                    &execution.effective_model_id,
+                    reason,
+                );
+            }
             let flagged = execution.issue.is_some();
             let text = execution.text;
-            if let Err(error) = TranscriptionSidecar::write_success(&archive, &text) {
+            if let Err(error) = TranscriptionSidecar::write_success_with_provenance(
+                &archive,
+                &text,
+                &execution.requested_model_id,
+                &execution.effective_model_id,
+                execution.fallback_from_model_id.as_deref(),
+                None,
+            ) {
                 show_dictation_operation_error(
                     app,
                     operation_id,
@@ -5337,6 +5371,8 @@ fn record_meeting_transcription_cost(app: &AppHandle, save_root: &Path, id: &str
     if record.api_request_count == 0 {
         return;
     }
+    // ponytail: a meeting has one total, so what an API fallback charged counts
+    // under the chosen model. Split the record's counters if that matters.
     let provider = if record.model_id.starts_with("openai-") {
         "OpenAI"
     } else if record.model_id.starts_with("openrouter-") {
@@ -5672,6 +5708,7 @@ fn schedule_and_spawn_meeting_job(
                 &current_job.save_root,
                 &current_job.model_directory,
                 &current_job.id,
+                current_job.fallback_model_id.as_deref(),
                 current_job.suppress_low_confidence,
                 &current_job.dictionary,
                 credentials,
@@ -5784,11 +5821,19 @@ fn meeting_job_spec_for_saved_record(
 ) -> Result<MeetingJobSpec, String> {
     let save_root = expand_user_path(&settings.save_root);
     let detail = wakenote::meeting::meeting_detail(&save_root, &id)?;
+    let model_directory = expand_user_path(&settings.model_directory);
+    let fallback_model_id = validate_model_options(
+        &model_registry_snapshot(&model_directory),
+        &detail.record.model_id,
+        &settings.transcription_options,
+    )
+    .fallback_model_id;
     Ok(MeetingJobSpec {
         id,
         save_root,
-        model_directory: expand_user_path(&settings.model_directory),
+        model_directory,
         model_id: detail.record.model_id,
+        fallback_model_id,
         suppress_low_confidence: settings.suppress_low_confidence_transcripts,
         dictionary: DictionaryContext::from_settings(settings),
     })
@@ -7035,6 +7080,7 @@ fn pending_meeting_job_actions_with_cutoff(
             .cmp(&right.created_at)
             .then_with(|| left.id.cmp(&right.id))
     });
+    let models = model_registry_snapshot(&model_directory);
 
     meetings
         .into_iter()
@@ -7043,6 +7089,12 @@ fn pending_meeting_job_actions_with_cutoff(
                 id: meeting.id,
                 save_root: save_root.clone(),
                 model_directory: model_directory.clone(),
+                fallback_model_id: validate_model_options(
+                    &models,
+                    &meeting.model_id,
+                    &settings.transcription_options,
+                )
+                .fallback_model_id,
                 model_id: meeting.model_id,
                 suppress_low_confidence: settings.suppress_low_confidence_transcripts,
                 dictionary: DictionaryContext::from_settings(settings),
@@ -7052,7 +7104,7 @@ fn pending_meeting_job_actions_with_cutoff(
                     job,
                     reason: "transcription_disabled",
                 }
-            } else if !meeting_job_model_is_ready(&job) {
+            } else if job.fallback_model_id.is_none() && !meeting_job_model_is_ready(&job) {
                 FinishedSystemMeetingJobAction::Pending {
                     job,
                     reason: "model_not_ready",
@@ -8249,14 +8301,7 @@ fn spawn_transcription_job(
         let fallback = FallbackTranscriber::configured(
             transcriber.clone(),
             transcriber,
-            if started.transcription_options.cost_limit_fallback_enabled {
-                started
-                    .transcription_options
-                    .cost_limit_fallback_model_id
-                    .clone()
-            } else {
-                None
-            },
+            started.transcription_options.fallback_model_id,
             started.fallback_supports_diarization,
             started.diarization_required,
         )
@@ -8396,20 +8441,12 @@ fn emit_outcome_to_frontend(
     let source_identity =
         capture_source_identity_from_metadata(audio_path, &settings_for_log.capture_microphones);
 
-    if outcome.fallback_from_model_id.is_some()
-        && let (Some(requested_model_id), Some(effective_model_id)) = (
-            outcome.requested_model_id.clone(),
-            outcome.effective_model_id.clone(),
-        )
-        && let Err(error) = app.emit(
-            EVENT_TRANSCRIPTION_MODEL_FALLBACK,
-            TranscriptionModelFallbackPayload {
-                requested_model_id,
-                effective_model_id,
-            },
-        )
-    {
-        log_error!("[wakenote] WARN emit model fallback failed: {error}");
+    if let (Some(requested), Some(effective), Some(reason)) = (
+        outcome.requested_model_id.as_deref(),
+        outcome.effective_model_id.as_deref(),
+        outcome.fallback_reason,
+    ) {
+        emit_transcription_model_fallback(app, requested, effective, reason);
     }
 
     match &outcome.status {
@@ -11530,6 +11567,7 @@ mod tests {
             save_root: PathBuf::from("/tmp/meetings"),
             model_directory: PathBuf::from("/tmp/models"),
             model_id: "whisper-medium".into(),
+            fallback_model_id: None,
             suppress_low_confidence: false,
             dictionary: DictionaryContext::default(),
         };
@@ -11567,6 +11605,7 @@ mod tests {
                 save_root: tmp.path().to_path_buf(),
                 model_directory: tmp.path().join("models"),
                 model_id: model_id.into(),
+                fallback_model_id: None,
                 suppress_low_confidence: true,
                 dictionary: DictionaryContext::default(),
             };
@@ -11768,6 +11807,7 @@ mod tests {
             save_root: PathBuf::from("/tmp/first-root"),
             model_directory: PathBuf::from("/tmp/first-models"),
             model_id: "first-model".into(),
+            fallback_model_id: None,
             suppress_low_confidence: false,
             dictionary: DictionaryContext::default(),
         };
@@ -11776,6 +11816,7 @@ mod tests {
             save_root: PathBuf::from("/tmp/second-root"),
             model_directory: PathBuf::from("/tmp/second-models"),
             model_id: "second-model".into(),
+            fallback_model_id: None,
             suppress_low_confidence: true,
             dictionary: DictionaryContext::default(),
         };
@@ -11799,6 +11840,7 @@ mod tests {
             save_root: PathBuf::from("/tmp/meetings"),
             model_directory: PathBuf::from("/tmp/models"),
             model_id: "whisper-medium".into(),
+            fallback_model_id: None,
             suppress_low_confidence: false,
             dictionary: DictionaryContext::default(),
         };
@@ -11871,6 +11913,10 @@ mod tests {
             model_directory: model_dir.to_string_lossy().to_string(),
             selected_model: "different-selected-model".into(),
             transcription_enabled: true,
+            transcription_options: wakenote::settings::TranscriptionOptions {
+                fallback_model_id: None,
+                ..Default::default()
+            },
             ..AppSettings::default()
         };
 
@@ -11882,6 +11928,7 @@ mod tests {
                     save_root: tmp.path().to_path_buf(),
                     model_directory: model_dir.clone(),
                     model_id: "record-model".into(),
+                    fallback_model_id: None,
                     suppress_low_confidence: settings.suppress_low_confidence_transcripts,
                     dictionary: DictionaryContext::default(),
                 }),
@@ -11890,6 +11937,7 @@ mod tests {
                     save_root: tmp.path().to_path_buf(),
                     model_directory: model_dir,
                     model_id: "record-model".into(),
+                    fallback_model_id: None,
                     suppress_low_confidence: settings.suppress_low_confidence_transcripts,
                     dictionary: DictionaryContext::default(),
                 }),

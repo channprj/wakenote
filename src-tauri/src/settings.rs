@@ -2,6 +2,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::tiny_asr::TINY_ASR_MODEL_ID;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AudioFormat {
@@ -190,6 +192,14 @@ where
     deserialize_translation_language(deserializer).map(Some)
 }
 
+fn deserialize_present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
 pub fn default_transcription_language_hints() -> Vec<TranscriptionLanguage> {
     vec![TranscriptionLanguage::En, TranscriptionLanguage::Ko]
 }
@@ -298,14 +308,51 @@ pub struct DictationOverlayStyle {
     pub background_opacity: u8,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "StoredTranscriptionOptions")]
 pub struct TranscriptionOptions {
-    #[serde(default)]
     pub streaming_enabled: bool,
+    /// The model that takes over when the chosen one cannot transcribe. `None` is off.
+    pub fallback_model_id: Option<String>,
+}
+
+impl Default for TranscriptionOptions {
+    fn default() -> Self {
+        Self {
+            streaming_enabled: false,
+            fallback_model_id: Some(TINY_ASR_MODEL_ID.to_string()),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct StoredTranscriptionOptions {
     #[serde(default)]
-    pub cost_limit_fallback_enabled: bool,
+    streaming_enabled: bool,
+    /// Absent and `null` differ: absent takes the default, `null` is off.
+    #[serde(default, deserialize_with = "deserialize_present")]
+    fallback_model_id: Option<Option<String>>,
+    /// Older files name the fallback this way, for billing limits only. There, off
+    /// was the default, so it does not say that the user wants none.
     #[serde(default)]
-    pub cost_limit_fallback_model_id: Option<String>,
+    cost_limit_fallback_enabled: bool,
+    #[serde(default)]
+    cost_limit_fallback_model_id: Option<String>,
+}
+
+impl From<StoredTranscriptionOptions> for TranscriptionOptions {
+    fn from(stored: StoredTranscriptionOptions) -> Self {
+        let fallback_model_id = stored.fallback_model_id.unwrap_or_else(|| {
+            stored
+                .cost_limit_fallback_model_id
+                .filter(|_| stored.cost_limit_fallback_enabled)
+                .or(Self::default().fallback_model_id)
+        });
+        Self {
+            streaming_enabled: stored.streaming_enabled,
+            fallback_model_id,
+        }
+    }
 }
 
 impl Default for DictationOverlayStyle {
@@ -1596,8 +1643,8 @@ impl AppSettings {
             };
         }
         if let Some(mut value) = patch.transcription_options {
-            value.cost_limit_fallback_model_id = value
-                .cost_limit_fallback_model_id
+            value.fallback_model_id = value
+                .fallback_model_id
                 .map(|model_id| model_id.trim().to_string())
                 .filter(|model_id| !model_id.is_empty());
             self.transcription_options = value;
@@ -2446,21 +2493,54 @@ mod tests {
         settings.apply_patch(SettingsPatch {
             transcription_options: Some(TranscriptionOptions {
                 streaming_enabled: true,
-                cost_limit_fallback_enabled: true,
-                cost_limit_fallback_model_id: Some("whisper-medium".into()),
+                fallback_model_id: Some(" whisper-medium ".into()),
             }),
             ..Default::default()
         });
 
         assert!(settings.transcription_options.streaming_enabled);
-        assert!(settings.transcription_options.cost_limit_fallback_enabled);
         assert_eq!(
-            settings
-                .transcription_options
-                .cost_limit_fallback_model_id
-                .as_deref(),
+            settings.transcription_options.fallback_model_id.as_deref(),
             Some("whisper-medium")
         );
+    }
+
+    #[test]
+    fn the_fallback_is_on_until_the_user_turns_it_off() {
+        let fallback = |stored: &str| {
+            serde_json::from_str::<TranscriptionOptions>(stored)
+                .expect(stored)
+                .fallback_model_id
+        };
+        let built_in = Some(TINY_ASR_MODEL_ID.to_string());
+
+        assert_eq!(TranscriptionOptions::default().fallback_model_id, built_in);
+        assert_eq!(fallback("{}"), built_in);
+        assert_eq!(fallback(r#"{"fallback_model_id": null}"#), None);
+        assert_eq!(
+            fallback(r#"{"fallback_model_id": "soniox-async-v5"}"#).as_deref(),
+            Some("soniox-async-v5")
+        );
+        assert_eq!(
+            fallback(
+                r#"{"cost_limit_fallback_enabled": true, "cost_limit_fallback_model_id": "whisper-small"}"#
+            )
+            .as_deref(),
+            Some("whisper-small")
+        );
+        for unused in [
+            r#"{"cost_limit_fallback_enabled": false, "cost_limit_fallback_model_id": "whisper-small"}"#,
+            r#"{"cost_limit_fallback_enabled": true, "cost_limit_fallback_model_id": null}"#,
+        ] {
+            assert_eq!(fallback(unused), built_in, "{unused}");
+        }
+
+        let off = TranscriptionOptions {
+            fallback_model_id: None,
+            ..Default::default()
+        };
+        let saved = serde_json::to_string(&off).expect("save");
+        assert_eq!(fallback(&saved), None);
     }
 
     #[test]
@@ -2856,10 +2936,9 @@ mod tests {
         assert_eq!(settings.subtitle_max_height_px, 1_000);
         assert_eq!(settings.subtitle_source_mode, SubtitleSourceMode::Both);
         assert!(!settings.transcription_options.streaming_enabled);
-        assert!(!settings.transcription_options.cost_limit_fallback_enabled);
         assert_eq!(
-            settings.transcription_options.cost_limit_fallback_model_id,
-            None
+            settings.transcription_options.fallback_model_id.as_deref(),
+            Some(TINY_ASR_MODEL_ID)
         );
 
         let resaved = serde_json::to_value(&settings).expect("resave settings");
