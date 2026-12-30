@@ -65,7 +65,7 @@ export function LanguageHintsRow({
             variant="outline"
             aria-label={label}
             disabled={disabled || saving}
-            className="max-w-56 min-w-48 justify-between"
+            className="max-w-56 min-w-[min(12rem,100%)] justify-between"
           >
             <span className="truncate">
               {selected.map((option) => option.label).join(", ") ||

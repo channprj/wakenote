@@ -660,6 +660,33 @@ export default function App() {
           run: () => void startCapture(),
         },
     {
+      id: "record-meeting",
+      label: meetingRecording ? "Stop meeting recording" : "Record meeting",
+      icon: meetingRecording ? SquareIcon : MessagesSquareIcon,
+      keywords: "start call system audio 회의 녹음",
+      run: () => {
+        navigate("meetings");
+        void toggleMeetingRecording();
+      },
+    },
+    {
+      id: "new-report",
+      label: "New report",
+      icon: FileTextIcon,
+      keywords: "summarize summary detailed report 요약 보고서",
+      run: () => openReports({ compose: true }),
+    },
+    {
+      id: "import",
+      label: "Import audio files",
+      icon: UploadIcon,
+      keywords: "transcribe file m4a mp3 wav 가져오기 파일",
+      run: () => {
+        byKey(leadTo)("activity");
+        void runAction(backend.chooseAudioFiles);
+      },
+    },
+    {
       id: "copy-latest",
       label: "Copy latest transcript",
       icon: CopyIcon,
@@ -691,39 +718,12 @@ export default function App() {
           ),
     },
     {
-      id: "new-report",
-      label: "New report",
-      icon: FileTextIcon,
-      keywords: "summarize summary detailed report 요약 보고서",
-      run: () => openReports({ compose: true }),
-    },
-    {
       id: "correct-word",
       label: "Correct a word…",
       icon: SpellCheckIcon,
       keywords:
         "spelling correction typo misspelled dictionary fix 오타 맞춤법 철자 교정 사전",
       run: () => setWrongWord(""),
-    },
-    {
-      id: "record-meeting",
-      label: meetingRecording ? "Stop meeting recording" : "Record meeting",
-      icon: meetingRecording ? SquareIcon : MessagesSquareIcon,
-      keywords: "start call system audio 회의 녹음",
-      run: () => {
-        navigate("meetings");
-        void toggleMeetingRecording();
-      },
-    },
-    {
-      id: "import",
-      label: "Import audio files",
-      icon: UploadIcon,
-      keywords: "transcribe file m4a wav 가져오기 파일",
-      run: () => {
-        byKey(leadTo)("activity");
-        void runAction(backend.chooseAudioFiles);
-      },
     },
     {
       id: "reveal",

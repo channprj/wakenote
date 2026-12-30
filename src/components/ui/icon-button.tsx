@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { Button } from "./button";
 import { Kbd } from "./kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
@@ -25,8 +25,9 @@ export function IconButton({
   onEscape?: () => void;
   children: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
   return (
-    <Tooltip>
+    <Tooltip open={open} onOpenChange={setOpen}>
       <TooltipTrigger asChild>
         <Button
           type="button"
@@ -34,6 +35,8 @@ export function IconButton({
           variant={variant}
           aria-label={label}
           {...props}
+          // A menu that opens on this press keeps the tooltip from closing.
+          onPointerDownCapture={() => setOpen(false)}
         >
           {children}
         </Button>

@@ -8,7 +8,6 @@ import {
   EllipsisIcon,
   EyeIcon,
   EyeOffIcon,
-  FileAudioIcon,
   ListVideoIcon,
   MicIcon,
   Trash2Icon,
@@ -28,7 +27,6 @@ import { toast } from "sonner";
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
 import { Page } from "@/components/shell/Page";
 import { useFindShortcut } from "@/hooks/use-find-shortcut";
-import { eligibleAudioMergeEntries } from "@/lib/audio-merge";
 import { isComposingKey } from "@/lib/composition";
 import { dayLabel } from "@/lib/day-label";
 import { formatModelLabel } from "@/lib/models";
@@ -605,7 +603,6 @@ export function TranscriptsView({
   const contextEntry = pageEntries.find(
     (entry) => entry.transcript_path === contextPath,
   );
-  const mergeable = eligibleAudioMergeEntries(selectedEntries);
 
   const chooseDay = (next: string) => {
     setChosenDay(next === todayDay ? null : next);
@@ -807,19 +804,6 @@ export function TranscriptsView({
                     )}
                     {selectionCopy.copied ? "Copied" : "Copy"}
                   </Button>
-                  {mergeable.length > 0 ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`Merge audio of ${mergeable.length} recordings`}
-                      disabled={mergeRunning}
-                      onClick={() => onMergeAudio(mergeable)}
-                    >
-                      <FileAudioIcon data-icon="inline-start" />
-                      Merge audio
-                    </Button>
-                  ) : null}
                   <Button
                     type="button"
                     size="sm"

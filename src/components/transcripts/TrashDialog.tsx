@@ -38,9 +38,10 @@ export function TrashDialog({
             Move {count} transcript{count === 1 ? "" : "s"} to Trash?
           </AlertDialogTitle>
           <AlertDialogDescription>
-            This moves the audio, transcript text, metadata JSON, and error text
-            of {count === 1 ? "this recording" : "each recording"}. You can put
-            them back until you empty the macOS Trash.
+            This moves the recording, the transcript, and everything else
+            WakeNote saved for{" "}
+            {count === 1 ? "this transcript" : "each transcript"}. You can put{" "}
+            {count === 1 ? "it" : "them"} back until you empty the macOS Trash.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

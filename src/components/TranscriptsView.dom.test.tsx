@@ -804,11 +804,18 @@ describe("selecting", () => {
     const user = userEvent.setup();
     const props = viewProps({ [DAY]: threeEntries });
     render(<TranscriptsView {...props} />);
+    const openMenu = () =>
+      user.click(
+        screen.getByRole("button", { name: "More actions for the selection" }),
+      );
     await user.click(checkbox("18:00"));
-    expect(screen.queryByRole("button", { name: /^Merge audio/ })).toBeNull();
+    await openMenu();
+    expect(screen.queryByRole("menuitem", { name: /^Merge audio/ })).toBeNull();
+    await user.keyboard("{Escape}");
     await user.click(checkbox("09:00"));
+    await openMenu();
     await user.click(
-      screen.getByRole("button", { name: "Merge audio of 2 recordings" }),
+      screen.getByRole("menuitem", { name: "Merge audio of 2 recordings" }),
     );
     expect(props.onMergeAudio).toHaveBeenCalledWith([morning, evening]);
     expect(screen.getByText("2 selected")).toBeTruthy();
@@ -1063,7 +1070,7 @@ describe("moving to the Trash", () => {
       }),
     );
     expect(screen.getByText("Move 1 transcript to Trash?")).toBeTruthy();
-    expect(screen.getByText(/audio, transcript text, metadata/)).toBeTruthy();
+    expect(screen.getByText(/everything else WakeNote saved for/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Move to Trash" }));
   };
 
