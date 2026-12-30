@@ -751,7 +751,7 @@ async fn custom_chat_routes_dictation_and_both_reports_including_quality_checks(
     use wakenote::cloud_transcription::EndpointKind;
     use wakenote::commands::AppBackend;
     use wakenote::llm::ReqwestChatClient;
-    use wakenote::settings::{ChatProvider, DictationStyle};
+    use wakenote::settings::ChatProvider;
     use wakenote::text_transform::{dictation_transform_request, transform_text_with_client};
 
     let root = tempfile::tempdir().unwrap();
@@ -784,8 +784,7 @@ async fn custom_chat_routes_dictation_and_both_reports_including_quality_checks(
             text_transform_provider: Some(ChatProvider::Custom),
             summary_provider: Some(ChatProvider::Custom),
             detailed_report_provider: Some(ChatProvider::Custom),
-            dictation_post_processing_enabled: Some(true),
-            dictation_style: Some(DictationStyle::Clean),
+            dictation_mode: Some("clean".into()),
             ..Default::default()
         })
         .unwrap();
@@ -890,7 +889,7 @@ async fn keyless_chat_never_borrows_another_key_or_follows_redirects() {
 async fn preview_and_dictation_send_the_same_corrected_text_and_only_relevant_spellings() {
     use wakenote::cloud_transcription::CustomEndpoint;
     use wakenote::llm::ReqwestChatClient;
-    use wakenote::settings::{DictationStyle, DictionaryEntry, TranscriptionLanguage};
+    use wakenote::settings::{DictionaryEntry, TranscriptionLanguage};
     use wakenote::text_transform::{
         TextTransformKind, TextTransformRequest, dictation_transform_request,
         transform_text_with_client,
@@ -906,8 +905,7 @@ async fn preview_and_dictation_send_the_same_corrected_text_and_only_relevant_sp
         api_key: None,
     });
     let settings = AppSettings {
-        dictation_post_processing_enabled: true,
-        dictation_style: DictationStyle::Writing,
+        dictation_mode: "writing".into(),
         dictation_natural_wording: true,
         dictation_translation_enabled: true,
         dictation_translation_language: TranscriptionLanguage::En,
@@ -962,11 +960,12 @@ async fn preview_and_dictation_send_the_same_corrected_text_and_only_relevant_sp
     let system = body["messages"][0]["content"].as_str().unwrap();
     assert!(system.contains("paragraphs"));
     assert!(system.contains("Use natural wording"));
-    let input: serde_json::Value =
-        serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
-    assert_eq!(input["source_text"], corrected);
-    assert_eq!(input["target_language"], "English");
-    assert_eq!(input["fixed_spellings"], serde_json::json!(["WakeNote"]));
+    assert!(system.contains("Write the final text in English"));
+    assert!(system.ends_with("spell them exactly like this: WakeNote."));
+    assert_eq!(
+        body["messages"][1]["content"],
+        format!("<text>\n{corrected}\n</text>")
+    );
     assert!(!body.to_string().contains("Private name"));
 }
 
@@ -974,9 +973,10 @@ async fn preview_and_dictation_send_the_same_corrected_text_and_only_relevant_sp
 async fn queue_edits_once_before_final_delivery_and_keeps_originals_local() {
     use wakenote::cloud_transcription::EndpointKind;
     use wakenote::commands::AppBackend;
+    use wakenote::output_modes::OutputMode;
     use wakenote::queue::{QueueActivityKind, QueueIssueSeverity, TranscriptionQueue};
     use wakenote::recorder::ChunkMetadata;
-    use wakenote::settings::{ChatProvider, DictationStyle};
+    use wakenote::settings::ChatProvider;
     use wakenote::transcription::{
         Transcriber, TranscriptionError, TranscriptionRequest, TranscriptionWorker,
     };
@@ -1020,11 +1020,14 @@ async fn queue_edits_once_before_final_delivery_and_keeps_originals_local() {
             backend
                 .try_update_settings(SettingsPatch {
                     text_transform_provider: Some(ChatProvider::Custom),
-                    transcription_post_processing_enabled: Some(enabled),
-                    dictation_post_processing_enabled: Some(true),
+                    transcription_mode: Some(if enabled { "mine" } else { "standard" }.into()),
+                    dictation_mode: Some("business".into()),
                     dictation_translation_enabled: Some(true),
-                    dictation_style: Some(DictationStyle::Custom),
-                    dictation_custom_instructions: Some("Keep polite Korean".into()),
+                    custom_modes: Some(vec![OutputMode {
+                        id: "mine".into(),
+                        name: "Mine".into(),
+                        prompt: "Keep polite Korean".into(),
+                    }]),
                     ..Default::default()
                 })
                 .unwrap();
@@ -1082,9 +1085,9 @@ async fn queue_edits_once_before_final_delivery_and_keeps_originals_local() {
                 .unwrap()
                 .contains("Keep polite Korean")
         );
-        let input: serde_json::Value =
-            serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
-        assert_eq!(input["source_text"], "어 다음 주에 배포해요");
-        assert!(input["target_language"].is_null());
+        assert_eq!(
+            body["messages"][1]["content"],
+            "<text>\n어 다음 주에 배포해요\n</text>"
+        );
     }
 }

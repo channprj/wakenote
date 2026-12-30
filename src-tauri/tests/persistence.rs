@@ -947,29 +947,93 @@ fn chat_preferences_migrate_independently_and_keys_stay_private_to_their_origin(
 }
 
 #[test]
-fn legacy_dictation_editing_is_preserved_without_opting_normal_transcripts_in() {
+fn saved_writing_styles_become_the_mode_that_does_the_same() {
     let tmp = tempfile::tempdir().unwrap();
     let store = AppPersistence::new(tmp.path());
-    for (legacy, enabled) in [
-        (r#"{}"#, false),
-        (r#"{"dictation_style":"custom"}"#, true),
-        (r#"{"dictation_natural_wording":true}"#, true),
-        (r#"{"dictation_translation_enabled":true}"#, false),
+    let load = |saved: &str| {
+        std::fs::write(tmp.path().join("settings.json"), saved).unwrap();
+        store.load_settings().unwrap().unwrap()
+    };
+    for (saved, dictation, transcription) in [
+        (r#"{}"#, "standard", "standard"),
+        (r#"{"dictation_style":"custom"}"#, "clean", "standard"),
+        (r#"{"dictation_style":"off"}"#, "standard", "standard"),
+        (r#"{"dictation_natural_wording":true}"#, "clean", "standard"),
+        (
+            r#"{"dictation_translation_enabled":true}"#,
+            "standard",
+            "standard",
+        ),
+        (
+            r#"{"dictation_style":"formal","dictation_post_processing_enabled":true}"#,
+            "business",
+            "standard",
+        ),
+        (
+            r#"{"dictation_style":"casual","dictation_post_processing_enabled":false,"transcription_post_processing_enabled":true}"#,
+            "standard",
+            "casual",
+        ),
+        (
+            r#"{"dictation_style":"off","dictation_post_processing_enabled":true}"#,
+            "clean",
+            "standard",
+        ),
     ] {
-        std::fs::write(tmp.path().join("settings.json"), legacy).unwrap();
-        let mut settings = store.load_settings().unwrap().unwrap();
-        assert_eq!(settings.dictation_post_processing_enabled, enabled);
-        assert!(!settings.transcription_post_processing_enabled);
-        let style = settings.dictation_style;
-        settings.apply_patch(SettingsPatch {
-            transcription_post_processing_enabled: Some(true),
-            dictation_post_processing_enabled: Some(false),
-            ..Default::default()
-        });
+        let settings = load(saved);
+        assert_eq!(settings.dictation_mode, dictation, "{saved}");
+        assert_eq!(settings.transcription_mode, transcription, "{saved}");
+        assert!(settings.custom_modes.is_empty(), "{saved}");
         store.save_settings(&settings).unwrap();
-        let saved = store.load_settings().unwrap().unwrap();
-        assert!(saved.transcription_post_processing_enabled);
-        assert!(!saved.dictation_post_processing_enabled);
-        assert_eq!(saved.dictation_style, style);
+        let again = store.load_settings().unwrap().unwrap();
+        assert_eq!(again.dictation_mode, dictation, "{saved}");
+        assert_eq!(again.transcription_mode, transcription, "{saved}");
+    }
+}
+
+#[test]
+fn saved_instructions_become_a_custom_mode_and_an_edited_prompt() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = AppPersistence::new(tmp.path());
+    std::fs::write(
+        tmp.path().join("settings.json"),
+        r#"{"dictation_style":"custom","dictation_custom_instructions":" Use bullets ","enhance_prompt_system_prompt":"My format"}"#,
+    )
+    .unwrap();
+    let mut settings = store.load_settings().unwrap().unwrap();
+    assert_eq!(settings.dictation_mode, "custom");
+    let custom = settings.output_mode("custom").unwrap();
+    assert_eq!(
+        (custom.name.as_str(), custom.prompt.as_str()),
+        ("Custom", "Use bullets")
+    );
+    assert_eq!(settings.output_mode("prompt").unwrap().prompt, "My format");
+
+    // Saving writes the new fields only, so a later choice is not overwritten.
+    settings.apply_patch(SettingsPatch {
+        dictation_mode: Some("standard".into()),
+        custom_modes: Some(Vec::new()),
+        ..Default::default()
+    });
+    store.save_settings(&settings).unwrap();
+    let saved = store.load_settings().unwrap().unwrap();
+    assert_eq!(saved.dictation_mode, "standard");
+    assert!(saved.custom_modes.is_empty());
+}
+
+#[test]
+fn the_default_next_mode_shortcut_yields_to_the_dictation_shortcuts() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = AppPersistence::new(tmp.path());
+    for (saved, expected) in [
+        (r#"{}"#, "ctrl+alt+m"),
+        (r#"{"dictation_shortcut":"ctrl+shift"}"#, "ctrl+alt+m"),
+        (r#"{"dictation_shortcut":"ctrl+alt"}"#, ""),
+        (r#"{"enhance_prompt_shortcut":"ctrl+alt+m"}"#, ""),
+        (r#"{"mode_cycle_shortcut":""}"#, ""),
+    ] {
+        std::fs::write(tmp.path().join("settings.json"), saved).unwrap();
+        let settings = store.load_settings().unwrap().unwrap();
+        assert_eq!(settings.mode_cycle_shortcut, expected, "{saved}");
     }
 }

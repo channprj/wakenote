@@ -1,6 +1,9 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+
+use crate::output_modes::{AS_SPOKEN_MODE, OutputMode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -36,21 +39,6 @@ pub enum SubtitleAnimation {
 pub enum ChatProvider {
     #[default]
     OpenRouter,
-    Custom,
-}
-
-/// Shared writing style for automatic transcription and dictation edits.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DictationStyle {
-    #[default]
-    Off,
-    Clean,
-    Writing,
-    Prompt,
-    Formal,
-    Concise,
-    Casual,
     Custom,
 }
 
@@ -216,10 +204,11 @@ where
 pub fn default_enhance_prompt_shortcut() -> String {
     "ctrl+alt+space".into()
 }
-pub fn default_enhance_prompt_system_prompt() -> String {
-    include_str!("../../src/assets/enhance-prompt.txt")
-        .trim()
-        .to_string()
+pub fn default_mode_cycle_shortcut() -> String {
+    "ctrl+alt+m".into()
+}
+fn default_output_mode() -> String {
+    AS_SPOKEN_MODE.into()
 }
 
 pub fn default_llm_max_iterations() -> u8 {
@@ -631,23 +620,33 @@ pub struct AppSettings {
     pub dictation_translation_enabled: bool,
     #[serde(default = "default_translation_language")]
     pub dictation_translation_language: TranscriptionLanguage,
+    /// Id of the output mode for dictation. The menu bar and shortcuts change it
+    /// alone, so it stays apart from the definitions below.
+    #[serde(default = "default_output_mode")]
+    pub dictation_mode: String,
+    /// Id of the output mode that edits finished transcripts.
+    #[serde(default = "default_output_mode")]
+    pub transcription_mode: String,
+    /// Edited prompts of built-in modes by id; one without an edit uses its default.
     #[serde(default)]
-    pub transcription_post_processing_enabled: bool,
+    pub mode_prompts: BTreeMap<String, String>,
     #[serde(default)]
-    pub dictation_post_processing_enabled: bool,
+    pub custom_modes: Vec<OutputMode>,
+    /// Mode ids as the user arranged them. Empty keeps the built-in modes first.
     #[serde(default)]
-    pub dictation_style: DictationStyle,
+    pub mode_order: Vec<String>,
+    /// Global shortcuts that select a mode, by mode id.
+    #[serde(default)]
+    pub mode_shortcuts: BTreeMap<String, String>,
+    /// Global shortcut that selects the next mode. Empty turns it off.
+    #[serde(default = "default_mode_cycle_shortcut")]
+    pub mode_cycle_shortcut: String,
     #[serde(default)]
     pub dictation_natural_wording: bool,
-    /// Used only by [`DictationStyle::Custom`]. Blank removes filler words only.
-    #[serde(default)]
-    pub dictation_custom_instructions: String,
     #[serde(default)]
     pub enhance_prompt_enabled: bool,
     #[serde(default = "default_enhance_prompt_shortcut")]
     pub enhance_prompt_shortcut: String,
-    #[serde(default = "default_enhance_prompt_system_prompt")]
-    pub enhance_prompt_system_prompt: String,
     /// Per-capture mode only; never persisted as a preference.
     #[serde(skip)]
     pub dictation_enhance_prompt: bool,
@@ -815,14 +814,16 @@ pub struct SettingsPatch {
     pub transcription_translation_language: Option<Option<TranscriptionLanguage>>,
     pub dictation_translation_enabled: Option<bool>,
     pub dictation_translation_language: Option<TranscriptionLanguage>,
-    pub transcription_post_processing_enabled: Option<bool>,
-    pub dictation_post_processing_enabled: Option<bool>,
-    pub dictation_style: Option<DictationStyle>,
+    pub dictation_mode: Option<String>,
+    pub transcription_mode: Option<String>,
+    pub mode_prompts: Option<BTreeMap<String, String>>,
+    pub custom_modes: Option<Vec<OutputMode>>,
+    pub mode_order: Option<Vec<String>>,
+    pub mode_shortcuts: Option<BTreeMap<String, String>>,
+    pub mode_cycle_shortcut: Option<String>,
     pub dictation_natural_wording: Option<bool>,
-    pub dictation_custom_instructions: Option<String>,
     pub enhance_prompt_enabled: Option<bool>,
     pub enhance_prompt_shortcut: Option<String>,
-    pub enhance_prompt_system_prompt: Option<String>,
     pub dictation_enabled: Option<bool>,
     pub dictation_shortcut: Option<String>,
     pub dictation_toggle_shortcut: Option<String>,
@@ -1444,33 +1445,36 @@ impl AppSettings {
                 *value
             };
         }
-        if let Some(value) = patch.transcription_post_processing_enabled {
-            self.transcription_post_processing_enabled = value;
+        if let Some(value) = patch.dictation_mode {
+            self.dictation_mode = value;
         }
-        if let Some(value) = patch.dictation_post_processing_enabled {
-            self.dictation_post_processing_enabled = value;
+        if let Some(value) = patch.transcription_mode {
+            self.transcription_mode = value;
         }
-        if let Some(value) = patch.dictation_style {
-            self.dictation_style = value;
+        if let Some(value) = patch.mode_prompts {
+            self.mode_prompts = value;
         }
+        if let Some(value) = patch.custom_modes {
+            self.custom_modes = value;
+        }
+        if let Some(value) = patch.mode_order {
+            self.mode_order = value;
+        }
+        if let Some(value) = patch.mode_shortcuts {
+            self.mode_shortcuts = value;
+        }
+        if let Some(value) = patch.mode_cycle_shortcut {
+            self.mode_cycle_shortcut = value.trim().to_lowercase();
+        }
+        self.normalize_output_modes();
         if let Some(value) = patch.dictation_natural_wording {
             self.dictation_natural_wording = value;
-        }
-        if let Some(value) = patch.dictation_custom_instructions.as_ref() {
-            self.dictation_custom_instructions = value.trim().to_string();
         }
         if let Some(value) = patch.enhance_prompt_enabled.as_ref() {
             self.enhance_prompt_enabled = *value;
         }
         if let Some(value) = patch.enhance_prompt_shortcut.as_ref() {
             self.enhance_prompt_shortcut = value.trim().to_lowercase();
-        }
-        if let Some(value) = patch.enhance_prompt_system_prompt.as_ref() {
-            self.enhance_prompt_system_prompt = if value.trim().is_empty() {
-                default_enhance_prompt_system_prompt()
-            } else {
-                value.clone()
-            };
         }
         let capture_microphones_patch = patch.capture_microphones.clone();
         let legacy_microphone_patch = patch.selected_microphone.is_some()
@@ -1893,14 +1897,16 @@ impl Default for AppSettings {
             transcription_translation_language: None,
             dictation_translation_enabled: false,
             dictation_translation_language: default_translation_language(),
-            transcription_post_processing_enabled: false,
-            dictation_post_processing_enabled: false,
-            dictation_style: DictationStyle::default(),
+            dictation_mode: default_output_mode(),
+            transcription_mode: default_output_mode(),
+            mode_prompts: BTreeMap::new(),
+            custom_modes: Vec::new(),
+            mode_order: Vec::new(),
+            mode_shortcuts: BTreeMap::new(),
+            mode_cycle_shortcut: default_mode_cycle_shortcut(),
             dictation_natural_wording: false,
-            dictation_custom_instructions: String::new(),
             enhance_prompt_enabled: false,
             enhance_prompt_shortcut: default_enhance_prompt_shortcut(),
-            enhance_prompt_system_prompt: default_enhance_prompt_system_prompt(),
             dictation_enhance_prompt: false,
             dictation_enabled: false,
             dictation_shortcut: default_dictation_shortcut(),
@@ -1986,7 +1992,7 @@ impl AppSettings {
         // Auto-type is append-only and cannot retract words the editor may replace.
         self.auto_transcript_input_enabled
             && !self.auto_transcript_input_final_only
-            && !self.transcription_post_processing_enabled
+            && self.transcription_mode == AS_SPOKEN_MODE
     }
 
     pub fn effective_auto_type_model(&self) -> &str {
@@ -2553,10 +2559,10 @@ mod tests {
         assert!(settings.auto_type_streams_partials());
         assert_eq!(settings.effective_auto_type_model(), "whisper-small");
 
-        settings.transcription_post_processing_enabled = true;
+        settings.transcription_mode = "clean".into();
         assert!(!settings.auto_type_streams_partials());
         assert_eq!(settings.effective_auto_type_model(), "whisper-medium");
-        settings.transcription_post_processing_enabled = false;
+        settings.transcription_mode = AS_SPOKEN_MODE.into();
         assert!(settings.auto_type_streams_partials());
 
         settings.auto_transcript_input_final_only = true;

@@ -220,6 +220,7 @@ fn apply_subtitle_translation(
                             kind: wakenote::text_transform::TextTransformKind::Translate,
                             text: request.text.clone(),
                             target_language: Some(request.settings.subtitle_translation_language),
+                            mode: None,
                         },
                         &cancellation,
                     )
@@ -2313,7 +2314,7 @@ fn type_dictation_text_on_main_thread(
     text: String,
     settings: AppSettings,
     started: Instant,
-    style_error: Option<String>,
+    mode_error: Option<String>,
 ) {
     let app_for_task = app.clone();
     if let Err(error) = app.run_on_main_thread(move || {
@@ -2349,8 +2350,8 @@ fn type_dictation_text_on_main_thread(
         ));
         play_dictation_cue_nonblocking_on_failure(&app_for_task, DictationCue::End, &settings);
         complete_dictation_operation(&app_for_task, operation_id);
-        if let Some(error) = style_error {
-            show_writing_style_failure(&app_for_task, error);
+        if let Some(error) = mode_error {
+            show_output_mode_failure(&app_for_task, error);
         }
     }) {
         show_dictation_operation_error(
@@ -2363,16 +2364,16 @@ fn type_dictation_text_on_main_thread(
 
 /// The spoken text is already typed, so this stays out of the error stage,
 /// which would ignore the next Dictation hotkey while the bubble shows.
-fn show_writing_style_failure(app: &AppHandle, error: String) {
-    log_error!("[dictation] writing style failed: {error}");
+fn show_output_mode_failure(app: &AppHandle, error: String) {
+    log_error!("[dictation] output mode failed: {error}");
     let _ = app.emit(
         "text-transform-error",
-        format!("Writing style failed, so Dictation was typed as spoken. {error}"),
+        format!("The output mode failed, so Dictation was typed as spoken. {error}"),
     );
     show_dictation_overlay(
         app,
         overlay::DictationOverlayState::Error,
-        Some("Style failed · typed as spoken".into()),
+        Some("Mode failed · typed as spoken".into()),
     );
     let app = app.clone();
     thread::spawn(move || {
@@ -2594,14 +2595,10 @@ fn transform_dictation_output(
     show_dictation_overlay(
         app,
         overlay::DictationOverlayState::Transcribing,
-        Some(
-            match request.kind {
-                wakenote::text_transform::TextTransformKind::EnhancePrompt => "Enhancing prompt…",
-                wakenote::text_transform::TextTransformKind::Translate => "Translating…",
-                _ => "Polishing…",
-            }
-            .into(),
-        ),
+        Some(match &request.mode {
+            Some(mode) => format!("Rewriting · {}", settings.output_mode_name(mode)),
+            None => "Translating…".into(),
+        }),
     );
     wakenote::text_transform::edit_recording_text(settings, &target, &request, || {
         !dictation_operation_is_active(app, operation_id)
@@ -2848,7 +2845,7 @@ fn process_dictation_recording(
                 );
                 return;
             }
-            let (output_text, style_error) =
+            let (output_text, mode_error) =
                 match transform_dictation_output(app, operation_id, &settings, &text) {
                     Ok(output) => (output, None),
                     Err(error)
@@ -2906,7 +2903,7 @@ fn process_dictation_recording(
                 input_text,
                 settings,
                 started,
-                style_error,
+                mode_error,
             );
         }
         Ok(None) => {
@@ -12226,7 +12223,7 @@ mod tests {
             (Error, Dictation, false, true, false),
             (Idle, LiveTranscription, true, false, true),
             (Idle, LiveTranscription, false, false, true),
-            // "Style failed" stays up after Dictation is already idle.
+            // "Mode failed" stays up after Dictation is already idle.
             (Idle, Dictation, false, true, false),
             (Idle, LiveTranscription, true, true, false),
         ] {
