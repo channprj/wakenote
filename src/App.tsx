@@ -24,7 +24,10 @@ import {
 import { toast } from "sonner";
 import { AppPageRouter } from "./components/AppPageRouter";
 import { CapturePage } from "./components/capture/CapturePage";
-import { MeetingTranscriptionPanel } from "./components/MeetingTranscriptionPanel";
+import {
+  leadToMeetings,
+  MeetingTranscriptionPanel,
+} from "./components/MeetingTranscriptionPanel";
 import { forgetActivityPlace, QueuePanel } from "./components/QueuePanel";
 import { ReportHistoryPanel } from "./components/ReportHistoryPanel";
 import type { SettingsSearchEntry } from "./components/settings/search";
@@ -143,6 +146,8 @@ export default function App() {
   const [listRequest, setListRequest] = useState(0);
   /** Changes when a link asks for the whole queue. */
   const [activityVisit, setActivityVisit] = useState(0);
+  /** Changes when a search leads to Meetings, which then opens anew. */
+  const [meetingsVisit, setMeetingsVisit] = useState(0);
   const routeBeforeSettings = useRef<PrimaryRoute>("capture");
   const onboardingHandled = useRef(false);
   const [awaitingAutoStart, setAwaitingAutoStart] = useState(true);
@@ -699,6 +704,7 @@ export default function App() {
     ),
     meetings: () => (
       <MeetingTranscriptionPanel
+        key={meetingsVisit}
         listRequest={listRequest}
         onPermissionRequired={ensurePermission}
         models={models}
@@ -886,6 +892,12 @@ export default function App() {
               find: { query, path: entry.transcript_path, start: match.start },
             });
           }}
+          onOpenMeeting={(id, words) =>
+            void leadToMeetings(id, words).then(() => {
+              setMeetingsVisit((count) => count + 1);
+              navigate("meetings");
+            }, reportError)
+          }
         />
         <Toaster />
       </Tabs.Root>
