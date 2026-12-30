@@ -4305,6 +4305,13 @@ pub fn recent_dictations_from_save_root(
     .collect()
 }
 
+/// What the last dictation typed, or its transcript when nothing else was kept.
+pub fn last_dictation_text(root: &Path, hidden: &BTreeSet<String>) -> Option<String> {
+    recent_dictations_from_save_root(root, 1, hidden)
+        .pop()
+        .map(|last| last.typed.map_or(last.transcript.text, |typed| typed.text))
+}
+
 fn recent_transcripts_matching_from_save_root(
     root: &Path,
     limit: usize,
@@ -6126,6 +6133,15 @@ mod tests {
         assert_eq!(json[0]["text"], "um send it");
         assert_eq!(json[0]["typed"]["text"], "Bitte senden.");
         assert_eq!(json[1].get("typed"), None);
+
+        let hidden = BTreeSet::from([recent[0].transcript.transcript_path.clone()]);
+        for (root, hidden, copied) in [
+            (tmp.path(), &BTreeSet::new(), Some("Bitte senden.")),
+            (tmp.path(), &hidden, Some("um send it")),
+            (&day.join("none"), &hidden, None),
+        ] {
+            assert_eq!(last_dictation_text(root, hidden).as_deref(), copied);
+        }
 
         let transcripts = transcripts_for_day_from_save_root(tmp.path(), "20260527", false);
         assert!(transcripts.iter().all(|entry| entry.text == "um send it"));

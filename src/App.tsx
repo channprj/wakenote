@@ -662,6 +662,22 @@ export default function App() {
           ),
     },
     {
+      id: "copy-last-dictation",
+      label: "Copy last dictation",
+      icon: CopyIcon,
+      keywords: "clipboard text typed voice 복사 받아쓰기 딕테이션 마지막",
+      run: () =>
+        void backend
+          .copyLastDictation()
+          .then(
+            (copied) =>
+              copied
+                ? toast.success("Copied the last dictation")
+                : toast("No dictation yet"),
+            reportError,
+          ),
+    },
+    {
       id: "new-report",
       label: "New report",
       icon: FileTextIcon,

@@ -5023,22 +5023,64 @@ async fn recent_dictations(
     state: State<'_, BackendState>,
     limit: Option<usize>,
 ) -> Result<Vec<wakenote::commands::RecentDictation>, String> {
-    let (save_root, hidden) = {
-        let backend = state.lock().map_err(|error| error.to_string())?;
-        (
-            expand_user_path(backend.settings().save_root),
-            backend
-                .load_list_visibility()
-                .map_err(|error| error.to_string())?
-                .transcripts,
-        )
-    };
+    let (save_root, hidden) = dictation_history(&state)?;
     let limit = normalize_recent_transcript_limit(Some(limit.unwrap_or(10)));
     tauri::async_runtime::spawn_blocking(move || {
         wakenote::commands::recent_dictations_from_save_root(&save_root, limit, &hidden)
     })
     .await
     .map_err(|error| error.to_string())
+}
+
+/// Where dictations are saved, and the transcripts that the user has hidden.
+fn dictation_history(state: &BackendState) -> Result<(PathBuf, BTreeSet<String>), String> {
+    let backend = state.lock().map_err(|error| error.to_string())?;
+    let hidden = backend
+        .load_list_visibility()
+        .map_err(|error| error.to_string())?
+        .transcripts;
+    Ok((expand_user_path(backend.settings().save_root), hidden))
+}
+
+/// Returns whether there was a dictation to copy.
+fn copy_last_dictation_blocking(state: &BackendState) -> Result<bool, String> {
+    let (save_root, hidden) = dictation_history(state)?;
+    match wakenote::commands::last_dictation_text(&save_root, &hidden) {
+        Some(text) => wakenote::text_input::copy_dictation_text_to_clipboard(&text).map(|()| true),
+        None => Ok(false),
+    }
+}
+
+#[tauri::command]
+async fn copy_last_dictation(state: State<'_, BackendState>) -> Result<bool, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || copy_last_dictation_blocking(&state))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn copy_last_dictation_from_tray(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || {
+        let (state, message) = match copy_last_dictation_blocking(&app.state::<BackendState>()) {
+            Ok(true) => (
+                overlay::DictationOverlayState::Notice,
+                "Copied last dictation",
+            ),
+            Ok(false) => (overlay::DictationOverlayState::Notice, "No dictation yet"),
+            Err(error) => {
+                log_error!("[dictation] could not copy the last dictation: {error}");
+                (
+                    overlay::DictationOverlayState::Error,
+                    "Could not copy the last dictation",
+                )
+            }
+        };
+        // A recording keeps its bubble.
+        if dictation_stage(&app) != DictationStage::Recording {
+            show_idle_bubble(&app, state, message.into());
+        }
+    });
 }
 
 #[tauri::command]
@@ -10458,6 +10500,7 @@ fn main() {
             open_permission_drag_shelf,
             recent_transcripts,
             recent_dictations,
+            copy_last_dictation,
             transcript_days,
             transcripts_for_day,
             search_transcripts,
@@ -10626,6 +10669,7 @@ fn build_tray_menu(app: &tauri::AppHandle) -> tauri::Result<(Menu<Wry>, TrayMenu
             &separator()?,
             &items.output_mode,
             &items.dictation_translation,
+            &action("copy-last-dictation", "Copy Last Dictation", None)?,
             &separator()?,
             &items.microphone,
             &items.model,
@@ -11007,6 +11051,7 @@ fn handle_tray_menu(app: &tauri::AppHandle, id: &str) {
         }),
         "toggle-dictation" => toggle_dictation_from_tray(app),
         "toggle-dictation-translation" => toggle_dictation_translation(app),
+        "copy-last-dictation" => copy_last_dictation_from_tray(app),
         "next-output-mode" => select_output_mode(app, AppSettings::next_output_mode),
         "pause-all" => patch_from_tray(app, |settings| SettingsPatch {
             pause_all: Some(!settings.pause_all),

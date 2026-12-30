@@ -152,6 +152,7 @@ function mockInvoke(command: string) {
         error_line: null,
         in_sync: true,
       });
+    case "copy_last_dictation":
     case "open_dictionary_file":
     case "preview_subtitle":
       return Promise.resolve(null);
@@ -426,6 +427,10 @@ describe("tauri runtime client snapshots", () => {
       {
         call: (client) => client.openDictionaryFile(),
         command: "open_dictionary_file",
+      },
+      {
+        call: (client) => client.copyLastDictation(),
+        command: "copy_last_dictation",
       },
       {
         call: (client) => client.reloadDictionaryFile(),
