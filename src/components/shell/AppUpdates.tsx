@@ -316,7 +316,7 @@ export function AppUpdateButton() {
           aria-haspopup="dialog"
           onClick={open}
           aria-label={`WakeNote v${__APP_VERSION__}: ${label}. Open updates`}
-          className="flex h-7 w-full items-center gap-2 rounded-md px-2.5 text-xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus max-[900px]:justify-center max-[900px]:px-0"
+          className="flex h-7 w-full items-center gap-2 rounded-md px-2.5 text-xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus max-[900px]:group-data-[rail=true]/sidebar:justify-center max-[900px]:group-data-[rail=true]/sidebar:px-0"
         >
           <span className={cn("tabular-nums", railHiddenClass)}>
             v{__APP_VERSION__}
@@ -324,7 +324,7 @@ export function AppUpdateButton() {
           <StatusBadge
             tone={tone}
             className={cn(
-              "ml-auto max-[900px]:ml-0",
+              "ml-auto max-[900px]:group-data-[rail=true]/sidebar:ml-0",
               tone === "primary"
                 ? ""
                 : "border-transparent bg-transparent px-0 font-normal",

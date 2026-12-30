@@ -50,7 +50,7 @@ import { useActivityAttention } from "./hooks/use-activity-attention";
 import { reportError, useAppSnapshot } from "./hooks/use-app-snapshot";
 import { useAppShortcuts } from "./hooks/use-app-shortcuts";
 import { useBackendEvents } from "./hooks/use-backend-events";
-import { useFocusKeeper } from "./hooks/use-focus-keeper";
+import { LAYER, useFocusKeeper } from "./hooks/use-focus-keeper";
 import { isCallSource, useSourceCapture } from "./hooks/use-source-capture";
 import { appearanceFromSettings, applyAppearance } from "./lib/appearance";
 import {
@@ -125,6 +125,8 @@ export default function App() {
   const [transcriptsLink, setTranscriptsLink] =
     useState<TranscriptsLink | null>(null);
   const [reportsLink, setReportsLink] = useState<ReportsLink | null>(null);
+  /** Changes with every choice of a page, so the open one returns to its list. */
+  const [listRequest, setListRequest] = useState(0);
   const routeBeforeSettings = useRef<PrimaryRoute>("capture");
   const onboardingHandled = useRef(false);
   const [awaitingAutoStart, setAwaitingAutoStart] = useState(true);
@@ -170,6 +172,7 @@ export default function App() {
     setTranscriptsLink(null);
     setReportsLink(null);
     setSettingsTarget(null);
+    setListRequest((count) => count + 1);
     setRoute((current) => {
       if (
         next === "settings" &&
@@ -316,12 +319,14 @@ export default function App() {
       if (event.key !== "Escape" || event.repeat || isComposingKey(event))
         return;
       // A menu or dialog in front takes the first Escape.
-      if (event.defaultPrevented) return;
+      if (document.querySelector(LAYER)) return;
+      // The page below would close what it shows with the same key.
       event.preventDefault();
+      event.stopPropagation();
       void cancelDictation();
     };
-    window.addEventListener("keydown", cancelOnEscape);
-    return () => window.removeEventListener("keydown", cancelOnEscape);
+    window.addEventListener("keydown", cancelOnEscape, true);
+    return () => window.removeEventListener("keydown", cancelOnEscape, true);
   }, [cancelDictation, dictating]);
 
   /** Checks the permission again and opens its settings when it is missing. */
@@ -649,6 +654,7 @@ export default function App() {
     ),
     meetings: () => (
       <MeetingTranscriptionPanel
+        listRequest={listRequest}
         onPermissionRequired={ensurePermission}
         models={models}
         meetingModelId={settings.meeting_model}
@@ -700,6 +706,7 @@ export default function App() {
         key={reportsLink?.key}
         initialRunId={reportsLink?.runId}
         initiallyComposing={reportsLink?.compose}
+        listRequest={listRequest}
         routes={reportRoutes}
         maxIterations={settings.llm_max_iterations}
         onOpenIntegrationSettings={() => openSettings("integrations")}

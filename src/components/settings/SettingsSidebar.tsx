@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { type ReactNode, useRef, useState } from "react";
+import { AppUpdateButton } from "@/components/shell/AppUpdates";
 import {
   NavHighlight,
   NavItem,
@@ -69,7 +70,17 @@ export function SettingsSidebar({
   };
 
   return (
-    <Sidebar rail={false} label="Settings sidebar" footer={capsule}>
+    <Sidebar
+      rail={false}
+      label="Settings sidebar"
+      // The same footer as beside the pages, so the capsule stays where it is.
+      footer={
+        <>
+          {capsule}
+          <AppUpdateButton />
+        </>
+      }
+    >
       <button
         type="button"
         onClick={onBack}

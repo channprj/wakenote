@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
     legacy_reports: [],
   }),
   loadDictationState: vi.fn().mockResolvedValue({ state: "idle", error: null }),
+  cancelDictation: vi.fn(),
   loadPermissionSnapshot: vi.fn(),
   listLlmReportHistory: vi.fn().mockResolvedValue([]),
   listLlmReportRuns: vi.fn().mockResolvedValue([]),
@@ -50,6 +51,7 @@ vi.mock("./lib/tauri-client", async (importOriginal) => {
     loadTranscriptsForDay: mocks.loadTranscriptsForDay,
     loadListVisibility: mocks.loadListVisibility,
     loadDictationState: mocks.loadDictationState,
+    cancelDictation: mocks.cancelDictation,
     loadPermissionSnapshot: mocks.loadPermissionSnapshot,
     listLlmReportHistory: mocks.listLlmReportHistory,
     listLlmReportRuns: mocks.listLlmReportRuns,
@@ -433,32 +435,76 @@ describe("settings sections", () => {
   });
 });
 
-describe("report source navigation", () => {
-  it("opens the day a report was written from, with every source shown", async () => {
-    const user = userEvent.setup();
-    const item: LlmReportHistoryItem = {
-      report_id: "report-1",
-      kind: "summary",
-      created_at: "2026-05-11T09:00:00+09:00",
-      file_name: "20260511-summary.md",
-      report_path: "/tmp/20260511-summary.md",
-      model: null,
-      iterations_used: null,
-      max_iterations: null,
-      success_criteria_met: null,
-      completion_reason: null,
-      quality_feedback: null,
-      selected_count: 1,
-      date_range: "2026-05-10",
-      usage: null,
-      legacy: false,
-    };
+describe("an open report", () => {
+  const item: LlmReportHistoryItem = {
+    report_id: "report-1",
+    kind: "summary",
+    created_at: "2026-05-11T09:00:00+09:00",
+    file_name: "20260511-summary.md",
+    report_path: "/tmp/20260511-summary.md",
+    model: null,
+    iterations_used: null,
+    max_iterations: null,
+    success_criteria_met: null,
+    completion_reason: null,
+    quality_feedback: null,
+    selected_count: 1,
+    date_range: "2026-05-10",
+    usage: null,
+    legacy: false,
+  };
+  beforeEach(() => {
     mocks.loadSnapshot.mockResolvedValue(nativeSnapshot(true, null));
     mocks.listLlmReportHistory.mockResolvedValue([item]);
     mocks.loadLlmReportHistoryDetail.mockResolvedValue({
       item,
       content: "# Launch notes",
     });
+  });
+  const openReport = async (user: ReturnType<typeof userEvent.setup>) => {
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Reports" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Launch notes" }),
+    );
+    await screen.findByRole("button", { name: "More actions" });
+  };
+
+  it("closes when its page is chosen again", async () => {
+    const user = userEvent.setup();
+    await openReport(user);
+    await user.keyboard("{Meta>}[Digit4]{/Meta}");
+    expect(
+      await screen.findByRole("button", { name: "Launch notes" }),
+    ).toBeTruthy();
+  });
+
+  it("stays open when Escape cancels a dictation", async () => {
+    const user = userEvent.setup();
+    const handlers = new Map<string, (event: { payload: unknown }) => void>();
+    mocks.listen.mockImplementation(async (name, handler) => {
+      handlers.set(name, handler);
+      return () => {};
+    });
+    mocks.cancelDictation.mockResolvedValue({ state: "idle", error: null });
+    await openReport(user);
+    act(() =>
+      handlers.get("dictation-state")?.({
+        payload: { state: "recording", error: null },
+      }),
+    );
+    await user.keyboard("{Escape}");
+    expect(mocks.cancelDictation).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "More actions" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(
+      await screen.findByRole("button", { name: "Launch notes" }),
+    ).toBeTruthy();
+    expect(mocks.cancelDictation).toHaveBeenCalledOnce();
+  });
+
+  it("leads to the day it was written from, with every source shown", async () => {
+    const user = userEvent.setup();
     mocks.loadTranscriptDays.mockResolvedValue([
       { day: "2026-05-10", count: 1 },
     ]);
@@ -472,11 +518,7 @@ describe("report source navigation", () => {
         text: "The capture behind the report",
       },
     ]);
-    render(<App />);
-    await user.click(await screen.findByRole("button", { name: "Reports" }));
-    await user.click(
-      await screen.findByRole("button", { name: "Launch notes" }),
-    );
+    await openReport(user);
     await user.click(screen.getByRole("button", { name: "More actions" }));
     await user.click(
       screen.getByRole("menuitem", { name: /Open transcripts from/ }),
@@ -573,9 +615,7 @@ it("reads the settings again when a shortcut or the menu bar changed them", asyn
   render(<App />);
   await waitFor(() => expect(handlers.has("settings-changed")).toBe(true));
   const loads = mocks.loadSnapshot.mock.calls.length;
-  await act(async () =>
-    handlers.get("settings-changed")!({ payload: null }),
-  );
+  await act(async () => handlers.get("settings-changed")!({ payload: null }));
   expect(mocks.loadSnapshot.mock.calls.length).toBeGreaterThan(loads);
 });
 

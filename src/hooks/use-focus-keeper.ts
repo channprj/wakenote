@@ -6,7 +6,7 @@ const FOCUSABLE =
 const DIALOG = '[role="dialog"], [role="alertdialog"]';
 
 /** Layers in front of the page. They hold focus only until they close. */
-const LAYER = `${DIALOG}, [role="menu"], [role="listbox"]`;
+export const LAYER = `${DIALOG}, [role="menu"], [role="listbox"]`;
 
 /** Where to start on a whole page or sidebar that took another one's place. */
 const PAGE = '[data-slot="page-body"]';
