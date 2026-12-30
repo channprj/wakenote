@@ -1,14 +1,17 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { searchMeetings } from "@/lib/meeting-days";
 import { searchSavedMeetings } from "@/lib/tauri-client";
 import { findInText } from "@/lib/transcript-reading";
 import { localDateKey } from "@/lib/transcription-costs";
-import type { MeetingSummary } from "@/lib/types";
-import { useTextSearch } from "./use-text-search";
+import type { MeetingSearch, MeetingSummary } from "@/lib/types";
+import { searchWords, type TextAnswer, useTextSearch } from "./use-text-search";
 
 const searchListed = (words: string) => searchSavedMeetings(words, {});
 const searchHidden = (words: string) =>
   searchSavedMeetings(words, { hidden: true });
+
+/** The last answer, so that a list that comes back is as long as it was. */
+let lastAnswer: TextAnswer<MeetingSearch> | null = null;
 
 /**
  * The meetings with `query` in the title, file name, day, or in what was said,
@@ -21,13 +24,17 @@ export function useMeetingSearch(
   hidden: boolean,
 ) {
   const today = localDateKey(new Date());
-  const wanted = query.trim();
-  const { found, answered, searching, failed } = useTextSearch(
+  const wanted = searchWords(query);
+  const { answer, found, answered, searching, failed } = useTextSearch(
     query,
     hidden ? searchHidden : searchListed,
     // A transcription that ends changes what can be found.
     meetings.map(({ id, status }) => id + status).join(),
+    lastAnswer?.words === wanted ? lastAnswer : null,
   );
+  useEffect(() => {
+    lastAnswer = answer?.found ? answer : null;
+  }, [answer]);
   const matching = (words: string) => {
     const passages = new Map<string, string>();
     for (const { id, passage } of words ? (found?.meetings ?? []) : []) {

@@ -77,7 +77,7 @@ export async function leadToMeetings(id: string | null, words: string) {
     detail,
     mode: "visible",
     query: id === null ? words : "",
-    find: id !== null && words ? { id, words } : null,
+    find: id !== null ? { id, words } : null,
   } satisfies typeof meetingsPlace);
 }
 
@@ -125,7 +125,7 @@ export function MeetingTranscriptionPanel({
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
   const [query, setQuery] = useState(meetingsPlace.query);
   const [find, setFind] = useState(meetingsPlace.find);
-  /** A search led here, so a recording must not take the meeting away. */
+  /** A link or a search led here, so a recording must not take the meeting away. */
   const [asked] = useState(find !== null);
   const [canceling, setCanceling] = useState<ReadonlySet<string>>(new Set());
   const [importing, setImporting] = useState(false);

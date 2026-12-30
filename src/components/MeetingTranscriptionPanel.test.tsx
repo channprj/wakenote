@@ -1085,6 +1085,52 @@ describe("a search that leads here", () => {
       "another",
     );
   });
+
+  it("opens a meeting found by its title during a recording", async () => {
+    backend.loadManualMeetingRecordingStatus.mockImplementation(async () =>
+      recording({ state: "recording" }),
+    );
+    await leadToMeetings("Second", "");
+    renderPanel();
+    await screen.findByRole("button", { name: "More actions" });
+    await act(async () => {});
+    expect(screen.getByRole("heading", { name: "Second" })).toBeTruthy();
+    expect(screen.queryByRole("search")).toBeNull();
+  });
+
+  it("comes back with the rows it had, and looks again in the hidden ones", async () => {
+    backend.loadListVisibility.mockResolvedValue({
+      ...nothingHidden,
+      meetings: ["First"],
+    });
+    backend.searchSavedMeetings.mockResolvedValue(
+      foundMeetings({ Second: "One word and another word." }),
+    );
+    await leadToMeetings(null, "another");
+    const view = renderPanel();
+    await screen.findByText("another");
+    view.unmount();
+    renderPanel();
+    await screen.findByRole("button", { name: "Second" });
+    expect(screen.queryByText("Searching…")).toBeNull();
+
+    backend.searchSavedMeetings.mockReturnValue(new Promise(() => {}));
+    await userEvent.click(screen.getByRole("button", { name: /hidden/i }));
+    expect(screen.getByText("Searching…")).toBeTruthy();
+  });
+
+  it("finds a name whose letters came apart in the Finder", async () => {
+    backend.listMeetings.mockResolvedValue([
+      meetingSummary({ id: "k", title: "회의록", status: "completed" }),
+    ]);
+    backend.searchSavedMeetings.mockResolvedValue(foundMeetings({}));
+    await leadToMeetings(null, "회의록".normalize("NFD"));
+    renderPanel();
+    expect(await screen.findByRole("button", { name: "회의록" })).toBeTruthy();
+    await waitFor(() =>
+      expect(backend.searchSavedMeetings).toHaveBeenCalledWith("회의록", {}),
+    );
+  });
 });
 
 describe("coming back to the page", () => {
