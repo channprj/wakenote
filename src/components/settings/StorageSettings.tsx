@@ -1,6 +1,5 @@
 import { TriangleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isComposingKey } from "@/lib/composition";
@@ -13,10 +12,7 @@ import {
   SettingsGroup,
   SettingsStack,
 } from "./settings-controls";
-import {
-  confirmSaveRootDisabledReason,
-  isSameFolder,
-} from "./settings-helpers";
+import { confirmSaveRootDisabledReason } from "./settings-helpers";
 import type { SettingsActions } from "./types";
 
 const FORMAT_EFFECT: Record<AppSettings["audio_format"], string> = {
@@ -119,7 +115,6 @@ function SaveFolderRow({
   actions: SettingsActions;
   today: Date;
 }) {
-  useSaveFolderNotice(settings, actions);
   // A saved folder becomes the live archive at once, so typing stays local
   // until the edit is finished.
   const [draft, setDraft] = useState(settings.save_root);
@@ -131,7 +126,7 @@ function SaveFolderRow({
   const save = () => void actions.onPatch({ save_root: draft });
   const finishEdit = () => {
     editing.current = false;
-    if (canceled.current) {
+    if (canceled.current || !draft.trim()) {
       canceled.current = false;
       setDraft(settings.save_root);
     } else if (draft !== settings.save_root) {
@@ -215,51 +210,6 @@ function SaveFolderRow({
       ) : null}
     </SettingRow>
   );
-}
-
-const FOLDER_TOAST = "save-folder-changed";
-
-/**
- * Says where earlier recordings are once another folder is in use, however it
- * was picked. The notice outlives this page, because the lists that are empty
- * now are on other pages.
- */
-function useSaveFolderNotice(
-  { save_root: folder, save_root_confirmed: confirmed }: AppSettings,
-  { onPatch }: SettingsActions,
-) {
-  const last = useRef({ folder, confirmed });
-  /** Where Undo leads while the notice is up. */
-  const offered = useRef<string | null>(null);
-  useEffect(() => {
-    const before = last.current;
-    // An emptied field is not a place. The folder from before it still counts.
-    if (folder.trim()) last.current = { folder, confirmed };
-    // By Undo, or because the change could not be saved.
-    const returned = offered.current === folder;
-    if (!returned && isSameFolder(before.folder, folder)) return;
-    offered.current = null;
-    if (returned || !before.confirmed || !before.folder.trim()) {
-      toast.dismiss(FOLDER_TOAST);
-      return;
-    }
-    offered.current = before.folder;
-    const forget = () => {
-      offered.current = null;
-    };
-    toast("Save folder changed", {
-      id: FOLDER_TOAST,
-      description: `Earlier recordings stay in ${before.folder}.`,
-      duration: 15_000,
-      closeButton: true,
-      action: {
-        label: "Undo",
-        onClick: () => void onPatch({ save_root: before.folder }),
-      },
-      onAutoClose: forget,
-      onDismiss: forget,
-    });
-  }, [folder, confirmed, onPatch]);
 }
 
 function dateParts(date: Date) {

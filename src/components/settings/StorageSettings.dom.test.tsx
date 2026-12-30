@@ -17,6 +17,7 @@ import type { AppSettings } from "@/lib/types";
 import { installSettingsDom } from "@/test-fixtures/settings-harness";
 import { StorageSettings } from "./StorageSettings";
 import type { SettingsActions } from "./types";
+import { useSaveFolderNotice } from "./use-save-folder-notice";
 
 installSettingsDom();
 afterEach(() => void toast.dismiss());
@@ -148,6 +149,7 @@ describe("changing the save folder", () => {
           if (chosen !== null) change(chosen);
         },
       } as unknown as SettingsActions;
+      useSaveFolderNotice(settings, actions.onPatch);
       return (
         <>
           <StorageSettings settings={settings} actions={actions} />

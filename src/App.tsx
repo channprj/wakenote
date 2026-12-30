@@ -34,6 +34,7 @@ import {
 } from "./components/settings/SettingsPage";
 import { SettingsSidebar } from "./components/settings/SettingsSidebar";
 import type { SettingsActions } from "./components/settings/types";
+import { useSaveFolderNotice } from "./components/settings/use-save-folder-notice";
 import { AppFrame } from "./components/shell/AppFrame";
 import { AppSidebar } from "./components/shell/AppSidebar";
 import {
@@ -505,6 +506,8 @@ export default function App() {
     settings.transcription_enabled,
     settings.transcription_options,
   ]);
+
+  useSaveFolderNotice(settings, patchSettings);
 
   const settingsActions = useMemo<SettingsActions>(() => {
     const run = (action: () => Promise<AppSnapshot>) => () =>

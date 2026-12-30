@@ -399,9 +399,9 @@ describe("dictation history navigation", () => {
 });
 
 describe("settings sections", () => {
-  async function openSettings() {
+  async function openSettings(snapshot = nativeSnapshot(true, null)) {
     const user = userEvent.setup();
-    mocks.loadSnapshot.mockResolvedValue(nativeSnapshot(true, null));
+    mocks.loadSnapshot.mockResolvedValue(snapshot);
     render(<App />);
     await user.click(await screen.findByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("tab", { name: "Audio" }));
@@ -452,10 +452,15 @@ describe("settings sections", () => {
       },
     ],
   ])("saves a typed folder when %s is opened", async (_, leave) => {
-    const user = await openSettings();
+    const snapshot = nativeSnapshot(true, null);
+    snapshot.settings.save_root_confirmed = true;
+    const user = await openSettings(snapshot);
     await user.click(screen.getByRole("tab", { name: "Storage" }));
     const folder = await screen.findByRole("textbox", { name: "Save folder" });
-    mocks.saveSettingsPatch.mockResolvedValue(nativeSnapshot(true, null));
+    mocks.saveSettingsPatch.mockResolvedValue({
+      ...snapshot,
+      settings: { ...snapshot.settings, save_root: "/tmp/elsewhere" },
+    });
     await user.clear(folder);
     await user.type(folder, "/tmp/elsewhere");
     expect(mocks.saveSettingsPatch).not.toHaveBeenCalled();
@@ -465,6 +470,7 @@ describe("settings sections", () => {
         expect.objectContaining({ save_root: "/tmp/elsewhere" }),
       ),
     );
+    expect(await screen.findByText(/^Earlier recordings stay in/)).toBeTruthy();
   });
 
   it("changes the section with the arrow keys", async () => {
