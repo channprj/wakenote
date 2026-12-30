@@ -393,7 +393,7 @@ The model picker filters by context. A model that is valid for a saved file is n
 | Soniox · Real-time V6 | `stt-rt-v6` | Realtime, Dictation | Soniox key; streaming required |
 | Custom endpoint · OpenAI-compatible | the model name you enter | File, Dictation, Meeting | Base URL and model in Integrations |
 
-Tiny ASR ships inside the app: there is nothing to download, it works offline, and the audio stays on your Mac. It is the default model for recordings, Dictation, and meetings, and it transcribes Korean, English, Japanese, Chinese, Spanish, French, and German. Each recording is recognized in one language. With automatic detection, the first 30 seconds of speech decide which one, and when the detector is unsure, it chooses among the **Transcription language hints**. Tiny ASR can be the **Auto-type model**, and it writes the live text while someone speaks when the model in use cannot.
+Tiny ASR ships inside the app: there is nothing to download, it works offline, and the audio stays on your Mac. It is the default model for recordings, Dictation, and meetings, and it transcribes Korean, English, Japanese, Chinese, Spanish, French, and German. Each recording is recognized in one language. With automatic detection, the first 30 seconds of speech decide which one, and when the detector is unsure, it chooses among the **Transcription language hints**. For a word too short to tell, it tries the two likeliest of them. Tiny ASR can be the **Auto-type model**, and it writes the live text while someone speaks when the model in use cannot.
 
 On an Apple silicon Mac, Tiny ASR had a 5.4% character error rate (13.7% word error rate) on Korean FLEURS test clips and an 8.3% word error rate on English ones, and transcribed an hour of speech in under a minute.
 
@@ -407,6 +407,7 @@ Plain `cargo test` leaves the optional `asr-sherpa` feature disabled to keep loc
 - A cloud fallback must use another provider than the chosen model, because one account usually fails for all of its models.
 - A model that labels speakers only falls back to one that does too.
 - A queued recording whose own model is being downloaded waits for it.
+- A waiting recording follows the fallback as it is set when its turn comes.
 
 The list offers the ready models that transcribe files. Each job checks the choice against the model that runs it, so the same fallback can apply to one job and not to another. When it cannot take over for the model in use, or for a cloud model that Dictation or Meetings uses, a note under the row says why, with a **Set up** button if its key or server is missing.
 
