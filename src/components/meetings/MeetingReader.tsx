@@ -315,6 +315,12 @@ export function MeetingReader({
             playKey="K"
             seek={seek}
             onPausedChange={setPaused}
+            // The recording starts over, so no passage is left to continue.
+            onEnded={() => {
+              setPaused(true);
+              setPlayingLine(-1);
+              playback.seconds = 0;
+            }}
             onTimeChange={(seconds) => {
               playback.seconds = seconds;
               // A moment early, so a seek to a line never lands on the one before.

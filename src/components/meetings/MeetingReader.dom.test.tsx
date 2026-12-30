@@ -110,6 +110,23 @@ describe("MeetingReader playback", () => {
     expect(player.current?.seek?.key).not.toBe(first);
   });
 
+  it("has no passage to continue once the recording is over", async () => {
+    render(<MeetingReader {...props({ id: "ended" })} />);
+    act(() => player.current?.onPausedChange(false));
+    playAt(130);
+    expect(
+      screen.getByRole("button", { name: "Pause passage from 2:00" }),
+    ).toBeTruthy();
+
+    act(() => player.current?.onEnded?.());
+    expect(player.current?.paused).toBe(true);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Play from 2:00" }),
+    );
+    expect(player.current?.seek?.seconds).toBe(120);
+    expect(player.current?.paused).toBe(false);
+  });
+
   it("pauses at the timestamp of the passage that is playing, and goes on", async () => {
     render(<MeetingReader {...props({ id: "toggle" })} />);
     const stamp = (name: string) => screen.getByRole("button", { name });
