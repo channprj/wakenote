@@ -53,7 +53,7 @@ export const dictationEntries: readonly SettingEntry[] = [
   {
     label: "Dictation translation language",
     keywords:
-      "target 번역 언어 type in another english korean japanese chinese 한국어 영어 일본어",
+      "target 번역 언어 type in another english korean japanese chinese vietnamese 한국어 영어 일본어 베트남어",
   },
   {
     label: "Use the Enhanced Prompt shortcut",

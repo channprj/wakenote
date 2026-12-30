@@ -27,7 +27,7 @@ export type DictationBubblePosition =
 export type ThemeMode = "light" | "dark" | "system";
 export type TrayClickAction = "toggle_pause" | "open_menu";
 export type TranscriptionLanguage =
-  "auto" | "ko" | "en" | "ja" | "zh" | "es" | "fr" | "de";
+  "auto" | "ko" | "en" | "ja" | "zh" | "es" | "vi" | "fr" | "de";
 
 export type AppMode =
   | "recording_and_transcription"

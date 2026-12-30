@@ -246,6 +246,7 @@ pub fn language_name(language: TranscriptionLanguage) -> Option<&'static str> {
         TranscriptionLanguage::Ja => Some("Japanese"),
         TranscriptionLanguage::Zh => Some("Chinese"),
         TranscriptionLanguage::Es => Some("Spanish"),
+        TranscriptionLanguage::Vi => Some("Vietnamese"),
         TranscriptionLanguage::Fr => Some("French"),
         TranscriptionLanguage::De => Some("German"),
     }

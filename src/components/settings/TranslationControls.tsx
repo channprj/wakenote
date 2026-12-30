@@ -17,6 +17,7 @@ export const TRANSLATION_LANGUAGES = [
   { value: "ja", label: "Japanese" },
   { value: "zh", label: "Chinese" },
   { value: "es", label: "Spanish" },
+  { value: "vi", label: "Vietnamese" },
   { value: "fr", label: "French" },
   { value: "de", label: "German" },
 ] as const satisfies ReadonlyArray<SelectOption<TranscriptionLanguage>>;

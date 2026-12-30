@@ -57,6 +57,10 @@ describe("LanguageHintsRow", () => {
     );
     expect(save).toHaveBeenLastCalledWith(["ko", "ja"]);
     await user.click(
+      screen.getByRole("menuitemcheckbox", { name: "Vietnamese" }),
+    );
+    expect(save).toHaveBeenLastCalledWith(["ko", "ja", "vi"]);
+    await user.click(
       screen.getByRole("menuitem", { name: "Auto-detect (no hints)" }),
     );
     expect(save).toHaveBeenLastCalledWith([]);
