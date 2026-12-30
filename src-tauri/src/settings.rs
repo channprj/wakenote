@@ -388,6 +388,7 @@ pub enum TranscriptionLanguage {
     Ja,
     Zh,
     Es,
+    Vi,
     Fr,
     De,
 }
@@ -431,6 +432,7 @@ impl TranscriptionLanguage {
             Self::Ja => Some("ja"),
             Self::Zh => Some("zh"),
             Self::Es => Some("es"),
+            Self::Vi => Some("vi"),
             Self::Fr => Some("fr"),
             Self::De => Some("de"),
         }
@@ -2191,6 +2193,14 @@ impl AppSettings {
 mod tests {
     use super::*;
     use crate::models::{ModelStatus, TranscriptionContext, default_model_registry};
+
+    #[test]
+    fn a_saved_vietnamese_setting_round_trips_as_vi() {
+        let language: TranscriptionLanguage = serde_json::from_str(r#""vi""#).unwrap();
+        assert_eq!(language, TranscriptionLanguage::Vi);
+        assert_eq!(serde_json::to_string(&language).unwrap(), r#""vi""#);
+        assert_eq!(language.whisper_code(), Some("vi"));
+    }
 
     #[test]
     fn transcript_translation_defaults_to_not_set_and_preserves_saved_targets() {

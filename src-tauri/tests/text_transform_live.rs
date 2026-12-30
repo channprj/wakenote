@@ -33,9 +33,14 @@ fn saved_configuration() -> (AppSettings, ChatTarget) {
     (settings, target)
 }
 
-async fn rewrite(settings: &AppSettings, target: &ChatTarget, source: &str) -> String {
+async fn rewrite(
+    client: &ReqwestChatClient,
+    settings: &AppSettings,
+    target: &ChatTarget,
+    source: &str,
+) -> String {
     transform_text_with_client(
-        &ReqwestChatClient::default(),
+        client,
         settings,
         target,
         &dictation_transform_request(settings, source).unwrap(),
@@ -54,6 +59,7 @@ fn has_korean(text: &str) -> bool {
 #[ignore = "Sends synthetic text to the saved provider; requires WAKENOTE_TEXT_SMOKE_APP_DATA"]
 async fn translates_alone_and_with_a_mode() {
     let (mut settings, target) = saved_configuration();
+    let client = ReqwestChatClient::default();
     settings.dictation_translation_enabled = true;
     let mut failures = Vec::new();
     for (mode, language, source, kept) in [
@@ -78,7 +84,7 @@ async fn translates_alone_and_with_a_mode() {
     ] {
         settings.dictation_mode = mode.into();
         settings.dictation_translation_language = language;
-        let text = rewrite(&settings, &target, source).await;
+        let text = rewrite(&client, &settings, &target, source).await;
         println!("[{mode} → {language:?}]\n{text}\n");
         if has_korean(&text) != (language == TranscriptionLanguage::Ko) || !text.contains(kept) {
             failures.push(format!("{mode}: {text}"));
@@ -91,6 +97,7 @@ async fn translates_alone_and_with_a_mode() {
 #[ignore = "Sends synthetic dictations to the saved provider; requires WAKENOTE_TEXT_SMOKE_APP_DATA"]
 async fn every_mode_rewrites_spoken_korean_without_answering_it() {
     let (settings, target) = saved_configuration();
+    let client = ReqwestChatClient::default();
     let spoken = [
         "어 그러니까 음 내일 회의는 3시, 아니 4시에 하고요, 그 민수 씨한테 어 자료 3개를 미리 보내 달라고 좀 전해 주세요. 아 그리고 음 예산은 아마 250만 원 정도 될 것 같아요.",
         "음 저기 파이썬에서 어 리스트 4개를 합치려면 그 뭐냐 어떻게 해야 돼요?",
@@ -106,7 +113,7 @@ async fn every_mode_rewrites_spoken_korean_without_answering_it() {
             ..settings.clone()
         };
         for source in spoken {
-            let text = rewrite(&settings, &target, source).await;
+            let text = rewrite(&client, &settings, &target, source).await;
             println!("[{}]\n{text}\n", mode.id);
             let has_filler = text
                 .split(|ch: char| ch.is_whitespace() || ch == ',')
@@ -125,6 +132,7 @@ async fn every_mode_rewrites_spoken_korean_without_answering_it() {
 #[ignore = "Sends synthetic dictations to the saved provider; requires WAKENOTE_TEXT_SMOKE_APP_DATA"]
 async fn written_instructions_can_name_another_language() {
     let (mut settings, target) = saved_configuration();
+    let client = ReqwestChatClient::default();
     settings.dictation_mode = "mine".into();
     let mut failures = Vec::new();
     for instructions in [
@@ -139,6 +147,7 @@ async fn written_instructions_can_name_another_language() {
             prompt: instructions.into(),
         }];
         let text = rewrite(
+            &client,
             &settings,
             &target,
             "어 내일 회의는 4시에 하고요, 음 자료 3개를 미리 보내 달라고 전해 주세요.",
@@ -147,6 +156,69 @@ async fn written_instructions_can_name_another_language() {
         println!("[{instructions}]\n{text}\n");
         if has_korean(&text) != (instructions == "Use bullet points") {
             failures.push(format!("{instructions}: {text}"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[tokio::test]
+#[ignore = "Sends synthetic dictations to the saved provider; requires WAKENOTE_TEXT_SMOKE_APP_DATA"]
+async fn every_mode_keeps_the_language_that_was_spoken() {
+    let (settings, target) = saved_configuration();
+    let client = ReqwestChatClient::default();
+    let any = |text: &str, letters: std::ops::RangeInclusive<char>| {
+        text.chars().any(|ch| letters.contains(&ch))
+    };
+    let language_of = |text: &str| {
+        let words = format!(" {} ", text.to_lowercase());
+        if has_korean(text) {
+            "Korean"
+        } else if any(text, 'ぁ'..='ヿ') {
+            "Japanese"
+        } else if any(text, '一'..='鿿') {
+            "Chinese"
+        } else if any(text, 'ạ'..='ỹ') || text.contains(['đ', 'ơ', 'ư']) {
+            "Vietnamese"
+        } else if [" la ", " el ", " de ", " en "]
+            .iter()
+            .any(|word| words.contains(word))
+        {
+            "Spanish"
+        } else {
+            "English"
+        }
+    };
+    let spoken = [
+        "어 로그인 화면에서 오류가 나는데 원인을 찾아서 고쳐 줘.",
+        "Um, the login screen shows an error, so find the cause and fix it.",
+        "えっと、ログイン画面でエラーが出るので、原因を調べて直して。",
+        "嗯，登录页面报错了，帮我找出原因并修复。",
+        "Ờ, màn hình đăng nhập bị lỗi, tìm nguyên nhân rồi sửa giúp tôi.",
+        "Eh, la pantalla de inicio de sesión da un error, busca la causa y arréglala.",
+        "지수 씨한테 금요일 점심은 못 간다고 전해 줘.",
+        "Tell Alex that I can't make lunch on Friday.",
+        "佐藤さんに金曜のランチには行けないって伝えて。",
+        "跟小王说我周五不能去吃午饭了。",
+        "Nhắn chị Lan là thứ Sáu tôi không đi ăn trưa được.",
+        "Dile a Lucía que el viernes no puedo ir a comer.",
+    ];
+    let mut failures = Vec::new();
+    for mode in settings.output_modes() {
+        if mode.id == AS_SPOKEN_MODE {
+            continue;
+        }
+        let settings = AppSettings {
+            dictation_mode: mode.id.clone(),
+            ..settings.clone()
+        };
+        for source in spoken {
+            // A personal server may block an address that sends too much at once.
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            let text = rewrite(&client, &settings, &target, source).await;
+            println!("[{}, {}]\n{text}\n", mode.id, language_of(source));
+            if language_of(&text) != language_of(source) {
+                failures.push(format!("{}, {}: {text}", mode.id, language_of(source)));
+            }
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");

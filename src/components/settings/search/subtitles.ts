@@ -76,6 +76,6 @@ export const subtitlesEntries: readonly SettingEntry[] = [
   {
     label: "Subtitles translation language",
     keywords:
-      "target 자막 번역 언어 english korean japanese chinese 한국어 영어 일본어",
+      "target 자막 번역 언어 english korean japanese chinese vietnamese 한국어 영어 일본어 베트남어",
   },
 ];

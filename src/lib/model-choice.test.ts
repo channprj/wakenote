@@ -72,6 +72,7 @@ describe("comparing models", () => {
     expect(languageSummary(["ko", "en", "ja"], 2)).toBe(
       "Korean, English, and more",
     );
+    expect(languageSummary(["es", "vi"])).toBe("Spanish and Vietnamese");
     expect(languageSummary(["yue"])).toBe("yue");
     expect(languageSummary(["multi"])).toBe("Many languages");
     expect(languageSummary([])).toBe("");

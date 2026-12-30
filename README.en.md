@@ -186,7 +186,7 @@ pnpm install
 pnpm tauri dev
 ```
 
-The first build downloads the Tiny ASR model files that go into the app (about 242 MB) and keeps them in `~/.cache/wakenote/tinyasr`.
+The first build downloads the Tiny ASR model files that go into the app (about 282 MB) and keeps them in `~/.cache/wakenote/tinyasr`.
 
 [Usage](USAGE.md#installation) covers macOS permissions, extra steps for some models, installing the app, and building a DMG.
 

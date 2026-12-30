@@ -20,12 +20,13 @@ pub const TINY_ASR_RUNTIME: &str = "tinyasr";
 const DETECTOR_FILE: &str = "tinylid.bin";
 const VOICE_ACTIVITY_FILE: &str = "silero_vad.onnx";
 
-const LANGUAGES: [TranscriptionLanguage; 7] = [
+const LANGUAGES: [TranscriptionLanguage; 8] = [
     TranscriptionLanguage::Ko,
     TranscriptionLanguage::En,
     TranscriptionLanguage::Ja,
     TranscriptionLanguage::Zh,
     TranscriptionLanguage::Es,
+    TranscriptionLanguage::Vi,
     TranscriptionLanguage::Fr,
     TranscriptionLanguage::De,
 ];
@@ -38,6 +39,7 @@ fn recognizer(language: TranscriptionLanguage) -> (&'static str, &'static str) {
         TranscriptionLanguage::Ja => ("ja.tzf", "ja"),
         TranscriptionLanguage::Zh => ("zh.tzf", "zh-Hans"),
         TranscriptionLanguage::Es => ("en-es-it-pt.tzf", "es"),
+        TranscriptionLanguage::Vi => ("vi.tzf", "vi"),
         TranscriptionLanguage::Fr => ("fr-de.tzf", "fr"),
         TranscriptionLanguage::De => ("fr-de.tzf", "de"),
     }
@@ -341,6 +343,7 @@ mod tests {
         };
         let korean = speak("Yuna", "오늘 회의에서 수파베이스를 쓰기로 했습니다.");
         let english = speak("Samantha", "We moved the meeting to Friday morning.");
+        let vietnamese = speak("Linh", "Chúng tôi đã chuyển cuộc họp sang sáng thứ Sáu.");
         let quick = speak("Yuna", "[[rate 260]] [[slnc 400]] 네. [[slnc 400]]");
         let dictionary = DictionaryContext::compile(
             true,
@@ -385,6 +388,7 @@ mod tests {
         let auto = |audio_path: &Path| listed(audio_path, &[]);
         assert_eq!(auto(&korean), "오늘 회의에서 Supabase를 쓰기로 했습니다.");
         assert_eq!(auto(&english), "We moved the meeting to Friday morning.");
+        assert!(auto(&vietnamese).to_lowercase().contains("cuộc họp"));
         assert_eq!(auto(&silence), "");
         let hints = [TranscriptionLanguage::En, TranscriptionLanguage::Ko];
         assert_eq!(listed(&quick, &hints), "네.");

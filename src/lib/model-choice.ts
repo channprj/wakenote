@@ -60,6 +60,7 @@ const LANGUAGE_NAMES: Record<string, string> = {
   ja: "Japanese",
   zh: "Chinese",
   es: "Spanish",
+  vi: "Vietnamese",
   fr: "French",
   de: "German",
 };

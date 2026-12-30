@@ -313,7 +313,7 @@ describe("ModelManager", () => {
     ).toBe("Tiny ASR");
     const builtIn = row("Tiny ASR");
     expect(builtIn.getByText("Included")).toBeTruthy();
-    expect(builtIn.queryByText(/242 MB/)).toBeNull();
+    expect(builtIn.queryByText(/282 MB/)).toBeNull();
     expect(
       builtIn.getAllByRole("button").map((button) => button.textContent),
     ).toEqual(["Use Tiny ASR"]);

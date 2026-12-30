@@ -5426,7 +5426,7 @@ dependencies = [
 
 [[package]]
 name = "wakenote"
-version = "1.2653.7"
+version = "1.2653.8"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
