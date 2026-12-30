@@ -1,5 +1,6 @@
 import { AudioLinesIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { dayLabel } from "@/lib/day-label";
@@ -33,9 +34,12 @@ const PLACEHOLDER: Partial<Record<TranscriptEntryStatus, string>> = {
 export function LiveTranscriptList({
   entries,
   liveActive,
+  onSetUpDictation,
 }: {
   entries: readonly TranscriptEntry[];
   liveActive: boolean;
+  /** Given while dictation is off, so a new user learns that it exists. */
+  onSetUpDictation?: () => void;
 }) {
   // One row more than the list shows stays closed at the end. The row that a
   // new one pushes out closes as the new one opens, so the page keeps its
@@ -59,6 +63,22 @@ export function LiveTranscriptList({
           liveActive
             ? "What you say appears here."
             : "Start input and speak. The text appears here."
+        }
+        action={
+          !liveActive && onSetUpDictation ? (
+            <p className="text-muted-foreground">
+              To type by voice in any app,{" "}
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto p-0"
+                onClick={onSetUpDictation}
+              >
+                turn on dictation
+              </Button>
+              .
+            </p>
+          ) : undefined
         }
       />
     );

@@ -12,8 +12,9 @@ export interface CaptureNotice {
   detail: string;
   /** The backend's own words, when `detail` says it more plainly. */
   raw?: string;
-  /** Screen that resolves it. */
-  target: "audio" | "storage" | "models" | "integrations" | "activity";
+  /** Screen that resolves it, or `folder` when the notice itself does. */
+  target:
+    "audio" | "storage" | "folder" | "models" | "integrations" | "activity";
 }
 
 /** `queue_blocked_warning` in src-tauri/src/commands.rs writes this sentence. */
@@ -59,12 +60,15 @@ export function captureNotices(
     });
   }
   if (!settings.save_root_confirmed) {
+    const folder = settings.save_root.trim();
     notices.push({
       key: "setup:save-root",
       tone: "neutral",
-      title: "Choose where recordings are saved",
-      detail: "Confirm the folder before you record.",
-      target: "storage",
+      title: folder
+        ? `Recordings are saved in ${folder}`
+        : "Choose where recordings are saved",
+      detail: "Transcripts and reports go there too.",
+      target: folder ? "folder" : "storage",
     });
   }
   const model = models.find((entry) => entry.id === settings.selected_model);

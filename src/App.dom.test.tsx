@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   loadDictationState: vi.fn().mockResolvedValue({ state: "idle", error: null }),
   cancelDictation: vi.fn(),
   loadPermissionSnapshot: vi.fn(),
+  requestMicrophonePermission: vi.fn(),
   listLlmReportHistory: vi.fn().mockResolvedValue([]),
   listLlmReportRuns: vi.fn().mockResolvedValue([]),
   loadLlmReportHistoryDetail: vi.fn(),
@@ -53,6 +54,7 @@ vi.mock("./lib/tauri-client", async (importOriginal) => {
     loadDictationState: mocks.loadDictationState,
     cancelDictation: mocks.cancelDictation,
     loadPermissionSnapshot: mocks.loadPermissionSnapshot,
+    requestMicrophonePermission: mocks.requestMicrophonePermission,
     listLlmReportHistory: mocks.listLlmReportHistory,
     listLlmReportRuns: mocks.listLlmReportRuns,
     loadLlmReportHistoryDetail: mocks.loadLlmReportHistoryDetail,
@@ -274,6 +276,7 @@ beforeEach(() => {
     .mockReset()
     .mockImplementation(async () => mockSnapshot().status);
   mocks.loadPermissionSnapshot.mockReset();
+  mocks.requestMicrophonePermission.mockReset();
   mocks.saveSettingsPatch.mockReset();
   mocks.startLiveCapture.mockReset();
   mocks.showMainWindow.mockReset();
@@ -552,6 +555,45 @@ describe("explicit action permission guidance", () => {
       ),
     ).toBe("true");
     expect(mocks.loadPermissionSnapshot).toHaveBeenCalledOnce();
+    expect(mocks.startLiveCapture).not.toHaveBeenCalled();
+  });
+
+  it("asks for the microphone on the spot and starts once it is allowed", async () => {
+    const user = userEvent.setup();
+    const undecided = nativeSnapshot(true, "microphone");
+    undecided.permissions.microphone.can_request = true;
+    mocks.loadSnapshot.mockResolvedValue(undecided);
+    mocks.loadPermissionSnapshot.mockResolvedValue(undecided.permissions);
+    mocks.requestMicrophonePermission.mockResolvedValue(
+      nativeSnapshot(true, null),
+    );
+    mocks.startLiveCapture.mockResolvedValue(nativeSnapshot(true, null));
+
+    render(<App />);
+    await user.click(
+      await screen.findByRole("button", { name: "Start input" }),
+    );
+
+    await waitFor(() => expect(mocks.startLiveCapture).toHaveBeenCalledOnce());
+    expect(screen.queryByRole("tab", { name: "Audio" })).toBeNull();
+  });
+
+  it("opens Audio when the question about the microphone is turned down", async () => {
+    const user = userEvent.setup();
+    const undecided = nativeSnapshot(true, "microphone");
+    undecided.permissions.microphone.can_request = true;
+    mocks.loadSnapshot.mockResolvedValue(undecided);
+    mocks.loadPermissionSnapshot.mockResolvedValue(undecided.permissions);
+    mocks.requestMicrophonePermission.mockResolvedValue(
+      nativeSnapshot(true, "microphone"),
+    );
+
+    render(<App />);
+    await user.click(
+      await screen.findByRole("button", { name: "Start input" }),
+    );
+
+    await screen.findByRole("tab", { name: "Audio" });
     expect(mocks.startLiveCapture).not.toHaveBeenCalled();
   });
 

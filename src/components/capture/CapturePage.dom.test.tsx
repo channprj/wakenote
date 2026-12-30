@@ -35,6 +35,7 @@ function capture(overrides: Partial<ComponentProps<typeof CapturePage>> = {}) {
     onStart: vi.fn(),
     onStop: vi.fn(),
     onPatch: vi.fn(),
+    onChooseSaveRoot: vi.fn(),
     onListMicrophones: vi.fn(),
     onOpenSettings: vi.fn(),
     onNavigate: vi.fn(),
@@ -192,6 +193,41 @@ describe("recording", () => {
     const { onPatch } = capture({ snapshot });
     fireEvent.click(screen.getByRole("button", { name }));
     expect(onPatch).toHaveBeenCalledWith(patch);
+  });
+});
+
+describe("first use", () => {
+  it("lets the notice settle where recordings are saved", () => {
+    const snapshot = listening(false);
+    snapshot.settings.save_root_confirmed = false;
+    const { onPatch, onChooseSaveRoot } = capture({ snapshot });
+    const notices = screen.getByRole("list", { name: "Needs your attention" });
+    within(notices).getByText("Recordings are saved in ~/Documents/WakeNote");
+    fireEvent.click(within(notices).getByRole("button", { name: "Keep" }));
+    expect(onPatch).toHaveBeenCalledWith({
+      save_root: snapshot.settings.save_root,
+    });
+    fireEvent.click(within(notices).getByRole("button", { name: "Change…" }));
+    expect(onChooseSaveRoot).toHaveBeenCalledOnce();
+  });
+
+  it("points at dictation while it is off and nothing was recorded", () => {
+    const { onOpenSettings, show, list } = capture();
+    const link = () =>
+      screen.queryByRole("button", { name: "turn on dictation" });
+    fireEvent.click(link()!);
+    expect(onOpenSettings).toHaveBeenCalledWith(
+      "dictation",
+      "Dictate with a shortcut",
+    );
+    show(listening(true));
+    expect(link()).toBeNull();
+    list([transcript]);
+    expect(link()).toBeNull();
+    const on = listening(false);
+    on.settings.dictation_enabled = true;
+    show(on);
+    expect(link()).toBeNull();
   });
 });
 

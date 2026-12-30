@@ -329,11 +329,23 @@ export default function App() {
     return () => window.removeEventListener("keydown", cancelOnEscape, true);
   }, [cancelDictation, dictating]);
 
-  /** Checks the permission again and opens its settings when it is missing. */
+  /**
+   * Checks the permission again. macOS asks for the microphone in its own
+   * window, so that question comes right here; anything else that is missing
+   * opens its settings.
+   */
   const ensurePermission = useCallback(
     async (feature: PermissionFeature) => {
       const result = await perform(async () => {
-        const permissions = await backend.loadPermissionSnapshot();
+        let permissions = await backend.loadPermissionSnapshot();
+        const [missing, ...others] = missingPermissions(feature, permissions);
+        if (
+          missing === "microphone" &&
+          others.length === 0 &&
+          permissions.microphone.can_request
+        ) {
+          ({ permissions } = await backend.requestMicrophonePermission());
+        }
         update((current) => ({ ...current, permissions }));
         return missingPermissions(feature, permissions).length === 0;
       });
@@ -647,6 +659,7 @@ export default function App() {
         onStopSource={() => detected && void stopSource(detected)}
         onResumeSource={() => detected && resumeSource(detected.source_id)}
         onPatch={(patch) => void patchSettings(patch)}
+        onChooseSaveRoot={() => void runAction(backend.chooseSaveRoot)}
         onListMicrophones={() => void refreshQuietly()}
         onOpenSettings={openSettings}
         onNavigate={navigate}

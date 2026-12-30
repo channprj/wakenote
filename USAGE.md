@@ -152,10 +152,10 @@ It should return `false`. The setting is managed under **Settings → Actions �
 
 ### First launch
 
-1. Open **Settings › Audio** and grant the requested Microphone permission.
+1. Open **Settings › Audio** and grant the requested Microphone permission. If you skip this, macOS asks when you first choose **Start input**, and input starts once you allow it.
 2. Select one Primary microphone. `System Default` can be combined with a distinct Secondary device. WakeNote prevents capturing the same physical device twice, including when the default input resolves to it. Speaker/app audio is configured separately under **System audio**. With it on, WakeNote records Google Meet and Zoom calls and YouTube by itself. A call includes your microphone and is saved in Meetings. The sidebar and Capture name the app while it is recorded, and **Stop recording** keeps it off until you choose **Resume** or close that app or tab. When the call window closes, recording ends once neither side has been heard for two minutes, so you can use another tab during a call.
 3. With input running, stay quiet and choose **Calibrate** beside **Auto calibration**. WakeNote measures the room for 10 seconds and sets **Threshold** just above its noise. Then speak and check that the level crosses the threshold.
-4. Open **Settings › Storage**. Under **Save folder**, keep the folder shown with **Use this folder**, or pick another one with **Change…**.
+4. The notice on **Capture** names the folder for your recordings. Choose **Keep**, or pick another one with **Change…**. The folder is also under **Settings › Storage**.
 5. Open **Settings › Transcription**. Tiny ASR is in use and ready. To use another model, go to **Choose a model**, then download one in **On this Mac** or choose a configured one in **Cloud**.
 6. Return to **Capture**. With Recording and Transcription enabled, crossing the threshold creates a recording and queues it for transcription.
 

@@ -50,12 +50,30 @@ describe("captureNotices", () => {
     );
     expect(notices.map(({ key, target }) => [key, target])).toEqual([
       ["setup:microphone", "audio"],
-      ["setup:save-root", "storage"],
+      ["setup:save-root", "folder"],
       ["setup:model", "models"],
     ]);
     expect(notices[0].detail).toBe(
       'Primary input "System Default" is unavailable. WakeNote will wait for the same device.',
     );
+  });
+
+  it("names the save folder until someone settles on it", () => {
+    const notice = (save_root: string) =>
+      captureNotices(
+        snapshot({
+          settings: { ...settings, save_root, save_root_confirmed: false },
+        }),
+        null,
+      )[0];
+    expect(notice("~/Documents/WakeNote")).toMatchObject({
+      title: "Recordings are saved in ~/Documents/WakeNote",
+      target: "folder",
+    });
+    expect(notice(" ")).toMatchObject({
+      title: "Choose where recordings are saved",
+      target: "storage",
+    });
   });
 
   it("sends a cloud model without its account to Integrations", () => {

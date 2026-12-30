@@ -37,6 +37,7 @@ export interface CapturePageProps {
   onStopSource?: () => void;
   onResumeSource?: () => void;
   onPatch: (patch: Partial<AppSettings>) => void;
+  onChooseSaveRoot: () => void;
   onListMicrophones: () => void;
   onOpenSettings: (section: SettingsSection, label?: string) => void;
   onNavigate: (route: PrimaryRoute) => void;
@@ -54,6 +55,7 @@ export function CapturePage({
   onStopSource,
   onResumeSource,
   onPatch,
+  onChooseSaveRoot,
   onListMicrophones,
   onOpenSettings,
   onNavigate,
@@ -82,6 +84,8 @@ export function CapturePage({
         onOpen={(target) =>
           target === "activity" ? onNavigate(target) : onOpenSettings(target)
         }
+        onKeepFolder={() => onPatch({ save_root: settings.save_root })}
+        onChangeFolder={onChooseSaveRoot}
       />
 
       {source ? (
@@ -220,7 +224,15 @@ export function CapturePage({
             {preview.description}
           </p>
         ) : null}
-        <LiveTranscriptList entries={transcriptEntries} liveActive={running} />
+        <LiveTranscriptList
+          entries={transcriptEntries}
+          liveActive={running}
+          onSetUpDictation={
+            settings.dictation_enabled
+              ? undefined
+              : () => onOpenSettings("dictation", "Dictate with a shortcut")
+          }
+        />
       </section>
     </Page>
   );

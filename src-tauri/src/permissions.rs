@@ -280,7 +280,7 @@ pub fn screen_recording_permission_state_for_status(
         PermissionGrantStatus::NotDetermined => PermissionState {
             status,
             label: "Needs access",
-            detail: "Enable Screen & System Audio Recording for WakeNote in System Settings, then restart WakeNote if it was just reinstalled.",
+            detail: "Needed to record calls and the sound of other apps, not your microphone. Turn on WakeNote in System Settings, then restart WakeNote if it was just reinstalled.",
             can_request: false,
             can_open_settings: true,
         },

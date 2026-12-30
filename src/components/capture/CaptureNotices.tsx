@@ -9,7 +9,9 @@ const TONE: Record<CaptureNotice["tone"], string> = {
   danger: "text-destructive",
 };
 
-const ACTION: Record<CaptureNotice["target"], string> = {
+type Screen = Exclude<CaptureNotice["target"], "folder">;
+
+const ACTION: Record<Screen, string> = {
   audio: "Audio settings",
   storage: "Choose folder",
   models: "Choose model",
@@ -21,9 +23,13 @@ const ACTION: Record<CaptureNotice["target"], string> = {
 export function CaptureNotices({
   notices,
   onOpen,
+  onKeepFolder,
+  onChangeFolder,
 }: {
   notices: readonly CaptureNotice[];
-  onOpen: (target: CaptureNotice["target"]) => void;
+  onOpen: (target: Screen) => void;
+  onKeepFolder: () => void;
+  onChangeFolder: () => void;
 }) {
   if (notices.length === 0) return null;
   return (
@@ -32,6 +38,7 @@ export function CaptureNotices({
       className="mb-8 divide-y rounded-xl bg-card ring-1 ring-border"
     >
       {notices.map((notice) => {
+        const { target } = notice;
         const Icon =
           notice.tone === "neutral" ? CircleDashedIcon : CircleAlertIcon;
         return (
@@ -46,7 +53,9 @@ export function CaptureNotices({
               className={cn("size-4 shrink-0", TONE[notice.tone])}
             />
             <div className="min-w-0 flex-1">
-              <p className="font-medium">{notice.title}</p>
+              <p className="overflow-wrap-anywhere font-medium">
+                {notice.title}
+              </p>
               <p
                 title={notice.raw}
                 className="overflow-wrap-anywhere text-muted-foreground"
@@ -54,17 +63,26 @@ export function CaptureNotices({
                 {notice.detail}
               </p>
             </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => onOpen(notice.target)}
-            >
-              {ACTION[notice.target]}
-            </Button>
+            {target === "folder" ? (
+              <div className="flex shrink-0 gap-2">
+                <NoticeButton onClick={onChangeFolder}>Change…</NoticeButton>
+                <NoticeButton onClick={onKeepFolder}>Keep</NoticeButton>
+              </div>
+            ) : (
+              <NoticeButton onClick={() => onOpen(target)}>
+                {ACTION[target]}
+              </NoticeButton>
+            )}
           </li>
         );
       })}
     </ul>
   );
+}
+
+function NoticeButton(props: {
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return <Button type="button" size="sm" variant="outline" {...props} />;
 }
