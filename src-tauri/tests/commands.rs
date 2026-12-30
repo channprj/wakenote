@@ -3236,6 +3236,27 @@ fn backend_delete_model_rejects_active_selected_model() {
 }
 
 #[test]
+fn auto_type_accepts_only_models_that_write_while_someone_speaks() {
+    let mut backend = AppBackend::default();
+    let choose = |backend: &mut AppBackend, model: &str| {
+        backend.try_update_settings(SettingsPatch {
+            auto_transcript_input_model: Some(model.to_string()),
+            ..SettingsPatch::default()
+        })
+    };
+
+    for model in ["tiny-asr", "whisper-medium", "soniox-realtime-v5"] {
+        let settings = choose(&mut backend, model).expect(model);
+        assert_eq!(settings.auto_transcript_input_model, model);
+    }
+    let error = choose(&mut backend, "custom-endpoint").expect_err("not a live model");
+    assert_eq!(
+        error,
+        "Auto-type requires Tiny ASR, Whisper or a cloud realtime model"
+    );
+}
+
+#[test]
 fn backend_delete_model_rejects_active_download_models() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let model_directory = tmp.path().join("models");

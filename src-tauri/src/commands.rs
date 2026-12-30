@@ -1013,13 +1013,15 @@ impl AppBackend {
                 .into_iter()
                 .find(|model| model.id == model_id)
                 .ok_or_else(|| format!("Unknown auto-type model: {model_id}"))?;
-            if model.provider_runtime != "whisper-rs"
+            if !model_supports_live_partials(self.model_directory_path(), &model.id)
                 && !matches!(
                     model_id,
                     "openai-gpt-live-transcribe" | "soniox-realtime-v5"
                 )
             {
-                return Err("Auto-type requires a Whisper or cloud realtime model".into());
+                return Err(
+                    "Auto-type requires Tiny ASR, Whisper or a cloud realtime model".into(),
+                );
             }
         }
         if let Some(model_id) = patch.selected_model.as_deref() {
@@ -4674,8 +4676,7 @@ pub fn live_preview_model_id(
             matches!(
                 model.id.as_str(),
                 "openai-gpt-live-transcribe" | "soniox-realtime-v5"
-            ) || (model.provider_runtime == "whisper-rs"
-                && model_supports_live_partials(&model_directory, &model.id))
+            ) || model_supports_live_partials(&model_directory, &model.id)
         })
     {
         return Some(selected.id.clone());
@@ -4684,7 +4685,6 @@ pub fn live_preview_model_id(
     let mut candidates = models
         .iter()
         .filter(|model| model.offline)
-        .filter(|model| model.provider_runtime == "whisper-rs")
         .filter(|model| is_ready(model))
         .filter(|model| model_supports_live_partials(&model_directory, &model.id))
         .collect::<Vec<_>>();

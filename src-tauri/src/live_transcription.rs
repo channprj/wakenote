@@ -7,6 +7,7 @@ use whisper_rs::{FullParams, SamplingStrategy, WhisperContext};
 
 use crate::dictionary::DictionaryContext;
 use crate::settings::{MicrophoneSlot, TranscriptionLanguage, expand_user_path};
+use crate::tiny_asr::{self, TINY_ASR_MODEL_ID};
 use crate::transcription::{
     cached_whisper_context, configure_whisper_language, decoded_segment_quality, resample_linear,
     should_suppress_low_confidence_decode, should_suppress_transcript_artifact,
@@ -104,6 +105,12 @@ enum WorkItem {
 struct LoadedModel {
     model_id: String,
     context: Arc<WhisperContext>,
+}
+
+enum LiveModel {
+    Whisper(Arc<WhisperContext>),
+    /// Keeps its own loaded models.
+    TinyAsr,
 }
 
 impl LiveTranscriptionService {
@@ -214,7 +221,7 @@ fn worker_loop(inner: Arc<LiveTranscriptionInner>, on_result: LivePartialCallbac
                 // Warm the model so the first real decode is instant. Ignore
                 // the result — a real request (or ModelMissing handling) will
                 // surface any load failure to the UI.
-                let _ = ensure_context(&inner, &model_id);
+                let _ = ensure_model(&inner, &model_id);
                 continue;
             }
             None => {
@@ -223,10 +230,10 @@ fn worker_loop(inner: Arc<LiveTranscriptionInner>, on_result: LivePartialCallbac
             }
         };
 
-        let context = match ensure_context(&inner, &request.model_id) {
-            Some(context) => {
+        let model = match ensure_model(&inner, &request.model_id) {
+            Some(model) => {
                 last_missing = None;
-                context
+                model
             }
             None => {
                 crate::log_error!(
@@ -261,8 +268,8 @@ fn worker_loop(inner: Arc<LiveTranscriptionInner>, on_result: LivePartialCallbac
         };
 
         let started = std::time::Instant::now();
-        let result = run_whisper_partial(
-            &context,
+        let result = run_partial(
+            &model,
             &request.samples,
             request.sample_rate,
             request.language,
@@ -328,6 +335,13 @@ fn mark_idle(inner: &Arc<LiveTranscriptionInner>) {
     }
 }
 
+fn ensure_model(inner: &Arc<LiveTranscriptionInner>, model_id: &str) -> Option<LiveModel> {
+    if model_id == TINY_ASR_MODEL_ID {
+        return tiny_asr::is_ready().then_some(LiveModel::TinyAsr);
+    }
+    ensure_context(inner, model_id).map(LiveModel::Whisper)
+}
+
 fn ensure_context(
     inner: &Arc<LiveTranscriptionInner>,
     model_id: &str,
@@ -376,8 +390,8 @@ fn ensure_context(
     Some(context)
 }
 
-fn run_whisper_partial(
-    context: &WhisperContext,
+fn run_partial(
+    model: &LiveModel,
     samples: &[f32],
     source_rate: u32,
     language: TranscriptionLanguage,
@@ -404,6 +418,31 @@ fn run_whisper_partial(
         return Ok(None);
     }
 
+    let (text, is_doubtful) = match model {
+        LiveModel::Whisper(context) => run_whisper(context, &resampled, language, dictionary)?,
+        LiveModel::TinyAsr => (
+            tiny_asr::transcribe(&resampled, language, &[], dictionary)
+                .map_err(|error| error.to_string())?,
+            false,
+        ),
+    };
+    if text.is_empty()
+        || (suppress_low_confidence_transcripts
+            && (is_doubtful || should_suppress_transcript_artifact(&text)))
+    {
+        Ok(None)
+    } else {
+        Ok(Some(dictionary.correct(&text)))
+    }
+}
+
+/// Returns the text and whether Whisper itself doubts it.
+fn run_whisper(
+    context: &WhisperContext,
+    samples: &[f32],
+    language: TranscriptionLanguage,
+    dictionary: &DictionaryContext,
+) -> Result<(String, bool), String> {
     let mut state = context
         .create_state()
         .map_err(|error| format!("create_state: {error}"))?;
@@ -419,7 +458,7 @@ fn run_whisper_partial(
         params.set_initial_prompt(initial_prompt);
     }
     state
-        .full(params, &resampled)
+        .full(params, samples)
         .map_err(|error| format!("decode: {error}"))?;
 
     let mut text = String::new();
@@ -429,15 +468,8 @@ fn run_whisper_partial(
         qualities.push(decoded_segment_quality(&segment));
     }
     let text = text.trim().to_string();
-    if text.is_empty()
-        || (suppress_low_confidence_transcripts
-            && (should_suppress_transcript_artifact(&text)
-                || should_suppress_low_confidence_decode(&text, &qualities)))
-    {
-        Ok(None)
-    } else {
-        Ok(Some(dictionary.correct(&text)))
-    }
+    let is_doubtful = should_suppress_low_confidence_decode(&text, &qualities);
+    Ok((text, is_doubtful))
 }
 
 #[cfg(test)]

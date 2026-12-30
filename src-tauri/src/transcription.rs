@@ -1139,7 +1139,10 @@ pub fn model_runtime_for_id(model_directory: impl AsRef<Path>, model_id: &str) -
 }
 
 pub fn model_supports_live_partials(model_directory: impl AsRef<Path>, model_id: &str) -> bool {
-    model_runtime_for_id(model_directory, model_id) == "whisper-rs"
+    matches!(
+        model_runtime_for_id(model_directory, model_id).as_str(),
+        "whisper-rs" | TINY_ASR_RUNTIME
+    )
 }
 
 impl Transcriber for RuntimeTranscriber {

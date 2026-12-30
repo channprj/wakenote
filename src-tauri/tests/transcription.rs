@@ -837,6 +837,7 @@ fn live_partial_support_is_limited_to_whisper_runtimes() {
     .expect("registry");
 
     assert!(model_supports_live_partials(tmp.path(), "whisper-medium"));
+    assert!(model_supports_live_partials(tmp.path(), "tiny-asr"));
     assert!(!model_supports_live_partials(
         tmp.path(),
         "sensevoice-small"
