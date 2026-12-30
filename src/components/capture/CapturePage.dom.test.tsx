@@ -141,6 +141,16 @@ describe("recording", () => {
     ).toBe(raw);
   });
 
+  it("does not promise saved audio while the microphone is broken", () => {
+    const snapshot = listening(true);
+    snapshot.settings.transcription_enabled = false;
+    snapshot.status.runtime_warning =
+      "Live input stream error: default input stream disconnected";
+    capture({ snapshot });
+    screen.getByText(/^Nothing is being recorded\./);
+    expect(screen.queryByText(/only audio is saved/)).toBeNull();
+  });
+
   it("keeps the heading in place when speech starts and pauses", () => {
     const speaking = listening(true);
     speaking.status.tray_state = "recording";
@@ -403,6 +413,30 @@ describe("latest transcripts", () => {
     expect(screen.getByText("문장 1").closest("li")).toBe(oldest);
     expect(oldest?.dataset.open).toBe("false");
     expect(oldest?.hasAttribute("inert")).toBe(true);
+  });
+
+  it("brings a pushed-out row back at once when the new one is dropped", () => {
+    const waiting = (chunk_id: number): TranscriptEntry => ({
+      ...transcript,
+      chunk_id,
+      status: "listening",
+      text: "",
+    });
+    const items = () =>
+      within(
+        screen.getByRole("list", { name: "Latest transcripts" }),
+      ).getAllByRole("listitem");
+    const { list } = capture({ transcriptEntries: [waiting(0)] });
+    const five = [1, 2, 3, 4, 5].map(waiting);
+    list(five);
+    const [last] = items().slice(-1);
+    expect(last?.dataset.entering).toBeDefined();
+    list([...five, waiting(6)]);
+    list(five);
+    expect(items().at(-1)).toBe(last);
+    // Only a row that has never been open may ease its height open.
+    expect(last?.dataset.open).toBe("true");
+    expect(last?.dataset.entering).toBeUndefined();
   });
 
   it("opens the full history", () => {

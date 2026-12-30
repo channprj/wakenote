@@ -246,6 +246,11 @@ function captureGuidance(
       fix: { label: "Turn on", patch: { recording_enabled: true } },
     };
   }
+  if (isLiveInputStreamErrored(status)) {
+    return {
+      text: "Nothing is being recorded. WakeNote is trying to reconnect the microphone.",
+    };
+  }
   if (!settings.transcription_enabled) {
     return {
       text: "Transcription is off, so only audio is saved.",
@@ -258,11 +263,6 @@ function captureGuidance(
         status.tray_state === "recording"
           ? "Recording until the next pause."
           : "Recording starts when someone speaks.",
-    };
-  }
-  if (isLiveInputStreamErrored(status)) {
-    return {
-      text: "Nothing is being recorded. WakeNote is trying to reconnect the microphone.",
     };
   }
   if (startReason) return { text: `${startReason}.` };

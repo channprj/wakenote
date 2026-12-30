@@ -93,10 +93,11 @@ function TranscriptRow({
   entry: TranscriptEntry;
   showSource: boolean;
   closed: boolean;
-  /** Opens its height; read once, when the row mounts. */
+  /** Eases its height open; read once, when the row mounts. */
   enters: boolean;
 }) {
-  const [entering] = useState(enters);
+  const [entering, setEntering] = useState(enters);
+  if (closed && entering) setEntering(false);
   const text = entry.text.trim();
   const recorded = formatLocalTimestamp(entry.recorded_at || entry.started_at);
   const day = recorded.slice(0, 10);
@@ -109,7 +110,9 @@ function TranscriptRow({
       data-open={!closed}
       aria-hidden={closed}
       inert={closed}
-      className="disclosure -mx-3 data-entering:starting:grid-rows-[0fr]"
+      // A row that returns takes the place of one that left at once, so it has
+      // to be there at once too.
+      className="disclosure -mx-3 not-data-entering:data-[open=true]:transition-none data-entering:starting:grid-rows-[0fr]"
     >
       <div className="min-h-0 overflow-hidden">
         <div
