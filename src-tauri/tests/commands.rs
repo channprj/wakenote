@@ -1429,6 +1429,36 @@ fn backend_regenerate_transcript_requeues_completed_audio_and_clears_sidecars() 
 }
 
 #[test]
+fn a_dictation_is_transcribed_again_in_the_dictation_language() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let model_dir = tmp.path().join("models");
+    write_ready_local_models(&model_dir, &["whisper-small"]);
+    for (label, language) in [
+        ("Microphone", TranscriptionLanguage::Ko),
+        ("Dictation", TranscriptionLanguage::Ja),
+    ] {
+        let mut backend = AppBackend::default();
+        backend.update_settings(SettingsPatch {
+            model_directory: Some(model_dir.to_string_lossy().to_string()),
+            selected_model: Some("whisper-small".into()),
+            transcription_language: Some(TranscriptionLanguage::Ko),
+            dictation_language: Some(TranscriptionLanguage::Ja),
+            ..SettingsPatch::default()
+        });
+        let audio_path = tmp.path().join(format!("{label}.wav"));
+        std::fs::write(&audio_path, b"wav bytes").expect("audio");
+        std::fs::write(
+            audio_path.with_extension("json"),
+            format!(r#"{{"source":"microphone","source_label":"{label}"}}"#),
+        )
+        .expect("metadata");
+        backend.enqueue_audio_file(&audio_path, None);
+        let started = backend.start_next_transcription_job().expect("a job");
+        assert_eq!(started.language, language);
+    }
+}
+
+#[test]
 fn backend_regenerate_transcript_accepts_an_explicit_ready_model() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let model_dir = tmp.path().join("models");

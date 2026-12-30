@@ -3301,6 +3301,11 @@ impl AppBackend {
                 &job.model_id,
                 &options_for_job(&job, &requested_transcription_options),
             );
+            let language = if job.activity_kind == QueueActivityKind::Dictation {
+                self.settings.dictation_language
+            } else {
+                language
+            };
             started_jobs.push(StartedTranscriptionJob {
                 live_metadata: self
                     .pending_live_metadata
