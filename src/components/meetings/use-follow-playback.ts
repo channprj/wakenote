@@ -1,4 +1,10 @@
-import { type RefObject, useCallback, useEffect, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 const SCROLL_KEYS = new Set([
   "ArrowUp",
@@ -56,8 +62,18 @@ export function useFollowPlayback({
     [body],
   );
 
+  /**
+   * A line whose text was clicked. A long one starts above the page, and going
+   * there would take the clicked words away.
+   */
+  const held = useRef(-1);
+  const hold = useCallback((clicked: number) => {
+    held.current = clicked;
+  }, []);
   useEffect(() => {
-    if (playing && following && line >= 0) reveal(`[data-line="${line}"]`);
+    if (!following) held.current = -1;
+    if (!playing || !following || line < 0 || line === held.current) return;
+    reveal(`[data-line="${line}"]`);
   }, [following, line, playing, reveal]);
 
   useEffect(() => {
@@ -90,5 +106,5 @@ export function useFollowPlayback({
     };
   }, [body, following, playing]);
 
-  return { following, setFollowing, reveal };
+  return { following, setFollowing, reveal, hold };
 }

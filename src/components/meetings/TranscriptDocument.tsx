@@ -1,8 +1,10 @@
 import { PauseIcon, PlayIcon } from "lucide-react";
-import { memo, useMemo } from "react";
+import { memo, type MouseEvent, useMemo } from "react";
 import {
+  playbackStart,
   speakerName,
   type TranscriptBlock,
+  type TranscriptLine,
   type TranscriptMatch,
 } from "@/lib/meeting-transcript";
 import { formatClock } from "@/lib/meeting-progress";
@@ -13,8 +15,9 @@ const SPEAKER_TINTS = ["blue", "orange", "violet", "teal", "pink"];
 
 /**
  * The transcript as reading text. Everything with a time can be played: the
- * timestamp is the button, and the text itself is a larger mouse target. The
- * timestamp of the passage that is playing pauses it and goes on with it.
+ * timestamp is the button, and the text itself plays from about where it is
+ * clicked. The timestamp of the passage that is playing pauses it and goes on
+ * with it.
  */
 export function TranscriptDocument({
   blocks,
@@ -34,7 +37,8 @@ export function TranscriptDocument({
   paused: boolean;
   /** More text is still being added. */
   live: boolean;
-  onPlayFrom: (ms: number) => void;
+  /** `line` was clicked in its text, so it is in view already. */
+  onPlayFrom: (ms: number, line?: TranscriptLine) => void;
   onTogglePlay: () => void;
 }) {
   const tints = useMemo(() => {
@@ -75,10 +79,16 @@ export function TranscriptDocument({
         }
         // Dragging over the text selects it and must not start playback.
         if (!button && window.getSelection()?.isCollapsed === false) return;
-        const start = target
-          .closest("[data-start]")
-          ?.getAttribute("data-start");
-        if (start) onPlayFrom(Number(start));
+        const timed = target.closest<HTMLElement>("[data-start]");
+        if (!timed) return;
+        const line = blocks
+          .flatMap((block) => block.lines)
+          .find(({ index }) => String(index) === timed.dataset.line);
+        if (line) {
+          onPlayFrom(playbackStart(line, clickedOffset(timed, event)), line);
+        } else {
+          onPlayFrom(Number(timed.dataset.start));
+        }
       }}
     >
       {blocks.map((block) => {
@@ -100,6 +110,17 @@ export function TranscriptDocument({
       })}
     </div>
   );
+}
+
+/** How many characters of `line` come before the click. */
+function clickedOffset(
+  line: HTMLElement,
+  { clientX, clientY }: MouseEvent,
+): number {
+  const range = document.caretRangeFromPoint?.(clientX, clientY);
+  if (!range || !line.contains(range.startContainer)) return 0;
+  range.setStart(line, 0);
+  return range.toString().length;
 }
 
 const Block = memo(function Block({
@@ -156,7 +177,7 @@ const Block = memo(function Block({
           )}
         </button>
       )}
-      <div className="max-w-[68ch] min-w-0">
+      <div className="max-w-[68ch] min-w-0 text-md">
         {block.speaker ? (
           <p
             data-accent={tint}
@@ -167,7 +188,7 @@ const Block = memo(function Block({
             {speakerName(block.speaker)}
           </p>
         ) : null}
-        <p className="text-md whitespace-pre-line prose-text">
+        <p className="whitespace-pre-line prose-text">
           {block.lines.map((line, index) => (
             <span key={line.index}>
               {index > 0 ? " " : null}

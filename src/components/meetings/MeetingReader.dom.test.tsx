@@ -111,6 +111,56 @@ describe("MeetingReader playback", () => {
     expect(player.current?.seek?.key).not.toBe(first);
   });
 
+  it("plays from about the clicked word, also between search matches", async () => {
+    render(<MeetingReader {...props({ id: "clicked" })} />);
+    fireEvent.keyDown(window, { code: "KeyF", metaKey: true });
+    await userEvent.type(screen.getByRole("textbox"), "second");
+    const mark = await waitFor(() => document.querySelector("mark")!);
+    const line = mark.closest("[data-line]")!;
+    const rest = line.lastChild!;
+    expect(rest.textContent).toBe(" part.");
+    const caret = document.createRange();
+    caret.setStart(rest, 6);
+    Object.assign(document, { caretRangeFromPoint: () => caret.cloneRange() });
+    try {
+      // The end of the sentence, which ends at 2:00.
+      fireEvent.click(line);
+      expect(player.current?.seek?.seconds).toBe(117);
+      expect(playing()).toBe("The second part.");
+      // Its time still means its start.
+      await userEvent.click(
+        screen.getByRole("button", { name: "Pause passage from 1:00" }),
+      );
+      await userEvent.click(
+        screen.getByRole("button", { name: "Play from 0:00" }),
+      );
+      expect(player.current?.seek?.seconds).toBe(0);
+    } finally {
+      Object.assign(document, { caretRangeFromPoint: undefined });
+    }
+  });
+
+  it("leaves the page where the reader clicked, and follows from there", () => {
+    const view = render(<MeetingReader {...props({ id: "held" })} />);
+    const body = view.container.querySelector("[data-slot=page-body]")!;
+    Object.defineProperty(body, "clientHeight", { value: 500 });
+    // Long passages start above the page while their end is read.
+    for (const line of view.container.querySelectorAll("[data-line]")) {
+      line.getBoundingClientRect = () => ({ top: -400 }) as DOMRect;
+    }
+    fireEvent.click(screen.getByText("The second part."));
+    playAt(65);
+    expect(scrollTo).not.toHaveBeenCalled();
+    playAt(121);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+
+    // Once the reader has left, the way back leads to it again.
+    fireEvent.click(screen.getByText("The second part."));
+    fireEvent.wheel(body);
+    fireEvent.click(screen.getByRole("button", { name: "Back to now" }));
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
   it("has no passage to continue once the recording is over", async () => {
     render(<MeetingReader {...props({ id: "ended" })} />);
     act(() => player.current?.onPausedChange(false));

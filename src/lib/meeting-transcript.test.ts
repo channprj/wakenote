@@ -3,6 +3,7 @@ import {
   findInTranscript,
   lineIndexAt,
   meetingTranscriptBlocks,
+  playbackStart,
   speakerName,
   transcriptText,
 } from "./meeting-transcript";
@@ -100,6 +101,14 @@ describe("meetingTranscriptBlocks", () => {
     expect(result.flatMap((block) => block.lines.map((l) => l.index))).toEqual([
       0, 1, 2, 3,
     ]);
+  });
+
+  it("knows when each line ends", () => {
+    const ends = blocks(
+      [part(0, "a"), part(1, "nobody")],
+      [turn(0, 40, "A", "a")],
+    ).map(({ lines }) => lines[0].endMs);
+    expect(ends).toEqual([41, 120_000]);
   });
 
   it("keeps a part whose speakers were not recognized", () => {
@@ -209,6 +218,28 @@ describe("transcriptText", () => {
     expect(transcriptText(edited, { times: true })).toBe(
       "One, by hand.\n\nTwo.",
     );
+  });
+});
+
+describe("playbackStart", () => {
+  const line = {
+    index: 0,
+    startMs: 60_000,
+    endMs: 120_000,
+    text: "x".repeat(100),
+  };
+
+  it("is a little before the clicked place, never before the line", () => {
+    expect([0, 2, 50, 100].map((at) => playbackStart(line, at))).toEqual([
+      60_000, 60_000, 87_000, 117_000,
+    ]);
+  });
+
+  it("is the start of a line whose length is unknown", () => {
+    for (const endMs of [undefined, 0]) {
+      expect(playbackStart({ ...line, endMs }, 50)).toBe(60_000);
+    }
+    expect(playbackStart({ ...line, text: "" }, 0)).toBe(60_000);
   });
 });
 

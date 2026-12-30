@@ -60,6 +60,7 @@ import {
 import {
   lineIndexAt,
   meetingTranscriptBlocks,
+  type TranscriptLine,
   transcriptText,
 } from "@/lib/meeting-transcript";
 import {
@@ -166,7 +167,7 @@ export function MeetingReader({
     playback.seconds > 0 ? { seconds: playback.seconds, key: 0 } : null,
   );
   const [playingLine, setPlayingLine] = useState(-1);
-  const { following, setFollowing, reveal } = useFollowPlayback({
+  const { following, setFollowing, reveal, hold } = useFollowPlayback({
     body,
     line: playingLine,
     playing: !paused,
@@ -175,8 +176,15 @@ export function MeetingReader({
   useEffect(() => {
     playback.following = following;
   }, [following, playback]);
-  const playFrom = (ms: number) => {
+  const showTime = (ms: number) =>
+    // A moment early, so a seek to a line never lands on the one before.
+    setPlayingLine(lineIndexAt(lines, ms + 50));
+  const playFrom = (ms: number, clicked?: TranscriptLine) => {
     setSeek((last) => ({ seconds: ms / 1000, key: (last?.key ?? 0) + 1 }));
+    // The player reports the new time later, and until then the page would
+    // follow the line that was played before.
+    showTime(ms);
+    hold(clicked?.index ?? -1);
     setFollowing(true);
     setPaused(false);
   };
@@ -363,8 +371,7 @@ export function MeetingReader({
             }}
             onTimeChange={(seconds) => {
               playback.seconds = seconds;
-              // A moment early, so a seek to a line never lands on the one before.
-              setPlayingLine(lineIndexAt(lines, seconds * 1000 + 50));
+              showTime(seconds * 1000);
             }}
           />
         </div>

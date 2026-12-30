@@ -1,7 +1,7 @@
 /** Turns a saved meeting into text a person reads, searches, and plays. */
 
 import { formatClock, isMeetingActive } from "./meeting-progress";
-import type { MeetingDetail } from "./types";
+import type { MeetingDetail, MeetingSegment } from "./types";
 
 /** The smallest piece that can be played: one speaker turn or one part. */
 export interface TranscriptLine {
@@ -9,6 +9,7 @@ export interface TranscriptLine {
   index: number;
   /** Null when only plain text was saved. */
   startMs: number | null;
+  endMs?: number;
   text: string;
 }
 
@@ -32,9 +33,13 @@ export function meetingTranscriptBlocks({
 }: Pick<MeetingDetail, "record" | "transcript">): TranscriptBlock[] {
   const blocks: TranscriptBlock[] = [];
   let index = 0;
-  const line = (text: string, startMs: number | null) => ({
+  const line = (
+    text: string,
+    span?: Pick<MeetingSegment, "start_ms" | "end_ms">,
+  ): TranscriptLine => ({
     index: index++,
-    startMs,
+    startMs: span?.start_ms ?? null,
+    endMs: span?.end_ms,
     text,
   });
 
@@ -55,7 +60,7 @@ export function meetingTranscriptBlocks({
         speaker: null,
         part: part.index + 1,
         lettersRestart: false,
-        lines: [line(text, part.start_ms)],
+        lines: [line(text, part)],
       });
       continue;
     }
@@ -74,7 +79,7 @@ export function meetingTranscriptBlocks({
         };
         blocks.push(block);
       }
-      block.lines.push(line(text, turn.start_ms));
+      block.lines.push(line(text, turn));
     });
   }
 
@@ -106,7 +111,7 @@ export function meetingTranscriptBlocks({
           speaker: null,
           part: null,
           lettersRestart: false,
-          lines: [line(text, null)],
+          lines: [line(text)],
         }))
     : [];
 }
@@ -134,6 +139,17 @@ export function transcriptText(
       ].join("");
     })
     .join("\n\n");
+}
+
+/** Speech is uneven, so a guess that is a little early still has the words. */
+const LEAD_IN_MS = 3_000;
+
+/** About when the character at `offset` was said, from the length of the line. */
+export function playbackStart(line: TranscriptLine, offset: number): number {
+  const start = line.startMs ?? 0;
+  const length = Math.max(0, (line.endMs ?? start) - start);
+  const share = offset / Math.max(1, line.text.length);
+  return Math.max(start, Math.round(start + share * length - LEAD_IN_MS));
 }
 
 /** Line being spoken at `ms`, or -1 before the first one. */

@@ -718,7 +718,7 @@ WakeNote writes separate source-labelled files and interleaves their transcript 
 
 Progress is checkpointed to `meeting.json` after each segment so **Resume** can continue interrupted work.
 
-Open a finished meeting to read it. The transcript follows playback, and clicking a line plays from there. The time beside the passage that is playing pauses it, and goes on when you press it again. **K** plays and pauses from anywhere on the page, while **Space** scrolls. If you scroll away, **Back to now** returns to the spoken line. **Find in transcript** (**Command+F**) searches the text. **Escape** returns to the list, where **Command+F** goes to the search field.
+Open a finished meeting to read it. The transcript follows playback. Click in the text to play from about that place: WakeNote estimates the time from where you clicked in the passage and starts a few seconds early. The time beside a passage plays it from its exact start; while it plays, the time pauses it, and goes on when you press it again. **K** plays and pauses from anywhere on the page, while **Space** scrolls. If you scroll away, **Back to now** returns to the spoken line. **Find in transcript** (**Command+F**) searches the text. **Escape** returns to the list, where **Command+F** goes to the search field.
 
 **Copy transcript** copies the text as the page shows it: a paragraph for each passage, with the name of the speaker in front when there are speakers. **Copy with times** in the page's menu also puts the time of each passage first, such as `[4:16]`. A line `---` in the copy stands where speaker letters start over.
 
