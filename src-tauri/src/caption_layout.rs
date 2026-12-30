@@ -1,8 +1,8 @@
 use crate::settings::FloatingOverlayCaptionStyle;
 
+/// Glyph widths in em, so a width in pixels is the sum times the font size.
 const ASCII_WIDTH: f64 = 0.58;
 const NON_ASCII_WIDTH: f64 = 1.0;
-const AVERAGE_GLYPH_WIDTH_RATIO: f64 = 0.56;
 
 pub const MAX_CAPTION_LINES: usize = 3;
 
@@ -264,6 +264,7 @@ pub fn caption_line_capacity(style: &FloatingOverlayCaptionStyle) -> f64 {
     caption_line_capacity_for_width(style, style.max_width_px as f64)
 }
 
+/// Width of one row in em.
 pub(crate) fn caption_line_capacity_for_width(
     style: &FloatingOverlayCaptionStyle,
     max_width: f64,
@@ -272,7 +273,7 @@ pub(crate) fn caption_line_capacity_for_width(
     let content_width =
         max_width - style.padding_horizontal_px as f64 * 2.0 - style.border_width_px as f64 * 2.0;
 
-    (content_width / (font_size * AVERAGE_GLYPH_WIDTH_RATIO)).max(1.0)
+    (content_width / font_size).max(1.0)
 }
 
 pub fn caption_line_metrics(text: &str, capacity: f64) -> CaptionLineMetrics {
@@ -401,7 +402,7 @@ mod tests {
 
     fn compact_style() -> FloatingOverlayCaptionStyle {
         let mut style = crate::settings::AppSettings::default().floating_overlay_caption_style();
-        style.max_width_px = 160;
+        style.max_width_px = 256;
         style
     }
 
@@ -430,6 +431,24 @@ mod tests {
                 .all(|line| weighted_width(line) <= caption_line_capacity(&style))
         );
         assert!(weighted_width(&first_line) > caption_line_capacity(&style) * 0.70);
+    }
+
+    #[test]
+    fn rows_of_a_long_caption_fit_the_width_of_the_box() {
+        let style = crate::settings::AppSettings::default().floating_overlay_caption_style();
+        let content_width = (style.max_width_px
+            - style.padding_horizontal_px * 2
+            - style.border_width_px * 2) as f64;
+        let spoken = "오늘 회의에서 정리한 내용을 다시 말씀드리면 ".repeat(8);
+        for length in [40, 95, 160] {
+            let spoken = spoken.chars().take(length).collect::<String>();
+            let page = StableCaptionPager::default().update(&spoken, &style);
+            for row in page.text.lines() {
+                let width = weighted_width(row) * style.font_size_px as f64;
+                assert!(width <= content_width, "{width} > {content_width}: {row}");
+            }
+            assert!(page.text.ends_with(spoken.split_whitespace().last().unwrap()));
+        }
     }
 
     #[test]

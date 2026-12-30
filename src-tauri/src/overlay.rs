@@ -1,7 +1,9 @@
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager};
 
-use crate::caption_layout::{MAX_CAPTION_LINES, caption_line_metrics};
+use crate::caption_layout::{
+    MAX_CAPTION_LINES, caption_line_capacity_for_width, caption_line_metrics,
+};
 use crate::settings::{
     DictationBubblePosition, DictationOverlayStyle, FloatingOverlayCaptionStyle,
     FloatingOverlayPosition,
@@ -482,7 +484,6 @@ pub(crate) fn caption_overlay_size_for_monitor(
         (available_window_height - OVERLAY_CAPTION_VERTICAL_WINDOW_INSET_LOGICAL).max(1.0);
 
     let font_size = (style.font_size_px as f64).clamp(10.0, 48.0);
-    let padding_horizontal = style.padding_horizontal_px as f64;
     let padding_vertical = style.padding_vertical_px as f64;
     let border = style.border_width_px as f64;
     let requested_min_height = style.min_height_px.min(style.max_height_px) as f64;
@@ -492,9 +493,7 @@ pub(crate) fn caption_overlay_size_for_monitor(
     // every word moves the words already on screen. The rest of the window is
     // transparent and lets clicks through.
     let caption_width = caption_effective_max_width_for_monitor(monitor, style);
-    // Caption line metrics are in em units: Korean glyphs occupy one em and
-    // ASCII glyphs use their narrower weighted width.
-    let row_width = (caption_width - padding_horizontal * 2.0 - border * 2.0) / font_size;
+    let row_width = caption_line_capacity_for_width(style, caption_width);
     let visible_line_count = caption_line_metrics(text, row_width)
         .line_count
         .min(MAX_CAPTION_LINES);
