@@ -378,9 +378,8 @@ describe("tauri runtime client snapshots", () => {
   it("loads and cancels Dictation through dedicated commands", async () => {
     (globalThis as { window?: unknown }).window = { __TAURI_INTERNALS__: {} };
     mocks.invoke.mockImplementation(mockInvoke);
-    const { cancelDictation, loadDictationState } = await import(
-      "./tauri-client"
-    );
+    const { cancelDictation, loadDictationState } =
+      await import("./tauri-client");
 
     await expect(loadDictationState()).resolves.toEqual({
       state: "transcribing",
@@ -399,7 +398,9 @@ describe("tauri runtime client snapshots", () => {
     mocks.invoke.mockResolvedValue([]);
     const { loadRecentDictations } = await import("./tauri-client");
     await expect(loadRecentDictations()).resolves.toEqual([]);
-    expect(mocks.invoke).toHaveBeenCalledWith("recent_dictations", { limit: 10 });
+    expect(mocks.invoke).toHaveBeenCalledWith("recent_dictations", {
+      limit: 10,
+    });
   });
 
   it("routes thin client wrappers to their exact Tauri commands", async () => {
@@ -480,7 +481,8 @@ describe("tauri runtime client snapshots", () => {
         reloadsSnapshot: true,
       },
       {
-        call: (client) => client.regenerateTranscript(audioPath, "whisper-small"),
+        call: (client) =>
+          client.regenerateTranscript(audioPath, "whisper-small"),
         command: "regenerate_transcript",
         args: { audioPath, modelId: "whisper-small" },
         reloadsSnapshot: true,
@@ -741,9 +743,8 @@ describe("tauri runtime client snapshots", () => {
     (globalThis as { window?: unknown }).window = { __TAURI_INTERNALS__: {} };
     mocks.open.mockResolvedValue(null);
     mocks.save.mockResolvedValue(null);
-    const { exportAllTranscriptDays, exportTranscriptDay } = await import(
-      "./tauri-client"
-    );
+    const { exportAllTranscriptDays, exportTranscriptDay } =
+      await import("./tauri-client");
 
     await expect(exportAllTranscriptDays()).resolves.toBeNull();
     await expect(exportTranscriptDay("2026-08-24")).resolves.toBeNull();
@@ -816,8 +817,7 @@ describe("tauri runtime client snapshots", () => {
     const destinationPath = "/tmp/WakeNote merged.m4a";
     const unlisten = vi.fn();
     let progressHandler:
-      | ((event: { payload: Record<string, unknown> }) => void)
-      | undefined;
+      ((event: { payload: Record<string, unknown> }) => void) | undefined;
     mocks.save.mockResolvedValue(destinationPath);
     mocks.listen.mockImplementation(async (eventName, handler) => {
       expect(eventName).toBe("audio-merge-progress");
@@ -895,8 +895,7 @@ describe("tauri runtime client snapshots", () => {
       __TAURI_INTERNALS__: {},
     };
     let runHandler:
-      | ((event: { payload: LlmReportRunSnapshot }) => void)
-      | undefined;
+      ((event: { payload: LlmReportRunSnapshot }) => void) | undefined;
     const unlisten = vi.fn();
     mocks.invoke.mockImplementation(mockInvoke);
     mocks.listen.mockImplementation(
@@ -989,9 +988,8 @@ describe("tauri runtime client snapshots", () => {
       }
       return mockInvoke(command);
     });
-    const { listLlmReportHistory, loadLlmReportHistoryDetail } = await import(
-      "./tauri-client"
-    );
+    const { listLlmReportHistory, loadLlmReportHistoryDetail } =
+      await import("./tauri-client");
 
     const history = await listLlmReportHistory();
     const detail = await loadLlmReportHistoryDetail(item.report_id);
