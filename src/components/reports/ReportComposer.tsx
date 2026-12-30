@@ -147,7 +147,7 @@ export function ReportComposer({
                         value={entry.kind}
                         checked={kind === entry.kind}
                         onChange={() => setKind(entry.kind)}
-                        className="size-4 shrink-0 appearance-none rounded-full border border-input bg-card outline-none checked:border-5 checked:border-primary"
+                        className="size-4 shrink-0 appearance-none rounded-full border border-control bg-card outline-none checked:border-5 checked:border-primary"
                       />
                     </span>
                     <span className="mt-1 block pr-3 text-xs text-muted-foreground">

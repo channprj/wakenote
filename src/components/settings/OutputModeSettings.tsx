@@ -255,7 +255,7 @@ function ModeRow({
       >
         <span
           aria-hidden="true"
-          className="mt-0.5 grid size-4 place-items-center rounded-full border border-input transition-colors group-data-[state=checked]:border-primary group-data-[state=checked]:bg-primary"
+          className="mt-0.5 grid size-4 place-items-center rounded-full border border-control transition-colors group-data-[state=checked]:border-primary group-data-[state=checked]:bg-primary"
         >
           <RadioGroup.Indicator className="size-1.5 rounded-full bg-primary-foreground" />
         </span>
