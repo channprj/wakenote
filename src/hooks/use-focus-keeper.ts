@@ -98,15 +98,15 @@ export function usePageFocus(visits: number) {
 export function useFocusKeeper() {
   useEffect(() => {
     let place: Place | null = null;
-    /** The control last used in a dialog. The page's place waits behind it. */
-    let inside: { element: HTMLElement; dialog: Element } | null = null;
+    /** The control last used in each dialog. ⌘K can open over another one. */
+    const inside = new WeakMap<Element, HTMLElement>();
     const isLost = () =>
       !document.activeElement || document.activeElement === document.body;
 
     const remember = ({ target }: FocusEvent) => {
       if (!(target instanceof HTMLElement)) return;
       const dialog = target.closest(DIALOG);
-      if (dialog) inside = { element: target, dialog };
+      if (dialog) inside.set(dialog, target);
       else if (!target.closest(LAYER)) place = placeOf(target);
     };
     const forget = ({ target, relatedTarget }: FocusEvent) => {
@@ -115,7 +115,8 @@ export function useFocusKeeper() {
       // is still usable was left on purpose, for example by a click on text.
       queueMicrotask(() => {
         if (isLost() && target.isConnected && !target.matches(":disabled")) {
-          if (target.closest(DIALOG)) inside = null;
+          const dialog = target.closest(DIALOG);
+          if (dialog) inside.delete(dialog);
           else place = null;
         }
       });
@@ -125,7 +126,7 @@ export function useFocusKeeper() {
       const dialog = openDialog();
       if (dialog) {
         // The dialog itself takes over from a control that it removed.
-        const last = inside?.dialog === dialog ? inside.element : null;
+        const last = inside.get(dialog);
         if (last?.isConnected && !last.matches(":disabled")) last.focus();
         return;
       }

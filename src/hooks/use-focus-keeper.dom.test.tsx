@@ -153,6 +153,41 @@ describe("useFocusKeeper", () => {
     expect(behind).not.toHaveBeenCalled();
   });
 
+  it("returns to the dialog that ⌘K opened over", async () => {
+    let openPalette = () => {};
+    function OverDialog() {
+      useFocusKeeper();
+      const [open, setOpen] = useState(false);
+      openPalette = () => setOpen(true);
+      return (
+        <>
+          <Dialog open>
+            <DialogContent aria-describedby={undefined}>
+              <DialogTitle>Correct a word</DialogTitle>
+              <input aria-label="Correct spelling" />
+            </DialogContent>
+          </Dialog>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogContent aria-describedby={undefined}>
+              <DialogTitle>Search</DialogTitle>
+              <input aria-label="Command" />
+            </DialogContent>
+          </Dialog>
+        </>
+      );
+    }
+    render(<OverDialog />);
+    screen.getByLabelText("Correct spelling").focus();
+    act(() => openPalette());
+    expect(document.activeElement).toBe(screen.getByLabelText("Command"));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByLabelText("Correct spelling"),
+      ),
+    );
+  });
+
   it("starts on the new page's text when a page is replaced", async () => {
     render(<Harness />);
     focus("Read");
