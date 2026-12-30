@@ -47,7 +47,7 @@ use wakenote::dictation::{
     DictationCaptureHealth, DictationCaptureResult, DictationHotkeyMode, DictationMicrophoneInput,
     DictationModifierShortcuts, DictationRecording, DictationRuntime, DictationShortcutEvent,
     DictationSlotFailure, DictationStage, DictationStatePayload, ModifierShortcut,
-    PhysicalModifierKey, active_dictation_shortcuts, archive_dictation_recording,
+    PhysicalModifierKey, ShortcutAction, active_dictation_shortcuts, archive_dictation_recording,
     candidate_dictation_settings, modifier_shortcut, normalize_dictation_patch,
     prepare_dictation_audio, transcribe_dictation_recording_execution, validate_dictation_shortcut,
 };
@@ -135,7 +135,7 @@ type DictionaryFileState = Arc<Mutex<DictionaryFileStore>>;
 type LiveCaptureState = Mutex<MultiCaptureRuntime<CpalAudioInput>>;
 const UPDATE_PAUSE_MEETING_MIC_WAIT: Duration = Duration::from_secs(10);
 type DictationState = Arc<Mutex<DictationRuntime<CpalAudioInput>>>;
-type DictationShortcutDispatcher = mpsc::Sender<(DictationShortcutEvent, DictationHotkeyMode)>;
+type DictationShortcutDispatcher = mpsc::Sender<(DictationShortcutEvent, ShortcutAction)>;
 type ModifierShortcutState = Arc<Mutex<DictationModifierShortcuts>>;
 #[derive(Default)]
 struct DictationShortcutSuspension(AtomicBool);
@@ -1917,7 +1917,7 @@ fn play_dictation_cue_nonblocking_on_failure(
 fn dispatch_dictation_shortcut_event(
     app: &AppHandle,
     event: DictationShortcutEvent,
-    mode: DictationHotkeyMode,
+    action: ShortcutAction,
 ) {
     if app
         .state::<DictationShortcutSuspension>()
@@ -1927,7 +1927,7 @@ fn dispatch_dictation_shortcut_event(
         return;
     }
     if let Some(dispatcher) = app.try_state::<DictationShortcutDispatcher>()
-        && let Err(error) = dispatcher.send((event, mode))
+        && let Err(error) = dispatcher.send((event, action))
     {
         log_error!("[dictation] shortcut dispatcher unavailable: {error}");
     }
@@ -1938,9 +1938,18 @@ fn spawn_dictation_shortcut_worker(app: AppHandle) -> Result<DictationShortcutDi
     thread::Builder::new()
         .name("dictation-shortcut-events".to_string())
         .spawn(move || {
-            while let Ok((event, mode)) = receiver.recv() {
-                if let Err(error) = handle_dictation_shortcut_event(&app, event, mode) {
-                    finish_dictation(&app, Some(error));
+            while let Ok((event, action)) = receiver.recv() {
+                match action {
+                    ShortcutAction::Dictate(mode) => {
+                        if let Err(error) = handle_dictation_shortcut_event(&app, event, mode) {
+                            finish_dictation(&app, Some(error));
+                        }
+                    }
+                    _ if event == DictationShortcutEvent::Released => {}
+                    ShortcutAction::NextMode => {
+                        select_output_mode(&app, AppSettings::next_output_mode);
+                    }
+                    ShortcutAction::SelectMode(mode) => select_output_mode(&app, |_| mode),
                 }
             }
         })
@@ -1964,18 +1973,23 @@ fn parse_dictation_shortcut(raw: &str) -> Result<(String, ParsedDictationShortcu
     Ok((normalized, ParsedDictationShortcut::Keyed(shortcut)))
 }
 
-fn register_dictation_shortcut_for_mode(
+fn register_dictation_shortcut(
     app: &AppHandle,
     raw: &str,
-    mode: DictationHotkeyMode,
+    action: ShortcutAction,
 ) -> Result<(), String> {
     let (normalized, shortcut) = parse_dictation_shortcut(raw)?;
     let shortcut = match shortcut {
         ParsedDictationShortcut::Keyed(shortcut) => shortcut,
         ParsedDictationShortcut::Modifiers(shortcut) => {
-            if mode == DictationHotkeyMode::Enhanced {
-                return Err("Enhanced Prompt requires a shortcut with a main key".into());
-            }
+            let ShortcutAction::Dictate(
+                mode @ (DictationHotkeyMode::Hold | DictationHotkeyMode::Toggle),
+            ) = action
+            else {
+                return Err(format!(
+                    "'{normalized}' needs a main key along with the modifiers"
+                ));
+            };
             return app
                 .state::<ModifierShortcutState>()
                 .lock()
@@ -2000,7 +2014,7 @@ fn register_dictation_shortcut_for_mode(
                 ShortcutState::Pressed => DictationShortcutEvent::Pressed,
                 ShortcutState::Released => DictationShortcutEvent::Released,
             };
-            dispatch_dictation_shortcut_event(app, event, mode);
+            dispatch_dictation_shortcut_event(app, event, action.clone());
         })
         .map_err(|error| format!("could not register dictation shortcut '{normalized}': {error}"))
 }
@@ -2048,9 +2062,9 @@ fn suspend_dictation_shortcut(
 #[tauri::command]
 fn resume_dictation_shortcut(app: AppHandle, state: State<'_, BackendState>) -> Result<(), String> {
     let settings = state.lock().map_err(|error| error.to_string())?.settings();
-    for (shortcut, mode) in active_dictation_shortcuts(&settings) {
+    for (shortcut, action) in active_dictation_shortcuts(&settings) {
         if !is_dictation_shortcut_registered(&app, &shortcut)? {
-            register_dictation_shortcut_for_mode(&app, &shortcut, mode)?;
+            register_dictation_shortcut(&app, &shortcut, action)?;
         }
     }
     app.state::<DictationShortcutSuspension>()
@@ -2076,7 +2090,7 @@ fn enhanced_dictation_event(app: AppHandle, pressed: bool) -> Result<(), String>
             } else {
                 DictationShortcutEvent::Released
             },
-            DictationHotkeyMode::Enhanced,
+            ShortcutAction::Dictate(DictationHotkeyMode::Enhanced),
         ))
         .map_err(|error| error.to_string())
 }
@@ -2155,7 +2169,7 @@ fn handle_modifier_shortcut_event(
         .unwrap_or_default();
     for (event, mode) in events {
         debug_log::event(format!("[dictation] modifier shortcut event={event:?}"));
-        dispatch_dictation_shortcut_event(app, event, mode);
+        dispatch_dictation_shortcut_event(app, event, ShortcutAction::Dictate(mode));
     }
 }
 
@@ -2205,8 +2219,8 @@ fn reconcile_dictation_shortcut_registration(
         for (shortcut, _) in &old {
             unregister_dictation_shortcut(app, shortcut)?;
         }
-        for (shortcut, mode) in &new {
-            register_dictation_shortcut_for_mode(app, shortcut, *mode)?;
+        for (shortcut, action) in &new {
+            register_dictation_shortcut(app, shortcut, action.clone())?;
             installed.push(shortcut.clone());
         }
         Ok(())
@@ -2216,10 +2230,9 @@ fn reconcile_dictation_shortcut_registration(
             let _ = unregister_dictation_shortcut(app, &shortcut);
         }
         let mut failures = Vec::new();
-        for (shortcut, mode) in old {
+        for (shortcut, action) in old {
             if !is_dictation_shortcut_registered(app, &shortcut).unwrap_or(false)
-                && let Err(restore_error) =
-                    register_dictation_shortcut_for_mode(app, &shortcut, mode)
+                && let Err(restore_error) = register_dictation_shortcut(app, &shortcut, action)
             {
                 failures.push(restore_error);
             }
@@ -2370,11 +2383,19 @@ fn show_output_mode_failure(app: &AppHandle, error: String) {
         "text-transform-error",
         format!("The output mode failed, so Dictation was typed as spoken. {error}"),
     );
-    show_dictation_overlay(
+    show_idle_bubble(
         app,
         overlay::DictationOverlayState::Error,
-        Some("Mode failed · typed as spoken".into()),
+        "Mode failed · typed as spoken".into(),
     );
+}
+
+/// Shows a bubble while Dictation is idle, until it has been read or the next
+/// bubble replaces it.
+fn show_idle_bubble(app: &AppHandle, state: overlay::DictationOverlayState, message: String) {
+    static LATEST: AtomicU64 = AtomicU64::new(0);
+    let id = LATEST.fetch_add(1, Ordering::SeqCst) + 1;
+    show_dictation_overlay(app, state, Some(message));
     let app = app.clone();
     thread::spawn(move || {
         thread::sleep(Duration::from_millis(1_500));
@@ -2383,10 +2404,67 @@ fn show_output_mode_failure(app: &AppHandle, error: String) {
                 .lock()
                 .is_ok_and(|runtime| runtime.stage() == DictationStage::Idle)
         });
-        if idle {
+        if idle && LATEST.load(Ordering::SeqCst) == id {
             restore_overlay_after_dictation(&app);
         }
     });
+}
+
+/// Selects the Dictation mode and shows its name, since this happens while
+/// another app is in front.
+fn select_output_mode(app: &AppHandle, choose: impl FnOnce(&AppSettings) -> String) {
+    let selected = app
+        .state::<BackendState>()
+        .lock()
+        .map_err(|error| error.to_string())
+        .and_then(|mut backend| {
+            let mode = choose(&backend.settings());
+            backend.try_update_settings(SettingsPatch {
+                dictation_mode: Some(mode),
+                ..Default::default()
+            })
+        });
+    let settings = match selected {
+        Ok(settings) => settings,
+        Err(error) => {
+            log_error!("[dictation] could not select the output mode: {error}");
+            return;
+        }
+    };
+    debug_log::event(format!(
+        "[dictation] output_mode={}",
+        settings.dictation_mode
+    ));
+    refresh_tray_from_backend(app);
+    let (stage, applied) = app
+        .state::<DictationState>()
+        .lock()
+        .map(|mut runtime| {
+            let applied = runtime.change_output_mode(&settings.dictation_mode);
+            (runtime.stage(), applied)
+        })
+        .unwrap_or((DictationStage::Idle, false));
+    let name = settings.output_mode_name(&settings.dictation_mode);
+    match stage {
+        DictationStage::Recording if applied => show_dictation_overlay(
+            app,
+            overlay::DictationOverlayState::Recording,
+            Some(format!("Listening · {name}")),
+        ),
+        DictationStage::Recording => show_dictation_overlay(
+            app,
+            overlay::DictationOverlayState::Recording,
+            Some(format!("Listening · Next: {name}")),
+        ),
+        DictationStage::Transcribing => show_dictation_overlay(
+            app,
+            overlay::DictationOverlayState::Transcribing,
+            Some(format!("Next: {name}")),
+        ),
+        DictationStage::Idle | DictationStage::Error => {
+            show_idle_bubble(app, overlay::DictationOverlayState::Notice, name);
+        }
+    }
 }
 
 fn refresh_tray_from_backend(app: &AppHandle) {
@@ -3230,10 +3308,14 @@ fn start_dictation_capture(
         return Err(dictation_start_error(&failures));
     }
     if failures.is_empty() {
+        let message = settings.dictation_output_mode().map_or_else(
+            || "Listening…".into(),
+            |mode| format!("Listening · {}", mode.name),
+        );
         show_dictation_overlay(
             app,
             overlay::DictationOverlayState::Recording,
-            Some("Listening…".to_string()),
+            Some(message),
         );
     } else {
         show_dictation_degraded(app, &active_slots, &failures);
@@ -9460,9 +9542,11 @@ fn main() {
 
             install_modifier_shortcut_monitors(app.handle(), modifier_shortcut_state)?;
 
-            for (shortcut, mode) in active_dictation_shortcuts(&initial_settings_for_runtime) {
-                if let Err(error) = register_dictation_shortcut_for_mode(app.handle(), &shortcut, mode) {
-                    log_error!("[dictation] startup registration failed mode={mode:?}: {error}");
+            for (shortcut, action) in active_dictation_shortcuts(&initial_settings_for_runtime) {
+                if let Err(error) =
+                    register_dictation_shortcut(app.handle(), &shortcut, action.clone())
+                {
+                    log_error!("[dictation] startup registration failed action={action:?}: {error}");
                 }
             }
 

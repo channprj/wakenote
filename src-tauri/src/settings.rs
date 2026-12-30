@@ -1403,6 +1403,7 @@ impl AppSettings {
     }
 
     pub fn apply_patch(&mut self, patch: SettingsPatch) {
+        let chooses_cycle_shortcut = patch.mode_cycle_shortcut.is_some();
         if let Some(value) = patch.text_transform_provider {
             self.text_transform_provider = value;
         }
@@ -1836,6 +1837,9 @@ impl AppSettings {
                 .into_iter()
                 .filter(|entry| source_id_is_known(self, &entry.source_id))
                 .collect();
+        }
+        if !chooses_cycle_shortcut {
+            self.yield_default_cycle_shortcut();
         }
     }
 }

@@ -2,7 +2,6 @@ use crate::dictionary::DictionaryContext;
 use crate::llm::{
     ChatClient, ChatTarget, ReqwestChatClient, build_chat_request_body, parse_chat_content,
 };
-use crate::output_modes::PROMPT_MODE;
 use crate::settings::{AppSettings, TranscriptionLanguage};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -110,12 +109,7 @@ pub fn dictation_transform_request(
     settings: &AppSettings,
     text: &str,
 ) -> Option<TextTransformRequest> {
-    let mode = if settings.dictation_enhance_prompt {
-        PROMPT_MODE
-    } else {
-        &settings.dictation_mode
-    };
-    let mode = settings.output_mode(mode).map(|mode| mode.id);
+    let mode = settings.dictation_output_mode().map(|mode| mode.id);
     let target_language = settings
         .dictation_translation_enabled
         .then_some(settings.dictation_translation_language);

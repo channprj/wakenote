@@ -74,6 +74,15 @@ impl DictationHotkeyMode {
     }
 }
 
+/// What a global shortcut does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShortcutAction {
+    Dictate(DictationHotkeyMode),
+    NextMode,
+    /// Holds the id of an output mode.
+    SelectMode(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShortcutRegistrationChange {
     Unchanged,
@@ -1002,6 +1011,21 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         self.active_recording_id
     }
 
+    /// Applies a mode chosen while recording to that recording. Returns false
+    /// when the choice only counts from the next one.
+    pub fn change_output_mode(&mut self, mode: &str) -> bool {
+        if self.stage != DictationStage::Recording {
+            return false;
+        }
+        match &mut self.settings_snapshot {
+            Some(settings) if !settings.dictation_enhance_prompt => {
+                settings.dictation_mode = mode.into();
+                true
+            }
+            _ => false,
+        }
+    }
+
     pub fn is_operation_active(&self, operation_id: u64) -> bool {
         self.active_recording_id == Some(operation_id)
             && matches!(
@@ -1102,14 +1126,14 @@ pub fn candidate_dictation_settings(
             }
         }
         let shortcuts = active_dictation_shortcuts(&candidate);
-        for (index, (shortcut, mode)) in shortcuts.iter().enumerate() {
+        for (index, (shortcut, action)) in shortcuts.iter().enumerate() {
             validate_dictation_shortcut(shortcut)?;
-            for (other, other_mode) in &shortcuts[..index] {
+            for (other, other_action) in &shortcuts[..index] {
                 if dictation_shortcuts_overlap(shortcut, other)? {
                     return Err(format!(
                         "{} overlaps {}. Choose a different key combination.",
-                        hotkey_label(*mode),
-                        hotkey_label(*other_mode),
+                        shortcut_label(&candidate, action),
+                        shortcut_label(&candidate, other_action),
                     ));
                 }
             }
@@ -1118,34 +1142,47 @@ pub fn candidate_dictation_settings(
     Ok(candidate)
 }
 
-fn hotkey_label(mode: DictationHotkeyMode) -> &'static str {
-    match mode {
-        DictationHotkeyMode::Hold => "Hold-to-dictate hotkey",
-        DictationHotkeyMode::Toggle => "Toggle dictation hotkey",
-        DictationHotkeyMode::Enhanced => "Enhanced Prompt shortcut",
+fn shortcut_label(settings: &AppSettings, action: &ShortcutAction) -> String {
+    match action {
+        ShortcutAction::Dictate(DictationHotkeyMode::Hold) => "Hold-to-dictate hotkey".into(),
+        ShortcutAction::Dictate(DictationHotkeyMode::Toggle) => "Toggle dictation hotkey".into(),
+        ShortcutAction::Dictate(DictationHotkeyMode::Enhanced) => "Enhanced Prompt shortcut".into(),
+        ShortcutAction::NextMode => "Next mode shortcut".into(),
+        ShortcutAction::SelectMode(id) => format!("{} shortcut", settings.output_mode_name(id)),
     }
 }
 
-pub fn active_dictation_shortcuts(settings: &AppSettings) -> Vec<(String, DictationHotkeyMode)> {
+/// Every shortcut that Dictation listens for in other apps.
+pub fn active_dictation_shortcuts(settings: &AppSettings) -> Vec<(String, ShortcutAction)> {
+    use ShortcutAction::{Dictate, NextMode, SelectMode};
     if !settings.dictation_enabled {
         return Vec::new();
     }
     let mut shortcuts = vec![(
         settings.dictation_shortcut.clone(),
-        DictationHotkeyMode::Hold,
+        Dictate(DictationHotkeyMode::Hold),
     )];
     if !settings.dictation_toggle_shortcut.is_empty() {
         shortcuts.push((
             settings.dictation_toggle_shortcut.clone(),
-            DictationHotkeyMode::Toggle,
+            Dictate(DictationHotkeyMode::Toggle),
         ));
     }
     if settings.enhance_prompt_enabled {
         shortcuts.push((
             settings.enhance_prompt_shortcut.clone(),
-            DictationHotkeyMode::Enhanced,
+            Dictate(DictationHotkeyMode::Enhanced),
         ));
     }
+    if !settings.mode_cycle_shortcut.is_empty() {
+        shortcuts.push((settings.mode_cycle_shortcut.clone(), NextMode));
+    }
+    shortcuts.extend(
+        settings
+            .mode_shortcuts
+            .iter()
+            .map(|(id, shortcut)| (shortcut.clone(), SelectMode(id.clone()))),
+    );
     shortcuts
 }
 
@@ -1204,7 +1241,32 @@ pub fn normalize_dictation_patch(patch: &mut SettingsPatch) -> Result<(), String
         }
         patch.enhance_prompt_shortcut = Some(normalized);
     }
+    if let Some(shortcut) = &mut patch.mode_cycle_shortcut {
+        *shortcut = normalize_mode_shortcut(shortcut)?;
+    }
+    for shortcut in patch
+        .mode_shortcuts
+        .iter_mut()
+        .flat_map(|map| map.values_mut())
+    {
+        *shortcut = normalize_mode_shortcut(shortcut)?;
+    }
     Ok(())
+}
+
+/// Blank clears the shortcut. Modifiers alone would switch modes while the user
+/// is still on the way to another shortcut.
+fn normalize_mode_shortcut(raw: &str) -> Result<String, String> {
+    if raw.trim().is_empty() {
+        return Ok(String::new());
+    }
+    let normalized = validate_dictation_shortcut(raw)?;
+    if modifier_shortcut(&normalized)?.is_some() {
+        return Err(
+            "Mode shortcuts require a main key along with the modifiers, such as Ctrl+Alt+M".into(),
+        );
+    }
+    Ok(normalized)
 }
 
 pub fn validate_dictation_shortcut(raw: &str) -> Result<String, String> {

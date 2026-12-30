@@ -46,8 +46,15 @@ export interface DictationOverlayStyle {
   background_opacity: number;
 }
 
+const DICTATION_STATES = [
+  "recording",
+  "transcribing",
+  "error",
+  "notice",
+] as const;
+
 export interface DictationView {
-  state: "recording" | "transcribing" | "error";
+  state: (typeof DICTATION_STATES)[number];
   message: string | null;
   style: DictationOverlayStyle;
   /** `performance.now()` when this recording began. */
@@ -163,8 +170,8 @@ function reduceDictation(
 ): DictationView | null {
   const current = state.dictation;
   const data = payload as Partial<DictationView> | null;
-  const next = data?.state;
-  if (next !== "recording" && next !== "transcribing" && next !== "error") {
+  const next = DICTATION_STATES.find((known) => known === data?.state);
+  if (!next) {
     return current && visibleLayer(state) === "dictation"
       ? { ...current, leaving: true }
       : null;

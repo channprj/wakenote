@@ -1,4 +1,4 @@
-import { CircleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, PenLineIcon } from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
@@ -79,16 +79,14 @@ interface Label {
 
 function labelFor(dictation: DictationView, slowStart: boolean): Label {
   const { state, message, startedAt, leaving } = dictation;
-  if (state === "error") {
+  if (state === "error" || state === "notice") {
     const text = message ?? "Dictation failed";
+    const Icon = state === "error" ? CircleAlertIcon : PenLineIcon;
     return {
-      id: `error ${text}`,
+      id: `${state} ${text}`,
       render: () => (
         <>
-          <CircleAlertIcon
-            className="overlay-dictation__alert"
-            aria-hidden="true"
-          />
+          <Icon className="overlay-dictation__icon" aria-hidden="true" />
           <span className="overlay-dictation__message">{text}</span>
         </>
       ),
@@ -155,8 +153,9 @@ function pillStyle(
 }
 
 function meterMode({ state, leaving }: DictationView): MeterMode {
-  if (leaving || state === "error") return "still";
-  return state === "recording" ? "live" : "busy";
+  if (leaving) return "still";
+  if (state === "recording") return "live";
+  return state === "transcribing" ? "busy" : "still";
 }
 
 export function DictationCapsule({

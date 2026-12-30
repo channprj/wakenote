@@ -217,9 +217,10 @@ body {
   transition: opacity 90ms linear;
 }
 
-/* An error drops the bars, which moves the labels to the left edge. What fades
-   out stays where it was. */
-.overlay-dictation[data-state="error"] .overlay-dictation__meter {
+/* An error and a notice drop the bars, which moves the labels to the left edge.
+   What fades out stays where it was. */
+.overlay-dictation:is([data-state="error"], [data-state="notice"])
+  .overlay-dictation__meter {
   position: absolute;
   margin-left: 3px;
   opacity: 0;
@@ -235,30 +236,34 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.overlay-dictation__hint {
+/* The padding keeps the outline of the text inside the clipped box. */
+.overlay-dictation__hint,
+.overlay-dictation__message {
+  margin: -2px;
+  padding: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.overlay-dictation[data-state="error"] .overlay-dictation__content {
+.overlay-dictation:is([data-state="error"], [data-state="notice"])
+  .overlay-dictation__content {
   padding-left: 11px;
 }
 
-.overlay-dictation__alert {
+.overlay-dictation__icon {
   flex: none;
   width: 15px;
   height: 15px;
   margin-right: -1px;
+}
+
+.overlay-dictation[data-state="error"] .overlay-dictation__icon {
   color: var(--alert);
 }
 
-/* The padding keeps the outline of the text inside the clipped box. */
-.overlay-dictation__alert + .overlay-dictation__message {
+.overlay-dictation__icon + .overlay-dictation__message {
   display: -webkit-box;
   min-width: 0;
-  margin: -2px;
-  padding: 2px;
-  overflow: hidden;
   overflow-wrap: anywhere;
   white-space: normal;
   -webkit-box-orient: vertical;

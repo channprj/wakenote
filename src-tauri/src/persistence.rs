@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cloud_transcription::{CustomEndpoint, EndpointKind};
-use crate::dictation::dictation_shortcuts_overlap;
 use crate::output_modes::migrate_writing_styles;
 use crate::queue::{COMPLETED_JOB_HISTORY_LIMIT, QueueJobStatus, TranscriptionQueue};
 use crate::settings::{AppSettings, SettingsPatch};
@@ -139,26 +138,11 @@ impl AppPersistence {
         let legacy_permission_onboarding = value.get("permission_onboarding_seen").is_none();
         let mut patch = serde_json::from_value::<SettingsPatch>(value.clone())?;
         migrate_writing_styles(&value, &mut patch);
-        let default_cycle_shortcut = patch.mode_cycle_shortcut.is_none();
         let mut settings = AppSettings::default();
         if legacy_permission_onboarding {
             settings.permission_onboarding_seen = true;
         }
         settings.apply_patch(patch);
-        // A default must not take keys the user already dictates with.
-        if default_cycle_shortcut
-            && [
-                &settings.dictation_shortcut,
-                &settings.dictation_toggle_shortcut,
-                &settings.enhance_prompt_shortcut,
-            ]
-            .into_iter()
-            .any(|used| {
-                dictation_shortcuts_overlap(&settings.mode_cycle_shortcut, used).unwrap_or(false)
-            })
-        {
-            settings.mode_cycle_shortcut.clear();
-        }
         Ok(Some(settings))
     }
 

@@ -73,6 +73,8 @@ pub enum DictationOverlayState {
     Recording,
     Transcribing,
     Error,
+    /// A change made while nothing records, such as a new output mode.
+    Notice,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

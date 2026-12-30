@@ -282,14 +282,28 @@ describe("dictation capsule", () => {
     },
   );
 
+  it("names the output mode while recording and when it changes", async () => {
+    await open();
+    dictation("notice", "Business");
+    expect(status()?.textContent).toBe("Business");
+    expect(status()?.getAttribute("aria-live")).toBe("polite");
+    dictation("recording", "Listening · Writing");
+    expect(screen.getByText("Writing")).toBeTruthy();
+    expect(screen.getByText("0:00")).toBeTruthy();
+    advance(2_000);
+    dictation("recording", "Listening · Robot");
+    expect(screen.getByText("Robot")).toBeTruthy();
+    expect(status()?.textContent).toContain("0:02");
+  });
+
   it("stays one capsule from recording to the result", async () => {
     await open();
     dictation("recording", "Listening…");
     const capsule = status();
     dictation("transcribing", null);
     expect(screen.getByText("Transcribing…")).toBeTruthy();
-    dictation("transcribing", "Polishing…");
-    expect(screen.getByText("Polishing…")).toBeTruthy();
+    dictation("transcribing", "Rewriting · Business");
+    expect(screen.getByText("Rewriting · Business")).toBeTruthy();
     expect(capsule?.getAttribute("aria-live")).toBe("polite");
     dictation("error", "No speech detected");
     expect(screen.getByText("No speech detected")).toBeTruthy();

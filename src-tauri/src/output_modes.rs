@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::settings::{AppSettings, SettingsPatch};
+use crate::dictation::dictation_shortcuts_overlap;
+use crate::settings::{AppSettings, SettingsPatch, default_mode_cycle_shortcut};
 
 /// Types the words as they were said, without a language model.
 pub const AS_SPOKEN_MODE: &str = "standard";
@@ -112,6 +113,16 @@ impl AppSettings {
             .find(|mode| mode.id == id && id != AS_SPOKEN_MODE)
     }
 
+    /// The mode this dictation is rewritten in. The Enhanced Prompt shortcut
+    /// uses the Prompt mode, whichever mode is selected.
+    pub fn dictation_output_mode(&self) -> Option<OutputMode> {
+        self.output_mode(if self.dictation_enhance_prompt {
+            PROMPT_MODE
+        } else {
+            &self.dictation_mode
+        })
+    }
+
     pub fn output_mode_name(&self, id: &str) -> String {
         self.output_mode(id)
             .map_or_else(|| BUILT_IN_MODES[0].1.into(), |mode| mode.name)
@@ -125,6 +136,22 @@ impl AppSettings {
             .position(|mode| mode.id == self.dictation_mode)
             .unwrap_or_default();
         modes[(current + 1) % modes.len()].id.clone()
+    }
+
+    /// Nobody chose the default shortcut, so it gives way to the keys the user
+    /// dictates with instead of making them unavailable.
+    pub(crate) fn yield_default_cycle_shortcut(&mut self) {
+        let shortcut = default_mode_cycle_shortcut();
+        let taken = [
+            &self.dictation_shortcut,
+            &self.dictation_toggle_shortcut,
+            &self.enhance_prompt_shortcut,
+        ]
+        .into_iter()
+        .any(|used| dictation_shortcuts_overlap(&shortcut, used).unwrap_or(false));
+        if taken && self.mode_cycle_shortcut == shortcut {
+            self.mode_cycle_shortcut.clear();
+        }
     }
 
     /// Keeps only modes that exist, and only prompts that differ from the

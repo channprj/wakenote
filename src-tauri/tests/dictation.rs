@@ -8,11 +8,11 @@ use wakenote::dictation::{
     DictationAction, DictationCaptureHealth, DictationHotkeyMode, DictationMicrophoneInput,
     DictationMixSession, DictationModifierShortcuts, DictationProcessOutcome, DictationRecording,
     DictationRuntime, DictationShortcutEvent, DictationStage, ModifierShortcut,
-    ModifierShortcutRuntime, ShortcutRegistrationChange, active_dictation_shortcuts,
-    archive_dictation_recording, candidate_dictation_settings, modifier_shortcut,
-    prepare_dictation_audio, shortcut_registration_change, transcribe_and_type_dictation_recording,
-    transcribe_dictation_recording, transcribe_dictation_recording_execution,
-    validate_dictation_shortcut,
+    ModifierShortcutRuntime, ShortcutAction, ShortcutRegistrationChange,
+    active_dictation_shortcuts, archive_dictation_recording, candidate_dictation_settings,
+    modifier_shortcut, prepare_dictation_audio, shortcut_registration_change,
+    transcribe_and_type_dictation_recording, transcribe_dictation_recording,
+    transcribe_dictation_recording_execution, validate_dictation_shortcut,
 };
 use wakenote::dictionary::DictionaryContext;
 use wakenote::live_capture::{
@@ -123,6 +123,7 @@ fn toggle_preferences_migrate_validate_collisions_and_can_be_cleared() {
     assert_eq!(settings.dictation_shortcut, "ctrl+shift");
     assert!(settings.dictation_toggle_shortcut.is_empty());
     settings.dictation_enabled = true;
+    settings.mode_cycle_shortcut.clear();
     assert_eq!(active_dictation_shortcuts(&settings).len(), 1);
     for shortcut in ["ctrl+shift", "ctrl+shift+d", "leftctrl"] {
         assert!(
@@ -148,7 +149,7 @@ fn toggle_preferences_migrate_validate_collisions_and_can_be_cleared() {
     assert_eq!(settings.dictation_toggle_shortcut, "shift+cmd+d");
     assert_eq!(
         active_dictation_shortcuts(&settings)[1].1,
-        DictationHotkeyMode::Toggle
+        ShortcutAction::Dictate(DictationHotkeyMode::Toggle)
     );
     assert!(
         candidate_dictation_settings(
@@ -207,6 +208,96 @@ fn enhanced_prompt_shortcut_is_distinct_and_does_not_overlap_a_modifier_trigger(
     )
     .unwrap();
     assert_eq!(valid.enhance_prompt_shortcut, "shift+cmd+p");
+}
+
+#[test]
+fn mode_shortcuts_register_while_dictation_is_on_and_name_what_they_overlap() {
+    let settings = AppSettings {
+        dictation_enabled: true,
+        ..Default::default()
+    };
+    let shortcuts = |shortcut: &str| SettingsPatch {
+        mode_shortcuts: Some([("business".to_string(), shortcut.to_string())].into()),
+        ..Default::default()
+    };
+    let chosen =
+        candidate_dictation_settings(&settings, &shortcuts(" Command + Option + B ")).unwrap();
+    assert_eq!(
+        active_dictation_shortcuts(&chosen)[1..],
+        [
+            ("ctrl+alt+m".to_string(), ShortcutAction::NextMode),
+            (
+                "alt+cmd+b".to_string(),
+                ShortcutAction::SelectMode("business".into())
+            ),
+        ]
+    );
+    let off = AppSettings {
+        dictation_enabled: false,
+        ..chosen.clone()
+    };
+    assert!(active_dictation_shortcuts(&off).is_empty());
+    let cleared = candidate_dictation_settings(&chosen, &shortcuts("  ")).unwrap();
+    assert!(cleared.mode_shortcuts.is_empty());
+
+    for (shortcut, message) in [
+        (
+            "ctrl+shift+b",
+            "Business shortcut overlaps Hold-to-dictate hotkey",
+        ),
+        (
+            "ctrl+alt+m",
+            "Business shortcut overlaps Next mode shortcut",
+        ),
+        ("ctrl+alt", "require a main key"),
+    ] {
+        let error = candidate_dictation_settings(&settings, &shortcuts(shortcut)).unwrap_err();
+        assert!(error.contains(message), "{shortcut}: {error}");
+    }
+}
+
+#[test]
+fn only_the_default_next_mode_shortcut_gives_way_to_a_dictation_hotkey() {
+    let settings = AppSettings {
+        dictation_enabled: true,
+        ..Default::default()
+    };
+    let hold = SettingsPatch {
+        dictation_shortcut: Some("rightalt".into()),
+        ..Default::default()
+    };
+    let candidate = candidate_dictation_settings(&settings, &hold).unwrap();
+    assert_eq!(candidate.mode_cycle_shortcut, "");
+    let chosen = AppSettings {
+        mode_cycle_shortcut: "alt+f6".into(),
+        ..settings
+    };
+    assert!(
+        candidate_dictation_settings(&chosen, &hold)
+            .unwrap_err()
+            .contains("Next mode shortcut overlaps Hold-to-dictate hotkey")
+    );
+}
+
+#[test]
+fn a_mode_chosen_while_recording_applies_to_that_recording() {
+    for (enhanced, expected) in [(false, "business"), (true, "standard")] {
+        let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+        assert!(!runtime.change_output_mode("business"));
+        let settings = AppSettings {
+            dictation_enhance_prompt: enhanced,
+            ..Default::default()
+        };
+        runtime.handle_shortcut_event(DictationShortcutEvent::Pressed);
+        runtime
+            .begin_recording(settings, Utc::now(), [MicrophoneSlot::Primary])
+            .unwrap();
+        assert_eq!(runtime.change_output_mode("business"), !enhanced);
+        runtime.handle_shortcut_event(DictationShortcutEvent::Released);
+        let recorded = runtime.stop_recording().unwrap();
+        assert_eq!(recorded.settings.dictation_mode, expected);
+        assert!(!runtime.change_output_mode("robot"));
+    }
 }
 
 fn dictation_input(slot: MicrophoneSlot, id: &str, label: &str) -> DictationMicrophoneInput {
