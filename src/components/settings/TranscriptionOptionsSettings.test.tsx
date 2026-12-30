@@ -95,8 +95,7 @@ describe("TranscriptionOptionsSettings", () => {
     expect(onPatch).toHaveBeenCalledWith({
       transcription_options: {
         streaming_enabled: true,
-        cost_limit_fallback_enabled: false,
-        cost_limit_fallback_model_id: null,
+        fallback_model_id: "tiny-asr",
       },
     });
   });
@@ -109,6 +108,7 @@ describe("TranscriptionOptionsSettings", () => {
     );
     expect(choices.options.map((option) => option.label)).toEqual([
       "Stop and show the error",
+      "Tiny ASR",
       "Whisper Medium",
       "OpenRouter · Qwen3 ASR Flash",
       "Soniox · Async V6",
@@ -121,22 +121,22 @@ describe("TranscriptionOptionsSettings", () => {
 
   it("sets and clears the fallback with one choice", async () => {
     const user = userEvent.setup();
-    let onPatch = renderOptions("openai-gpt-transcribe");
+    let onPatch = renderOptions("openai-gpt-transcribe", {
+      fallback_model_id: null,
+    });
     expect(fallback().textContent).toBe("Stop and show the error");
     await user.click(fallback());
     await user.click(screen.getByRole("option", { name: "Whisper Medium" }));
     expect(onPatch).toHaveBeenLastCalledWith({
       transcription_options: {
         streaming_enabled: false,
-        cost_limit_fallback_enabled: true,
-        cost_limit_fallback_model_id: "whisper-medium",
+        fallback_model_id: "whisper-medium",
       },
     });
 
     cleanup();
     onPatch = renderOptions("openai-gpt-transcribe", {
-      cost_limit_fallback_enabled: true,
-      cost_limit_fallback_model_id: "whisper-medium",
+      fallback_model_id: "whisper-medium",
     });
     expect(fallback().textContent).toBe("Whisper Medium");
     await user.click(fallback());
@@ -146,8 +146,7 @@ describe("TranscriptionOptionsSettings", () => {
     expect(onPatch).toHaveBeenLastCalledWith({
       transcription_options: {
         streaming_enabled: false,
-        cost_limit_fallback_enabled: false,
-        cost_limit_fallback_model_id: null,
+        fallback_model_id: null,
       },
     });
   });
@@ -166,11 +165,8 @@ describe("TranscriptionOptionsSettings", () => {
     ],
   ])(
     "warns until the provider of fallback %s is connected",
-    (cost_limit_fallback_model_id, missing, warning) => {
-      const options = {
-        cost_limit_fallback_enabled: true,
-        cost_limit_fallback_model_id,
-      };
+    (fallback_model_id, missing, warning) => {
+      const options = { fallback_model_id };
       renderOptions(
         "openai-gpt-transcribe",
         options,
@@ -194,10 +190,7 @@ describe("TranscriptionOptionsSettings", () => {
   it("rests while a model on this Mac is in use", async () => {
     renderOptions(
       "whisper-medium",
-      {
-        cost_limit_fallback_enabled: true,
-        cost_limit_fallback_model_id: "openai-gpt-transcribe",
-      },
+      { fallback_model_id: "openai-gpt-transcribe" },
       readyLocalModels(),
       { openai_key_configured: false },
     );
@@ -213,8 +206,7 @@ describe("TranscriptionOptionsSettings", () => {
 
   it("keeps an unavailable persisted fallback visible", () => {
     renderOptions("openai-gpt-transcribe", {
-      cost_limit_fallback_enabled: true,
-      cost_limit_fallback_model_id: "whisper-small",
+      fallback_model_id: "whisper-small",
     });
     expect(fallback().textContent).toBe("Whisper Small (unavailable)");
     expect(screen.getByRole("alert").textContent).toContain(

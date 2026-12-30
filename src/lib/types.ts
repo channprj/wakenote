@@ -75,8 +75,8 @@ export interface ModelCapabilities {
 
 export interface TranscriptionOptions {
   streaming_enabled: boolean;
-  cost_limit_fallback_enabled: boolean;
-  cost_limit_fallback_model_id: string | null;
+  /** Transcribes when the chosen model cannot. Null shows the error instead. */
+  fallback_model_id: string | null;
 }
 
 export type QueueJobStatus =

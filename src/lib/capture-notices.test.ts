@@ -43,7 +43,7 @@ describe("captureNotices", () => {
     const notices = captureNotices(
       snapshot({
         settings: { ...settings, save_root_confirmed: false },
-        models: mockModels(),
+        models: mockModels().map((model) => ({ ...model, status: "missing" })),
         microphones: [],
       }),
       null,

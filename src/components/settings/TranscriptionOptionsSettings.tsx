@@ -70,10 +70,7 @@ export function TranscriptionOptionsSettings({
     requested,
   );
   const usesCloud = Boolean(selectedModel && !selectedModel.offline);
-  // The switch and the model are saved separately, but one choice sets both.
-  const fallbackId = requested.cost_limit_fallback_enabled
-    ? requested.cost_limit_fallback_model_id
-    : null;
+  const fallbackId = requested.fallback_model_id;
   const fallback = transcriptionFallbackOptions(
     models,
     selectedModel?.id,
@@ -123,9 +120,7 @@ export function TranscriptionOptionsSettings({
         disabled={!usesCloud}
         onValueChange={(choice) =>
           patchOptions({
-            cost_limit_fallback_enabled: choice !== NO_FALLBACK,
-            cost_limit_fallback_model_id:
-              choice === NO_FALLBACK ? null : choice,
+            fallback_model_id: choice === NO_FALLBACK ? null : choice,
           })
         }
       />
