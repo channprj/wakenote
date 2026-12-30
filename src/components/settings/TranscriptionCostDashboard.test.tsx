@@ -2,6 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CostSummary, CostTotals } from "@/lib/transcription-costs";
 import { TranscriptionCostDashboardView } from "./TranscriptionCostDashboard";
 
 afterEach(cleanup);
@@ -11,7 +12,7 @@ describe("TranscriptionCostDashboardView", () => {
     const onDetails = vi.fn();
     render(
       <TranscriptionCostDashboardView
-        snapshot={null}
+        summary={null}
         error={null}
         onRefresh={vi.fn()}
         onDetails={onDetails}
@@ -25,7 +26,7 @@ describe("TranscriptionCostDashboardView", () => {
     const onRefresh = vi.fn();
     const view = (error: string | null) => (
       <TranscriptionCostDashboardView
-        snapshot={null}
+        summary={null}
         error={error}
         onRefresh={onRefresh}
       />
@@ -42,45 +43,60 @@ describe("TranscriptionCostDashboardView", () => {
     expect(onRefresh).toHaveBeenCalledOnce();
   });
 
-  it("shows daily weekly and monthly local API cost estimates", () => {
+  const total = (changes: Partial<CostTotals> = {}): CostTotals => ({
+    cost: 0,
+    duration: 0,
+    requests: 0,
+    unpriced: 0,
+    pricedEntries: 1,
+    referenceRequests: 0,
+    referenceCost: 0,
+    ...changes,
+  });
+  const show = (periods: Partial<CostSummary>) =>
     render(
       <TranscriptionCostDashboardView
         error={null}
         onRefresh={vi.fn()}
-        snapshot={{
-          currency: "USD",
-          generated_at: "2026-08-03T03:00:00Z",
-          today: {
-            estimated_cost_usd: 0.012,
-            audio_duration_ms: 120_000,
-            request_count: 2,
-            unpriced_request_count: 0,
-          },
-          week: {
-            estimated_cost_usd: 0.09,
-            audio_duration_ms: 900_000,
-            request_count: 8,
-            unpriced_request_count: 1,
-          },
-          month: {
-            estimated_cost_usd: 1.2345,
-            audio_duration_ms: 12_300_000,
-            request_count: 42,
-            unpriced_request_count: 3,
-          },
+        summary={{
+          today: total(),
+          week: total(),
+          month: total(),
           entry_count: 42,
-          disclosure:
-            "Local estimate; verify final charges in your provider billing dashboard.",
+          ...periods,
         }}
       />,
     );
 
-    expect(screen.getByText("Today")).toBeTruthy();
-    expect(screen.getByText("This week")).toBeTruthy();
-    expect(screen.getByText("This month")).toBeTruthy();
-    expect(screen.getByText("$0.0120")).toBeTruthy();
-    expect(screen.getByText("$1.23")).toBeTruthy();
-    expect(screen.getByText("3 without a price")).toBeTruthy();
-    expect(screen.getByText(/verify final charges/i)).toBeTruthy();
+  it("shows each period and what has no price", () => {
+    show({
+      today: total({ requests: 2, unpriced: 2, pricedEntries: 0 }),
+      week: total({ cost: 0.09, requests: 8 }),
+      month: total({ cost: 1.2345, requests: 42, unpriced: 3 }),
+    });
+    const period = (name: string) => screen.getByRole("region", { name });
+    expect(period("Today").textContent).toContain("Not priced");
+    expect(period("This week").textContent).toContain("$0.0900");
+    expect(period("This month").textContent).toContain("$1.23");
+    expect(period("This month").textContent).toContain("3 without a price");
+    expect(screen.queryByText(/estimated from audio length/)).toBeNull();
+  });
+
+  it("says once what is estimated, for the widest period", () => {
+    const some = total({ referenceRequests: 4, referenceCost: 0.048 });
+    const more = total({ referenceRequests: 130, referenceCost: 3.51 });
+    show({ today: some, week: some, month: more });
+    expect(
+      screen.getByText(
+        "This month includes $3.51 for 130 Soniox requests, estimated from audio length.",
+      ),
+    ).toBeTruthy();
+    cleanup();
+
+    // In the first days of a month, the week reaches further back.
+    show({ today: some, week: more, month: some });
+    expect(
+      screen.getByText(/^This week includes \$3\.51 for 130 Soniox requests/),
+    ).toBeTruthy();
   });
 });

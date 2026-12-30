@@ -107,7 +107,7 @@ export function HotkeyRow({
       label={label}
       disabled={disabled}
       className="min-h-16"
-      stacked={stacked}
+      stacked={stacked || "narrow"}
       description={
         problem ? (
           <span role="alert" className="text-destructive">
@@ -164,7 +164,9 @@ export function HotkeyRow({
             type="button"
             size="sm"
             variant="ghost"
-            aria-label={resetTo ? `Reset ${label} to default` : `Clear ${label}`}
+            aria-label={
+              resetTo ? `Reset ${label} to default` : `Clear ${label}`
+            }
             aria-disabled={recorder.busy || undefined}
             disabled={unavailable}
             onClick={() => {

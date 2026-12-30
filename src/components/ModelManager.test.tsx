@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { defaultSettings, mockModels } from "@/lib/app-state";
@@ -107,7 +107,10 @@ describe("ModelManager", () => {
       changes: {
         "whisper-turbo": { status: "installed" },
         "whisper-small": { status: "downloading", download_progress: 42 },
-        "whisper-large": { status: "error", download_error: "Disk is full" },
+        "whisper-large": {
+          status: "error",
+          download_error: "https://models.example: Connection reset",
+        },
       },
     });
     await user.click(screen.getByRole("button", { name: "Use Whisper Turbo" }));
@@ -128,7 +131,11 @@ describe("ModelManager", () => {
       "whisper-small",
     );
 
-    expect(row("Whisper Large").getByText("Disk is full")).toBeTruthy();
+    expect(
+      row("Whisper Large").getByText(
+        "The download failed. Check the network, then retry.",
+      ).title,
+    ).toBe("https://models.example: Connection reset");
     await user.click(
       screen.getByRole("button", { name: "Retry Whisper Large" }),
     );
@@ -174,14 +181,8 @@ describe("ModelManager", () => {
       "openai-gpt-transcribe",
       "Until you set up an OpenAI API key, Tiny ASR transcribes.",
     ],
-    [
-      "whisper-large",
-      "Until this model is downloaded, Tiny ASR transcribes.",
-    ],
-    [
-      "retired-model",
-      "Until you choose one below, Tiny ASR transcribes.",
-    ],
+    ["whisper-large", "Until this model is downloaded, Tiny ASR transcribes."],
+    ["retired-model", "Until you choose one below, Tiny ASR transcribes."],
   ])("says who transcribes while %s cannot", (selected_model, text) => {
     renderManager({
       settings: { selected_model },
@@ -211,7 +212,10 @@ describe("ModelManager", () => {
 
   it.each([
     ["cancelled by user", "Download canceled."],
-    ["Disk is full", "Disk is full."],
+    [
+      "https://models.example: Connection reset",
+      "The download failed. Check the network, then retry.",
+    ],
   ])("still says who transcribes after %j", (download_error, problem) => {
     renderManager({
       settings: { selected_model: "whisper-large" },
@@ -220,6 +224,8 @@ describe("ModelManager", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       `${problem} Until this model is ready, Tiny ASR transcribes.`,
     );
+    // The row of the same model does not repeat it.
+    expect(screen.getAllByText(problem, { exact: false })).toHaveLength(1);
   });
 
   it("keeps an unknown selection visible", () => {
@@ -275,8 +281,12 @@ describe("ModelManager", () => {
         "alert",
       ).textContent,
     ).toBe(message);
-    expect(row("Tiny ASR").getByText(message)).toBeTruthy();
+    expect(row("Tiny ASR").queryByText(message)).toBeNull();
     expect(row("Tiny ASR").queryByRole("button")).toBeNull();
+    cleanup();
+
+    renderManager({ changes: { "tiny-asr": { status: "missing" } } });
+    expect(row("Tiny ASR").getByText(message)).toBeTruthy();
   });
 
   it.each([

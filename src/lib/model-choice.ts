@@ -142,13 +142,59 @@ export function modelProgressLabel(
 /** The backend reports a canceled download as this error. */
 const CANCELED = "cancelled by user";
 
+/** Rounds away from the other size, so two that differ never read the same. */
+function formatBytes(bytes: number, round: (value: number) => number): string {
+  const mb = bytes / 1024 ** 2;
+  return formatModelSize(
+    mb < 1024 ? round(mb) : (round((mb * 10) / 1024) * 1024) / 10,
+  );
+}
+
+/** What went wrong with a download, and what to do about it. */
+function downloadProblem(error: string): string {
+  const sizes = error.match(
+    /^not enough disk space .*need (\d+) bytes, have (\d+) bytes/,
+  );
+  if (sizes) {
+    const needed = formatBytes(Number(sizes[1]), Math.ceil);
+    const free = formatBytes(Number(sizes[2]), Math.floor);
+    return `Not enough disk space. This model needs ${needed}, and ${free} is free. Free up space, then retry.`;
+  }
+  if (/no space left on device/i.test(error)) {
+    return "The disk is full. Free up space, then retry.";
+  }
+  if (
+    /^(model checksum mismatch|model verification failed|extracted archive is missing|(invalid )?model archive)/.test(
+      error,
+    )
+  ) {
+    return "The downloaded file is damaged. Retry to download it again.";
+  }
+  // Already says what to install.
+  if (error.startsWith("Qwen3-ASR setup requires")) return error;
+  return "The download failed. Check the network, then retry.";
+}
+
+export interface ModelProblem {
+  text: string;
+  failed: boolean;
+  /** The backend's own words. */
+  detail?: string;
+}
+
 export function modelProblem(
   model: Pick<ModelDescriptor, "status" | "download_error" | "display_name">,
-): { text: string; failed: boolean } | null {
+): ModelProblem | null {
   if (model.download_error === CANCELED) {
     return { text: "Download canceled.", failed: false };
   }
-  if (model.download_error) return { text: model.download_error, failed: true };
+  if (model.download_error) {
+    return {
+      text: downloadProblem(model.download_error),
+      failed: true,
+      detail: model.download_error,
+    };
+  }
   return model.status === "error"
     ? { text: `${model.display_name} could not be prepared.`, failed: true }
     : null;

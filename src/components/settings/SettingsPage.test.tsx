@@ -124,8 +124,8 @@ describe("SettingsPage ownership", () => {
     const markup = renderSection("dictation", snapshot);
 
     expect(markup).toContain("Dictate with a shortcut");
-    expect(markup).toContain("Hold-to-dictate hotkey");
-    expect(markup).toContain("Toggle dictation hotkey");
+    expect(markup).toContain("Hold-to-dictate shortcut");
+    expect(markup).toContain("Toggle dictation shortcut");
     expect(markup).toContain("Dictation language");
     expect(markup).toContain("Dictation model");
     expect(markup).toContain("Dictation microphones");

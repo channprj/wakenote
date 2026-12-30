@@ -1,4 +1,4 @@
-import { CheckIcon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -262,19 +262,18 @@ function ConnectionRow({
             {description}
           </p>
         </div>
-        {connected ? (
-          <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-success">
-            <CheckIcon className="size-3.5" aria-hidden="true" />
-            Connected
-          </span>
-        ) : uses.models.length > 0 ? (
+        {!connected && uses.models.length > 0 ? (
           <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-warning">
             <TriangleAlertIcon className="size-3.5" aria-hidden="true" />
             Needed for {joinWords(uses.models).toLowerCase()}
           </span>
         ) : (
           <span className="shrink-0 text-xs text-muted-foreground">
-            Not connected
+            {!connected
+              ? "Not set up"
+              : thing === "key"
+                ? "Key saved"
+                : "Server saved"}
           </span>
         )}
         <Button

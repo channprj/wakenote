@@ -2,14 +2,13 @@ import { ChevronRightIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTranscriptionCostSummary } from "@/hooks/use-transcription-cost-details";
 import {
-  formatCost,
+  type CostSummary,
+  type CostTotals,
+  displayedCost,
   formatCostDuration,
   plural,
+  referenceNote,
 } from "@/lib/transcription-costs";
-import type {
-  TranscriptionCostPeriod,
-  TranscriptionCostSnapshot,
-} from "@/lib/types";
 import { SettingNotice } from "./SettingNotice";
 import { SettingsGroup } from "./settings-controls";
 
@@ -21,7 +20,7 @@ export function TranscriptionCostDashboard({
   const { data, error, refresh } = useTranscriptionCostSummary();
   return (
     <TranscriptionCostDashboardView
-      snapshot={data}
+      summary={data}
       error={error}
       onRefresh={() => void refresh()}
       onDetails={onDetails}
@@ -30,22 +29,27 @@ export function TranscriptionCostDashboard({
 }
 
 export function TranscriptionCostDashboardView({
-  snapshot,
+  summary,
   error,
   onRefresh,
   onDetails,
 }: {
-  snapshot: TranscriptionCostSnapshot | null;
+  summary: CostSummary | null;
   error: string | null;
   onRefresh: () => void;
   onDetails?: () => void;
 }) {
+  // The week holds the whole month in its first days; otherwise the month holds
+  // the week. Whichever is wider speaks for the other periods too.
+  const estimated =
+    summary &&
+    (summary.week.referenceRequests > summary.month.referenceRequests
+      ? referenceNote(summary.week, "This week")
+      : referenceNote(summary.month, "This month"));
   return (
     <SettingsGroup
       title="Cloud usage"
-      description={
-        snapshot?.disclosure ?? "What cloud transcription has cost, estimated."
-      }
+      description="Estimates made on this Mac, not an invoice."
       action={
         onDetails ? (
           <Button
@@ -64,20 +68,25 @@ export function TranscriptionCostDashboardView({
       <div className="grid grid-cols-3 divide-x">
         <CostPeriod
           label="Today"
-          period={snapshot?.today}
+          total={summary?.today}
           pending={error === null}
         />
         <CostPeriod
           label="This week"
-          period={snapshot?.week}
+          total={summary?.week}
           pending={error === null}
         />
         <CostPeriod
           label="This month"
-          period={snapshot?.month}
+          total={summary?.month}
           pending={error === null}
         />
       </div>
+      {estimated ? (
+        <p className="px-4 py-2.5 text-xs text-muted-foreground tabular-nums prose-text">
+          {estimated}
+        </p>
+      ) : null}
       {error ? (
         <SettingNotice
           action={
@@ -100,34 +109,34 @@ export function TranscriptionCostDashboardView({
 
 function CostPeriod({
   label,
-  period,
+  total,
   pending,
 }: {
   label: string;
-  period: TranscriptionCostPeriod | undefined;
+  total: CostTotals | undefined;
   pending: boolean;
 }) {
   return (
     <section className="min-w-0 px-4 py-3" aria-label={label}>
       <h3 className="text-xs text-muted-foreground">{label}</h3>
       <p className="mt-0.5 text-lg font-semibold">
-        {period ? formatCost(period.estimated_cost_usd) : "—"}
+        {total ? displayedCost(total) : "—"}
       </p>
       <p className="text-xs text-muted-foreground tabular-nums">
-        {!period
+        {!total
           ? pending
             ? "Loading…"
             : "Not loaded"
-          : period.request_count === 0
+          : total.requests === 0
             ? "No requests"
             : [
-                formatCostDuration(period.audio_duration_ms),
-                plural(period.request_count, "request"),
+                formatCostDuration(total.duration),
+                plural(total.requests, "request"),
               ].join(" · ")}
       </p>
-      {period && period.unpriced_request_count > 0 ? (
+      {total && total.unpriced > 0 ? (
         <p className="text-xs text-muted-foreground tabular-nums">
-          {period.unpriced_request_count.toLocaleString()} without a price
+          {total.unpriced.toLocaleString()} without a price
         </p>
       ) : null}
     </section>

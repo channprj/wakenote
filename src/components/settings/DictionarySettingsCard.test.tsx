@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "@/lib/app-state";
-import type { DictionaryFileStatus } from "@/lib/types";
+import type { AppSettings, DictionaryFileStatus } from "@/lib/types";
 import { DictionarySettingsCard } from "./DictionarySettingsCard";
 
 globalThis.ResizeObserver = class {
@@ -273,5 +280,56 @@ describe("DictionarySettingsCard", () => {
     expect(screen.queryByText("Term 8")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Show all 9" }));
     expect(screen.getByText("Term 8")).toBeTruthy();
+  });
+
+  it("opens a long list and shows the entry just added at its end", async () => {
+    const user = userEvent.setup();
+    const reveal = vi.fn();
+    HTMLElement.prototype.scrollIntoView = function () {
+      reveal(this.textContent);
+    };
+    function Card() {
+      const [settings, setSettings] = useState<AppSettings>(() => ({
+        ...dictionarySettings(),
+        dictionary: Array.from({ length: 8 }, (_, index) => ({
+          id: `dictionary-${index}`,
+          term: `Term ${index}`,
+          aliases: [],
+          enabled: true,
+        })),
+      }));
+      return (
+        <DictionarySettingsCard
+          settings={settings}
+          status={syncedStatus}
+          onPatch={async (patch) => {
+            await Promise.resolve();
+            setSettings((current) => ({ ...current, ...patch }));
+          }}
+          onOpenFile={vi.fn()}
+          onReloadFile={vi.fn()}
+        />
+      );
+    }
+    render(<Card />);
+    await user.click(
+      screen.getByRole("button", { name: "Add Dictionary entry" }),
+    );
+    await user.type(screen.getByLabelText("Canonical term"), "Grafana{Enter}");
+
+    const rows = within(
+      await screen.findByRole("list", { name: "Dictionary entries" }),
+    );
+    const added = (await rows.findByText("Grafana")).closest("li")!;
+    expect(rows.getAllByRole("listitem").indexOf(added)).toBe(8);
+    expect(reveal).toHaveBeenCalledExactlyOnceWith("Grafana");
+    expect(added.dataset.flash).toBe("true");
+    expect(screen.getByRole("status").textContent).toBe("Grafana added");
+    fireEvent.animationEnd(added);
+
+    // Folding and opening the list again is not a new entry.
+    await user.click(screen.getByRole("button", { name: "Show fewer" }));
+    await user.click(screen.getByRole("button", { name: "Show all 9" }));
+    expect(reveal).toHaveBeenCalledOnce();
   });
 });

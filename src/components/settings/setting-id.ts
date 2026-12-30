@@ -16,6 +16,14 @@ const CONTROL =
   "input, textarea, [role=slider], [role=switch], [role=combobox], [role=radio]";
 const CURRENT_CHOICE = "[role=radio][aria-checked=true]";
 
+/** Tints a row for a moment. It needs `data-[flash=true]:animate-flash`. */
+export function flashRow(row: HTMLElement) {
+  row.dataset.flash = "true";
+  row.addEventListener("animationend", () => delete row.dataset.flash, {
+    once: true,
+  });
+}
+
 /**
  * Scrolls to a setting and flashes it. `fallback` names the setting that decides
  * whether this one is shown. Returns a function that cancels a jump still
@@ -38,10 +46,7 @@ export function revealSetting(
       const fits =
         row.offsetHeight <= (page?.clientHeight ?? window.innerHeight);
       row.scrollIntoView?.({ block: fits ? "center" : "start" });
-      row.dataset.flash = "true";
-      row.addEventListener("animationend", () => delete row.dataset.flash, {
-        once: true,
-      });
+      flashRow(row);
       const control =
         row.querySelector<HTMLElement>(CURRENT_CHOICE) ??
         row.querySelector<HTMLElement>(CONTROL) ??

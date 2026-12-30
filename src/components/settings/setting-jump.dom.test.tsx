@@ -2,6 +2,8 @@
 
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+// @ts-ignore Vitest runs this CSS assertion in Node; app tsconfig omits Node types.
+import { readFileSync } from "node:fs";
 import { revealSetting } from "./setting-id";
 import {
   SettingRow,
@@ -111,5 +113,19 @@ describe("jumping to a setting", () => {
   it("does nothing for a setting that is not on the page", () => {
     const { container } = render(<SettingRow label="Threshold" />);
     expect(() => revealSetting(container, "Missing")()).not.toThrow();
+  });
+
+  it("leaves the mark on the row out of reduced motion", () => {
+    vi.useFakeTimers();
+    const css: string = readFileSync("src/styles/base.css", "utf8");
+    const stopped = css.match(
+      /prefers-reduced-motion: reduce\) \{\s*(\*:not\([^)]*\))/,
+    )![1];
+    const { container } = render(<SettingRow label="Threshold" />);
+    const row = container.querySelector<HTMLElement>("[data-setting]")!;
+    expect(row.matches(stopped)).toBe(true);
+    revealSetting(container, "Threshold");
+    act(() => void vi.runAllTimers());
+    expect(row.matches(stopped)).toBe(false);
   });
 });

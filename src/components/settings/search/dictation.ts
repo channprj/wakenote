@@ -6,12 +6,12 @@ export const dictationEntries: readonly SettingEntry[] = [
     keywords: "enable hotkey voice typing cancel escape 받아쓰기 단축키 취소",
   },
   {
-    label: "Hold-to-dictate hotkey",
-    keywords: "shortcut push to talk key 누르고 말하기 단축키",
+    label: "Hold-to-dictate shortcut",
+    keywords: "hotkey push to talk key 누르고 말하기 단축키",
   },
   {
-    label: "Toggle dictation hotkey",
-    keywords: "shortcut hands free key 토글 단축키",
+    label: "Toggle dictation shortcut",
+    keywords: "hotkey hands free key 토글 단축키",
   },
   {
     label: "Dictation language",

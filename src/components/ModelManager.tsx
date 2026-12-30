@@ -203,9 +203,9 @@ function ModelInUse({
   const provider = modelProvider(model);
   const Icon = model.offline ? LaptopIcon : CloudIcon;
   const action = modelAction(model, { selected: true, connected });
+  const failure = modelProblem(model);
   const problem =
-    modelProblem(model)?.text ??
-    (isBuiltInModel(model) ? BUILT_IN_MISSING : null);
+    failure?.text ?? (isBuiltInModel(model) ? BUILT_IN_MISSING : null);
   return (
     <>
       <div
@@ -250,19 +250,21 @@ function ModelInUse({
             )
           }
         >
-          {action === "connect"
-            ? fallback
-              ? `Until you set up ${provider?.needs}, ${fallback.display_name} transcribes.`
-              : `Transcription needs ${provider?.needs} to run.`
-            : action === "cancel"
-              ? `${modelProgressLabel(model)}. Transcription waits until it is ready.`
-              : problem
-                ? fallback
-                  ? `${problem.replace(/([^.!?])$/, "$1.")} Until this model is ready, ${fallback.display_name} transcribes.`
-                  : problem
-                : fallback
-                  ? `Until this model is downloaded, ${fallback.display_name} transcribes.`
-                  : "This model is not downloaded, so transcription cannot run."}
+          <span title={failure?.detail}>
+            {action === "connect"
+              ? fallback
+                ? `Until you set up ${provider?.needs}, ${fallback.display_name} transcribes.`
+                : `Transcription needs ${provider?.needs} to run.`
+              : action === "cancel"
+                ? `${modelProgressLabel(model)}. Transcription waits until it is ready.`
+                : problem
+                  ? fallback
+                    ? `${problem} Until this model is ready, ${fallback.display_name} transcribes.`
+                    : problem
+                  : fallback
+                    ? `Until this model is downloaded, ${fallback.display_name} transcribes.`
+                    : "This model is not downloaded, so transcription cannot run."}
+          </span>
         </SettingNotice>
       )}
     </>
@@ -363,7 +365,8 @@ const ModelRow = memo(function ModelRow({
 }) {
   const action = modelAction(model, { selected, connected });
   const busy = isModelBusy(model.status);
-  const problem = busy ? null : modelProblem(model);
+  // For the selected model, "Model in use" says it.
+  const problem = busy || selected ? null : modelProblem(model);
   const extras = modelExtras(model);
   const builtIn = isBuiltInModel(model);
   return (
@@ -446,10 +449,11 @@ const ModelRow = memo(function ModelRow({
             "col-span-full text-xs prose-text",
             problem.failed ? "text-destructive" : "text-muted-foreground",
           )}
+          title={problem.detail}
         >
           {problem.text}
         </p>
-      ) : action === "none" ? (
+      ) : action === "none" && !(builtIn && selected) ? (
         <p className="col-span-full text-xs text-muted-foreground">
           {builtIn
             ? BUILT_IN_MISSING
