@@ -423,6 +423,26 @@ describe("settings sections", () => {
     expect(page()).toBe("Dictation");
   });
 
+  it.each([
+    ["마이크", "Primary microphoneAudio"],
+    ["테마", "ThemeGeneral"],
+    ["다크", "ThemeGeneral"],
+    ["라이트", "Use Light appearance"],
+  ])("answers %s with %s first in the dark theme", async (word, first) => {
+    const snapshot = nativeSnapshot(true, null);
+    snapshot.settings.theme_mode = "dark";
+    const user = await openSettings(snapshot);
+    await user.keyboard("{Meta>}k{/Meta}");
+    await user.click(
+      await screen.findByRole("combobox", { name: /Search and commands/ }),
+    );
+    await user.paste(word);
+    const palette = within(screen.getByRole("dialog"));
+    await waitFor(() =>
+      expect(palette.getAllByRole("option")[0].textContent).toBe(first),
+    );
+  });
+
   it("keeps the section when focus comes back to another tab", async () => {
     await openSettings();
     act(() => screen.getByRole("tab", { name: "Audio" }).blur());
