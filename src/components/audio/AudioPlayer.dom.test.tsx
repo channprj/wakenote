@@ -66,6 +66,26 @@ function Harness({ path, onEnded }: { path: string; onEnded?: () => void }) {
 const element = () => document.querySelector("audio")!;
 
 describe("AudioPlayer", () => {
+  it("names the page's key for play and pause in its tooltip", () => {
+    const player = (props: { paused: boolean; playKey?: string }) => (
+      <AudioPlayer
+        path="/a.m4a"
+        label="Recording player"
+        title="09:00"
+        onPausedChange={vi.fn()}
+        {...props}
+      />
+    );
+    const view = render(player({ paused: true, playKey: "K" }));
+    expect(screen.getByRole("button", { name: "Play recording" }).title).toBe(
+      "Play (K)",
+    );
+    view.rerender(player({ paused: false }));
+    expect(screen.getByRole("button", { name: "Pause recording" }).title).toBe(
+      "Pause",
+    );
+  });
+
   it("keeps playing when the recording is replaced", async () => {
     const view = render(<Harness path="/a.wav" />, { wrapper: StrictMode });
     await act(async () => {});

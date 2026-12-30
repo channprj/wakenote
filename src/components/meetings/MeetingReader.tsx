@@ -290,6 +290,7 @@ export function MeetingReader({
             title="Recording"
             detail={record.source_filename}
             paused={paused}
+            playKey="K"
             seek={seek}
             onPausedChange={setPaused}
             onTimeChange={(seconds) => {

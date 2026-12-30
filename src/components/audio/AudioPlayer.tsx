@@ -42,6 +42,8 @@ export interface AudioPlayerProps {
   /** Jumps there whenever `key` changes. */
   seek?: { seconds: number; key: number } | null;
   actions?: ReactNode;
+  /** The key with which the page plays and pauses, such as "K". */
+  playKey?: string;
   className?: string;
 }
 
@@ -58,6 +60,7 @@ export function AudioPlayer({
   onTimeChange,
   seek,
   actions,
+  playKey,
   className,
 }: AudioPlayerProps) {
   const [audio, setAudio] = useState<HTMLAudioElement | null>(null);
@@ -212,6 +215,8 @@ export function AudioPlayer({
           size="icon"
           className="rounded-full"
           aria-label={paused ? "Play recording" : "Pause recording"}
+          aria-keyshortcuts={playKey}
+          title={`${paused ? "Play" : "Pause"}${playKey ? ` (${playKey})` : ""}`}
           onClick={() => onPausedChange(!paused)}
         >
           {paused ? (
