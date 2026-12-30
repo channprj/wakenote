@@ -604,6 +604,20 @@ describe("tauri runtime client snapshots", () => {
     });
   });
 
+  it("renames a meeting and moves several to the Trash", async () => {
+    (globalThis as { window?: unknown }).window = { __TAURI_INTERNALS__: {} };
+    mocks.invoke.mockResolvedValue({});
+    const { renameMeeting, trashMeetings } = await import("./tauri-client");
+
+    await renameMeeting("meeting-1", "Budget");
+    await trashMeetings(["meeting-1", "meeting-2"]);
+
+    expect(mocks.invoke.mock.calls).toEqual([
+      ["rename_meeting", { id: "meeting-1", title: "Budget" }],
+      ["trash_meetings", { ids: ["meeting-1", "meeting-2"] }],
+    ]);
+  });
+
   it("imports meeting audio without implicitly starting transcription", async () => {
     (globalThis as { window?: unknown }).window = { __TAURI_INTERNALS__: {} };
     mocks.invoke.mockImplementation(mockInvoke);

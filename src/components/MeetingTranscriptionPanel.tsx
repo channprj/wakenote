@@ -21,8 +21,10 @@ import {
   importMeetingRecording,
   meetingDetail,
   openTranscriptFolder,
+  renameMeeting,
   resumeMeeting,
   startMeetingTranscription,
+  trashMeetings,
 } from "@/lib/tauri-client";
 import type {
   MeetingDetail,
@@ -39,6 +41,11 @@ import {
   MeetingTranscriptionDialog,
   type MeetingTranscriptionDialogProps,
 } from "./meetings/MeetingTranscriptionDialog";
+import { RenameMeetingDialog } from "./meetings/RenameMeetingDialog";
+import {
+  type TrashedMeeting,
+  TrashMeetingsDialog,
+} from "./meetings/TrashMeetingsDialog";
 import { useManualRecording } from "./meetings/use-manual-recording";
 import { useMeetings } from "./meetings/use-meetings";
 
@@ -353,6 +360,53 @@ export function MeetingTranscriptionPanel({
     });
   });
 
+  const [renaming, setRenaming] = useState<TrashedMeeting | null>(null);
+  const rename = async (id: string, title: string) => {
+    await renameMeeting(id, title);
+    await Promise.all([refresh(), reload(id)]);
+  };
+
+  const [trashing, setTrashing] = useState<TrashedMeeting[] | null>(null);
+  /** The rows that can take the keyboard after a dialog, the best one first. */
+  const nearby = useRef<string[]>([]);
+  const trash = async (ids: string[]) => {
+    const result = await trashMeetings(ids);
+    const removed = new Set(result.removed_ids);
+    const at = displayed.findIndex(({ id }) => removed.has(id));
+    if (at >= 0) {
+      nearby.current = [
+        ...displayed.slice(at),
+        ...displayed.slice(0, at).reverse(),
+      ].flatMap(({ id }) => (removed.has(id) ? [] : [id]));
+    }
+    if (detail && removed.has(detail.record.id)) leaveMeeting();
+    if (removed.has(recorder.notice?.meetingId ?? "")) recorder.dismissNotice();
+    await refresh();
+    return result;
+  };
+  const focusNearby = (event: Event) => {
+    if (nearby.current.length === 0) return;
+    const rows = [
+      ...document.querySelectorAll<HTMLElement>("[data-meeting-open]"),
+    ];
+    const row = nearby.current
+      .map((id) => rows.find(({ dataset }) => dataset.meetingOpen === id))
+      .find(Boolean);
+    nearby.current = [];
+    if (!row) return;
+    event.preventDefault();
+    row.focus();
+  };
+
+  const askName = useStable((meeting: MeetingSummary) => {
+    nearby.current = [meeting.id];
+    setRenaming(meeting);
+  });
+  const askTrash = useStable((asked: MeetingSummary[]) => {
+    nearby.current = asked.map(({ id }) => id);
+    setTrashing(asked);
+  });
+
   const openMeeting = useStable((id: string, words?: string) => {
     setFind(words ? { id, words } : null);
     void open(id);
@@ -396,6 +450,8 @@ export function MeetingTranscriptionPanel({
           onCancel={() => void cancel(detail.record.id)}
           onOpenFolder={() => void openFolder(detail.record.id)}
           onSetHidden={(hidden) => void setHidden([detail.record.id], hidden)}
+          onRename={() => setRenaming(detail.record)}
+          onTrash={() => setTrashing([detail.record])}
         />
       ) : (
         <MeetingList
@@ -430,8 +486,22 @@ export function MeetingTranscriptionPanel({
           onCancel={cancel}
           onOpenFolder={openFolder}
           onSetHidden={setHidden}
+          onRename={askName}
+          onTrash={askTrash}
         />
       )}
+      <RenameMeetingDialog
+        meeting={renaming}
+        onRename={rename}
+        onClose={() => setRenaming(null)}
+        onCloseAutoFocus={focusNearby}
+      />
+      <TrashMeetingsDialog
+        meetings={trashing}
+        onTrash={trash}
+        onClose={() => setTrashing(null)}
+        onCloseAutoFocus={focusNearby}
+      />
       {target ? (
         <MeetingTranscriptionDialog
           {...target}

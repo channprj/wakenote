@@ -7,8 +7,10 @@ import {
   EyeIcon,
   EyeOffIcon,
   FolderOpenIcon,
+  PencilIcon,
   RotateCcwIcon,
   ScrollTextIcon,
+  Trash2Icon,
 } from "lucide-react";
 import { memo, type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -51,6 +53,8 @@ export interface MeetingActions {
   onCancel: (id: string) => void;
   onOpenFolder: (id: string) => void;
   onSetHidden: (ids: string[], hidden: boolean) => void;
+  onRename: (meeting: MeetingSummary) => void;
+  onTrash: (meetings: MeetingSummary[]) => void;
   onSelect: (id: string, extend: boolean) => void;
 }
 
@@ -351,6 +355,10 @@ function MeetingMenu({
             <DropdownMenuSeparator />
           </>
         ) : null}
+        <DropdownMenuItem onSelect={() => actions.onRename(meeting)}>
+          <PencilIcon />
+          Rename…
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => actions.onOpenFolder(id)}>
           <FolderOpenIcon />
           Show in Finder
@@ -358,6 +366,14 @@ function MeetingMenu({
         <DropdownMenuItem onSelect={() => actions.onSetHidden([id], !hidden)}>
           {hidden ? <EyeIcon /> : <EyeOffIcon />}
           {hidden ? "Restore to list" : "Hide from list"}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          variant="destructive"
+          onSelect={() => actions.onTrash([meeting])}
+        >
+          <Trash2Icon />
+          Move to Trash…
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -68,6 +68,8 @@ function props(
     onResume: vi.fn(),
     onCancel: vi.fn(),
     onOpenFolder: vi.fn(),
+    onRename: vi.fn(),
+    onTrash: vi.fn(),
     onSetHidden: vi.fn(),
   };
 }

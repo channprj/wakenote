@@ -537,7 +537,7 @@ Activity's **Needs attention** tab, and **Warnings and errors** and **Resolved**
 
 Playing a recording in Transcripts, Activity, or Meetings opens a player at the bottom of the page. Click its waveform to seek, or use its buttons to skip 5 seconds back or forward, change the speed from 0.75× to 2×, and mute.
 
-Selected Transcript rows can be moved to Trash together. WakeNote stages every exact-stem audio, `.txt`, `.json`, and `.error.txt` sibling, rolls the bundle back if a move fails, then refreshes that day's `all.json`. Activity uses the same bundle transaction. Cancelling a running Activity job is idempotent and suppresses late partial/final writes; deleting one requests cancellation and waits for its worker to exit before moving the bundle and removing the queue record. Trash remains recoverable through macOS Finder.
+Selected Transcript rows can be moved to Trash together. WakeNote stages every exact-stem audio, `.txt`, `.json`, and `.error.txt` sibling, rolls the bundle back if a move fails, then refreshes that day's `all.json`. Activity uses the same bundle transaction. Cancelling a running Activity job is idempotent and suppresses late partial/final writes; deleting one requests cancellation and waits for its worker to exit before moving the bundle and removing the queue record. Trash remains recoverable through macOS Finder. Meetings move as whole folders; see [Import and transcribe a meeting](#import-and-transcribe-a-meeting).
 
 ### Shortcut dictation
 
@@ -710,6 +710,10 @@ Progress is checkpointed to `meeting.json` after each segment so **Resume** can 
 Open a finished meeting to read it. The transcript follows playback, and clicking a line plays from there. If you scroll away, **Back to now** returns to the spoken line. **Find in transcript** (**Command+F**) searches the text. **Escape** returns to the list, where **Command+F** goes to the search field.
 
 The search field above the list finds meetings by title, file name, day, and what was said. A meeting found by its words shows them in its row and opens where they were said. Hidden meetings are found only in the **Hidden** list.
+
+To name a meeting, click its title when it is open, or choose **Rename…** in the menu of its row. An empty name keeps the old one. Only the name shown in WakeNote changes; the files keep theirs. You can rename a meeting while it is transcribed.
+
+**Move to Trash…**, in the same menus and in the bar that appears once rows are selected, moves the whole meeting folder: the recording, the transcript, and everything else WakeNote saved for it. A meeting that is recorded, waits to be transcribed, or is being transcribed stays where it is, and the dialog says why. Cancel the transcription, then move it. Until you empty the macOS Trash, you can take the folder out of it and put it back into `meetings` in the save folder.
 
 Manual Meeting recording is streamed through a hidden temporary WAV and finalized as `audio.m4a` with the configured compressed bitrate. The temporary file is removed after successful encoding. If finalization fails, WakeNote keeps recoverable audio instead of discarding the recording. Quitting WakeNote saves a meeting, call or dictation that is still being recorded. After a crash or a forced quit, the next launch lists the audio up to that moment as **Recovered meeting**. Imported meeting files keep their original `mp3`, `m4a`, or `wav` codec.
 

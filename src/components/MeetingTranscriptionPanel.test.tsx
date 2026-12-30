@@ -41,12 +41,14 @@ const mocks = vi.hoisted(() => {
     logFrontendError: vi.fn(),
     meetingDetail: vi.fn(),
     openTranscriptFolder: vi.fn(),
+    renameMeeting: vi.fn(),
     resumeMeeting: vi.fn(),
     searchSavedMeetings: vi.fn(),
     setListVisibility: vi.fn(),
     startManualMeetingRecording: vi.fn(),
     startMeetingTranscription: vi.fn(),
     stopManualMeetingRecording: vi.fn(),
+    trashMeetings: vi.fn(),
   };
   return {
     backend,
@@ -801,6 +803,204 @@ describe("the meeting list", () => {
       ),
     );
     expect(screen.getByRole("button", { name: "Only one" })).toBeTruthy();
+  });
+});
+
+describe("renaming and moving to the Trash", () => {
+  const titles = () =>
+    [...document.querySelectorAll("[data-meeting-open]")].map(
+      (row) => row.textContent,
+    );
+  /** A backend whose files change with what it is asked for. */
+  const keep = (...summaries: ReturnType<typeof meetingSummary>[]) => {
+    let saved = summaries;
+    backend.listMeetings.mockImplementation(async () => saved);
+    backend.meetingDetail.mockImplementation(async (id: string) => {
+      const found = saved.find((meeting) => meeting.id === id);
+      if (!found) throw new Error("gone");
+      return meetingDetailOf(found, ["Some words."]);
+    });
+    backend.renameMeeting.mockImplementation(
+      async (id: string, title: string) => {
+        saved = saved.map((meeting) =>
+          meeting.id === id ? { ...meeting, title } : meeting,
+        );
+      },
+    );
+    const refuse = new Map<string, string>();
+    backend.trashMeetings.mockImplementation(async (ids: string[]) => {
+      const removed_ids = ids.filter((id) => !refuse.has(id));
+      saved = saved.filter(({ id }) => !removed_ids.includes(id));
+      return {
+        removed_ids,
+        failures: ids
+          .filter((id) => refuse.has(id))
+          .map((id) => ({ id, error: refuse.get(id) })),
+      };
+    });
+    return refuse;
+  };
+  const three = () =>
+    keep(
+      meetingSummary({ id: "a", title: "Alpha", status: "completed" }),
+      meetingSummary({ id: "b", title: "Beta", status: "completed" }),
+      meetingSummary({ id: "c", title: "Gamma", status: "completed" }),
+    );
+  const menu = async (title: string, item: string) => {
+    await userEvent.click(
+      await screen.findByRole("button", { name: `More actions for ${title}` }),
+    );
+    await userEvent.click(screen.getByRole("menuitem", { name: item }));
+  };
+
+  it("renames from the row menu and keeps the name when the field is empty", async () => {
+    three();
+    renderPanel();
+    await menu("Beta", "Rename…");
+    const name = screen.getByRole<HTMLInputElement>("textbox", {
+      name: "Name",
+    });
+    expect(name.value).toBe("Beta");
+    await userEvent.clear(name);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(backend.renameMeeting).not.toHaveBeenCalled();
+
+    await menu("Beta", "Rename…");
+    // Typing replaces the old name.
+    await userEvent.keyboard("Budget{Enter}");
+    await waitFor(() => expect(titles()).toEqual(["Alpha", "Budget", "Gamma"]));
+    expect(backend.renameMeeting).toHaveBeenCalledExactlyOnceWith(
+      "b",
+      "Budget",
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe("Budget"),
+    );
+  });
+
+  it("renames the open meeting from its title and says why it could not", async () => {
+    three();
+    backend.renameMeeting.mockRejectedValueOnce("The disk is full.");
+    renderPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "Alpha" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Rename meeting" }),
+    );
+    await userEvent.keyboard("Kickoff{Enter}");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The disk is full.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Rename" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Kickoff",
+    );
+  });
+
+  it("leaves Enter to the input method while a name is being composed", async () => {
+    three();
+    renderPanel();
+    await menu("Beta", "Rename…");
+    const name = screen.getByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: "회의" } });
+    const enter = { key: "Enter", keyCode: 229 };
+    // A key that nobody prevents submits the form.
+    expect(fireEvent.keyDown(name, enter)).toBe(false);
+    expect(fireEvent.keyDown(name, { key: "Enter", keyCode: 13 })).toBe(true);
+  });
+
+  it("moves one meeting after it asked and goes on at the next row", async () => {
+    three();
+    renderPanel();
+    await menu("Beta", "Move to Trash…");
+    expect(backend.trashMeetings).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("alertdialog", { name: "Move “Beta” to Trash?" }),
+    ).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Move to Trash" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(backend.trashMeetings).toHaveBeenCalledExactlyOnceWith(["b"]);
+    expect(titles()).toEqual(["Alpha", "Gamma"]);
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe("Gamma"),
+    );
+  });
+
+  it("closes the open meeting when it is moved", async () => {
+    three();
+    renderPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "Gamma" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "More actions" }),
+    );
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Move to Trash…" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Move to Trash" }),
+    );
+    await waitFor(() => expect(titles()).toEqual(["Alpha", "Beta"]));
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe("Beta"),
+    );
+    expect(meetingsPlace.detail).toBeNull();
+  });
+
+  it("says why a meeting that is worked on has to stay", async () => {
+    for (const [status, reason] of [
+      ["pending", "It waits to be transcribed. Cancel that first."],
+      ["processing", "It is being transcribed. Cancel that first."],
+    ] as const) {
+      cleanup();
+      keep(meetingSummary({ id: "a", title: "Alpha", status }));
+      renderPanel();
+      await menu("Alpha", "Move to Trash…");
+      expect(screen.getByRole("alertdialog").textContent).toContain(reason);
+      expect(
+        screen.queryByRole("button", { name: "Move to Trash" }),
+      ).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    }
+    expect(backend.trashMeetings).not.toHaveBeenCalled();
+  });
+
+  it("moves what it can of a selection and shows what stayed and why", async () => {
+    const refuse = keep(
+      meetingSummary({ id: "a", title: "Alpha", status: "processing" }),
+      meetingSummary({ id: "b", title: "Beta" }),
+      meetingSummary({ id: "c", title: "Gamma" }),
+    );
+    refuse.set("c", "The file is in use.");
+    renderPanel();
+    for (const title of ["Alpha", "Beta", "Gamma"]) await select(title);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Move selected meetings to Trash" }),
+    );
+    const dialog = screen.getByRole("alertdialog", {
+      name: "Move 2 meetings to Trash?",
+    });
+    expect(
+      within(dialog)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["AlphaIt is being transcribed. Cancel that first."]);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Move to Trash" }),
+    );
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toBe("GammaThe file is in use.");
+    expect(document.activeElement?.textContent).toBe("Close");
+    expect(checked()).toEqual([]);
+    refuse.clear();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(backend.trashMeetings.mock.calls).toEqual([[["b", "c"]], [["c"]]]);
+    expect(titles()).toEqual(["Alpha"]);
   });
 });
 

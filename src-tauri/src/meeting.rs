@@ -14,8 +14,8 @@ use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::process::Command;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use chrono::{DateTime, Local, Utc};
@@ -161,6 +161,12 @@ pub struct MeetingRecord {
     pub capture_warning: Option<String>,
 }
 
+/// Held from reading a record to writing it, so that no change in between is lost.
+fn record_writes() -> MutexGuard<'static, ()> {
+    static WRITES: Mutex<()> = Mutex::new(());
+    WRITES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 impl MeetingRecord {
     fn load(path: &Path) -> std::io::Result<Self> {
         let bytes = fs::read(path)?;
@@ -168,7 +174,17 @@ impl MeetingRecord {
             .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
     }
 
-    fn save_atomic(&self, path: &Path) -> std::io::Result<()> {
+    /// Saves everything but the title, which only `rename_meeting` changes and a
+    /// transcription read before it began.
+    fn save_atomic(&mut self, path: &Path) -> std::io::Result<()> {
+        let _writing = record_writes();
+        if let Ok(saved) = Self::load(path) {
+            self.title = saved.title;
+        }
+        self.write(path)
+    }
+
+    fn write(&self, path: &Path) -> std::io::Result<()> {
         let tmp = path.with_extension("json.tmp");
         let bytes = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
         fs::write(&tmp, bytes)?;
@@ -972,7 +988,7 @@ pub fn import_meeting(
     fs::copy(source_path, dir.join(&audio_file)).map_err(|e| e.to_string())?;
 
     let now = timestamp.with_timezone(&Utc);
-    let record = MeetingRecord {
+    let mut record = MeetingRecord {
         id,
         title: stem.to_string(),
         source_filename: filename,
@@ -1036,6 +1052,83 @@ pub fn meeting_detail(save_root: &Path, id: &str) -> Result<MeetingDetail, Strin
         transcript,
         audio_path,
     })
+}
+
+/// The folder of a saved meeting. Refuses an id that leads out of the save folder.
+fn saved_meeting_dir(save_root: &Path, id: &str) -> Result<PathBuf, String> {
+    if !is_valid_meeting_id(id) {
+        return Err("invalid meeting id".to_string());
+    }
+    let resolve = |path: PathBuf| {
+        path.canonicalize()
+            .map_err(|error| format!("The meeting could not be found: {error}"))
+    };
+    let dir = resolve(meeting_dir(save_root, id))?;
+    if dir != meeting_dir(&resolve(save_root.to_path_buf())?, id) {
+        return Err("The meeting is outside the save folder".to_string());
+    }
+    Ok(dir)
+}
+
+/// Gives a saved meeting another name. A blank one keeps the name it has.
+pub fn rename_meeting(save_root: &Path, id: &str, title: &str) -> Result<MeetingRecord, String> {
+    const MAX_TITLE_CHARS: usize = 200;
+    let path = record_path(&saved_meeting_dir(save_root, id)?);
+    let title: String = title
+        .split(|c: char| c.is_whitespace() || c.is_control())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(MAX_TITLE_CHARS)
+        .collect();
+    let _writing = record_writes();
+    let mut record = MeetingRecord::load(&path).map_err(|error| error.to_string())?;
+    if !title.is_empty() {
+        // `updated_at` tells when the transcription last moved on, so it stays.
+        record.title = title;
+        record.write(&path).map_err(|error| error.to_string())?;
+    }
+    Ok(record)
+}
+
+pub const MEETING_WAITS: &str = "It waits to be transcribed. Cancel that first.";
+pub const MEETING_RUNS: &str = "It is being transcribed. Cancel that first.";
+
+/// Moves the whole folder of a meeting to the Trash. A meeting that something
+/// still writes to stays, and the error says why. One that is already gone is
+/// not an error.
+pub fn trash_meeting(
+    save_root: &Path,
+    id: &str,
+    move_to_trash: impl FnOnce(&Path) -> Result<PathBuf, String>,
+) -> Result<(), String> {
+    let gone = |path: &Path| {
+        fs::symlink_metadata(path).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+    };
+    // The folder of all meetings is gone too when a disk is not connected.
+    if is_valid_meeting_id(id)
+        && gone(&meeting_dir(save_root, id))
+        && meetings_root(save_root).is_dir()
+    {
+        return Ok(());
+    }
+    let dir = saved_meeting_dir(save_root, id)?;
+    let status = match MeetingRecord::load(&record_path(&dir)) {
+        Ok(record) => record.status,
+        Err(_) if capture_wav_path(&dir).exists() => {
+            return Err("It is still being recorded or saved. Stop the recording first.".into());
+        }
+        Err(error) => return Err(format!("The meeting could not be read: {error}")),
+    };
+    match status {
+        MeetingStatus::Pending => Err(MEETING_WAITS.into()),
+        MeetingStatus::Processing => Err(MEETING_RUNS.into()),
+        MeetingStatus::Recorded
+        | MeetingStatus::Completed
+        | MeetingStatus::Failed
+        | MeetingStatus::Canceled => move_to_trash(&dir).map(|_| ()),
+    }
 }
 
 /// Searches the meetings that `listed` accepts by title and by what was said,
@@ -2802,6 +2895,154 @@ mod tests {
         write_transcript(&dir, &record).expect("transcript");
         record.save_atomic(&record_path(&dir)).expect("record");
         record
+    }
+
+    #[test]
+    fn a_new_name_is_cleaned_and_a_blank_one_keeps_the_old() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        let saved = save_meeting(root, 1, "Zoom", &["Hello"]);
+        let rename = |title: &str| rename_meeting(root, &saved.id, title).map(|it| it.title);
+
+        assert_eq!(
+            rename("  예산 회의\n 2분기 "),
+            Ok("예산 회의 2분기".to_string())
+        );
+        assert_eq!(rename(" \n "), Ok("예산 회의 2분기".to_string()));
+        assert_eq!(rename(&"가".repeat(300)), Ok("가".repeat(200)));
+        let record = meeting_detail(root, &saved.id).expect("detail").record;
+        assert_eq!(record.title, "가".repeat(200));
+        assert_eq!(record.updated_at, saved.updated_at);
+        assert_eq!(record.segments, saved.segments);
+        assert!(rename_meeting(root, "../20260614", "x").is_err());
+        assert!(rename_meeting(root, "20260614-missing", "x").is_err());
+    }
+
+    #[test]
+    fn a_running_transcription_keeps_a_new_name() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let source = temp.path().join("call.wav");
+        write_samples_wav16k(&source, &vec![0.2; 16_000]).expect("source wav");
+        let id = import_meeting(
+            temp.path(),
+            &source,
+            "openai-gpt-live-transcribe",
+            TranscriptionLanguage::Auto,
+            "test",
+            Local.with_ymd_and_hms(2026, 8, 11, 13, 0, 0).unwrap(),
+        )
+        .expect("import meeting")
+        .id;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let replay = {
+            let (root, id, cancel) = (temp.path().to_path_buf(), id.clone(), cancel.clone());
+            MeetingRealtimeReplay::new(
+                Arc::new(move |_| {
+                    rename_meeting(&root, &id, "Budget").expect("rename");
+                    cancel.store(true, Ordering::Release);
+                    Ok(())
+                }),
+                Arc::new(|_| {}),
+            )
+        };
+
+        run_meeting_job(
+            temp.path(),
+            &temp.path().join("models"),
+            &id,
+            None,
+            false,
+            &DictionaryContext::default(),
+            TranscriptionCredentials::default(),
+            Some(replay),
+            cancel,
+            Arc::new(|_| {}),
+        )
+        .expect("meeting job");
+
+        let record = meeting_detail(temp.path(), &id).expect("detail").record;
+        assert_eq!(record.status, MeetingStatus::Canceled);
+        assert_eq!(record.title, "Budget");
+    }
+
+    #[test]
+    fn trash_takes_the_whole_folder_of_a_meeting() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        let id = save_meeting(root, 1, "Zoom", &["Hello"]).id;
+        let trash = root.join("trash");
+        let to_trash = |path: &Path| {
+            fs::rename(path, &trash).map_err(|error| error.to_string())?;
+            Ok(trash.clone())
+        };
+
+        let failed = trash_meeting(root, &id, |_| Err("no Trash here".to_string()));
+        assert_eq!(failed, Err("no Trash here".to_string()));
+        assert_eq!(list_meetings(root).len(), 1);
+        trash_meeting(root, &id, to_trash).expect("moved");
+        assert!(list_meetings(root).is_empty());
+        assert!(trash.join("meeting.json").exists());
+        assert!(trash.join("transcript.txt").exists());
+        let unused = |_: &Path| -> Result<PathBuf, String> { panic!("nothing to move") };
+        assert_eq!(trash_meeting(root, &id, unused), Ok(()));
+        // Without the save folder nothing can be said about its meetings.
+        assert!(trash_meeting(&root.join("unplugged"), &id, unused).is_err());
+        assert!(trash_meeting(root, "../trash", unused).is_err());
+        assert!(trash_meeting(root, "", unused).is_err());
+    }
+
+    #[test]
+    fn trash_refuses_a_meeting_that_is_still_written() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        let unused = |_: &Path| -> Result<PathBuf, String> { panic!("must stay") };
+        for (hour, status, reason) in [
+            (1, MeetingStatus::Pending, "waits"),
+            (2, MeetingStatus::Processing, "being transcribed"),
+        ] {
+            let mut record = save_meeting(root, hour, "Zoom", &[]);
+            record.status = status;
+            let path = record_path(&meeting_dir(root, &record.id));
+            record.save_atomic(&path).expect("record");
+            let error = trash_meeting(root, &record.id, unused).expect_err("refused");
+            assert!(error.contains(reason), "{error}");
+        }
+
+        let mut recorder = start_recorded_meeting_capture(
+            root,
+            "Zoom",
+            "Microphone + System Audio",
+            "whisper-medium",
+            TranscriptionLanguage::Auto,
+            "test",
+            16_000,
+            64,
+            Local::now(),
+        )
+        .expect("recorder");
+        recorder.write_samples(&[0.1; 160]).expect("samples");
+        let error = trash_meeting(root, recorder.id(), unused).expect_err("refused");
+        assert!(error.contains("being recorded"), "{error}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_out_of_the_save_folder_is_not_followed() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let elsewhere = tempfile::tempdir().expect("tempdir");
+        let id = save_meeting(elsewhere.path(), 1, "Zoom", &["Hello"]).id;
+        fs::create_dir_all(meetings_root(temp.path())).expect("meetings");
+        std::os::unix::fs::symlink(
+            meeting_dir(elsewhere.path(), &id),
+            meeting_dir(temp.path(), &id),
+        )
+        .expect("link");
+
+        assert!(rename_meeting(temp.path(), &id, "Budget").is_err());
+        let unused = |_: &Path| -> Result<PathBuf, String> { panic!("must stay") };
+        assert!(trash_meeting(temp.path(), &id, unused).is_err());
+        let search = search_meetings(temp.path(), "hello", None, |_| true, || false);
+        assert_eq!(search.total, 0);
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc;
@@ -96,7 +96,9 @@ use wakenote::permissions::{
     self, AppPermissions, PERMISSION_GUIDANCE_EVENT, PermissionGrantStatus,
     PermissionGuidancePayload,
 };
-use wakenote::persistence::{ListVisibilityState, SetListVisibilityRequest};
+use wakenote::persistence::{
+    ListVisibilityKind, ListVisibilityState, ListVisibilityTarget, SetListVisibilityRequest,
+};
 use wakenote::queue::{QueueIssueCode, QueueSnapshot};
 use wakenote::recorder::{ChunkMetadata, TranscriptionSidecar};
 use wakenote::settings::{
@@ -6061,6 +6063,104 @@ async fn search_meetings(
     .map_err(|error| error.to_string())
 }
 
+#[tauri::command]
+async fn rename_meeting(
+    state: State<'_, BackendState>,
+    id: String,
+    title: String,
+) -> Result<MeetingSummary, String> {
+    let save_root = meeting_save_root(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        wakenote::meeting::rename_meeting(&save_root, &id, &title).map(|record| record.summary())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+struct TrashMeetingsResult {
+    removed_ids: Vec<String>,
+    failures: Vec<TrashMeetingFailure>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+struct TrashMeetingFailure {
+    id: String,
+    error: String,
+}
+
+/// Moves each meeting on its own, so that one that has to stay keeps no other.
+fn trash_meetings_with(
+    meetings: &MeetingState,
+    save_root: &Path,
+    ids: Vec<String>,
+    mut move_to_trash: impl FnMut(&Path) -> Result<PathBuf, String>,
+) -> TrashMeetingsResult {
+    let mut result = TrashMeetingsResult::default();
+    for id in ids.into_iter().collect::<BTreeSet<_>>() {
+        // Held during the move, so that no transcription of it can begin.
+        let moved = meetings
+            .lock()
+            .map_err(|error| error.to_string())
+            .and_then(|runtime| {
+                if runtime.current.as_ref() == Some(&id) {
+                    return Err(wakenote::meeting::MEETING_RUNS.to_string());
+                }
+                if runtime.queued.iter().any(|job| job.id == id) {
+                    return Err(wakenote::meeting::MEETING_WAITS.to_string());
+                }
+                wakenote::meeting::trash_meeting(save_root, &id, &mut move_to_trash)
+            });
+        match moved {
+            Ok(()) => result.removed_ids.push(id),
+            Err(error) => result.failures.push(TrashMeetingFailure { id, error }),
+        }
+    }
+    result
+}
+
+#[tauri::command]
+async fn trash_meetings(
+    state: State<'_, BackendState>,
+    meeting_state: State<'_, MeetingState>,
+    ids: Vec<String>,
+) -> Result<TrashMeetingsResult, String> {
+    let _update_activity = RESTART_GATE.activity()?;
+    let save_root = meeting_save_root(&state)?;
+    let meetings = meeting_state.inner().clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        trash_meetings_with(&meetings, &save_root, ids, wakenote::trash::move_to_trash)
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+
+    let backend = state.lock().map_err(|error| error.to_string())?;
+    let forgotten = backend.load_list_visibility().and_then(|listed| {
+        let targets: Vec<_> = result
+            .removed_ids
+            .iter()
+            .filter(|id| listed.meetings.contains(*id))
+            .map(|id| ListVisibilityTarget {
+                kind: ListVisibilityKind::Meeting,
+                id: id.clone(),
+            })
+            .collect();
+        if targets.is_empty() {
+            return Ok(());
+        }
+        backend
+            .set_list_visibility(SetListVisibilityRequest {
+                targets,
+                hidden: false,
+            })
+            .map(|_| ())
+    });
+    if let Err(error) = forgotten {
+        log_error!("[wakenote] a deleted meeting stays in the hidden list: {error}");
+    }
+    Ok(result)
+}
+
 fn validate_meeting_transcription_request(
     model: &ModelDescriptor,
     model_directory: &Path,
@@ -9933,6 +10033,8 @@ fn main() {
             import_meeting_recording,
             meeting_detail,
             search_meetings,
+            rename_meeting,
+            trash_meetings,
             start_meeting_transcription,
             cancel_meeting,
             resume_meeting
@@ -12010,6 +12112,70 @@ mod tests {
                 .record
                 .status,
             MeetingStatus::Canceled
+        );
+    }
+
+    #[test]
+    fn trash_moves_what_it_can_and_says_why_a_meeting_stays() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let source = tmp.path().join("meeting.wav");
+        std::fs::write(&source, b"fake wav").expect("source");
+        let import = |minute| {
+            wakenote::meeting::import_meeting(
+                tmp.path(),
+                &source,
+                "record-model",
+                TranscriptionLanguage::Auto,
+                "test",
+                chrono::Local
+                    .with_ymd_and_hms(2026, 8, 10, 12, minute, 0)
+                    .unwrap(),
+            )
+            .expect("import")
+            .id
+        };
+        // Both jobs were scheduled a moment ago and have not written that yet.
+        let [running, queued, finished] = [import(0), import(1), import(2)];
+        let job = |id: &str| MeetingJobSpec {
+            id: id.to_string(),
+            save_root: tmp.path().to_path_buf(),
+            model_directory: PathBuf::from("/tmp/models"),
+            model_id: "record-model".to_string(),
+            fallback_model_id: None,
+            suppress_low_confidence: false,
+            dictionary: DictionaryContext::default(),
+        };
+        let meetings: MeetingState = Arc::new(Mutex::new(MeetingRuntime::default()));
+        {
+            let mut runtime = meetings.lock().expect("runtime");
+            schedule_meeting_job(&mut runtime, job(&running), false).expect("start");
+            schedule_meeting_job(&mut runtime, job(&queued), true).expect("queue");
+        }
+
+        let mut moved = Vec::new();
+        let result = trash_meetings_with(
+            &meetings,
+            tmp.path(),
+            vec![running.clone(), queued.clone(), finished.clone()],
+            |path| {
+                moved.push(path.to_path_buf());
+                Ok(path.to_path_buf())
+            },
+        );
+
+        assert_eq!(result.removed_ids, [finished.clone()]);
+        assert_eq!(moved.len(), 1);
+        assert!(moved[0].ends_with(Path::new("meetings").join(&finished)));
+        let failure = |id: &str, error: &str| TrashMeetingFailure {
+            id: id.to_string(),
+            error: error.to_string(),
+        };
+        assert_eq!(
+            result.failures,
+            [
+                failure(&running, wakenote::meeting::MEETING_RUNS),
+                failure(&queued, wakenote::meeting::MEETING_WAITS),
+            ]
         );
     }
 

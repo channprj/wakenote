@@ -9,7 +9,9 @@ import {
   FolderOpenIcon,
   LocateFixedIcon,
   MicOffIcon,
+  PencilIcon,
   SearchIcon,
+  Trash2Icon,
 } from "lucide-react";
 import {
   type ReactNode,
@@ -28,6 +30,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -80,6 +83,8 @@ export interface MeetingReaderProps {
   onCancel: () => void;
   onOpenFolder: () => void;
   onSetHidden: (hidden: boolean) => void;
+  onRename: () => void;
+  onTrash: () => void;
 }
 
 /** How far each recording was played, kept while the app is open. */
@@ -99,6 +104,8 @@ export function MeetingReader({
   onCancel,
   onOpenFolder,
   onSetHidden,
+  onRename,
+  onTrash,
 }: MeetingReaderProps) {
   const { record, transcript } = detail;
   const active = isMeetingActive(record.status);
@@ -228,6 +235,10 @@ export function MeetingReader({
                     <DropdownMenuShortcut>⌘F</DropdownMenuShortcut>
                   </DropdownMenuItem>
                 ) : null}
+                <DropdownMenuItem onSelect={onRename}>
+                  <PencilIcon />
+                  Rename…
+                </DropdownMenuItem>
                 <DropdownMenuItem onSelect={onOpenFolder}>
                   <FolderOpenIcon />
                   Show in Finder
@@ -235,6 +246,11 @@ export function MeetingReader({
                 <DropdownMenuItem onSelect={() => onSetHidden(!hidden)}>
                   {hidden ? <EyeIcon /> : <EyeOffIcon />}
                   {hidden ? "Restore to list" : "Hide from list"}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onSelect={onTrash}>
+                  <Trash2Icon />
+                  Move to Trash…
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -274,12 +290,24 @@ export function MeetingReader({
     >
       <div ref={head} data-passage className="pt-4 pb-3">
         {/* Screen readers get the title from the heading in the bar. */}
-        <p
-          aria-hidden="true"
-          className="mb-1.5 max-w-[68ch] text-2xl font-semibold tracking-[-0.014em] text-balance prose-text"
+        <button
+          type="button"
+          aria-label="Rename meeting"
+          title="Rename meeting"
+          className="group/title -mx-2 mb-0.5 block max-w-[68ch] rounded-lg px-2 py-0.5 text-left text-2xl font-semibold tracking-[-0.014em] text-balance transition-colors prose-text outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-focus"
+          onClick={(event) => {
+            // WebKit does not focus a button it clicks, and the dialog gives
+            // the focus back to what had it.
+            event.currentTarget.focus();
+            onRename();
+          }}
         >
           {record.title}
-        </p>
+          <PencilIcon
+            aria-hidden="true"
+            className="ml-2.5 inline size-4 align-baseline text-muted-foreground opacity-0 transition-opacity group-hover/title:opacity-100 group-focus-visible/title:opacity-100"
+          />
+        </button>
         <p className="text-sm text-muted-foreground tabular-nums">
           {meetingFacts(record, models)}
         </p>

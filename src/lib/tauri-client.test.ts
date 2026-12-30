@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { defaultLevelSnapshot, mockSnapshot } from "./app-state";
+import { devFixtures } from "./dev-fixtures";
 import {
   chooseSaveRoot,
   revealSaveFolder,
@@ -17,15 +18,19 @@ import {
   enqueueAudioFiles,
   listLlmReportHistory,
   listLlmReportRuns,
+  listMeetings,
   loadLlmReportHistoryDetail,
   loadDictationState,
+  loadListVisibility,
   loadSnapshot,
   loadTranscriptDays,
   loadTranscriptsForDay,
   processNextTranscription,
   regenerateTranscript,
+  renameMeeting,
   reprocessJobs,
   trashActivityJobs,
+  trashMeetings,
   trashTranscripts,
   openTranscriptFolder,
   retryJob,
@@ -38,6 +43,7 @@ import {
   saveChatEndpoint,
   deleteChatEndpoint,
   saveSettingsPatch,
+  setListVisibility,
   setMicrophoneInputVolume,
   skipJob,
   startLiveCapture,
@@ -1557,5 +1563,33 @@ describe("transcript text export browser fallback", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("browser preview of saved meetings", () => {
+  it("renames, and moves to the Trash only what is not worked on", async () => {
+    seedBrowserFixtures(devFixtures(new Date("2026-08-24T12:00:00+09:00")));
+    const saved = await listMeetings();
+    const done = saved.find(({ status }) => status === "completed")!;
+    const running = saved.find(({ status }) => status === "processing")!;
+
+    const named = await renameMeeting(done.id, "  Budget \n talk ");
+    expect(named.title).toBe("Budget talk");
+    expect((await renameMeeting(done.id, " ")).title).toBe("Budget talk");
+
+    await setListVisibility({
+      targets: [{ kind: "meeting", id: done.id }],
+      hidden: true,
+    });
+    expect(await trashMeetings([done.id, running.id])).toEqual({
+      removed_ids: [done.id],
+      failures: [
+        { id: running.id, error: "It is being transcribed. Cancel that first." },
+      ],
+    });
+    expect((await listMeetings()).map(({ id }) => id)).toEqual(
+      saved.map(({ id }) => id).filter((id) => id !== done.id),
+    );
+    expect((await loadListVisibility()).meetings).toEqual([]);
   });
 });

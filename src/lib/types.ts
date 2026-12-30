@@ -405,6 +405,11 @@ export interface TrashTranscriptsResult {
   failures: TrashTranscriptFailure[];
 }
 
+export interface TrashMeetingsResult {
+  removed_ids: string[];
+  failures: { id: string; error: string }[];
+}
+
 export type ListVisibilityKind =
   "meeting" | "transcript" | "report_run" | "legacy_report";
 

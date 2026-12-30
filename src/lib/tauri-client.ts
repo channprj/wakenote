@@ -25,6 +25,7 @@ import {
 } from "./transcript-history";
 import { findInText } from "./transcript-reading";
 import { meetingTranscriptBlocks } from "./meeting-transcript";
+import { meetingTrashBlocker } from "./meeting-trash";
 import {
   applyListVisibilityRequest,
   emptyListVisibilityState,
@@ -81,6 +82,7 @@ import type {
   MergeAudioRequest,
   TrashActivityJobsOutcome,
   TrashActivityJobsResult,
+  TrashMeetingsResult,
   TrashTranscriptsResult,
   DictationStatePayload,
 } from "./types";
@@ -2921,6 +2923,49 @@ export async function meetingDetail(id: string): Promise<MeetingDetail> {
     return detail;
   }
   return invoke<MeetingDetail>("meeting_detail", { id });
+}
+
+/** Names a saved meeting. A blank `title` keeps the name it has. */
+export async function renameMeeting(
+  id: string,
+  title: string,
+): Promise<MeetingSummary> {
+  if (!isTauriRuntime()) {
+    const detail = await meetingDetail(id);
+    const name = title.trim().replace(/\s+/g, " ") || detail.record.title;
+    const next = { ...detail, record: { ...detail.record, title: name } };
+    browserMeetingDetails.set(id, next);
+    return browserMeetingSummary(next);
+  }
+  return invoke<MeetingSummary>("rename_meeting", { id, title });
+}
+
+/** Moves whole meetings to the Trash. One that has to stay says why. */
+export async function trashMeetings(
+  ids: readonly string[],
+): Promise<TrashMeetingsResult> {
+  if (!isTauriRuntime()) {
+    const result: TrashMeetingsResult = { removed_ids: [], failures: [] };
+    for (const id of ids) {
+      const blocker = meetingTrashBlocker(
+        browserMeetingDetails.get(id)?.record.status,
+      );
+      if (blocker) {
+        result.failures.push({ id, error: blocker });
+        continue;
+      }
+      browserMeetingDetails.delete(id);
+      result.removed_ids.push(id);
+    }
+    browserListVisibility = {
+      ...browserListVisibility,
+      meetings: browserListVisibility.meetings.filter(
+        (id) => !result.removed_ids.includes(id),
+      ),
+    };
+    return result;
+  }
+  return invoke<TrashMeetingsResult>("trash_meetings", { ids });
 }
 
 export async function startMeetingTranscription(

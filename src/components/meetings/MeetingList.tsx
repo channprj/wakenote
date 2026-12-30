@@ -6,6 +6,7 @@ import {
   MicIcon,
   SearchIcon,
   Settings2Icon,
+  Trash2Icon,
   UploadIcon,
 } from "lucide-react";
 import {
@@ -339,6 +340,15 @@ export function MeetingList({
               )}
               {hidden ? "Restore" : "Hide"}
             </Button>
+            <IconButton
+              label="Move selected meetings to Trash"
+              tooltip="Move to Trash"
+              side="top"
+              className="not-disabled:hover:bg-destructive/12 not-disabled:hover:text-destructive"
+              onClick={() => actions.onTrash(selectedMeetings)}
+            >
+              <Trash2Icon />
+            </IconButton>
           </SelectionBar>
         ) : undefined
       }
