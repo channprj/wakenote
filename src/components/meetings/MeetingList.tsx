@@ -57,6 +57,7 @@ import {
 } from "@/lib/models";
 import { localDateKey } from "@/lib/transcription-costs";
 import type { MeetingSummary, ModelDescriptor } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import {
   ActiveMeetingRow,
   type MeetingActions,
@@ -69,6 +70,12 @@ import { useMeetingSearch } from "./use-meeting-search";
 import type { LiveMeeting } from "./use-meetings";
 
 const NO_MEETINGS: MeetingSummary[] = [];
+
+/**
+ * What was at the top of the list last, kept while the app runs: only news
+ * scrolls the list there, not each return to it.
+ */
+let shownTop: string | null = null;
 
 export interface MeetingListProps extends Omit<MeetingActions, "onSelect"> {
   /** Meetings in the current mode, or null while they load. */
@@ -166,16 +173,31 @@ export function MeetingList({
 
   const { recording, busy: recorderBusy } = recorder;
   // The recording and news about it are at the top of the list.
-  const top = recording ? "recording" : recorder.notice?.title;
+  const news = recording ? "recording" : recorder.notice?.title;
+  const top = news && `${recorder.status.generation}:${news}`;
   useLayoutEffect(() => {
     const body = bodyRef.current;
-    if (!top || !body || !loaded) return;
+    if (!top || !body || !loaded || top === shownTop) return;
+    shownTop = top;
     body.scrollTop = 0;
-    // Tab would go on from a row that is out of view now.
-    if (body.contains(document.activeElement)) {
+    // Tab would go on from a row that is out of view now, or from the button
+    // that started the recording and is gone.
+    const from = document.activeElement;
+    if (
+      !from ||
+      from === document.body ||
+      body.contains(from) ||
+      from.closest("[inert]")
+    ) {
       body.focus({ preventScroll: true });
     }
   }, [loaded, top]);
+
+  /** The list was already here, so a recording that starts moves into it. */
+  const settled = useRef(false);
+  useEffect(() => {
+    if (loaded && recorder.known) settled.current = true;
+  }, [loaded, recorder.known]);
 
   // Rows are memoized, so the handler they get must not change with the
   // selection it reads.
@@ -231,21 +253,28 @@ export function MeetingList({
             )}
             Import meeting
           </Button>
-          {recording ? null : (
-            <Button
-              type="button"
-              disabled={recorderBusy}
-              title="Record the microphone and system audio for up to 5 hours"
-              onClick={() => void recorder.start()}
-            >
-              {recorderBusy ? (
-                <Spinner data-icon="inline-start" />
-              ) : (
-                <MicIcon data-icon="inline-start" />
-              )}
-              Record meeting
-            </Button>
-          )}
+          <Button
+            type="button"
+            disabled={recorderBusy}
+            title="Record the microphone and system audio for up to 5 hours"
+            // While recording it still takes its room. Otherwise Import meeting
+            // would move under the pointer that has just clicked here.
+            inert={recording}
+            aria-hidden={recording}
+            className={cn(recording && "invisible")}
+            onClick={() => {
+              // The same failure again is news again.
+              shownTop = null;
+              void recorder.start();
+            }}
+          >
+            {recorderBusy ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <MicIcon data-icon="inline-start" />
+            )}
+            Record meeting
+          </Button>
         </>
       }
       toolbar={
@@ -357,6 +386,7 @@ export function MeetingList({
         <RecordingPanel
           status={recorder.status}
           busy={recorderBusy}
+          entering={settled.current}
           onStop={() => void recorder.stop()}
         />
       ) : recorder.notice ? (

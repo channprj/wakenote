@@ -455,7 +455,8 @@ export function MeetingTranscriptionPanel({
         />
       ) : (
         <MeetingList
-          meetings={meetings && !visibility.loading ? displayed : null}
+          // The recording takes room above the rows, so they wait for it.
+          meetings={meetings && known && !visibility.loading ? displayed : null}
           loadFailed={library.loadFailed}
           liveById={library.liveById}
           canceling={cancelingNow}

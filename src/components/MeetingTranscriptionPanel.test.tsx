@@ -1157,6 +1157,71 @@ describe("coming back to the page", () => {
     }
   });
 
+  it("keeps the place once a recording was seen, until the next one", async () => {
+    backend.loadManualMeetingRecordingStatus.mockImplementation(async () =>
+      recording({ state: "recording" }),
+    );
+    let view = renderPanel();
+    await openMeeting("Sync 3");
+    await userEvent.keyboard("{Escape}");
+    const row = await screen.findByRole("button", { name: "Sync 3" });
+    expect(document.activeElement).toBe(row);
+    body().scrollTop = 300;
+    await openMeeting("Sync 3");
+    await userEvent.keyboard("{Escape}");
+    await screen.findByRole("button", { name: "Sync 3" });
+    expect(body().scrollTop).toBe(300);
+    view.unmount();
+
+    view = renderPanel();
+    await screen.findByRole("button", { name: "Stop and save" });
+    await screen.findByRole("button", { name: "Sync 3" });
+    expect(body().scrollTop).toBe(300);
+    // A page that opens shows the panel in place, without an entrance.
+    expect(document.querySelector("[data-entering]")).toBeNull();
+    view.unmount();
+
+    generation += 1;
+    renderPanel();
+    await screen.findByRole("button", { name: "Sync 3" });
+    await waitFor(() => expect(body().scrollTop).toBe(0));
+  });
+
+  it("goes to the top again when the same start fails again", async () => {
+    backend.startManualMeetingRecording.mockRejectedValue("No microphone.");
+    renderPanel();
+    await screen.findByRole("button", { name: "Sync 3" });
+    for (let round = 0; round < 2; round += 1) {
+      body().scrollTop = 300;
+      await userEvent.click(
+        screen.getByRole("button", { name: "Record meeting" }),
+      );
+      await waitFor(() => expect(body().scrollTop).toBe(0));
+    }
+  });
+
+  it("keeps the header in place when a recording starts, and the keyboard near it", async () => {
+    backend.startManualMeetingRecording.mockImplementation(async () => {
+      const started = recording({ state: "recording" });
+      backend.loadManualMeetingRecordingStatus.mockResolvedValue(started);
+      return started;
+    });
+    renderPanel();
+    await screen.findByRole("button", { name: "Sync 3" });
+    const record = screen.getByRole("button", { name: "Record meeting" });
+    record.focus();
+    await userEvent.keyboard("{Enter}");
+    const stop = await screen.findByRole("button", { name: "Stop and save" });
+    // It still takes its room, so that no other button comes under the pointer.
+    expect(record.isConnected).toBe(true);
+    expect(record.hasAttribute("inert")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Record meeting" })).toBeNull();
+    expect(stop.closest("[data-entering]")).toBeTruthy();
+    expect(document.activeElement).toBe(body());
+    await userEvent.tab();
+    expect(document.activeElement).toBe(stop);
+  });
+
   it("shows what was added to a running meeting meanwhile", async () => {
     const running = meetingSummary({
       id: "3",
