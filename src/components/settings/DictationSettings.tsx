@@ -201,7 +201,7 @@ function DictationShortcuts({
       <HotkeyRow
         field="dictation_toggle_shortcut"
         label="Toggle dictation shortcut"
-        description="Press once to start, and again to type."
+        description="Press once to start, and again to type. Up to 10 minutes."
         value={settings.dictation_toggle_shortcut}
         resetTo=""
         recorder={recorder}
