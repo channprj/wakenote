@@ -4,6 +4,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use futures_util::SinkExt;
+use futures_util::stream::SplitSink;
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::Message;
+
 use crate::cloud_transcription::{FailureCategory, TranscriptionCredentials, TranscriptionFailure};
 use crate::dictionary::DictionaryContext;
 use crate::settings::{MicrophoneSlot, TranscriptionLanguage};
@@ -11,6 +17,25 @@ use crate::transcription::TranscriptionExecution;
 
 const RESULT_WAIT_TIMEOUT: Duration = Duration::from_secs(75);
 const RESULT_CANCEL_POLL: Duration = Duration::from_millis(100);
+/// Audio sent at once. Small pieces keep moving on a slow line, so a send that
+/// gets stuck means that the connection is gone.
+pub(crate) const SEND_PIECE_BYTES: usize = 64 * 1024;
+const SEND_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Whether the connection took the message.
+pub(crate) async fn send_message<S>(
+    writer: &mut SplitSink<WebSocketStream<S>, Message>,
+    message: Message,
+) -> bool
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    matches!(
+        tokio::time::timeout(SEND_TIMEOUT, writer.send(message)).await,
+        Ok(Ok(()))
+    )
+}
+
 /// Results normally leave through `wait`. A job that never runs (skipped,
 /// cancelled, or held while transcription is off) leaves its result behind,
 /// so the oldest results beyond this count are dropped.

@@ -16,7 +16,7 @@ use tokio_tungstenite::{WebSocketStream, connect_async};
 
 use crate::cloud_realtime::{
     RealtimePartial, RealtimePartialCallback, RealtimeSamplesRequest, RealtimeStoredResult,
-    realtime_result_store,
+    SEND_PIECE_BYTES, realtime_result_store, send_message,
 };
 use crate::cloud_transcription::{CONNECT_TIMEOUT, FailureCategory, TranscriptionFailure};
 use crate::models::OPENAI_GPT_LIVE_TRANSCRIBE_MODEL;
@@ -243,17 +243,18 @@ async fn connection_loop(
     shared_failure: Arc<Mutex<Option<TranscriptionFailure>>>,
 ) {
     run_connection(request, &mut commands, on_partial, &shared_failure).await;
-    fail_unread_commits(commands, &shared_failure);
+    fail_unread_commits(commands, &shared_failure).await;
 }
 
 /// Audio is committed without waiting for the connection, so a session that
 /// ends early can leave a commit unread. Whoever waits for it needs an answer.
-fn fail_unread_commits(
+async fn fail_unread_commits(
     mut commands: mpsc::UnboundedReceiver<ConnectionCommand>,
     shared_failure: &Arc<Mutex<Option<TranscriptionFailure>>>,
 ) {
     commands.close();
-    while let Ok(command) = commands.try_recv() {
+    // Unlike `try_recv`, this waits for a send that has already begun.
+    while let Some(command) = commands.recv().await {
         if let ConnectionCommand::Commit { audio_path, .. } = command {
             let failure = shared_failure
                 .lock()
@@ -313,11 +314,7 @@ async fn run_connected_session<S>(
     let (mut writer, mut reader) = socket.split();
     let configuration =
         configuration_message(request.language.whisper_code(), request.dictionary.prompt());
-    if writer
-        .send(Message::Text(configuration.to_string().into()))
-        .await
-        .is_err()
-    {
+    if !send_message(&mut writer, Message::Text(configuration.to_string().into())).await {
         store_shared_failure(shared_failure, transport_failure());
         return;
     }
@@ -326,6 +323,8 @@ async fn run_connected_session<S>(
     let mut committed_path: Option<PathBuf> = None;
     let mut committed_audio_duration_ms = 0;
     let mut final_deadline: Option<Instant> = None;
+    // An empty answer means that nobody spoke; no answer means that it failed.
+    let mut answered = false;
     let mut command_channel_open = true;
     // OpenAI drops audio that arrives before session.updated. Hold appends and
     // commit until then, then send one 200 ms silence ahead of the first samples.
@@ -355,7 +354,7 @@ async fn run_connected_session<S>(
                 }
                 Some(ConnectionCommand::Commit { audio_path, audio_duration_ms }) => {
                     if session_ready {
-                        begin_commit(
+                        let sent = begin_commit(
                             &mut writer,
                             &mut committed_path,
                             &mut committed_audio_duration_ms,
@@ -364,6 +363,10 @@ async fn run_connected_session<S>(
                             audio_duration_ms,
                         )
                         .await;
+                        if !sent {
+                            finish_with_failure(shared_failure, &mut committed_path, &mut queued_commit, transport_failure());
+                            return;
+                        }
                     } else {
                         queued_commit = Some((audio_path, audio_duration_ms));
                     }
@@ -408,6 +411,7 @@ async fn run_connected_session<S>(
                     }
                     ServerEvent::Completed { item_id, text } => {
                         transcript.complete(&item_id, text);
+                        answered = true;
                         if committed_path.is_some() {
                             final_deadline = Some(Instant::now() + FINAL_QUIET_PERIOD);
                         }
@@ -438,7 +442,7 @@ async fn run_connected_session<S>(
                                 return;
                             }
                             if let Some((audio_path, audio_duration_ms)) = queued_commit.take() {
-                                begin_commit(
+                                let sent = begin_commit(
                                     &mut writer,
                                     &mut committed_path,
                                     &mut committed_audio_duration_ms,
@@ -447,6 +451,10 @@ async fn run_connected_session<S>(
                                     audio_duration_ms,
                                 )
                                 .await;
+                                if !sent {
+                                    finish_with_failure(shared_failure, &mut committed_path, &mut queued_commit, transport_failure());
+                                    return;
+                                }
                             }
                         }
                     }
@@ -460,11 +468,18 @@ async fn run_connected_session<S>(
                         "OpenAI live transcription session was not ready",
                     );
                     finish_with_failure(shared_failure, &mut committed_path, &mut queued_commit, failure);
-                    let _ = writer.close().await;
+                    return;
+                }
+                let text = transcript.text();
+                if text.is_empty() && !answered {
+                    let failure = local_failure(
+                        FailureCategory::Transport,
+                        "OpenAI live transcription timed out",
+                    );
+                    finish_with_failure(shared_failure, &mut committed_path, &mut queued_commit, failure);
                     return;
                 }
                 let Some(path) = committed_path.take() else { continue; };
-                let text = transcript.text();
                 publish_completed_result(
                     path,
                     &request.model_id,
@@ -490,11 +505,17 @@ async fn send_append<S>(
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
-    let event = json!({ "type": "input_audio_buffer.append", "audio": audio });
-    writer
-        .send(Message::Text(event.to_string().into()))
-        .await
-        .is_ok()
+    let mut rest = audio;
+    while !rest.is_empty() {
+        // Every eight characters of base64 hold three whole samples.
+        let (piece, next) = rest.split_at(rest.len().min(SEND_PIECE_BYTES));
+        let event = json!({ "type": "input_audio_buffer.append", "audio": piece });
+        if !send_message(writer, Message::Text(event.to_string().into())).await {
+            return false;
+        }
+        rest = next;
+    }
+    true
 }
 
 async fn append_with_lead_in<S>(
@@ -537,14 +558,15 @@ async fn begin_commit<S>(
     final_deadline: &mut Option<Instant>,
     audio_path: PathBuf,
     audio_duration_ms: u64,
-) where
+) -> bool
+where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     *committed_path = Some(audio_path);
     *committed_audio_duration_ms = audio_duration_ms;
     *final_deadline = Some(Instant::now() + COMMIT_COMPLETION_WAIT);
     let event = json!({ "type": "input_audio_buffer.commit" });
-    let _ = writer.send(Message::Text(event.to_string().into())).await;
+    send_message(writer, Message::Text(event.to_string().into())).await
 }
 
 fn finish_with_failure(
@@ -1147,5 +1169,73 @@ mod tests {
         };
         assert_eq!(failure.category, FailureCategory::Authentication);
         assert!(command_tx.send(ConnectionCommand::Close).is_err());
+    }
+
+    /// The connection stays open, but nothing comes back, or nothing gets through.
+    #[tokio::test(start_paused = true)]
+    async fn openai_realtime_reports_a_connection_that_goes_silent() {
+        for (reads_audio, message) in [
+            (true, "OpenAI live transcription timed out"),
+            (false, "OpenAI live transcription connection failed"),
+        ] {
+            let audio_path =
+                PathBuf::from(format!("/tmp/wakenote-openai-silent-{reads_audio}.wav"));
+            let _ = realtime_result_store().try_take(&audio_path);
+            let (client_io, server_io) = duplex(16_384);
+            let client = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
+            let mut server = WebSocketStream::from_raw_socket(server_io, Role::Server, None).await;
+            let (command_tx, mut command_rx) = mpsc::unbounded_channel();
+            for command in [
+                ConnectionCommand::Append("AAAA".repeat(100_000)),
+                ConnectionCommand::Commit {
+                    audio_path: audio_path.clone(),
+                    audio_duration_ms: 20,
+                },
+            ] {
+                command_tx.send(command).expect("command");
+            }
+            let server_task = tokio::spawn(async move {
+                server.next().await.expect("session.update").expect("text");
+                server
+                    .send(Message::Text(
+                        json!({ "type": "session.updated" }).to_string().into(),
+                    ))
+                    .await
+                    .expect("session.updated");
+                while reads_audio && server.next().await.is_some() {}
+                std::future::pending::<()>().await;
+            });
+
+            let shared_failure = Arc::new(Mutex::new(None));
+            run_connected_session(
+                client,
+                RealtimeSamplesRequest {
+                    source_key: "dictation".into(),
+                    source_label: "Dictation".into(),
+                    microphone_slot: None,
+                    chunk_id: 1,
+                    model_id: OPENAI_GPT_LIVE_TRANSCRIBE_MODEL.into(),
+                    language: crate::settings::TranscriptionLanguage::Auto,
+                    language_hints: Vec::new(),
+                    dictionary: crate::dictionary::DictionaryContext::default(),
+                    sample_rate: REALTIME_SAMPLE_RATE,
+                    samples: Arc::new(vec![0.0]),
+                    credentials: crate::cloud_transcription::TranscriptionCredentials::default(),
+                },
+                &mut command_rx,
+                Arc::new(|_| {}),
+                &shared_failure,
+            )
+            .await;
+            fail_unread_commits(command_rx, &shared_failure).await;
+            server_task.abort();
+
+            let Some(RealtimeStoredResult::Failed(failure)) =
+                realtime_result_store().try_take(&audio_path)
+            else {
+                panic!("the commit must fail");
+            };
+            assert_eq!(failure.safe_message, message);
+        }
     }
 }

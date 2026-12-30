@@ -15,7 +15,7 @@ use tokio_tungstenite::{WebSocketStream, connect_async};
 
 use crate::cloud_realtime::{
     RealtimePartial, RealtimePartialCallback, RealtimeSamplesRequest, RealtimeStoredResult,
-    realtime_result_store,
+    SEND_PIECE_BYTES, realtime_result_store, send_message,
 };
 use crate::cloud_transcription::{CONNECT_TIMEOUT, FailureCategory, TranscriptionFailure};
 use crate::transcription::{TranscriptionExecution, TranscriptionUsage};
@@ -231,17 +231,18 @@ async fn connection_loop(
     shared_failure: Arc<Mutex<Option<TranscriptionFailure>>>,
 ) {
     run_connection(request, &mut commands, on_partial, &shared_failure).await;
-    fail_unread_commits(commands, &shared_failure);
+    fail_unread_commits(commands, &shared_failure).await;
 }
 
 /// Audio is committed without waiting for the connection, so a session that
 /// ends early can leave a commit unread. Whoever waits for it needs an answer.
-fn fail_unread_commits(
+async fn fail_unread_commits(
     mut commands: mpsc::UnboundedReceiver<ConnectionCommand>,
     shared_failure: &Arc<Mutex<Option<TranscriptionFailure>>>,
 ) {
     commands.close();
-    while let Ok(command) = commands.try_recv() {
+    // Unlike `try_recv`, this waits for a send that has already begun.
+    while let Some(command) = commands.recv().await {
         if let ConnectionCommand::Commit { audio_path, .. } = command {
             let failure = shared_failure
                 .lock()
@@ -296,11 +297,7 @@ async fn run_connected_session<S>(
         &request.language_hints,
         request.dictionary.canonical_terms().to_vec(),
     );
-    if writer
-        .send(Message::Text(configuration.to_string().into()))
-        .await
-        .is_err()
-    {
+    if !send_message(&mut writer, Message::Text(configuration.to_string().into())).await {
         store_shared_failure(shared_failure, transport_failure());
         return;
     }
@@ -316,16 +313,18 @@ async fn run_connected_session<S>(
         tokio::select! {
             command = commands.recv(), if command_channel_open => match command {
                 Some(ConnectionCommand::Append(audio)) => {
-                    if writer.send(Message::Binary(audio.into())).await.is_err() {
-                        finish_with_failure(shared_failure, &mut committed_path, transport_failure());
-                        return;
+                    for piece in audio.chunks(SEND_PIECE_BYTES) {
+                        if !send_message(&mut writer, Message::Binary(piece.to_vec().into())).await {
+                            finish_with_failure(shared_failure, &mut committed_path, transport_failure());
+                            return;
+                        }
                     }
                 }
                 Some(ConnectionCommand::Commit { audio_path, audio_duration_ms }) => {
                     committed_path = Some(audio_path);
                     committed_audio_duration_ms = audio_duration_ms;
                     completion_deadline = Some(Instant::now() + COMMIT_COMPLETION_WAIT);
-                    if writer.send(end_of_audio_message()).await.is_err() {
+                    if !send_message(&mut writer, end_of_audio_message()).await {
                         finish_with_failure(shared_failure, &mut committed_path, transport_failure());
                         return;
                     }
@@ -348,7 +347,7 @@ async fn run_connected_session<S>(
                     Some(Ok(Message::Text(message))) => serde_json::from_str::<Value>(&message),
                     Some(Ok(Message::Binary(message))) => serde_json::from_slice::<Value>(&message),
                     Some(Ok(Message::Ping(payload))) => {
-                        if writer.send(Message::Pong(payload)).await.is_err() {
+                        if !send_message(&mut writer, Message::Pong(payload)).await {
                             finish_with_failure(shared_failure, &mut committed_path, transport_failure());
                             return;
                         }

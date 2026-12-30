@@ -74,7 +74,7 @@ coreaudio-rs = { path = "vendor/coreaudio-rs" }
 tauri-build = { version = "2", features = [] }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["net", "io-util"] }
+tokio = { version = "1", features = ["net", "io-util", "test-util"] }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-autostart = "2.5.1"
