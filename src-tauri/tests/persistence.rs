@@ -188,6 +188,13 @@ fn the_built_in_model_replaces_only_a_default_that_was_never_installed() {
 
     std::fs::write(models.join("whisper-medium.bin"), b"installed").expect("model");
     assert_eq!(
+        load("whisper-medium", "whisper-medium", older.clone()),
+        ["whisper-medium", "whisper-medium"]
+    );
+
+    // The chosen folder is on a disk that is not connected.
+    std::fs::remove_dir_all(&models).expect("disconnect");
+    assert_eq!(
         load("whisper-medium", "whisper-medium", older),
         ["whisper-medium", "whisper-medium"]
     );

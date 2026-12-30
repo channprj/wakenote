@@ -421,7 +421,12 @@ impl AppPersistence {
 /// Meetings then follow the transcription model.
 fn replace_missing_default_model(settings: &mut AppSettings) {
     const FORMER_DEFAULT: &str = "whisper-medium";
-    let store = ModelStore::new(expand_user_path(&settings.model_directory));
+    let folder = expand_user_path(&settings.model_directory);
+    // A folder the user chose can be on a disk that is not connected right now.
+    if !folder.is_dir() && settings.model_directory != AppSettings::default().model_directory {
+        return;
+    }
+    let store = ModelStore::new(folder);
     if store.model_path(FORMER_DEFAULT).exists() || store.command_path(FORMER_DEFAULT).exists() {
         return;
     }

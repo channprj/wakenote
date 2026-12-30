@@ -1987,6 +1987,7 @@ fn backend_system_capture_emits_live_transcript_events() {
         save_root: Some(tmp.path().to_string_lossy().to_string()),
         audio_format: Some(AudioFormat::Wav),
         model_directory: Some(model_directory.to_string_lossy().to_string()),
+        selected_model: Some("whisper-medium".into()),
         show_floating_overlay: Some(true),
         floating_overlay_position: Some(FloatingOverlayPosition::Bottom),
         transcription_enabled: Some(true),
