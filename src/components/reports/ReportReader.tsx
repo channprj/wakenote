@@ -136,8 +136,7 @@ export function ReportReader({
         <p className="mb-5 flex items-start gap-2 text-sm text-warning">
           <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
           <span className="prose-text">
-            This report did not pass its quality check. Run details says what is
-            missing.
+            This report has not passed its quality check. Run details says why.
           </span>
         </p>
       ) : null}

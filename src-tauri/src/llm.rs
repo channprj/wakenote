@@ -82,6 +82,8 @@ pub struct LlmGenerateRequest {
 pub enum LlmCompletionReason {
     SuccessCriteriaMet,
     MaxIterationsReached,
+    /// A later step failed, so the draft before it was saved.
+    StoppedEarly,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +96,7 @@ pub enum LlmProgressStage {
     Saving,
     Completed,
     MaxIterationsReached,
+    StoppedEarly,
     Failed,
     Cancelled,
 }
@@ -445,19 +448,21 @@ pub fn parse_chat_response(body: &str) -> Result<ChatResponse, String> {
     Ok(ChatResponse { content, usage })
 }
 
+const UNREADABLE_CHECK: &str = "The model did not answer the check in the expected form";
+
 pub fn parse_quality_evaluation(content: &str) -> Result<QualityEvaluation, String> {
     let trimmed = content.trim();
     let json = match (trimmed.find('{'), trimmed.rfind('}')) {
         (Some(start), Some(end)) if start <= end => &trimmed[start..=end],
         _ => {
-            return Err("Quality evaluator did not return a JSON object".to_string());
+            return Err(UNREADABLE_CHECK.to_string());
         }
     };
-    let mut evaluation: QualityEvaluation = serde_json::from_str(json)
-        .map_err(|error| format!("Could not parse quality evaluation: {error}"))?;
+    let mut evaluation: QualityEvaluation =
+        serde_json::from_str(json).map_err(|error| format!("{UNREADABLE_CHECK}: {error}"))?;
     evaluation.feedback = evaluation.feedback.trim().to_string();
     if evaluation.feedback.is_empty() {
-        return Err("Quality evaluator returned empty feedback".to_string());
+        return Err(format!("{UNREADABLE_CHECK}: no feedback"));
     }
     Ok(evaluation)
 }
@@ -541,6 +546,7 @@ where
             feedback: "The report has not been evaluated yet.".to_string(),
         };
         let mut iterations_used = 0;
+        let mut stopped_early = false;
         let mut usage = UsageAccumulator::new();
 
         for iteration in 1..=max_iterations {
@@ -576,14 +582,23 @@ where
                 message,
                 (iteration > 1).then(|| evaluation.feedback.clone()),
             )?;
-            let response_body = chat_or_cancel(
+            let answer = chat_or_cancel(
                 client,
                 cancellation,
                 target,
                 build_chat_request_body(model, system_prompt, &prompt),
             )
-            .await?;
-            let response = parse_chat_response(&response_body).map_err(LlmGenerateError::Failed)?;
+            .await
+            .and_then(|body| parse_chat_response(&body).map_err(LlmGenerateError::Failed));
+            let response = match answer {
+                Err(LlmGenerateError::Failed(error)) if iteration > 1 => {
+                    evaluation.feedback =
+                        format!("{} The next pass failed: {error}", evaluation.feedback);
+                    stopped_early = true;
+                    break;
+                }
+                answer => answer?,
+            };
             usage.record(response.usage);
             content = response.content;
             iterations_used = iteration;
@@ -597,7 +612,7 @@ where
                 "Checking success criteria",
                 None,
             )?;
-            let evaluation_body = chat_or_cancel(
+            let answer = chat_or_cancel(
                 client,
                 cancellation,
                 target,
@@ -611,13 +626,25 @@ where
                     ),
                 ),
             )
-            .await?;
-            let evaluation_response =
-                parse_chat_response(&evaluation_body).map_err(LlmGenerateError::Failed)?;
-            usage.record(evaluation_response.usage);
-            evaluation = parse_quality_evaluation(&evaluation_response.content)
-                .map_err(LlmGenerateError::Failed)?;
-            if evaluation.success {
+            .await
+            .and_then(|body| parse_chat_response(&body).map_err(LlmGenerateError::Failed))
+            .and_then(|response| {
+                usage.record(response.usage);
+                parse_quality_evaluation(&response.content).map_err(LlmGenerateError::Failed)
+            });
+            evaluation = match answer {
+                // The draft is there and paid for. Small models often answer
+                // the check in another form.
+                Err(LlmGenerateError::Failed(error)) => {
+                    stopped_early = true;
+                    QualityEvaluation {
+                        success: false,
+                        feedback: format!("This draft was not checked. {error}"),
+                    }
+                }
+                answer => answer?,
+            };
+            if evaluation.success || stopped_early {
                 break;
             }
         }
@@ -627,6 +654,12 @@ where
                 LlmCompletionReason::SuccessCriteriaMet,
                 LlmProgressStage::Completed,
                 "Success criteria met",
+            )
+        } else if stopped_early {
+            (
+                LlmCompletionReason::StoppedEarly,
+                LlmProgressStage::StoppedEarly,
+                "A later step failed; saved the latest draft",
             )
         } else {
             (

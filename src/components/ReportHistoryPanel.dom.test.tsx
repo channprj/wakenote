@@ -699,7 +699,7 @@ describe("reading a report", () => {
     );
 
     expect(
-      await screen.findByText(/did not pass its quality check/),
+      await screen.findByText(/has not passed its quality check/),
     ).toBeTruthy();
     const toggle = await screen.findByRole("button", { name: "Run details" });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");

@@ -198,6 +198,10 @@ impl LlmReportRunRecord {
                 LlmProgressStage::MaxIterationsReached,
                 "Maximum iterations reached; saved the latest draft",
             ),
+            LlmCompletionReason::StoppedEarly => (
+                LlmProgressStage::StoppedEarly,
+                "A later step failed; saved the latest draft",
+            ),
         };
         self.snapshot.status = LlmReportRunStatus::Completed;
         self.snapshot.stage = Some(stage);

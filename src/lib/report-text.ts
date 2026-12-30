@@ -173,6 +173,7 @@ export const REPORT_STAGE_LABELS: Record<LlmProgressStage, string> = {
   saving: "Saving",
   completed: "Finished",
   max_iterations_reached: "Stopped at the pass limit",
+  stopped_early: "Stopped early, draft kept",
   failed: "Failed",
   cancelled: "Canceled",
 };

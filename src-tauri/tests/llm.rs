@@ -538,28 +538,69 @@ fn quality_evaluation_parser_accepts_a_json_code_fence() {
 }
 
 #[tokio::test]
-async fn malformed_quality_evaluation_fails_the_active_iteration_without_saving_a_report() {
+async fn a_draft_is_kept_when_a_later_step_fails() {
+    for (responses, draft, passes, feedback) in [
+        (
+            vec!["draft", "not json"],
+            "draft",
+            1,
+            "This draft was not checked. The model did not answer the check in the expected form",
+        ),
+        (
+            vec!["draft"],
+            "draft",
+            1,
+            "This draft was not checked. unexpected OpenRouter call",
+        ),
+        (
+            vec!["draft", r#"{"success":false,"feedback":"Add owners."}"#],
+            "draft",
+            1,
+            "Add owners. The next pass failed: unexpected OpenRouter call",
+        ),
+    ] {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let settings = generation_settings(tmp.path(), 3);
+        let client = ScriptedClient::new(responses);
+        let progress = Arc::new(Mutex::new(Vec::new()));
+        let progress_events = progress.clone();
+
+        let result = generate_transcript_report_with_client_and_progress(
+            &settings,
+            &ChatTarget::OpenRouter("sk-or-test".into()),
+            generation_request(LlmReportKind::Summary),
+            &client,
+            move |event| progress_events.lock().expect("lock").push(event),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(result.content, draft);
+        assert_eq!(result.iterations_used, passes);
+        assert!(!result.success_criteria_met);
+        assert_eq!(result.completion_reason, LlmCompletionReason::StoppedEarly);
+        assert_eq!(result.quality_feedback, feedback);
+        let events = progress.lock().expect("lock");
+        assert_eq!(events.last().unwrap().stage, LlmProgressStage::StoppedEarly);
+        assert!(std::path::Path::new(&result.report_path.unwrap()).exists());
+    }
+}
+
+#[tokio::test]
+async fn a_report_without_a_draft_fails_and_saves_nothing() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let settings = generation_settings(tmp.path(), 3);
-    let client = ScriptedClient::new(["draft", "not json"]);
-    let progress = Arc::new(Mutex::new(Vec::new()));
-    let progress_events = progress.clone();
-
+    let client = ScriptedClient::new([]);
     let error = generate_transcript_report_with_client_and_progress(
         &settings,
         &ChatTarget::OpenRouter("sk-or-test".into()),
         generation_request(LlmReportKind::Summary),
         &client,
-        move |event| progress_events.lock().expect("lock").push(event),
+        |_| {},
     )
     .await
     .unwrap_err();
-
-    assert!(error.contains("Quality evaluator did not return a JSON object"));
-    let events = progress.lock().expect("lock");
-    let failed = events.last().expect("failed event");
-    assert_eq!(failed.stage, LlmProgressStage::Failed);
-    assert_eq!(failed.iteration, 1);
+    assert_eq!(error, "unexpected OpenRouter call");
     assert!(!tmp.path().join("reports").exists());
 }
 

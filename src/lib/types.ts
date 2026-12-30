@@ -486,7 +486,7 @@ export interface AudioMergeResult {
 export type LlmReportKind = "summary" | "detailed_report";
 
 export type LlmCompletionReason =
-  "success_criteria_met" | "max_iterations_reached";
+  "success_criteria_met" | "max_iterations_reached" | "stopped_early";
 
 export type LlmProgressStage =
   | "preparing"
@@ -496,6 +496,7 @@ export type LlmProgressStage =
   | "saving"
   | "completed"
   | "max_iterations_reached"
+  | "stopped_early"
   | "failed"
   | "cancelled";
 
