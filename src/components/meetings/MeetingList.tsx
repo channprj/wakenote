@@ -41,6 +41,7 @@ import { SelectionBar } from "@/components/ui/selection-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useFindShortcut } from "@/hooks/use-find-shortcut";
+import { useKeptScroll } from "@/hooks/use-kept-scroll";
 import { isComposingKey } from "@/lib/composition";
 import { groupMeetingsByDay, searchMeetings } from "@/lib/meeting-days";
 import {
@@ -60,6 +61,7 @@ import {
   type MeetingActions,
   MeetingRow,
 } from "./MeetingRow";
+import { startInView } from "./passage";
 import { RecordingNoticeBar, RecordingPanel } from "./RecordingPanel";
 import type { useManualRecording } from "./use-manual-recording";
 import type { LiveMeeting } from "./use-meetings";
@@ -82,8 +84,6 @@ export interface MeetingListProps extends Omit<MeetingActions, "onSelect"> {
   recorder: ReturnType<typeof useManualRecording>;
   importing: boolean;
   query: string;
-  /** Where the list was scrolled to, kept while a meeting is open. */
-  scrollTop: RefObject<number>;
   /** The meeting that was open before the list, if any. */
   openedId: RefObject<string | null>;
   onReload: () => void;
@@ -110,7 +110,6 @@ export function MeetingList({
   recorder,
   importing,
   query,
-  scrollTop,
   openedId,
   onReload,
   onImport,
@@ -149,21 +148,18 @@ export function MeetingList({
   const searchRef = useRef<HTMLInputElement>(null);
   useFindShortcut(searchRef);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const loaded = meetings !== null;
+  useKeptScroll(bodyRef, "meetings", loaded);
   useLayoutEffect(() => {
     const body = bodyRef.current;
-    if (!body) return;
-    body.scrollTop = scrollTop.current;
-    const opened = openedId.current;
-    if (opened) {
-      [...body.querySelectorAll<HTMLElement>("[data-meeting-open]")]
-        .find((button) => button.dataset.meetingOpen === opened)
-        // Scrolls only to a row that the restored position leaves out.
-        ?.focus();
-    }
-    return () => {
-      scrollTop.current = body.scrollTop;
-    };
-  }, [openedId, scrollTop]);
+    if (!body || !loaded) return;
+    const opened = [
+      ...body.querySelectorAll<HTMLElement>("[data-meeting-open]"),
+    ].find((button) => button.dataset.meetingOpen === openedId.current);
+    // Scrolls only to a row that the restored position leaves out.
+    if (opened) opened.focus();
+    else startInView(body, "li");
+  }, [loaded, openedId]);
 
   // Rows are memoized, so the handler they get must not change with the
   // selection it reads.
@@ -221,7 +217,7 @@ export function MeetingList({
             ) : (
               <UploadIcon data-icon="inline-start" />
             )}
-            Import audio
+            Import meeting
           </Button>
           {recording ? null : (
             <Button

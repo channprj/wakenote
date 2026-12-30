@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { errorMessage, reportError } from "@/hooks/use-app-snapshot";
 import { useListVisibility } from "@/hooks/use-list-visibility";
@@ -18,6 +25,7 @@ import {
   startMeetingTranscription,
 } from "@/lib/tauri-client";
 import type {
+  MeetingDetail,
   MeetingRecord,
   MeetingSummary,
   MeetingTranscriptionRequest,
@@ -35,6 +43,13 @@ import { useManualRecording } from "./meetings/use-manual-recording";
 import { useMeetings } from "./meetings/use-meetings";
 
 const HIDDEN_TOAST = "meetings-hidden";
+
+/** Kept while the app is open, so the page comes back the way it was left. */
+export const meetingsPlace = {
+  detail: null as MeetingDetail | null,
+  mode: "visible" as ListVisibilityMode,
+  query: "",
+};
 
 /** What the transcription dialog is about to work on. */
 type TranscriptionTarget = Pick<
@@ -63,25 +78,30 @@ export function MeetingTranscriptionPanel({
   transcriptionLanguageHints?: TranscriptionLanguage[];
   onMeetingModelChange: (modelId: string) => void;
   onOpenModelSettings: () => void;
-  /** Each new value closes the open meeting and shows the list. */
+  /**
+   * Each new value closes the open meeting and shows the list. The page comes
+   * back as it was left, whatever the value is by then.
+   */
   listRequest?: number;
 }) {
-  const library = useMeetings();
+  const library = useMeetings(meetingsPlace.detail);
   const { meetings, detail, open, close, refresh, reload, setStatus } = library;
   const { forgetLive } = library;
   const visibility = useListVisibility();
-  const [mode, setMode] = useState<ListVisibilityMode>("visible");
+  const [mode, setMode] = useState(meetingsPlace.mode);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(meetingsPlace.query);
   const [canceling, setCanceling] = useState<ReadonlySet<string>>(new Set());
   const [importing, setImporting] = useState(false);
   const [target, setTarget] = useState<TranscriptionTarget | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
-  const listScrollTop = useRef(0);
   /** The meeting on screen, or the one that was. */
   const openedId = useRef<string | null>(null);
   if (detail) openedId.current = detail.record.id;
+  useEffect(() => {
+    Object.assign(meetingsPlace, { detail, mode, query });
+  }, [detail, mode, query]);
 
   const recorder = useManualRecording({
     requestPermission: useCallback(
@@ -93,6 +113,15 @@ export function MeetingTranscriptionPanel({
       if (stopped) void open(stopped);
     },
   });
+
+  // A page that comes back during a recording shows it, not the open meeting.
+  // The open one waits for that answer, so that it never appears and goes.
+  const { known, recording } = recorder;
+  const [settled, setSettled] = useState(detail === null);
+  useLayoutEffect(() => {
+    if (recording) close();
+    if (known) setSettled(true);
+  }, [close, known, recording]);
 
   useEffect(() => {
     if (visibility.error) reportError(visibility.error);
@@ -325,7 +354,7 @@ export function MeetingTranscriptionPanel({
 
   return (
     <>
-      {detail ? (
+      {!settled ? null : detail ? (
         <MeetingReader
           key={detail.record.id}
           detail={detail}
@@ -355,7 +384,6 @@ export function MeetingTranscriptionPanel({
           recorder={recorder}
           importing={importing}
           query={query}
-          scrollTop={listScrollTop}
           openedId={openedId}
           onReload={() => void refresh()}
           onImport={() => void importAudio()}

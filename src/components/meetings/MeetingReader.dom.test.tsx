@@ -151,6 +151,49 @@ describe("MeetingReader playback", () => {
   });
 });
 
+describe("MeetingReader coming back", () => {
+  it("keeps where the recording was, without playing it", () => {
+    const view = render(<MeetingReader {...props({ id: "heard" })} />);
+    expect(player.current?.seek).toBeNull();
+    act(() => player.current?.onPausedChange(false));
+    playAt(62);
+    view.unmount();
+
+    render(<MeetingReader {...props({ id: "heard" })} />);
+    expect(player.current?.paused).toBe(true);
+    expect(player.current?.seek?.seconds).toBe(62);
+
+    cleanup();
+    render(<MeetingReader {...props({ id: "another" })} />);
+    expect(player.current?.seek).toBeNull();
+  });
+
+  it("starts the keyboard at the text in view", async () => {
+    const first = render(<MeetingReader {...props({ id: "read" })} />);
+    const body = () => document.querySelector("[data-slot=page-body]")!;
+    body().scrollTop = 500;
+    first.unmount();
+
+    const rects = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        const at = ["Play from 0:00", "Play from 1:00", "Play from 2:00"];
+        const label = this.querySelector("[data-start]")?.ariaLabel ?? "";
+        const top = this.matches("[data-slot=page-body]")
+          ? 0
+          : at.indexOf(label) * 400 - 500;
+        return { top, bottom: top + 400 } as DOMRect;
+      });
+    render(<MeetingReader {...props({ id: "read" })} />);
+    rects.mockRestore();
+    expect(body().scrollTop).toBe(500);
+    await userEvent.tab();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Play from 2:00",
+    );
+  });
+});
+
 describe("MeetingReader find", () => {
   const press = (code: string, shiftKey = false) =>
     fireEvent.keyDown(window, { code, metaKey: true, shiftKey });
@@ -187,9 +230,11 @@ describe("MeetingReader find", () => {
     expect(screen.queryByRole("search")).toBeNull();
     expect(document.querySelectorAll("mark")).toHaveLength(0);
     // The keys scroll the text again.
-    expect(document.activeElement).toBe(
-      view.container.querySelector("[data-slot=page-body]"),
-    );
+    expect(
+      view.container
+        .querySelector("[data-slot=page-body]")!
+        .contains(document.activeElement),
+    ).toBe(true);
   });
 
   it("returns to the only match after the page has left it", async () => {
@@ -217,6 +262,38 @@ describe("MeetingReader find", () => {
       top: 700,
       behavior: "instant",
     });
+  });
+
+  it("replaces the last search when find opens again", async () => {
+    render(<MeetingReader {...props()} />);
+    press("KeyF");
+    await userEvent.keyboard("first{Escape}");
+    press("KeyF");
+    await userEvent.keyboard("second");
+    expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("second");
+  });
+
+  it("goes on from the match with Tab, with or without closing find", async () => {
+    render(<MeetingReader {...props()} />);
+    const timestamp = screen.getByRole("button", { name: "Play from 1:00" });
+    press("KeyF");
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Find in transcript" }),
+      "second",
+    );
+    await waitFor(() => expect(screen.getByText("1 of 1")).toBeTruthy());
+
+    screen.getByRole("button", { name: "Close find" }).focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(timestamp);
+    expect(screen.getByRole("search")).toBeTruthy();
+
+    screen.getByRole("textbox", { name: "Find in transcript" }).focus();
+    await userEvent.keyboard("{Escape}");
+    // Not the button itself: Space has to scroll the page.
+    expect(document.activeElement).toBe(timestamp.parentElement);
+    await userEvent.tab();
+    expect(document.activeElement).toBe(timestamp);
   });
 
   it("leaves Enter to the input method while a word is being composed", async () => {

@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import { forgetScroll } from "../hooks/use-kept-scroll";
 import { useListVisibility } from "../hooks/use-list-visibility";
 import { useLlmReportRuns } from "../hooks/use-llm-report-runs";
 import {
@@ -27,6 +28,7 @@ import {
 import type { TextRoute } from "../lib/text-route";
 import type { LlmReportHistoryItem, LlmReportKind } from "../lib/types";
 import { INITIAL_LIST_STATE, ReportHistoryView } from "./ReportHistoryView";
+import { startInView } from "./meetings/passage";
 import {
   type ReportActions,
   type RunBlockers,
@@ -39,6 +41,19 @@ import { errorMessage, useReportComposer } from "./reports/use-report-composer";
 import { useReportTitles } from "./reports/use-report-titles";
 
 const HIDDEN_TOAST = "reports-hidden";
+
+/** Kept while the app is open, so the page comes back the way it was left. */
+export const reportsPlace = {
+  list: INITIAL_LIST_STATE,
+  openKey: null as string | null,
+  /** Stands in for the open report until the list has loaded. */
+  entry: null as ReportListEntry | null,
+};
+/**
+ * True while the page is shown. Another one that starts then takes its place
+ * because its own item was pressed or a link was followed, not to come back.
+ */
+let onScreen = false;
 
 /**
  * The open report. A run that has finished is found again as the report it
@@ -73,7 +88,10 @@ export function ReportHistoryPanel({
   /** A run to open with: its report once it is written. */
   initialRunId?: string;
   initiallyComposing?: boolean;
-  /** Each new value closes the open report and shows the list. */
+  /**
+   * Each new value closes the open report and shows the list. The page comes
+   * back as it was left, whatever the value is by then.
+   */
   listRequest?: number;
 }) {
   const {
@@ -88,10 +106,11 @@ export function ReportHistoryPanel({
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
-  const [listState, setListState] = useState(INITIAL_LIST_STATE);
-  const [openKey, setOpenKey] = useState<string | null>(
-    initialRunId ? `run:${initialRunId}` : null,
-  );
+  const [listState, setListState] = useState(reportsPlace.list);
+  const [openKey, setOpenKey] = useState(() => {
+    if (initialRunId) return `run:${initialRunId}`;
+    return initiallyComposing || onScreen ? null : reportsPlace.openKey;
+  });
   const [pendingRunId, setPendingRunId] = useState<string | null>(null);
   const titles = useReportTitles(items);
 
@@ -108,7 +127,20 @@ export function ReportHistoryPanel({
       projectListItems(entries, visibility.state, reportListVisibilityTarget),
     [entries, visibility.state],
   );
-  const openEntry = findOpenEntry(entries, openKey);
+  const { entry: lastEntry } = reportsPlace;
+  const openEntry =
+    findOpenEntry(entries, openKey) ??
+    (ready || !lastEntry ? null : findOpenEntry([lastEntry], openKey));
+  useLayoutEffect(() => {
+    onScreen = true;
+    return () => {
+      onScreen = false;
+    };
+  }, []);
+  useEffect(() => {
+    const list = { ...listState, selectedKeys: new Set<string>() };
+    Object.assign(reportsPlace, { list, openKey, entry: openEntry });
+  }, [listState, openKey, openEntry]);
 
   const historyRequest = useRef(0);
   const refreshHistory = useCallback(async () => {
@@ -155,37 +187,32 @@ export function ReportHistoryPanel({
   useEffect(() => () => void toast.dismiss(HIDDEN_TOAST), []);
 
   const bodyRef = useRef<HTMLDivElement>(null);
-  const place = useRef({ key: "", scrollTop: 0 });
+  /** The report on screen, or the one that was. */
+  const lastKey = useRef<string | null>(null);
   const readerKey = openEntry?.key ?? null;
-  const open = useCallback((key: string) => {
-    if (bodyRef.current) {
-      place.current = { key, scrollTop: bodyRef.current.scrollTop };
-    }
-    setOpenKey(key);
-  }, []);
   const back = useCallback(() => setOpenKey(null), []);
   useLayoutEffect(() => {
-    if (readerKey) {
-      place.current.key = readerKey;
-      return;
-    }
+    if (readerKey) lastKey.current = readerKey;
     const body = bodyRef.current;
-    if (!body || !place.current.key) return;
-    body.scrollTop = place.current.scrollTop;
-    [...body.querySelectorAll<HTMLElement>('[data-slot="report-row"]')]
-      .find((row) => row.dataset.key === place.current.key)
-      ?.querySelector<HTMLElement>('[data-slot="report-open"]')
-      ?.focus({ preventScroll: true });
-  }, [readerKey]);
+    if (readerKey || !body || !ready) return;
+    const opened = [
+      ...body.querySelectorAll<HTMLElement>('[data-slot="report-row"]'),
+    ]
+      .find((row) => row.dataset.key === lastKey.current)
+      ?.querySelector<HTMLElement>('[data-slot="report-open"]');
+    if (opened) opened.focus({ preventScroll: true });
+    else startInView(body, '[data-slot="report-row"]');
+  }, [readerKey, ready]);
 
   const openStartedRun = useCallback(
     (runId: string) => {
-      open(`run:${runId}`);
+      setOpenKey(`run:${runId}`);
       // The new run is listed at the top.
-      place.current.scrollTop = 0;
+      forgetScroll("reports");
+      if (bodyRef.current) bodyRef.current.scrollTop = 0;
       void refreshRuns();
     },
-    [open, refreshRuns],
+    [refreshRuns],
   );
   const composer = useReportComposer(openStartedRun);
   const { show: showComposer } = composer;
@@ -227,7 +254,7 @@ export function ReportHistoryPanel({
       }
     };
     return {
-      open,
+      open: setOpenKey,
       cancel: (runId) =>
         void withRun(runId, "The report could not be canceled", async () => {
           await cancelLlmReport(runId);
@@ -270,7 +297,7 @@ export function ReportHistoryPanel({
         ? (day) => openSourceDayRef.current?.(day)
         : undefined,
     };
-  }, [open, openStartedRun, setTargetsHidden, canOpenSourceDay]);
+  }, [openStartedRun, setTargetsHidden, canOpenSourceDay]);
 
   const summaryBlocked = routes.summary.blockedReason;
   const detailedBlocked = routes.detailed_report.blockedReason;

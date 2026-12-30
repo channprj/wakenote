@@ -6,9 +6,9 @@ import {
   EllipsisIcon,
   EyeIcon,
   EyeOffIcon,
-  FileTextIcon,
   FolderOpenIcon,
   RotateCcwIcon,
+  ScrollTextIcon,
 } from "lucide-react";
 import { memo, type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,13 @@ import type { MeetingStatus, MeetingSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import type { LiveMeeting } from "./use-meetings";
 
+/** A row of a page's list: a 16 px icon, then the text. */
+export const LIST_ROW = cn(
+  "group/row relative -mx-3 flex min-h-14 items-center gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-accent has-aria-expanded:bg-accent data-selected:bg-primary/10 data-selected:hover:bg-primary/14",
+  // Hairlines start at the text and step aside for a highlighted row.
+  "before:absolute before:inset-x-3 before:top-0 before:left-10 before:h-px before:bg-border first:before:hidden hover:before:opacity-0 data-selected:before:opacity-0 [:hover+&]:before:opacity-0 [[data-selected]+&]:before:opacity-0",
+);
+
 /** What a row can ask for. Every callback keeps its identity between renders. */
 export interface MeetingActions {
   onOpen: (id: string) => void;
@@ -57,7 +64,7 @@ interface MeetingRowProps extends MeetingActions {
 
 const STATUS_ICON: Partial<Record<MeetingStatus, ReactNode>> = {
   recorded: <AudioLinesIcon />,
-  completed: <FileTextIcon />,
+  completed: <ScrollTextIcon />,
   failed: <CircleAlertIcon className="text-destructive" />,
   canceled: <CircleSlashIcon />,
 };
@@ -241,14 +248,7 @@ function Row({
   "meeting" | "selected" | "selecting" | "onOpen" | "onSelect"
 > & { icon: ReactNode; children: ReactNode }) {
   return (
-    <li
-      data-selected={selected || undefined}
-      className={cn(
-        "group/row relative -mx-3 flex min-h-14 items-center gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-accent has-aria-expanded:bg-accent data-selected:bg-primary/10 data-selected:hover:bg-primary/14",
-        // Hairlines start at the text and step aside for a highlighted row.
-        "before:absolute before:inset-x-3 before:top-0 before:left-10 before:h-px before:bg-border first:before:hidden hover:before:opacity-0 data-selected:before:opacity-0 [:hover+&]:before:opacity-0 [[data-selected]+&]:before:opacity-0",
-      )}
-    >
+    <li data-selected={selected || undefined} className={LIST_ROW}>
       <span className="relative z-1 grid size-4 shrink-0 place-items-center *:col-start-1 *:row-start-1">
         <span
           aria-hidden="true"

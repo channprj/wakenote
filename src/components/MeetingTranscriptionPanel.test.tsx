@@ -19,6 +19,7 @@ import {
   type Mock,
   vi,
 } from "vitest";
+import { forgetScroll } from "@/hooks/use-kept-scroll";
 import { mockModels } from "@/lib/app-state";
 import type {
   ListVisibilityState,
@@ -62,7 +63,10 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: mocks.listen }));
 vi.mock("sonner", () => ({ toast: mocks.toast }));
 vi.mock("@/components/audio/AudioPlayer", () => ({ AudioPlayer: () => null }));
 
-import { MeetingTranscriptionPanel } from "./MeetingTranscriptionPanel";
+import {
+  meetingsPlace,
+  MeetingTranscriptionPanel,
+} from "./MeetingTranscriptionPanel";
 
 Object.defineProperties(HTMLElement.prototype, {
   hasPointerCapture: { configurable: true, value: () => false },
@@ -128,8 +132,11 @@ beforeEach(() => {
   );
   backend.startMeetingTranscription.mockResolvedValue({});
 });
+const untouched = { ...meetingsPlace };
 afterEach(() => {
   cleanup();
+  Object.assign(meetingsPlace, untouched);
+  forgetScroll("meetings");
   vi.useRealTimers();
 });
 
@@ -389,7 +396,9 @@ describe("the meeting list", () => {
       await screen.findByRole("searchbox", { name: "Search meetings" }),
       "sync 11",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Import audio" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Import meeting" }),
+    );
     const body = () =>
       document.querySelector<HTMLElement>("[data-slot=page-body]")!;
     body().scrollTop = 120;
@@ -407,7 +416,7 @@ describe("the meeting list", () => {
     expect(field.value).toBe("sync 11");
     expect(body().scrollTop).toBe(120);
     expect(
-      screen.getByRole<HTMLButtonElement>("button", { name: /Import audio/ })
+      screen.getByRole<HTMLButtonElement>("button", { name: /Import meeting/ })
         .disabled,
     ).toBe(true);
     await act(async () => finishImport(null));
@@ -653,6 +662,145 @@ describe("the meeting list", () => {
   });
 });
 
+describe("coming back to the page", () => {
+  const meetings = Array.from({ length: 12 }, (_, index) =>
+    meetingSummary({
+      id: `${index}`,
+      title: `Sync ${index}`,
+      status: "completed",
+    }),
+  );
+  const body = () =>
+    document.querySelector<HTMLElement>("[data-slot=page-body]")!;
+  const openMeeting = async (title: string) => {
+    await userEvent.click(await screen.findByRole("button", { name: title }));
+    await screen.findByText("Text.");
+  };
+  beforeEach(() => {
+    backend.listMeetings.mockResolvedValue(meetings);
+    backend.meetingDetail.mockImplementation(async (id: string) =>
+      meetingDetailOf(meetings[Number(id)], ["Text."]),
+    );
+  });
+
+  it("shows the list as it was", async () => {
+    const view = renderPanel({ listRequest: 1 });
+    await userEvent.type(
+      await screen.findByRole("searchbox", { name: "Search meetings" }),
+      "sync 1",
+    );
+    body().scrollTop = 120;
+    view.unmount();
+
+    renderPanel({ listRequest: 3 });
+    expect((await screen.findByRole<HTMLInputElement>("searchbox")).value).toBe(
+      "sync 1",
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(body().scrollTop).toBe(120);
+  });
+
+  it("shows the open meeting at the same place, without the list first", async () => {
+    const view = renderPanel({ listRequest: 1 });
+    await screen.findByRole("button", { name: "Sync 3" });
+    body().scrollTop = 40;
+    await openMeeting("Sync 3");
+    body().scrollTop = 700;
+    view.unmount();
+
+    let sendDetail: (detail: MeetingDetail) => void = () => {};
+    backend.meetingDetail.mockReturnValue(
+      new Promise((resolve) => {
+        sendDetail = resolve;
+      }),
+    );
+    const again = renderPanel({ listRequest: 3 });
+    expect(screen.queryByRole("heading", { name: "Meetings" })).toBeNull();
+    expect(await screen.findByText("Text.")).toBeTruthy();
+    expect(body().scrollTop).toBe(700);
+    await act(async () =>
+      sendDetail(meetingDetailOf(meetings[3], ["Text.", "More."])),
+    );
+    expect(screen.getByText("More.")).toBeTruthy();
+    expect(body().scrollTop).toBe(700);
+
+    // Its own item in the sidebar still leads to the list.
+    again.rerender(panel({ listRequest: 4 }));
+    expect(
+      await screen.findByRole("heading", { name: "Meetings" }),
+    ).toBeTruthy();
+    expect(body().scrollTop).toBe(40);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Sync 3" }),
+    );
+
+    again.unmount();
+    renderPanel({ listRequest: 6 });
+    expect(await screen.findByRole("button", { name: "Sync 3" })).toBeTruthy();
+    expect(screen.queryByText("Text.")).toBeNull();
+  });
+
+  it("shows what was added to a running meeting meanwhile", async () => {
+    const running = meetingSummary({
+      id: "3",
+      title: "Sync 3",
+      status: "processing",
+    });
+    backend.meetingDetail.mockResolvedValue(meetingDetailOf(running, ["One."]));
+    backend.isTauriRuntime.mockReturnValue(true);
+    const view = renderPanel();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Sync 3" }),
+    );
+    await screen.findByText("One.");
+    view.unmount();
+
+    backend.meetingDetail.mockResolvedValue(
+      meetingDetailOf(running, ["One.", "Two."]),
+    );
+    handlers.clear();
+    renderPanel();
+    expect(await screen.findByText("Two.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    backend.meetingDetail.mockResolvedValue(
+      meetingDetailOf(meetings[3], ["Three."]),
+    );
+    emit("meeting-finished", { id: "3", status: "completed", error: null });
+    expect(await screen.findByText("Three.")).toBeTruthy();
+  });
+
+  it("shows the list when the meeting is gone", async () => {
+    const view = renderPanel();
+    await openMeeting("Sync 3");
+    view.unmount();
+
+    backend.meetingDetail.mockRejectedValue(new Error("no such meeting"));
+    backend.listMeetings.mockResolvedValue(meetings.slice(0, 3));
+    renderPanel();
+    expect(await screen.findByRole("button", { name: "Sync 2" })).toBeTruthy();
+    expect(mocks.toast.error).not.toHaveBeenCalled();
+  });
+
+  it("shows a recording that started meanwhile", async () => {
+    const view = renderPanel();
+    await openMeeting("Sync 3");
+    view.unmount();
+
+    backend.loadManualMeetingRecordingStatus.mockImplementation(async () =>
+      recording({ state: "recording" }),
+    );
+    const again = renderPanel();
+    expect(
+      await screen.findByRole("button", { name: "Stop and save" }),
+    ).toBeTruthy();
+
+    // Another meeting can still be read while it goes on.
+    await openMeeting("Sync 3");
+    again.rerender(panel());
+    expect(screen.getByText("Text.")).toBeTruthy();
+  });
+});
+
 describe("starting transcriptions", () => {
   it("asks for the settings after an import and starts nothing by itself", async () => {
     const summary = meetingSummary({ id: "new", title: "Imported meeting" });
@@ -661,7 +809,7 @@ describe("starting transcriptions", () => {
     renderPanel({ selectedModelId: "soniox-realtime-v5" });
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "Import audio" }),
+      await screen.findByRole("button", { name: "Import meeting" }),
     );
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Transcribe meeting")).toBeTruthy();

@@ -83,6 +83,7 @@ export function useManualRecording({
   onEnded: (stopped: string | null) => void;
 }) {
   const [status, setStatus] = useState(IDLE);
+  const [known, setKnown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(dismissedGeneration);
@@ -103,7 +104,9 @@ export function useManualRecording({
 
   const poll = useCallback(() => {
     // A failed poll leaves the last known status; the next one tries again.
-    void ask(loadManualMeetingRecordingStatus).catch(() => undefined);
+    void ask(loadManualMeetingRecordingStatus)
+      .catch(() => undefined)
+      .finally(() => setKnown(true));
   }, [ask]);
 
   useEffect(() => {
@@ -177,6 +180,8 @@ export function useManualRecording({
 
   return {
     status,
+    /** The backend has said whether a recording is under way. */
+    known,
     recording,
     busy,
     notice:

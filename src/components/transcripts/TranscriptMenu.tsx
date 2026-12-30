@@ -1,4 +1,5 @@
 import {
+  BookTextIcon,
   CopyIcon,
   EyeIcon,
   EyeOffIcon,
@@ -10,7 +11,6 @@ import {
   PauseIcon,
   PlayIcon,
   RefreshCwIcon,
-  ScrollTextIcon,
   Trash2Icon,
 } from "lucide-react";
 import { createContext, useContext } from "react";
@@ -198,7 +198,7 @@ export function ProcessItems({
       />
       <MenuAction
         parts={parts}
-        icon={ScrollTextIcon}
+        icon={BookTextIcon}
         label="Create detailed report"
         blocker={commands.reportBlocker("detailed_report")}
         onSelect={() => commands.onReport(targets, "detailed_report")}

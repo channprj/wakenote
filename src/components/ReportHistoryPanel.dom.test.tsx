@@ -13,6 +13,7 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import { forgetScroll } from "@/hooks/use-kept-scroll";
 import {
   applyListVisibilityRequest,
   emptyListVisibilityState,
@@ -40,7 +41,7 @@ const client = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/tauri-client", () => client);
 
-import { ReportHistoryPanel } from "./ReportHistoryPanel";
+import { ReportHistoryPanel, reportsPlace } from "./ReportHistoryPanel";
 
 let reports: LlmReportHistoryItem[];
 let runs: LlmReportRunSnapshot[];
@@ -213,8 +214,11 @@ beforeEach(() => {
   client.loadTranscriptsForDay.mockResolvedValue([{ text: "hello" }]);
 });
 
+const untouched = { ...reportsPlace };
 afterEach(() => {
   cleanup();
+  Object.assign(reportsPlace, untouched);
+  forgetScroll("reports");
   toast.dismiss();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -837,9 +841,8 @@ describe("finding text", () => {
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("search")).toBeNull();
     expect(highlights.size).toBe(0);
-    expect(document.activeElement).toBe(
-      screen.getByRole("article").closest("[data-slot=page-body]"),
-    );
+    // The keyboard goes on from the match.
+    expect(document.activeElement?.textContent).toBe("We ship Friday.");
 
     // The menu offers it too, and leaving takes the marks along.
     await openMenu();
@@ -907,6 +910,124 @@ describe("asked for the list", () => {
     requestList(2);
     await act(async () => fail(new Error("no connection")));
     expect(screen.getByRole("dialog").textContent).toContain("no connection");
+  });
+});
+
+describe("coming back to the page", () => {
+  const body = () => document.querySelector('[data-slot="page-body"]')!;
+
+  it("shows the list as it was", async () => {
+    reports = [report("a", "# Standup notes"), report("b", "# Roadmap")];
+    const first = await renderPanel({ listRequest: 1 });
+    await screen.findByRole("button", { name: "Standup notes" });
+    await userEvent.click(screen.getByRole("tab", { name: "Summaries" }));
+    await userEvent.type(screen.getByRole("searchbox"), "standup");
+    body().scrollTop = 120;
+    first.unmount();
+
+    await renderPanel({ listRequest: 3 });
+    expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe(
+      "standup",
+    );
+    expect(
+      screen.getByRole("tab", { name: "Summaries", selected: true }),
+    ).toBeTruthy();
+    expect(body().scrollTop).toBe(120);
+  });
+
+  it("shows the open report at the same place, without the list first", async () => {
+    reports = [report("a", "# Standup notes\n\nWe ship Friday.")];
+    const first = await renderPanel({ listRequest: 1 });
+    await screen.findByRole("button", { name: "Standup notes" });
+    body().scrollTop = 40;
+    await userEvent.click(
+      screen.getByRole("button", { name: "Standup notes" }),
+    );
+    await screen.findByText("We ship Friday.");
+    body().scrollTop = 700;
+    first.unmount();
+
+    const again = renderPanel({ listRequest: 3 });
+    expect(screen.getByRole("article")).toBeTruthy();
+    expect(await screen.findByText("We ship Friday.")).toBeTruthy();
+    expect(body().scrollTop).toBe(700);
+
+    (await again).requestList(4);
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(body().scrollTop).toBe(40);
+    expect(document.activeElement?.textContent).toBe("Standup notes");
+  });
+
+  it("shows how far a run got meanwhile", async () => {
+    runs = [run("live")];
+    const first = await renderPanel();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Writing a detailed report" }),
+    );
+    first.unmount();
+
+    runs = [run("live", { revision: 2, stage: "saving" })];
+    await renderPanel();
+    expect(screen.getByRole("article")).toBeTruthy();
+    expect(await screen.findByText("Saving")).toBeTruthy();
+    cleanup();
+
+    reports = [report("done", "# Friday plan\n\nWe ship.")];
+    runs = [
+      run("live", { revision: 3, status: "completed", report_id: "done" }),
+    ];
+    await renderPanel();
+    expect(await screen.findByText("We ship.")).toBeTruthy();
+  });
+
+  it("shows the list when the report is gone", async () => {
+    reports = [report("a", "# Standup notes"), report("b", "# Roadmap")];
+    const first = await renderPanel();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Standup notes" }),
+    );
+    first.unmount();
+
+    reports = reports.slice(1);
+    await renderPanel();
+    expect(await screen.findByRole("button", { name: "Roadmap" })).toBeTruthy();
+  });
+
+  it("lets a link win, and leads from its report to the list", async () => {
+    reports = [report("a", "# Standup notes"), report("b", "# Roadmap\n\nQ4.")];
+    runs = [run("made-b", { status: "completed", report_id: "b" })];
+    const first = await renderPanel();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Standup notes" }),
+    );
+    first.unmount();
+
+    const panel = (
+      key: string | undefined,
+      props: Partial<Parameters<typeof ReportHistoryPanel>[0]>,
+    ) => (
+      <ReportHistoryPanel
+        key={key}
+        routes={{ summary: ready, detailed_report: ready }}
+        maxIterations={3}
+        onOpenIntegrationSettings={vi.fn()}
+        {...props}
+      />
+    );
+    const view = render(panel("link", { initialRunId: "made-b" }));
+    expect(await screen.findByText("Q4.")).toBeTruthy();
+
+    // The app drops the link when the page's own item is pressed.
+    view.rerender(panel(undefined, { listRequest: 5 }));
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(await screen.findByRole("button", { name: "Roadmap" })).toBeTruthy();
+    view.unmount();
+
+    await renderPanel({ initiallyComposing: true });
+    expect(
+      await screen.findByRole("button", { name: "Write summary" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("article", { hidden: true })).toBeNull();
   });
 });
 

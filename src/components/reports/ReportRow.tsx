@@ -1,12 +1,13 @@
 import {
+  BookTextIcon,
   CircleAlertIcon,
   CircleSlashIcon,
   EyeIcon,
   EyeOffIcon,
   FileTextIcon,
-  ScrollTextIcon,
 } from "lucide-react";
 import { memo } from "react";
+import { LIST_ROW } from "@/components/meetings/MeetingRow";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { IconButton } from "@/components/ui/icon-button";
@@ -31,9 +32,9 @@ import { Elapsed } from "./Elapsed";
 import { ReportMenu } from "./ReportMenu";
 
 const REVEAL =
-  "opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100 group-has-aria-expanded/row:opacity-100";
+  "opacity-0 transition-opacity group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 group-has-aria-expanded/row:opacity-100";
 const CONCEAL =
-  "transition-opacity group-hover/row:opacity-0 group-focus-within/row:opacity-0 group-has-aria-expanded/row:opacity-0";
+  "transition-opacity group-hover/row:opacity-0 group-has-focus-visible/row:opacity-0 group-has-aria-expanded/row:opacity-0";
 
 export interface ReportRowProps {
   entry: ReportListEntry;
@@ -82,10 +83,10 @@ export const ReportRow = memo(
       <li
         data-slot="report-row"
         data-key={entry.key}
-        data-selected={selected}
-        className="group/row relative -mx-3 flex min-h-14 items-center gap-3 rounded-lg px-3 py-2 transition-colors select-none hover:bg-accent data-[selected=true]:bg-primary/10"
+        data-selected={selected || undefined}
+        className={cn(LIST_ROW, "select-none")}
       >
-        <span className="grid size-5 shrink-0 place-items-center text-muted-foreground *:col-start-1 *:row-start-1 [&_svg]:size-4">
+        <span className="grid size-4 shrink-0 place-items-center text-muted-foreground *:col-start-1 *:row-start-1 [&_svg]:size-4">
           <span className={selecting ? "opacity-0" : CONCEAL}>
             <EntryIcon entry={entry} />
           </span>
@@ -106,7 +107,7 @@ export const ReportRow = memo(
             data-slot="report-open"
             title={title}
             onClick={() => actions.open(entry.key)}
-            className="block w-full truncate text-left text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+            className="block w-full truncate text-left text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-focus"
           >
             {title}
           </button>
@@ -227,7 +228,7 @@ function EntryIcon({ entry }: { entry: ReportListEntry }) {
   return entry.kind === "summary" ? (
     <FileTextIcon aria-hidden="true" />
   ) : (
-    <ScrollTextIcon aria-hidden="true" />
+    <BookTextIcon aria-hidden="true" />
   );
 }
 

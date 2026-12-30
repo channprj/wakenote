@@ -25,6 +25,7 @@ import { SelectionBar } from "@/components/ui/selection-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFindShortcut } from "@/hooks/use-find-shortcut";
+import { useKeptScroll } from "@/hooks/use-kept-scroll";
 import { isComposingKey } from "@/lib/composition";
 import { dayLabel } from "@/lib/day-label";
 import {
@@ -130,13 +131,14 @@ export function ReportHistoryView({
   cancellingRunId: string | null;
   blockers: RunBlockers;
   actions: ReportActions;
-  bodyRef: React.Ref<HTMLDivElement>;
+  bodyRef: React.RefObject<HTMLDivElement | null>;
   onRefresh: () => void;
   onNewReport: () => void;
 }) {
   const listId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
   useFindShortcut(searchRef);
+  useKeptScroll(bodyRef, "reports", !loading);
   const { mode, kind, query, selectedKeys } = state;
   const hidden = mode === "hidden";
   const entries = hidden ? hiddenEntries : visibleEntries;

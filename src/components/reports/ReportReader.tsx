@@ -7,16 +7,19 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { FindBar } from "@/components/meetings/FindBar";
+import { startInView } from "@/components/meetings/passage";
 import { Page } from "@/components/shell/Page";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MarkdownDocument } from "@/components/ui/markdown";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useKeptScroll } from "@/hooks/use-kept-scroll";
 import type { ReportListEntry } from "@/lib/llm-report-runs";
 import {
   countTranscripts,
@@ -33,7 +36,7 @@ import type { ReportActions, RunBlockers } from "./actions";
 import { ReportMenu } from "./ReportMenu";
 import { RunDetails } from "./RunDetails";
 import { useEscape } from "./use-escape";
-import { REPORT_MATCHES, useReportFind } from "./use-report-find";
+import { BLOCK, REPORT_MATCHES, useReportFind } from "./use-report-find";
 
 export type SavedReportEntry = Extract<ReportListEntry, { run: null }>;
 
@@ -55,6 +58,11 @@ export function ReportReader({
   const { content, error, reload } = useReportContent(report.report_id);
   const body = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
+  const loaded = content !== null;
+  useKeptScroll(body, entry.key, loaded);
+  useLayoutEffect(() => {
+    if (loaded && body.current) startInView(body.current, BLOCK);
+  }, [loaded]);
   const find = useReportFind(text, body, content);
   const today = localDay(new Date());
   const description = describeReport(
@@ -86,6 +94,7 @@ export function ReportReader({
             position={find.position}
             onQueryChange={find.setQuery}
             onMove={find.move}
+            onLeave={find.leave}
             onClose={find.close}
           />
         ) : (

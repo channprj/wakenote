@@ -22,15 +22,19 @@ function omit<T>(record: Record<string, T>, id: string): Record<string, T> {
   return rest;
 }
 
-/** The saved meetings, the open one, and what running work reports about them. */
-export function useMeetings() {
+/**
+ * The saved meetings, the open one, and what running work reports about them.
+ * `restored` is a meeting to open with. It is read again, and closes if it is
+ * gone.
+ */
+export function useMeetings(restored: MeetingDetail | null) {
   /** Null until the first load finishes. */
   const [meetings, setMeetings] = useState<MeetingSummary[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [liveById, setLiveById] = useState<Record<string, LiveMeeting>>({});
-  const [detail, setDetail] = useState<MeetingDetail | null>(null);
+  const [detail, setDetail] = useState(restored);
   /** The meeting on screen or being opened. */
-  const openId = useRef<string | null>(null);
+  const openId = useRef(restored?.record.id ?? null);
   const listRequest = useRef(0);
   const detailRequest = useRef(0);
 
@@ -97,6 +101,19 @@ export function useMeetings() {
     [],
   );
 
+  const load = useCallback(async () => {
+    const reopen = async (id: string) => {
+      const request = ++detailRequest.current;
+      try {
+        const next = await meetingDetail(id);
+        if (request === detailRequest.current) setDetail(next);
+      } catch {
+        if (request === detailRequest.current) close();
+      }
+    };
+    await Promise.all([refresh(), openId.current && reopen(openId.current)]);
+  }, [close, refresh]);
+
   useEffect(() => {
     let disposed = false;
     let unlisteners: Array<() => void> = [];
@@ -133,12 +150,12 @@ export function useMeetings() {
         }
         unlisteners = subscribed;
       }
-      await refresh();
+      await load();
     };
     start().catch((cause: unknown) => {
       if (disposed) return;
       reportError(cause);
-      void refresh();
+      void load();
     });
     return () => {
       disposed = true;
@@ -146,7 +163,7 @@ export function useMeetings() {
       detailRequest.current += 1;
       for (const unlisten of unlisteners) unlisten();
     };
-  }, [forgetLive, refresh, reload, setStatus]);
+  }, [forgetLive, load, refresh, reload, setStatus]);
 
   return {
     meetings,

@@ -63,7 +63,7 @@ Recording starts when the sound rises above a threshold and stops when the room 
 
 - **Click a passage to hear it.** Playback starts from there, and the transcript highlights the passage being played.
 - **A stopped transcription picks up where it left off.** When the recording ends, choose a model and transcribe it. If it stops partway, press **Resume**.
-- **Existing recordings work too.** Bring in `mp3`, `m4a`, or `wav` files with **Import audio** and transcribe them the same way.
+- **Existing recordings work too.** Bring in `mp3`, `m4a`, or `wav` files with **Import meeting** and transcribe them the same way.
 
 > [!NOTE]
 > Recording a meeting needs both the Microphone permission and the Screen & System Audio Recording permission. Without either one, it does not start. **Speaker labels** work only with the OpenAI GPT-4o Transcribe Diarize model.
