@@ -923,6 +923,25 @@ describe("renaming and moving to the Trash", () => {
     expect(fireEvent.keyDown(name, { key: "Enter", keyCode: 13 })).toBe(true);
   });
 
+  it("keeps the search in sight when only one meeting is left", async () => {
+    keep(
+      meetingSummary({ id: "a", title: "Alpha", status: "completed" }),
+      meetingSummary({ id: "b", title: "Beta", status: "completed" }),
+    );
+    renderPanel();
+    await screen.findByRole("button", { name: "Alpha" });
+    const field = screen.getByLabelText<HTMLInputElement>("Search meetings");
+    await userEvent.type(field, "Beta");
+    await menu("Beta", "Move to Trash…");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Move to Trash" }),
+    );
+    await waitFor(() => expect(titles()).toEqual([]));
+    expect(field.isConnected && field.value).toBe("Beta");
+    await userEvent.clear(field);
+    await waitFor(() => expect(titles()).toEqual(["Alpha"]));
+  });
+
   it("moves one meeting after it asked and goes on at the next row", async () => {
     three();
     renderPanel();

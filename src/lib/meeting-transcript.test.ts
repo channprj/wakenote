@@ -118,6 +118,30 @@ describe("meetingTranscriptBlocks", () => {
     ]);
   });
 
+  it("keeps the times when one part has text but no speakers", () => {
+    const parts = [part(0, "a"), part(1, "the budget"), part(2, "d")];
+    const turns = [turn(0, 0, "A", "a"), turn(2, 0, "B", "d")];
+    const first = "[00:00:00] Part 1 · A: a\n";
+    const last = "[00:02:00] Part 3 · B: d";
+    // Some transcripts were saved without the words of such a part.
+    for (const saved of [
+      `${first}[00:01:00] Part 2: the budget\n${last}`,
+      first + last,
+    ]) {
+      expect(
+        blocks(parts, turns, saved).map(({ part, speaker, lines }) => [
+          part,
+          speaker,
+          lines[0].startMs,
+        ]),
+      ).toEqual([
+        [1, "A", 0],
+        [2, null, 60_000],
+        [3, "B", 120_000],
+      ]);
+    }
+  });
+
   it("shows the file as plain text once somebody edited it", () => {
     const result = blocks(
       [part(0, "Recieved.")],

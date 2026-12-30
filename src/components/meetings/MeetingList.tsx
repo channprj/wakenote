@@ -131,7 +131,8 @@ export function MeetingList({
 }: MeetingListProps) {
   const today = localDateKey(new Date());
   const hidden = mode === "hidden";
-  const searchable = (meetings?.length ?? 0) > 1;
+  // A search that is under way can always be seen and cleared.
+  const searchable = (meetings?.length ?? 0) > 1 || query !== "";
   const search = useMeetingSearch(
     meetings ?? NO_MEETINGS,
     searchable ? query : "",

@@ -15,6 +15,8 @@ export interface TranscriptLine {
 export interface TranscriptBlock {
   key: string;
   speaker: string | null;
+  /** Number of the part it belongs to. Null when only plain text was saved. */
+  part: number | null;
   /** Speaker letters start over here. */
   startsPart: boolean;
   lines: TranscriptLine[];
@@ -37,6 +39,8 @@ export function meetingTranscriptBlocks({
   });
 
   const spoken: string[] = [];
+  /** Without the parts that have no speakers, as some transcripts were saved. */
+  const turnsOnly: string[] = [];
   for (const part of record.segments) {
     if (part.status !== "completed") continue;
     const turns = record.speaker_turns
@@ -45,10 +49,11 @@ export function meetingTranscriptBlocks({
     if (turns.length === 0) {
       const text = part.text.trim();
       if (!text) continue;
-      if (record.speaker_turns.length === 0) spoken.push(text);
+      spoken.push(text);
       blocks.push({
         key: `${part.index}`,
         speaker: null,
+        part: part.index + 1,
         startsPart: true,
         lines: [line(text, part.start_ms)],
       });
@@ -58,10 +63,12 @@ export function meetingTranscriptBlocks({
     turns.forEach((turn, position) => {
       const text = turn.text.trim();
       spoken.push(text);
+      turnsOnly.push(text);
       if (block?.speaker !== turn.speaker_id) {
         block = {
           key: `${part.index}-${position}`,
           speaker: turn.speaker_id,
+          part: part.index + 1,
           startsPart: position === 0,
           lines: [],
         };
@@ -77,7 +84,8 @@ export function meetingTranscriptBlocks({
   const edited =
     saved !== "" &&
     !isMeetingActive(record.status) &&
-    saved !== spoken.join("\n");
+    saved !== spoken.join("\n") &&
+    saved !== turnsOnly.join("\n");
   if (blocks.length > 0 && !edited) return blocks;
 
   index = 0;
@@ -88,13 +96,14 @@ export function meetingTranscriptBlocks({
         .map((text, position) => ({
           key: `plain-${position}`,
           speaker: null,
+          part: null,
           startsPart: true,
           lines: [line(text, null)],
         }))
     : [];
 }
 
-const SPEAKER_PREFIX = /^\[\d{2,}:\d{2}:\d{2}\] Part \d+ · [^:\n]+: /gm;
+const SPEAKER_PREFIX = /^\[\d{2,}:\d{2}:\d{2}\] Part \d+(?: · [^:\n]+)?: /gm;
 
 /** `A` and `speaker_1` both read as a name. */
 export function speakerName(id: string): string {

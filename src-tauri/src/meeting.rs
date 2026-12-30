@@ -122,7 +122,9 @@ pub struct MeetingTranscriptionRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MeetingRecord {
     pub id: String,
+    #[serde(deserialize_with = "composed_string")]
     pub title: String,
+    #[serde(deserialize_with = "composed_string")]
     pub source_filename: String,
     /// Audio filename relative to the meeting directory (e.g. `audio.m4a`).
     pub audio_file: String,
@@ -213,21 +215,32 @@ impl MeetingRecord {
     /// Time-ordered transcript built from completed segments only.
     pub fn transcript_text(&self) -> String {
         if !self.speaker_turns.is_empty() {
-            let mut turns = self.speaker_turns.iter().collect::<Vec<_>>();
-            turns.sort_by_key(|turn| (turn.part_index, turn.start_ms));
-            return turns
+            let turns = self
+                .speaker_turns
+                .iter()
+                .map(|turn| (turn.part_index, turn.start_ms, Some(&turn.speaker_id), &turn.text));
+            // A part that another model took over has text and no speakers.
+            let parts = self.segments.iter().filter_map(|segment| {
+                let spoken = segment.status == MeetingSegmentStatus::Completed
+                    && self
+                        .speaker_turns
+                        .iter()
+                        .all(|turn| turn.part_index != segment.index);
+                spoken.then_some((segment.index, segment.start_ms, None, &segment.text))
+            });
+            let mut passages = turns.chain(parts).collect::<Vec<_>>();
+            passages.sort_by_key(|(part, start_ms, ..)| (*part, *start_ms));
+            return passages
                 .into_iter()
-                .filter_map(|turn| {
-                    let text = turn.text.trim();
-                    (!text.is_empty()).then(|| {
-                        format!(
-                            "[{}] Part {} · {}: {}",
-                            format_timestamp(turn.start_ms),
-                            turn.part_index + 1,
-                            turn.speaker_id,
-                            text
-                        )
-                    })
+                .filter(|(.., text)| !text.trim().is_empty())
+                .map(|(part, start_ms, speaker, text)| {
+                    format!(
+                        "[{}] Part {}{}: {}",
+                        format_timestamp(start_ms),
+                        part + 1,
+                        speaker.map(|name| format!(" · {name}")).unwrap_or_default(),
+                        text.trim()
+                    )
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
@@ -257,6 +270,23 @@ impl MeetingRecord {
             capture_warning: self.capture_warning.clone(),
         }
     }
+}
+
+/// Joins the letters of a syllable or an accent into one character. The Finder
+/// and many apps store file names with them apart, while people type them joined.
+fn composed(text: &str) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        objc2_foundation::NSString::from_str(text)
+            .precomposedStringWithCanonicalMapping()
+            .to_string()
+    }
+    #[cfg(not(target_os = "macos"))]
+    text.to_string()
+}
+
+fn composed_string<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    String::deserialize(deserializer).map(|text| composed(&text))
 }
 
 fn format_timestamp(milliseconds: u64) -> String {
@@ -990,8 +1020,8 @@ pub fn import_meeting(
     let now = timestamp.with_timezone(&Utc);
     let mut record = MeetingRecord {
         id,
-        title: stem.to_string(),
-        source_filename: filename,
+        title: composed(stem),
+        source_filename: composed(&filename),
         audio_file,
         audio_format: extension,
         model_id: model_id.to_string(),
@@ -1240,13 +1270,13 @@ fn passage_with(transcript: &str, query: &str) -> Option<String> {
     })
 }
 
-/// A transcript line without the time, part and speaker in front of a turn.
+/// A transcript line without the time, part and speaker in front of it.
 fn spoken_text(line: &str) -> &str {
     line.strip_prefix('[')
         .and_then(|line| line.split_once("] Part "))
         .filter(|(time, _)| time.chars().all(|c| c.is_ascii_digit() || c == ':'))
-        .and_then(|(_, line)| line.split_once(" · "))
         .and_then(|(_, line)| line.split_once(": "))
+        .filter(|(part, _)| part.starts_with(|c: char| c.is_ascii_digit()))
         .map_or(line, |(_, text)| text)
 }
 
@@ -3111,6 +3141,58 @@ mod tests {
             .expect("passage");
         assert!(passage.contains("deadline: Friday"));
         assert!(passage.chars().count() < 260, "{}", passage.len());
+    }
+
+    #[test]
+    fn a_part_without_speakers_stays_in_the_transcript() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let mut record = save_meeting(temp.path(), 1, "Zoom", &["ignored", "The budget is fixed"]);
+        record.segments[1].start_ms = 61_000;
+        record.speaker_turns = vec![SpeakerTurn {
+            speaker_id: "A".to_string(),
+            part_index: 0,
+            start_ms: 0,
+            end_ms: 1,
+            text: "Hello".to_string(),
+        }];
+        assert_eq!(
+            record.transcript_text(),
+            "[00:00:00] Part 1 · A: Hello\n[00:01:01] Part 2: The budget is fixed"
+        );
+        write_transcript(&meeting_dir(temp.path(), &record.id), &record).expect("transcript");
+        let search = |query| search_meetings(temp.path(), query, None, |_| true, || false);
+        assert_eq!(search("part 2").total, 0);
+        assert_eq!(
+            search("budget").meetings[0].passage.as_deref(),
+            Some("The budget is fixed")
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_name_with_letters_apart_is_found_as_people_type_it() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let apart = "\u{1106}\u{116e}\u{11ab}";
+        save_meeting(temp.path(), 1, apart, &["Hello"]);
+        assert_eq!(list_meetings(temp.path())[0].title, "문");
+        let found = search_meetings(temp.path(), "문", None, |_| true, || false);
+        assert_eq!(found.meetings[0].title, "문");
+
+        let source = temp.path().join(format!("{apart}.wav"));
+        fs::write(&source, b"audio").expect("source");
+        let imported = import_meeting(
+            temp.path(),
+            &source,
+            "whisper-medium",
+            TranscriptionLanguage::Auto,
+            "test",
+            Local::now(),
+        )
+        .expect("imported");
+        assert_eq!(
+            (imported.title.as_str(), imported.source_filename.as_str()),
+            ("문", "문.wav")
+        );
     }
 
     #[test]
