@@ -9933,6 +9933,23 @@ fn build_tray_menu(app: &tauri::AppHandle) -> tauri::Result<(Menu<Wry>, TrayMenu
     Ok((menu, items))
 }
 
+/// Menus read a single `&` as the mark of a mnemonic and drop it.
+fn menu_text(text: &str) -> String {
+    text.replace('&', "&&")
+}
+
+/// Appends an item with its shortcut, or without one when it uses a key that
+/// menus cannot show, which only settings edited by hand can name.
+fn append_with_shortcut<T: tauri::menu::IsMenuItem<Wry>>(
+    menu: &Submenu<Wry>,
+    shortcut: Option<&str>,
+    item: impl Fn(Option<&str>) -> tauri::Result<T>,
+) -> tauri::Result<()> {
+    item(shortcut)
+        .and_then(|item| menu.append(&item))
+        .or_else(|_| menu.append(&item(None)?))
+}
+
 fn apply_tray_menu(
     app: &tauri::AppHandle,
     items: &TrayMenuItems,
@@ -9949,9 +9966,13 @@ fn apply_tray_menu(
         item.set_checked(toggle.checked)?;
         item.set_text(&toggle.text)?;
     }
-    items.output_mode.set_text(&menu.output_mode_text)?;
-    items.microphone.set_text(&menu.microphone_text)?;
-    items.model.set_text(&menu.model_text)?;
+    items
+        .output_mode
+        .set_text(menu_text(&menu.output_mode_text))?;
+    items
+        .microphone
+        .set_text(menu_text(&menu.microphone_text))?;
+    items.model.set_text(menu_text(&menu.model_text))?;
     items.threshold.set_text(&menu.threshold_text)?;
     items.pause.set_text(menu.pause_text)?;
     items.cancel.set_text(menu.cancel_text)?;
@@ -9966,25 +9987,25 @@ fn apply_tray_menu(
     }
     while items.output_mode.remove_at(0)?.is_some() {}
     for mode in &menu.output_modes {
-        items.output_mode.append(&CheckMenuItem::with_id(
-            app,
-            format!("{TRAY_OUTPUT_MODE_PREFIX}{}", mode.id),
-            &mode.name,
-            true,
-            mode.selected,
-            mode.shortcut.as_deref(),
-        )?)?;
+        append_with_shortcut(&items.output_mode, mode.shortcut.as_deref(), |shortcut| {
+            CheckMenuItem::with_id(
+                app,
+                format!("{TRAY_OUTPUT_MODE_PREFIX}{}", mode.id),
+                menu_text(&mode.name),
+                true,
+                mode.selected,
+                shortcut,
+            )
+        })?;
     }
     items
         .output_mode
         .append(&PredefinedMenuItem::separator(app)?)?;
-    items.output_mode.append(&MenuItem::with_id(
-        app,
-        "next-output-mode",
-        "Next Mode",
-        true,
+    append_with_shortcut(
+        &items.output_mode,
         menu.next_mode_shortcut.as_deref(),
-    )?)?;
+        |shortcut| MenuItem::with_id(app, "next-output-mode", "Next Mode", true, shortcut),
+    )?;
     *shown = Some(menu);
     Ok(())
 }
