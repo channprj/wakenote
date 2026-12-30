@@ -15,11 +15,13 @@ export const integrationsEntries: readonly SettingEntry[] = [
   },
   {
     label: "OpenAI-compatible speech server",
-    keywords: "custom endpoint base url transcription 전사 서버",
+    keywords:
+      "custom endpoint base url transcription 전사 서버 own my self-hosted 내 자체",
   },
   {
     label: "OpenAI-compatible chat server",
-    keywords: "custom endpoint base url llm ollama 채팅 서버",
+    keywords:
+      "custom endpoint base url llm ollama 채팅 서버 own my self-hosted 내 자체",
   },
   {
     label: "Text processing provider",

@@ -199,7 +199,7 @@ To watch the input without opening WakeNote, turn on **Settings › General › 
 
 ### Output layout
 
-The default save folder is `~/Documents/WakeNote`.
+The default save folder is `~/Documents/WakeNote`. WakeNote shows only what is in the current save folder. Changing the folder moves nothing: earlier recordings stay where they are, and choosing that folder again shows them.
 
 ```text
 ~/Documents/WakeNote/

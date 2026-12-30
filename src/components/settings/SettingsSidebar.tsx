@@ -23,11 +23,10 @@ import {
 } from "@/components/shell/Sidebar";
 import { Kbd } from "@/components/ui/kbd";
 import { useFindShortcut } from "@/hooks/use-find-shortcut";
-import { commandFilter, NAME_END } from "@/lib/command-filter";
 import { isComposingKey } from "@/lib/composition";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/navigation";
 import {
-  SETTINGS_SEARCH,
+  searchSettings,
   settingsSectionLabel,
   type SettingsSearchEntry,
 } from "./search";
@@ -94,7 +93,8 @@ export function SettingsSidebar({
       </button>
       <Command
         label="Search settings"
-        filter={commandFilter}
+        // Its own filter leaves results that appear together unsorted.
+        shouldFilter={false}
         className="flex min-h-0 flex-1 flex-col"
       >
         <div className="relative mb-3 shrink-0">
@@ -138,11 +138,10 @@ export function SettingsSidebar({
             <Command.Empty className="px-2.5 py-6 text-center text-sm text-muted-foreground">
               No matching setting
             </Command.Empty>
-            {SETTINGS_SEARCH.map((entry) => (
+            {searchSettings(query).map((entry) => (
               <Command.Item
                 key={`${entry.section}:${entry.label}`}
-                value={`${entry.label}${NAME_END}${entry.section}`}
-                keywords={entry.keywords?.split(" ")}
+                value={`${entry.section}:${entry.label}`}
                 onSelect={() => {
                   setQuery("");
                   onJump(entry);

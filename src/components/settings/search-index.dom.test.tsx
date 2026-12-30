@@ -4,7 +4,7 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/lib/app-state";
 import { SETTINGS_SECTIONS } from "@/lib/navigation";
-import { SETTINGS_SEARCH } from "./search";
+import { SETTINGS_SEARCH, searchSettings } from "./search";
 import { SettingsSectionContent } from "./SettingsPage";
 import { settingId } from "./setting-id";
 import type { SettingsActions } from "./types";
@@ -21,6 +21,8 @@ afterEach(cleanup);
 const actions = new Proxy({} as SettingsActions, {
   get: () => vi.fn().mockResolvedValue(null),
 });
+
+const found = (text: string) => searchSettings(text).map(({ label }) => label);
 
 describe("settings search index", () => {
   it.each(SETTINGS_SECTIONS.map(({ id }) => id))(
@@ -46,6 +48,30 @@ describe("settings search index", () => {
     },
   );
 
+  it.each(SETTINGS_SECTIONS.map(({ id }) => id))(
+    "leads every entry of the %s page to a row",
+    (section) => {
+      const { container } = render(
+        <SettingsSectionContent
+          section={section}
+          snapshot={mockSnapshot()}
+          actions={actions}
+        />,
+      );
+      const has = (label: string | undefined) =>
+        label !== undefined &&
+        container.querySelector(`[data-setting="${settingId(label)}"]`);
+      const lost = SETTINGS_SEARCH.filter(
+        (entry) =>
+          entry.section === section &&
+          !has(entry.label) &&
+          !has(entry.fallback),
+      ).map(({ label }) => label);
+
+      expect(lost).toEqual([]);
+    },
+  );
+
   it("uses each label once per page, so a jump reaches the right row", () => {
     const ids = SETTINGS_SEARCH.map(
       ({ section, label }) => `${section}/${settingId(label)}`,
@@ -54,11 +80,66 @@ describe("settings search index", () => {
   });
 
   it.each([
-    ["hotkey", "Hold-to-dictate shortcut"],
-    ["hotkey", "Toggle dictation shortcut"],
-    ["rounds", "Maximum report passes"],
-  ])("still finds by %j the setting %j", (word, label) => {
-    const entry = SETTINGS_SEARCH.find((entry) => entry.label === label);
-    expect(entry?.keywords?.split(" ")).toContain(word);
+    ["mute", "Cue volume"],
+    ["음소거", "Cue volume"],
+    ["silent", "Cue volume"],
+    ["beep", "Start sound"],
+    ["price", "Cloud usage"],
+    ["usage", "Cloud usage"],
+    ["spending", "Cloud usage"],
+    ["cost", "Cloud usage"],
+    ["bill", "Cloud usage"],
+    ["비용", "Cloud usage"],
+    ["요금", "Cloud usage"],
+    ["사용량", "Cloud usage"],
+    ["background noise", "Hide low-confidence transcripts"],
+    ["own server", "OpenAI-compatible speech server"],
+    ["내 서버", "OpenAI-compatible speech server"],
+    ["disk space", "Audio format"],
+    ["디스크 공간", "Audio format"],
+    ["old audio", "Don't keep audio files"],
+    ["larger", "Subtitle font size"],
+    ["크게", "Subtitle font size"],
+    ["type in english", "Dictation translation language"],
+    ["meeting", "Capture system audio"],
+  ])("answers %j with %j first", (text, label) => {
+    expect(found(text)[0]).toBe(label);
   });
+
+  it.each(["english", "영어"])("finds every language setting by %j", (text) => {
+    expect(found(text).sort()).toEqual([
+      "Dictation language",
+      "Dictation translation language",
+      "Subtitles translation language",
+      "Transcription language",
+      "Transcripts translation language",
+    ]);
+  });
+
+  // Words added for one setting must not push an obvious one down.
+  it.each([
+    ["모델", "Transcription model"],
+    ["language", "Transcription language"],
+    ["언어", "Transcription language"],
+    ["save", "Save folder"],
+    ["background", "Bubble background"],
+    ["배경", "Bubble background"],
+    ["sound", "Start sound"],
+    ["volume", "Primary input volume"],
+    ["noise", "Threshold"],
+    ["translate", "Translate transcripts"],
+    ["audio", "Audio format"],
+    ["server", "OpenAI-compatible speech server"],
+    ["limit", "Fallback model"],
+    ["rounds", "Maximum report passes"],
+  ])("still answers %j with %j first", (text, label) => {
+    expect(found(text)[0]).toBe(label);
+  });
+
+  it.each(["Hold-to-dictate shortcut", "Toggle dictation shortcut"])(
+    "finds %j by hotkey",
+    (label) => {
+      expect(found("hotkey")).toContain(label);
+    },
+  );
 });

@@ -29,6 +29,7 @@ import type {
   DictionaryFileStatus,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { neighborFocus } from "./focus-neighbor";
 import { flashRow } from "./setting-id";
 import { SettingNotice } from "./SettingNotice";
 import {
@@ -75,7 +76,9 @@ export function DictionarySettingsCard({
   const [added, setAdded] = useState<DictionaryEntry | null>(null);
   const [error, setError] = useState<string | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
-  const deleted = useRef(false);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  /** Set once the deletion is confirmed. */
+  const focusNeighbor = useRef<(() => boolean) | null>(null);
 
   async function perform(action: () => void | Promise<void>) {
     setError(null);
@@ -146,6 +149,7 @@ export function DictionarySettingsCard({
             >
               <button
                 type="button"
+                data-entry
                 aria-label={`Edit Dictionary entry ${entry.term}`}
                 onClick={() => setEditing(entry)}
                 className="flex min-w-0 flex-1 items-baseline gap-3 self-stretch py-2 pl-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
@@ -169,8 +173,9 @@ export function DictionarySettingsCard({
                 label={`Delete Dictionary entry ${entry.term}`}
                 tooltip="Delete"
                 className="opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
-                onClick={() => {
-                  deleted.current = false;
+                onClick={(event) => {
+                  openerRef.current = event.currentTarget;
+                  focusNeighbor.current = null;
                   setDeleting(entry);
                   setConfirming(true);
                 }}
@@ -257,9 +262,9 @@ export function DictionarySettingsCard({
         <AlertDialogContent
           onCloseAutoFocus={(event) => {
             // The button that opened this dialog leaves with its row.
-            if (!deleted.current) return;
+            if (!focusNeighbor.current) return;
             event.preventDefault();
-            addRef.current?.focus();
+            if (!focusNeighbor.current()) addRef.current?.focus();
           }}
         >
           <AlertDialogHeader>
@@ -274,7 +279,11 @@ export function DictionarySettingsCard({
             <AlertDialogAction
               variant="destructive"
               onClick={() => {
-                deleted.current = true;
+                focusNeighbor.current = neighborFocus(
+                  openerRef.current!,
+                  "li",
+                  "[data-entry]",
+                );
                 // Its id is free for another entry now.
                 setAdded(null);
                 void perform(() =>

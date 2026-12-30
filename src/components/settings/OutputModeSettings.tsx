@@ -25,6 +25,7 @@ import { textRoute } from "@/lib/text-route";
 import type { AppSnapshot, OutputMode } from "@/lib/types";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { HotkeyRow, KeyCaps } from "./DictationHotkeys";
+import { neighborFocus } from "./focus-neighbor";
 import type { ModeEditorTarget } from "./ModeEditor";
 import { OutputModePreview } from "./OutputModePreview";
 import { settingId } from "./setting-id";
@@ -101,11 +102,11 @@ export function OutputModeSettings({
   const route = textRoute(snapshot, "text_transform");
   const modes = outputModes(settings);
   const selected = findMode(settings, settings.dictation_mode);
-  const addRef = useRef<HTMLButtonElement>(null);
   const deleting = useRef<{ mode: OutputMode; opener: HTMLElement | null }>(
     null,
   );
-  const deleted = useRef(false);
+  /** Set once the deletion is confirmed. */
+  const focusNeighbor = useRef<(() => boolean) | null>(null);
   const [confirming, setConfirming] = useState(false);
 
   return (
@@ -144,7 +145,7 @@ export function OutputModeSettings({
               }
               onDelete={(opener) => {
                 deleting.current = { mode, opener };
-                deleted.current = false;
+                focusNeighbor.current = null;
                 setConfirming(true);
               }}
             />
@@ -159,12 +160,9 @@ export function OutputModeSettings({
       ) : null}
       <div className="px-4 py-2.5">
         <Button
-          ref={addRef}
           size="sm"
           variant="outline"
-          onClick={(event) =>
-            onEdit({ id: null, opener: event.currentTarget })
-          }
+          onClick={(event) => onEdit({ id: null, opener: event.currentTarget })}
         >
           <PlusIcon data-icon="inline-start" />
           Add mode
@@ -196,15 +194,15 @@ export function OutputModeSettings({
         description="Its instructions and shortcut are removed. Anything set to this mode goes back to As spoken. This cannot be undone."
         action="Delete mode"
         onConfirm={() => {
-          deleted.current = true;
-          void actions.onPatch(
-            deleteMode(settings, deleting.current!.mode.id),
-          );
+          const { opener } = deleting.current!;
+          focusNeighbor.current =
+            opener && neighborFocus(opener, "[data-mode]", "[data-mode-menu]");
+          void actions.onPatch(deleteMode(settings, deleting.current!.mode.id));
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           // The row's menu button leaves with the deleted mode.
-          if (deleted.current) addRef.current?.focus();
+          if (focusNeighbor.current) focusNeighbor.current();
           else deleting.current?.opener?.focus();
         }}
       />
@@ -246,7 +244,10 @@ function ModeRow({
       : example;
 
   return (
-    <div className="flex items-start pr-3 transition-colors hover:bg-accent">
+    <div
+      data-mode={mode.id}
+      className="flex items-start pr-3 transition-colors hover:bg-accent"
+    >
       <RadioGroup.Item
         value={mode.id}
         aria-labelledby={`${id}-name`}
@@ -287,6 +288,7 @@ function ModeRow({
         <DropdownMenuTrigger asChild>
           <IconButton
             ref={menuRef}
+            data-mode-menu
             label={`${mode.name} actions`}
             tooltip="Actions"
             className="mt-1.5"
