@@ -38,7 +38,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
-import { needsAttention } from "@/lib/activity-attention";
+import { activityIssue, needsAttention } from "@/lib/activity-attention";
 import {
   ACTIVITY_KIND_LABELS,
   type ActivityFilters,
@@ -59,6 +59,7 @@ import {
   transcriptPathForJob,
 } from "@/lib/activity-queue";
 import { dayLabel } from "@/lib/day-label";
+import { modelProvider } from "@/lib/model-choice";
 import { formatModelLabel } from "@/lib/models";
 import type { SettingsSection } from "@/lib/navigation";
 import {
@@ -122,8 +123,8 @@ function stableActions(latest: { readonly current: QueuePanelProps }) {
     processNext: () => latest.current.onProcessNext(),
     retry: (id: number) => latest.current.onRetry(id),
     skip: (id: number) => latest.current.onSkip(id),
-    openSettings: (section: SettingsSection) =>
-      latest.current.onOpenSettings?.(section),
+    openSettings: (section: SettingsSection, setting?: string) =>
+      latest.current.onOpenSettings?.(section, setting),
     openFolder: (path: string) => latest.current.onOpenFolder?.(path),
     trash: async (ids: number[]) => (await latest.current.onTrash?.(ids)) ?? [],
     reprocess: (ids: number[], modelId: string) =>
@@ -368,6 +369,7 @@ const ActivityScreen = memo(function ActivityScreen({
         name={jobName(job, transcript)}
         text={transcript?.text ?? null}
         modelLabel={jobModelLabel(job, models)}
+        setting={settingToFix(job, models, selectedModelId)}
         models={available}
         selected={selection.picked.has(job.id)}
         selecting={selection.selectedIds.length > 0}
@@ -432,7 +434,7 @@ const ActivityScreen = memo(function ActivityScreen({
               {runningOutOfView ? (
                 <DropdownMenuItem onSelect={actions.cancelCurrent}>
                   <SquareIcon />
-                  Cancel the running recording
+                  Cancel the running transcription
                 </DropdownMenuItem>
               ) : null}
               <DropdownMenuItem onSelect={() => setBacklogAsked(true)}>
@@ -692,6 +694,22 @@ function jobModelLabel(job: QueueJob, models: ModelDescriptor[]): string {
     : requested;
 }
 
+function settingToFix(
+  job: QueueJob,
+  models: ModelDescriptor[],
+  selectedModelId: string,
+): string | undefined {
+  const code = activityIssue(job)?.code;
+  if (code === "authentication") {
+    const model = models.find((candidate) => candidate.id === job.model_id);
+    return model && modelProvider(model)?.name;
+  }
+  // That setting shows the model in use, which another model's job is not about.
+  return code === "model" && job.model_id === selectedModelId
+    ? "Transcription model"
+    : undefined;
+}
+
 function jobName(job: QueueJob, transcript?: RecentTranscript): string {
   const kind = activityKindForJob(job);
   if (kind === "imported_audio" || kind === "other") {
@@ -825,7 +843,7 @@ function EmptyDay({
     <div className="flex flex-wrap items-center gap-2 py-3 text-sm text-muted-foreground">
       {filtered
         ? "No recordings match these filters on this day."
-        : "No finished recordings on this day."}
+        : "No finished transcriptions on this day."}
       {nearest ? (
         <Button
           type="button"
@@ -891,7 +909,7 @@ function TrashDialog({
             {asked.length === 1 ? "it" : "them"} move to the macOS Trash
             together. You can put them back until you empty it.
             {running
-              ? " The running recording is canceled first, and moves after its worker stops."
+              ? " The running transcription is canceled first, and its files move once it has stopped."
               : null}
           </AlertDialogDescription>
         </AlertDialogHeader>

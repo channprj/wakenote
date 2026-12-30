@@ -79,6 +79,8 @@ export interface ActivityRowProps {
   /** Saved transcript, when it is known without opening the row. */
   text: string | null;
   modelLabel: string;
+  /** Label of the setting that ends the problem, when one can be named. */
+  setting?: string;
   /** Models this recording can be processed with again. */
   models: ModelDescriptor[];
   selected: boolean;
@@ -281,6 +283,7 @@ function statusWord(job: QueueJob): string | null {
 
 function RowControls({
   job,
+  setting,
   models,
   playing,
   actions,
@@ -292,18 +295,10 @@ function RowControls({
   const quiet = !attention && !active;
   const code = attention ? activityIssue(job)?.code : undefined;
   const settingsFix = code && SETTINGS_FIXES[code];
-  const skipButton = (attention || job.status === "pending") &&
-    canSkip(job) && (
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        aria-label={`Skip ${file}`}
-        onClick={() => actions.skip(job.id)}
-      >
-        Skip
-      </Button>
-    );
+  // Beside a settings button there is only room for the retry that follows it.
+  const skipVisible = attention
+    ? !(settingsFix && canRetry(job))
+    : job.status === "pending";
   return (
     <span
       className={cn(
@@ -312,18 +307,29 @@ function RowControls({
         quiet && "absolute inset-y-0 right-3",
       )}
     >
-      {skipButton}
+      {canSkip(job) && skipVisible ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          aria-label={`Skip ${file}`}
+          onClick={() => actions.skip(job.id)}
+        >
+          Skip
+        </Button>
+      ) : null}
       {settingsFix ? (
         <Button
           type="button"
           size="sm"
           variant="outline"
           aria-label={`${settingsFix.label} for ${file}`}
-          onClick={() => actions.openSettings(settingsFix.section)}
+          onClick={() => actions.openSettings(settingsFix.section, setting)}
         >
           {settingsFix.label}
         </Button>
-      ) : attention && canRetry(job) ? (
+      ) : null}
+      {attention && canRetry(job) ? (
         <Button
           type="button"
           size="sm"
@@ -389,7 +395,7 @@ function RowControls({
             <FolderOpenIcon />
             Show in Finder
           </DropdownMenuItem>
-          {canRetry(job) && (!attention || settingsFix) ? (
+          {canRetry(job) && !attention ? (
             <DropdownMenuItem onSelect={() => actions.retry(job.id)}>
               <RotateCwIcon />
               Retry
@@ -407,7 +413,7 @@ function RowControls({
               />
             </DropdownMenuSub>
           ) : null}
-          {canSkip(job) && !attention && job.status !== "pending" ? (
+          {canSkip(job) && !skipVisible ? (
             <DropdownMenuItem onSelect={() => actions.skip(job.id)}>
               <SkipForwardIcon />
               Skip

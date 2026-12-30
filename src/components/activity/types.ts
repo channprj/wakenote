@@ -8,7 +8,7 @@ export interface ActivityRowActions {
   retry: (id: number) => void;
   skip: (id: number) => void;
   cancel: (id: number) => void;
-  openSettings: (section: SettingsSection) => void;
+  openSettings: (section: SettingsSection, setting?: string) => void;
   reprocess: (id: number, modelId: string) => void;
   reveal: (path: string) => void;
   trash: (id: number) => void;

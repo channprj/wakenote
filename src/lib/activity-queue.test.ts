@@ -222,7 +222,7 @@ describe("actions", () => {
     const blocker = (pending_count: number, running_count: number, on = true) =>
       processNextBlocker({ pending_count, running_count }, on);
     expect(blocker(1, 0)).toBeNull();
-    expect(blocker(1, 1, false)).toBe("A recording is already running");
+    expect(blocker(1, 1, false)).toBe("A transcription is already running");
     expect(blocker(0, 0, false)).toBe("Nothing is waiting");
     expect(blocker(1, 0, false)).toBe("Transcription is off or has no model");
   });

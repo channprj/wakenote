@@ -248,7 +248,7 @@ export function processNextBlocker(
   queue: Pick<QueueSnapshot, "pending_count" | "running_count">,
   canProcessTranscription: boolean,
 ): string | null {
-  if (queue.running_count > 0) return "A recording is already running";
+  if (queue.running_count > 0) return "A transcription is already running";
   if (queue.pending_count === 0) return "Nothing is waiting";
   if (!canProcessTranscription) return "Transcription is off or has no model";
   return null;
