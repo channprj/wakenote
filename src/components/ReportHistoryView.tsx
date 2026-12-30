@@ -21,6 +21,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
+import { SelectAll } from "@/components/ui/select-all";
 import { SelectionBar } from "@/components/ui/selection-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -165,6 +166,8 @@ export function ReportHistoryView({
     [onStateChange],
   );
   const clearSelection = () => patch({ selectedKeys: new Set() });
+  const selectAll = () =>
+    patch({ selectedKeys: new Set(shown.map((entry) => entry.key)) });
   useEscape(selected.length > 0, clearSelection);
 
   const orderRef = useRef<string[]>([]);
@@ -285,6 +288,12 @@ export function ReportHistoryView({
                   </Kbd>
                 ) : null}
               </div>
+              <SelectAll
+                total={shown.length}
+                selected={selected.length}
+                onSelectAll={selectAll}
+                onClear={clearSelection}
+              />
             </div>
           </div>
         )
@@ -297,11 +306,7 @@ export function ReportHistoryView({
                 type="button"
                 size="sm"
                 variant="ghost"
-                onClick={() =>
-                  patch({
-                    selectedKeys: new Set(shown.map((entry) => entry.key)),
-                  })
-                }
+                onClick={selectAll}
               >
                 Select all
               </Button>

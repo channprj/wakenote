@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { SelectAll } from "@/components/ui/select-all";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { dayLabel } from "@/lib/day-label";
@@ -208,37 +209,49 @@ export function ReportComposer({
                       ))}
                     </div>
                   ) : null}
-                  <ul className="max-h-51 divide-y overflow-y-auto overscroll-contain rounded-lg border">
-                    {orderedDays.map((day) => {
-                      const label = dayLabel(day.day, today);
-                      return (
-                        <li key={day.day}>
-                          <label className="flex h-10 items-center gap-3 px-3 transition-colors hover:bg-accent">
-                            <Checkbox
-                              checked={selectedDays.has(day.day)}
-                              onCheckedChange={() =>
-                                select(
-                                  toggleDaySelection(selectedDays, day.day),
-                                )
-                              }
-                            />
-                            <span className="min-w-0 flex-1 truncate text-sm">
-                              {label.title}
-                              {label.detail ? (
-                                <span className="text-muted-foreground">
-                                  {" "}
-                                  {label.detail}
-                                </span>
-                              ) : null}
-                            </span>
-                            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                              {countTranscripts(day.count)}
-                            </span>
-                          </label>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  <div className="overflow-hidden rounded-lg border">
+                    <SelectAll
+                      total={orderedDays.length}
+                      selected={selectedDays.size}
+                      onSelectAll={() =>
+                        select(new Set(orderedDays.map((day) => day.day)))
+                      }
+                      onClear={() => select(new Set())}
+                      // The first line of the list, in line with its boxes.
+                      className="mr-0 h-9 gap-3 rounded-none border-b px-3"
+                    />
+                    <ul className="max-h-51 divide-y overflow-y-auto overscroll-contain">
+                      {orderedDays.map((day) => {
+                        const label = dayLabel(day.day, today);
+                        return (
+                          <li key={day.day}>
+                            <label className="flex h-10 items-center gap-3 px-3 transition-colors hover:bg-accent">
+                              <Checkbox
+                                checked={selectedDays.has(day.day)}
+                                onCheckedChange={() =>
+                                  select(
+                                    toggleDaySelection(selectedDays, day.day),
+                                  )
+                                }
+                              />
+                              <span className="min-w-0 flex-1 truncate text-sm">
+                                {label.title}
+                                {label.detail ? (
+                                  <span className="text-muted-foreground">
+                                    {" "}
+                                    {label.detail}
+                                  </span>
+                                ) : null}
+                              </span>
+                              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                                {countTranscripts(day.count)}
+                              </span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
                 </>
               )}
               <p className="mt-2.5 text-xs text-muted-foreground">
