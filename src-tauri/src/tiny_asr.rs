@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use tinyasr::lid::Model as LanguageDetector;
+use tinyasr::lid::{Mode, Model as LanguageDetector};
 use tinyasr::{DEFAULT_BEAM, DEFAULT_CONTEXT_SCORE, Models, Transcription};
 
 use crate::dictionary::DictionaryContext;
@@ -50,10 +50,24 @@ const MAX_LOADED_MODELS: usize = 2;
 /// Audio handed over at once. The engine drops what it has finished with, so an
 /// hour-long recording needs no second copy in memory.
 const FEED_SAMPLES: usize = 30 * tinyasr::SAMPLE_RATE as usize;
+/// 300 ms of silence put before the audio. A word that starts with the first
+/// sample is often not heard, and full sentences come out as well as without it.
+const LEAD_IN_SAMPLES: usize = tinyasr::SAMPLE_RATE as usize * 3 / 10;
 /// How sure the detector must be of a language the user did not list. A short
 /// Korean word can pass for Japanese at up to 0.67. On one-second FLEURS clips a
 /// higher bar gained Korean and English 1% and cost the other languages a fifth.
 const CONFIDENT_UNLISTED_LANGUAGE: f32 = 0.7;
+/// Below this the detector is guessing, as it does for many single words. The
+/// recognizer of the wrong language mostly hears nothing in them, so a second one
+/// may be tried.
+const GUESSED_LANGUAGE: f32 = 0.1;
+/// How likely the second language must be, compared to the first. Among 178 Korean
+/// words cut from FLEURS, trying it raised the right ones from 54 to 99. Among 218
+/// English ones it left 89 and gave 5 a wrong word instead of none; with no such
+/// limit it was 104 and 27.
+const PLAUSIBLE_SECOND_LANGUAGE: f32 = 0.3;
+/// The speech the detector listens to.
+const DETECTED_SAMPLES: usize = 30 * tinyasr::SAMPLE_RATE as usize;
 
 struct Loaded {
     /// The most recently used comes first.
@@ -83,10 +97,25 @@ pub fn transcribe(
     language_hints: &[TranscriptionLanguage],
     dictionary: &DictionaryContext,
 ) -> Result<String, TranscriptionError> {
-    let language = match language {
-        TranscriptionLanguage::Auto => detect_language(samples, language_hints)?,
-        language => language,
+    let languages = match language {
+        TranscriptionLanguage::Auto => likely_languages(samples, language_hints)?,
+        language => vec![language],
     };
+    let mut text = String::new();
+    for language in languages {
+        text = recognize(samples, language, dictionary)?;
+        if !text.is_empty() {
+            break;
+        }
+    }
+    Ok(text)
+}
+
+fn recognize(
+    samples: &[f32],
+    language: TranscriptionLanguage,
+    dictionary: &DictionaryContext,
+) -> Result<String, TranscriptionError> {
     let (file, code) = recognizer(language);
     let models = load_models(file)?;
     let mut recognition =
@@ -99,6 +128,7 @@ pub fn transcribe(
     recognition.set_context_phrases(&terms, DEFAULT_CONTEXT_SCORE);
 
     let mut text = String::new();
+    recognition.push(&[0.0; LEAD_IN_SAMPLES]);
     for chunk in samples.chunks(FEED_SAMPLES) {
         recognition.push(chunk);
         append_words(&mut text, &mut recognition);
@@ -117,45 +147,70 @@ fn append_words(text: &mut String, recognition: &mut Transcription) {
     }
 }
 
-fn detect_language(
+/// The languages to recognize in, the likeliest first. The second one is for when
+/// the first was a guess and nothing is understood in it.
+fn likely_languages(
     samples: &[f32],
     hints: &[TranscriptionLanguage],
-) -> Result<TranscriptionLanguage, TranscriptionError> {
+) -> Result<Vec<TranscriptionLanguage>, TranscriptionError> {
     let detector = load_detector()?;
-    let detect = |candidates: &[TranscriptionLanguage]| {
-        let codes = candidates
+    let mut speech = Vec::new();
+    for stretch in samples.chunks(FEED_SAMPLES) {
+        speech.extend(detector.speech(stretch).unwrap_or_default());
+        if speech.len() >= DETECTED_SAMPLES {
+            break;
+        }
+    }
+    // A quick "yes" is too short to count as speech here, yet it can be recognized.
+    let heard = !speech.is_empty();
+    let probabilities = detector.predict(if heard { &speech } else { samples }, Mode::Fast);
+    let rank = |candidates: &[TranscriptionLanguage]| {
+        let codes = candidates.iter().map(|language| recognizer(*language).1);
+        let among = detector.restrict(&probabilities, &codes.collect::<Vec<_>>());
+        let mut ranked = candidates
             .iter()
-            .map(|language| recognizer(*language).1)
+            .map(|language| {
+                // The detector says "zh" where the recognizer says "zh-Hans".
+                let code = recognizer(*language).1.split('-').next();
+                let index = detector
+                    .languages()
+                    .iter()
+                    .position(|name| Some(name.as_str()) == code);
+                (*language, index.map_or(0.0, |index| among[index]))
+            })
             .collect::<Vec<_>>();
-        let (code, confidence) = detector.detect(samples, &codes)?;
-        let index = codes.iter().position(|candidate| *candidate == code)?;
-        Some((candidates[index], confidence))
+        ranked.sort_by(|(_, one), (_, other)| other.total_cmp(one));
+        ranked
     };
-    Ok(choose_language(detect, hints))
+    Ok(choose_languages(rank, heard, hints))
 }
 
 /// The languages the user listed win unless the detector is sure of another one.
-fn choose_language(
-    detect: impl Fn(&[TranscriptionLanguage]) -> Option<(TranscriptionLanguage, f32)>,
+fn choose_languages(
+    rank: impl Fn(&[TranscriptionLanguage]) -> Vec<(TranscriptionLanguage, f32)>,
+    heard: bool,
     hints: &[TranscriptionLanguage],
-) -> TranscriptionLanguage {
-    let listed = hints
-        .iter()
-        .copied()
-        .filter(|hint| *hint != TranscriptionLanguage::Auto)
-        .collect::<Vec<_>>();
-    match detect(&LANGUAGES) {
-        Some((language, confidence))
-            if listed.is_empty()
-                || listed.contains(&language)
-                || confidence >= CONFIDENT_UNLISTED_LANGUAGE =>
-        {
-            language
-        }
-        // Nobody speaks, so any language gives the same empty text.
-        None => TranscriptionLanguage::En,
-        Some((language, _)) => detect(&listed).map_or(language, |(language, _)| language),
-    }
+) -> Vec<TranscriptionLanguage> {
+    let mut listed = hints.to_vec();
+    listed.retain(|hint| *hint != TranscriptionLanguage::Auto);
+    let open = rank(&LANGUAGES)[0];
+    let ranked = rank(if listed.is_empty() {
+        &LANGUAGES
+    } else {
+        &listed
+    });
+    let trusted = heard && (listed.contains(&open.0) || open.1 >= CONFIDENT_UNLISTED_LANGUAGE);
+    let (language, confidence) = if trusted { open } else { ranked[0] };
+    let guessed = !heard || confidence < GUESSED_LANGUAGE;
+    let plausible = ranked[0].1 * PLAUSIBLE_SECOND_LANGUAGE;
+    let others = ranked
+        .into_iter()
+        .filter(|(other, score)| guessed && *other != language && *score >= plausible)
+        .map(|(other, _)| other);
+    std::iter::once(language)
+        .chain(others)
+        .take(MAX_LOADED_MODELS)
+        .collect()
 }
 
 fn load_models(file: &'static str) -> Result<Arc<Models>, TranscriptionError> {
@@ -239,24 +294,34 @@ mod tests {
 
     #[test]
     fn a_language_the_user_did_not_list_must_be_certain() {
-        use TranscriptionLanguage::{Auto, En, Ja, Ko};
-        let choose = |confidence: f32, hints: &[TranscriptionLanguage]| {
-            choose_language(
-                |candidates| {
-                    if candidates.contains(&Ja) {
-                        Some((Ja, confidence))
-                    } else {
-                        Some((*candidates.last()?, 0.9))
-                    }
-                },
-                hints,
-            )
+        use TranscriptionLanguage::{Auto, En, Es, Ja, Ko};
+        let choose = |scores: &[(TranscriptionLanguage, f32)], heard, hints: &[_]| {
+            let rank = |candidates: &[TranscriptionLanguage]| {
+                let mut ranked = candidates
+                    .iter()
+                    .map(|language| {
+                        let score = scores.iter().find(|(scored, _)| scored == language);
+                        (*language, score.map_or(0.0, |(_, score)| *score))
+                    })
+                    .collect::<Vec<_>>();
+                ranked.sort_by(|(_, one), (_, other)| other.total_cmp(one));
+                ranked
+            };
+            choose_languages(rank, heard, hints)
         };
-        assert_eq!(choose(0.67, &[En, Ko]), Ko);
-        assert_eq!(choose(0.9, &[En, Ko]), Ja);
-        assert_eq!(choose(0.3, &[En, Ja]), Ja);
-        assert_eq!(choose(0.3, &[Auto]), Ja);
-        assert_eq!(choose_language(|_| None, &[Ko]), En);
+        let japanese = |confidence| [(Ja, confidence), (Ko, 0.2), (En, 0.1)];
+        assert_eq!(choose(&japanese(0.67), true, &[En, Ko]), [Ko]);
+        assert_eq!(choose(&japanese(0.9), true, &[En, Ko]), [Ja]);
+        assert_eq!(choose(&japanese(0.3), true, &[En, Ja]), [Ja]);
+        assert_eq!(choose(&japanese(0.3), true, &[Auto]), [Ja]);
+
+        // A guess leaves room for a second language, but only for a listed one.
+        let guess = [(Ja, 0.09), (Ko, 0.05), (En, 0.02)];
+        assert_eq!(choose(&guess, true, &[En, Ko, Es]), [Ko, En]);
+        assert_eq!(choose(&guess, true, &[Ko]), [Ko]);
+        assert_eq!(choose(&[(Ko, 0.05), (En, 0.01)], true, &[En, Ko]), [Ko]);
+        assert_eq!(choose(&guess, true, &[]), [Ja, Ko]);
+        assert_eq!(choose(&japanese(0.9), false, &[En, Ko]), [Ko, En]);
     }
 
     /// `say` speaks, so this needs macOS and the fetched models.
@@ -265,7 +330,7 @@ mod tests {
     fn transcribes_and_detects_spoken_languages() {
         let folder = tempfile::tempdir().expect("tempdir");
         let speak = |voice: &str, text: &str| {
-            let path = folder.path().join(format!("{voice}.wav"));
+            let path = folder.path().join(format!("{voice}-{}.wav", text.len()));
             let status = std::process::Command::new("/usr/bin/say")
                 .args(["-v", voice, "--data-format=LEI16@16000", "-o"])
                 .args([path.as_os_str(), text.as_ref()])
@@ -276,6 +341,7 @@ mod tests {
         };
         let korean = speak("Yuna", "오늘 회의에서 수파베이스를 쓰기로 했습니다.");
         let english = speak("Samantha", "We moved the meeting to Friday morning.");
+        let quick = speak("Yuna", "[[rate 260]] [[slnc 400]] 네. [[slnc 400]]");
         let dictionary = DictionaryContext::compile(
             true,
             &[DictionaryEntry {
@@ -304,21 +370,25 @@ mod tests {
         }
         writer.finalize().expect("wav");
         let transcriber = RuntimeTranscriber::new(folder.path());
-        let auto = |audio_path: &Path| {
+        let listed = |audio_path: &Path, language_hints: &[TranscriptionLanguage]| {
             transcriber
                 .transcribe_execution(TranscriptionRequest {
                     audio_path,
                     model_id: TINY_ASR_MODEL_ID,
                     language: TranscriptionLanguage::Auto,
-                    language_hints: &[],
+                    language_hints,
                     dictionary: &dictionary,
                 })
                 .expect("transcript")
                 .text
         };
+        let auto = |audio_path: &Path| listed(audio_path, &[]);
         assert_eq!(auto(&korean), "오늘 회의에서 Supabase를 쓰기로 했습니다.");
         assert_eq!(auto(&english), "We moved the meeting to Friday morning.");
         assert_eq!(auto(&silence), "");
+        let hints = [TranscriptionLanguage::En, TranscriptionLanguage::Ko];
+        assert_eq!(listed(&quick, &hints), "네.");
+        assert_eq!(listed(&silence, &hints), "");
         assert!(lock_loaded().models.len() <= MAX_LOADED_MODELS);
     }
 }
