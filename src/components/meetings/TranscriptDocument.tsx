@@ -81,7 +81,7 @@ export function TranscriptDocument({
         if (start) onPlayFrom(Number(start));
       }}
     >
-      {blocks.map((block, index) => {
+      {blocks.map((block) => {
         const first = block.lines[0].index;
         const last = block.lines[block.lines.length - 1].index;
         const within = (line: number | undefined) =>
@@ -91,7 +91,6 @@ export function TranscriptDocument({
             key={block.key}
             block={block}
             tint={block.speaker ? tints.get(block.speaker) : undefined}
-            divided={index > 0 && block.startsPart && tints.size > 0}
             matches={matchesByBlock.get(block.key)}
             currentMatch={within(currentMatch?.line) ? currentMatch : undefined}
             playingLine={within(playingLine) ? playingLine : -1}
@@ -106,7 +105,6 @@ export function TranscriptDocument({
 const Block = memo(function Block({
   block,
   tint,
-  divided,
   matches,
   currentMatch,
   playingLine,
@@ -114,7 +112,6 @@ const Block = memo(function Block({
 }: {
   block: TranscriptBlock;
   tint: string | undefined;
-  divided: boolean;
   matches: readonly TranscriptMatch[] | undefined;
   currentMatch: TranscriptMatch | undefined;
   playingLine: number;
@@ -130,7 +127,7 @@ const Block = memo(function Block({
       className={cn(
         "grid gap-x-4 py-2.5",
         start !== null && "grid-cols-[3.25rem_minmax(0,1fr)]",
-        divided && "mt-3 border-t pt-5",
+        block.lettersRestart && "mt-3 border-t pt-5",
       )}
     >
       {start === null ? null : (

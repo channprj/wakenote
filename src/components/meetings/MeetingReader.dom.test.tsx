@@ -464,15 +464,31 @@ describe("MeetingReader states", () => {
     expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
   });
 
-  it("copies the saved transcript", async () => {
+  it("copies what the page shows, with times on request", async () => {
     const user = userEvent.setup();
     const writeText = vi
       .spyOn(navigator.clipboard, "writeText")
       .mockResolvedValue();
-    render(<MeetingReader {...props({}, ["One.", "Two."])} />);
+    const view = render(<MeetingReader {...props({}, ["One.", "Two."])} />);
     await user.click(screen.getByRole("button", { name: "Copy transcript" }));
-    expect(writeText).toHaveBeenCalledWith("One.\nTwo.");
+    expect(writeText).toHaveBeenLastCalledWith("One.\n\nTwo.");
     expect(await screen.findByText("Copied")).toBeTruthy();
+
+    const menu = () =>
+      user.click(screen.getByRole("button", { name: "More actions" }));
+    await menu();
+    await user.click(screen.getByRole("menuitem", { name: "Copy with times" }));
+    expect(writeText).toHaveBeenLastCalledWith("[0:00] One.\n\n[1:00] Two.");
+
+    // A transcript corrected by hand has no times.
+    const edited = props({}, ["One.", "Two."]);
+    edited.detail.transcript = "One, by hand.";
+    view.rerender(<MeetingReader {...edited} />);
+    await menu();
+    expect(screen.getByRole("menuitem", { name: "Rename…" })).toBeTruthy();
+    expect(
+      screen.queryByRole("menuitem", { name: "Copy with times" }),
+    ).toBeNull();
   });
 
   it("offers to transcribe a recording that has no text yet", async () => {

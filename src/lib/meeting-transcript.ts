@@ -1,6 +1,6 @@
 /** Turns a saved meeting into text a person reads, searches, and plays. */
 
-import { isMeetingActive } from "./meeting-progress";
+import { formatClock, isMeetingActive } from "./meeting-progress";
 import type { MeetingDetail } from "./types";
 
 /** The smallest piece that can be played: one speaker turn or one part. */
@@ -17,8 +17,8 @@ export interface TranscriptBlock {
   speaker: string | null;
   /** Number of the part it belongs to. Null when only plain text was saved. */
   part: number | null;
-  /** Speaker letters start over here. */
-  startsPart: boolean;
+  /** From here on, the same speaker letter can be someone else. */
+  lettersRestart: boolean;
   lines: TranscriptLine[];
 }
 
@@ -54,7 +54,7 @@ export function meetingTranscriptBlocks({
         key: `${part.index}`,
         speaker: null,
         part: part.index + 1,
-        startsPart: true,
+        lettersRestart: false,
         lines: [line(text, part.start_ms)],
       });
       continue;
@@ -69,12 +69,20 @@ export function meetingTranscriptBlocks({
           key: `${part.index}-${position}`,
           speaker: turn.speaker_id,
           part: part.index + 1,
-          startsPart: position === 0,
+          lettersRestart: false,
           lines: [],
         };
         blocks.push(block);
       }
       block.lines.push(line(text, turn.start_ms));
+    });
+  }
+
+  const parts = blocks.flatMap(({ speaker, part }) => (speaker ? part : []));
+  if (new Set(parts).size > 1) {
+    blocks.forEach((block, position) => {
+      const before = blocks[position - 1];
+      block.lettersRestart = position > 0 && block.part !== before.part;
     });
   }
 
@@ -97,7 +105,7 @@ export function meetingTranscriptBlocks({
           key: `plain-${position}`,
           speaker: null,
           part: null,
-          startsPart: true,
+          lettersRestart: false,
           lines: [line(text, null)],
         }))
     : [];
@@ -108,6 +116,24 @@ const SPEAKER_PREFIX = /^\[\d{2,}:\d{2}:\d{2}\] Part \d+(?: · [^:\n]+)?: /gm;
 /** `A` and `speaker_1` both read as a name. */
 export function speakerName(id: string): string {
   return `Speaker ${id.replace(/^speaker[\s_-]*/i, "") || id}`;
+}
+
+/** The transcript as the page shows it, for other apps. */
+export function transcriptText(
+  blocks: readonly TranscriptBlock[],
+  { times = false } = {},
+): string {
+  return blocks
+    .map(({ speaker, lettersRestart, lines }) => {
+      const [{ startMs }] = lines;
+      return [
+        lettersRestart ? "---\n\n" : "",
+        times && startMs !== null ? `[${formatClock(startMs)}] ` : "",
+        speaker ? `${speakerName(speaker)}: ` : "",
+        lines.map((line) => line.text).join(" "),
+      ].join("");
+    })
+    .join("\n\n");
 }
 
 /** Line being spoken at `ms`, or -1 before the first one. */

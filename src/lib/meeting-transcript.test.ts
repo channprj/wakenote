@@ -4,6 +4,7 @@ import {
   lineIndexAt,
   meetingTranscriptBlocks,
   speakerName,
+  transcriptText,
 } from "./meeting-transcript";
 import type { MeetingRecord, MeetingSegment, SpeakerTurn } from "./types";
 
@@ -88,11 +89,11 @@ describe("meetingTranscriptBlocks", () => {
     expect(
       result.map((block) => [
         block.speaker,
-        block.startsPart,
+        block.lettersRestart,
         block.lines.map((line) => line.text),
       ]),
     ).toEqual([
-      ["A", true, ["a", "b"]],
+      ["A", false, ["a", "b"]],
       ["B", false, ["c"]],
       ["B", true, ["d"]],
     ]);
@@ -164,6 +165,50 @@ describe("meetingTranscriptBlocks", () => {
 
   it("is empty when nothing was said", () => {
     expect(blocks([part(0, "")])).toEqual([]);
+  });
+});
+
+describe("transcriptText", () => {
+  const withSpeakers = blocks(
+    [part(0, "a b c"), part(1, "nobody"), part(2, "d")],
+    [
+      turn(0, 0, "A", "a"),
+      turn(0, 8_000, "A", "b"),
+      turn(0, 9_000, "B", "c"),
+      turn(2, 136_000, "A", "d"),
+    ],
+  );
+
+  it("reads like the page: names, paragraphs, and the dividers", () => {
+    expect(transcriptText(withSpeakers)).toBe(
+      "Speaker A: a b\n\nSpeaker B: c\n\n---\n\nnobody\n\n---\n\nSpeaker A: d",
+    );
+  });
+
+  it("puts the time of each passage first when asked", () => {
+    expect(transcriptText(withSpeakers, { times: true })).toBe(
+      "[0:00] Speaker A: a b\n\n[0:09] Speaker B: c\n\n---\n\n" +
+        "[1:00] nobody\n\n---\n\n[4:16] Speaker A: d",
+    );
+  });
+
+  it("has no divider when letters mean the same person throughout", () => {
+    const onePart = blocks(
+      [part(0, "a b"), part(1, "nobody")],
+      [turn(0, 0, "A", "a"), turn(0, 1, "B", "b")],
+    );
+    expect(transcriptText(onePart)).toBe(
+      "Speaker A: a\n\nSpeaker B: b\n\nnobody",
+    );
+  });
+
+  it("gives plain paragraphs without speakers or times", () => {
+    const parts = [part(0, "One."), part(1, "Two.")];
+    expect(transcriptText(blocks(parts))).toBe("One.\n\nTwo.");
+    const edited = blocks(parts, [], "One, by hand.\nTwo.");
+    expect(transcriptText(edited, { times: true })).toBe(
+      "One, by hand.\n\nTwo.",
+    );
   });
 });
 

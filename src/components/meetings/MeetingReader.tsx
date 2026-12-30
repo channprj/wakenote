@@ -8,6 +8,7 @@ import {
   EyeOffIcon,
   FileTextIcon,
   FolderOpenIcon,
+  ListIcon,
   LocateFixedIcon,
   MicOffIcon,
   PencilIcon,
@@ -24,6 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { toast } from "sonner";
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
 import { CorrectWordContext } from "@/components/dictionary/CorrectWord";
 import { selectedWord } from "@/components/dictionary/selected-word";
@@ -31,7 +33,7 @@ import { useEscape } from "@/components/reports/use-escape";
 import { Page } from "@/components/shell/Page";
 import { TranscriptNotices } from "@/components/transcripts/TranscriptNotices";
 import { Button } from "@/components/ui/button";
-import { CopyButton } from "@/components/ui/copy-button";
+import { CopyButton, useCopy } from "@/components/ui/copy-button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -55,7 +57,11 @@ import {
   meetingPhaseLabel,
   meetingRunState,
 } from "@/lib/meeting-progress";
-import { lineIndexAt, meetingTranscriptBlocks } from "@/lib/meeting-transcript";
+import {
+  lineIndexAt,
+  meetingTranscriptBlocks,
+  transcriptText,
+} from "@/lib/meeting-transcript";
 import {
   formatModelLabel,
   modelSupportsMultipleLanguageHints,
@@ -130,6 +136,7 @@ export function MeetingReader({
   const speakers = blocks.some((block) => block.speaker);
   const reports = useContext(MeetingReportContext);
   const correctWord = useContext(CorrectWordContext);
+  const { copy } = useCopy();
   /** What was selected in the text when the menu opened. */
   const wrongWord = useRef("");
   const canReport = record.status === "completed" && lines.length > 0;
@@ -230,7 +237,7 @@ export function MeetingReader({
             {lines.length > 0 ? (
               <CopyButton
                 size="default"
-                text={transcript.trim()}
+                text={() => transcriptText(blocks)}
                 label="Copy transcript"
               />
             ) : null}
@@ -275,6 +282,19 @@ export function MeetingReader({
                     <SearchIcon />
                     Find in transcript
                     <DropdownMenuShortcut>⌘F</DropdownMenuShortcut>
+                  </DropdownMenuItem>
+                ) : null}
+                {lines.length > 0 && lines[0].startMs !== null ? (
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      const text = transcriptText(blocks, { times: true });
+                      void copy(text).then(
+                        (copied) => copied && toast.success("Copied"),
+                      );
+                    }}
+                  >
+                    <ListIcon />
+                    Copy with times
                   </DropdownMenuItem>
                 ) : null}
                 {correctWord && lines.length > 0 ? (
