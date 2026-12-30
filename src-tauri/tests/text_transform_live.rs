@@ -56,28 +56,31 @@ async fn translates_alone_and_with_a_mode() {
     let (mut settings, target) = saved_configuration();
     settings.dictation_translation_enabled = true;
     let mut failures = Vec::new();
-    for (mode, language, source) in [
+    for (mode, language, source, kept) in [
         (
             AS_SPOKEN_MODE,
             TranscriptionLanguage::Ko,
             "The meeting starts at 9. Please bring 3 examples.",
+            "9",
         ),
         (
             "business",
             TranscriptionLanguage::En,
             "어 저기 내일 회의 9시거든요, 예시 3개만 좀 가져와 주세요",
+            "9",
         ),
         (
             "prompt",
             TranscriptionLanguage::Ko,
             "Help me write a product announcement for WakeNote. Include exactly 3 bullet points. Don't invent pricing.",
+            "3",
         ),
     ] {
         settings.dictation_mode = mode.into();
         settings.dictation_translation_language = language;
         let text = rewrite(&settings, &target, source).await;
         println!("[{mode} → {language:?}]\n{text}\n");
-        if has_korean(&text) != (language == TranscriptionLanguage::Ko) || !text.contains('3') {
+        if has_korean(&text) != (language == TranscriptionLanguage::Ko) || !text.contains(kept) {
             failures.push(format!("{mode}: {text}"));
         }
     }
@@ -93,28 +96,25 @@ async fn every_mode_rewrites_spoken_korean_without_answering_it() {
         "음 저기 파이썬에서 어 리스트 4개를 합치려면 그 뭐냐 어떻게 해야 돼요?",
     ];
     let mut failures = Vec::new();
-    for source in spoken {
-        let results = futures_util::future::join_all(
-            settings
-                .output_modes()
-                .into_iter()
-                .filter(|mode| mode.id != AS_SPOKEN_MODE)
-                .map(|mode| {
-                    let mut settings = settings.clone();
-                    settings.dictation_mode = mode.id.clone();
-                    let target = &target;
-                    async move { (mode.id, rewrite(&settings, target, source).await) }
-                }),
-        )
-        .await;
-        for (mode, text) in results {
-            println!("[{mode}]\n{text}\n");
+    // One request at a time: a personal server may allow no more.
+    for mode in settings.output_modes() {
+        if mode.id == AS_SPOKEN_MODE {
+            continue;
+        }
+        let settings = AppSettings {
+            dictation_mode: mode.id.clone(),
+            ..settings.clone()
+        };
+        for source in spoken {
+            let text = rewrite(&settings, &target, source).await;
+            println!("[{}]\n{text}\n", mode.id);
             let has_filler = text
                 .split(|ch: char| ch.is_whitespace() || ch == ',')
                 .any(|word| matches!(word, "어" | "음" | "저기" | "뭐냐"));
             let answered = text.contains("extend") || text.contains("itertools");
-            if has_filler || answered || !has_korean(&text) || !text.contains('4') {
-                failures.push(format!("{mode}: {text}"));
+            let keeps_count = text.contains('4') || text.contains("네 개");
+            if has_filler || answered || !has_korean(&text) || !keeps_count {
+                failures.push(format!("{}: {text}", mode.id));
             }
         }
     }
