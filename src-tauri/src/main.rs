@@ -3151,6 +3151,8 @@ fn process_dictation_recording(
                     }
                 };
             if !dictation_operation_is_active(app, operation_id) {
+                discard_dictation_audio_if_configured(&settings, &archive, flagged);
+                refresh_transcript_day_index(&archive.audio_path);
                 return;
             }
             if let Some(typed) =
