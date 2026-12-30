@@ -145,6 +145,23 @@ pub fn dictation_types_original_on_failure(settings: &AppSettings) -> bool {
         && !settings.dictation_translation_enabled
 }
 
+/// What a dictation that typed nothing says in its bubble, and why in the app
+/// window. The spoken words are already saved.
+pub fn dictation_not_typed_notice(settings: &AppSettings, error: &str) -> (String, String) {
+    let step = if settings.dictation_enhance_prompt {
+        "Prompt"
+    } else {
+        "Translation"
+    };
+    (
+        format!("{step} failed · saved in Transcripts"),
+        format!(
+            "{step} failed, so nothing was typed. {}. What you said is saved in Transcripts.",
+            error.trim().trim_end_matches('.')
+        ),
+    )
+}
+
 /// Run on a recording worker thread, after releasing the backend lock.
 pub fn edit_recording_text(
     settings: &AppSettings,

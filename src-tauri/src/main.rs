@@ -2423,15 +2423,30 @@ fn show_output_mode_failure(app: &AppHandle, error: String) {
     );
 }
 
+/// Nothing was typed, but nothing is lost either. Like above, the next
+/// Dictation can start at once.
+fn show_dictation_not_typed(app: &AppHandle, settings: &AppSettings, error: &str) {
+    log_error!("[dictation] nothing typed: {error}");
+    let (bubble, detail) = wakenote::text_transform::dictation_not_typed_notice(settings, error);
+    let _ = app.emit("text-transform-error", detail);
+    show_idle_bubble(app, overlay::DictationOverlayState::Error, bubble);
+}
+
 /// Shows a bubble while Dictation is idle, until it has been read or the next
 /// bubble replaces it.
 fn show_idle_bubble(app: &AppHandle, state: overlay::DictationOverlayState, message: String) {
     static LATEST: AtomicU64 = AtomicU64::new(0);
     let id = LATEST.fetch_add(1, Ordering::SeqCst) + 1;
+    // A failure comes unexpected and says more than the name of a mode.
+    let shown_ms = if state == overlay::DictationOverlayState::Error {
+        3_500
+    } else {
+        1_500
+    };
     show_dictation_overlay(app, state, Some(message));
     let app = app.clone();
     thread::spawn(move || {
-        thread::sleep(Duration::from_millis(1_500));
+        thread::sleep(Duration::from_millis(shown_ms));
         let idle = app.try_state::<DictationState>().is_some_and(|state| {
             state
                 .lock()
@@ -2983,14 +2998,8 @@ fn process_dictation_recording(
                     Err(error) => {
                         discard_dictation_audio_if_configured(&settings, &archive, flagged);
                         refresh_transcript_day_index(&archive.audio_path);
-                        if dictation_operation_is_active(app, operation_id) {
-                            show_dictation_operation_error(
-                                app,
-                                operation_id,
-                                format!(
-                                    "{error}. The original transcript is saved in Transcripts."
-                                ),
-                            );
+                        if complete_dictation_operation(app, operation_id) {
+                            show_dictation_not_typed(app, &settings, &error);
                         }
                         return;
                     }

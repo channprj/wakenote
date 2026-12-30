@@ -639,7 +639,7 @@ A fresh install uses **As spoken** and **Keep as transcribed**, which call no mo
 
 **What leaves your Mac.** Manual previews, translation, and every mode except **As spoken** send text to your **Text processing provider**, even if speech recognition runs locally. The request includes the instructions of the mode and can include a list of fixed spellings found in the corrected text. Unrelated Dictionary entries and alias lists stay out of the request. Provider charges may apply. OpenRouter may receive a second request if it rejects the option to disable reasoning.
 
-**If editing fails.** WakeNote rejects responses marked as truncated, filtered or interrupted by a provider error. If editing fails or takes more than 45 seconds, WakeNote saves the original transcription or types the original dictation. A failed translation or a failed Enhanced Prompt shortcut types nothing. Press a dictation shortcut during editing to cancel without typing.
+**If editing fails.** WakeNote rejects responses marked as truncated, filtered or interrupted by a provider error. If editing fails or takes more than 45 seconds, WakeNote saves the original transcription or types the original dictation. A failed translation or a failed Enhanced Prompt shortcut types nothing. The bubble says so, the app window gives the reason, and what you said is in **Transcripts**. Press a dictation shortcut during editing to cancel without typing.
 
 Translation and the Enhanced Prompt shortcut work with any mode, including **As spoken**. The shortcut always writes a prompt. Modes skip partial results and Subtitles.
 

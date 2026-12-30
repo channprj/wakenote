@@ -5,9 +5,9 @@ use wakenote::llm::{ChatClient, ChatTarget};
 use wakenote::output_modes::{AS_SPOKEN_MODE, OutputMode, PROMPT_MODE};
 use wakenote::settings::{AppSettings, DictionaryEntry, SettingsPatch, TranscriptionLanguage};
 use wakenote::text_transform::{
-    TextTransformKind, TextTransformRequest, dictation_transform_request,
-    dictation_types_original_on_failure, transcription_transform_request,
-    transform_text_with_client,
+    TextTransformKind, TextTransformRequest, dictation_not_typed_notice,
+    dictation_transform_request, dictation_types_original_on_failure,
+    transcription_transform_request, transform_text_with_client,
 };
 
 struct Client;
@@ -362,6 +362,24 @@ fn a_mode_combines_with_translation_and_leaves_the_enhanced_shortcut_alone() {
     assert_eq!(enhanced.mode.as_deref(), Some(PROMPT_MODE));
     assert!(!dictation_types_original_on_failure(&settings));
     assert!(!dictation_types_original_on_failure(&AppSettings::default()));
+}
+
+#[test]
+fn a_dictation_that_typed_nothing_says_where_the_words_are() {
+    let mut settings = AppSettings {
+        dictation_translation_enabled: true,
+        ..AppSettings::default()
+    };
+    let (bubble, detail) = dictation_not_typed_notice(&settings, "Check the server. ");
+    assert_eq!(bubble, "Translation failed · saved in Transcripts");
+    assert_eq!(
+        detail,
+        "Translation failed, so nothing was typed. Check the server. What you said is saved in Transcripts."
+    );
+    settings.dictation_enhance_prompt = true;
+    let (bubble, detail) = dictation_not_typed_notice(&settings, "No key");
+    assert_eq!(bubble, "Prompt failed · saved in Transcripts");
+    assert!(detail.contains("nothing was typed. No key. What you said"));
 }
 
 /// Rejects requests that turn reasoning off, as reasoning-only models do.
