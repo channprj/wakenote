@@ -21,7 +21,7 @@ WakeNote는 음성을 세 가지 방식으로 기록합니다. 켜 두면 소리
 VOR(Voice-Operated Recording)은 소리가 임계값을 넘을 때만 녹음하는 방식입니다. WakeNote를 켜 두면 소리가 난 구간은 짧은 녹음 파일로 저장되고, 긴 무음 구간은 파일로 남지 않습니다.
 
 - **무음은 건너뛰고 녹음** — dBFS 임계값과 attack·release 시간으로 소리가 임계값을 넘는 구간만 녹음하고, pre-roll·lead-in·post-roll로 첫 단어와 마지막 단어가 잘리지 않게 합니다. **Calibrate**로 주변 소음보다 높은 임계값을 찾을 수 있습니다.
-- **자동 전사** — 녹음이 끝난 구간은 바로 전사 대기열에 들어갑니다. Whisper, sherpa-onnx, Qwen3-ASR로 Mac 안에서 처리하거나, API key나 엔드포인트를 저장한 클라우드 provider를 고를 수 있습니다.
+- **자동 전사** — 녹음이 끝난 구간은 바로 전사 대기열에 들어갑니다. 앱에 들어 있는 Tiny ASR이 Mac 안에서 처리합니다. Whisper, sherpa-onnx, Qwen3-ASR 모델을 내려받아 쓰거나, API key나 엔드포인트를 저장한 클라우드 provider를 고를 수도 있습니다.
 - **날짜별 기록** — 결과는 **Transcripts**에 날짜별로 쌓이며, 여기서 그날의 기록을 검색하거나, 속도를 바꾸고 건너뛰며 오디오를 듣거나, 하루치를 한꺼번에 내보낼 수 있습니다.
 - **AI 노트** — **Transcripts**에서 기록을 골라 **Summarize**나 **Create detailed report**를 누르거나 **Reports › New report**에서 만들면, 핵심 내용, 결정 사항, 할 일, 남은 질문을 정리한 Markdown 노트가 생깁니다. 요약과 상세 리포트는 직접 실행할 때만 생성되며, 각각 다른 제공자를 선택할 수 있습니다.
 - **메뉴 막대 레벨** — **Settings › General**에서 **Show input level in menu bar**를 켜면 메뉴 막대 아이콘 옆에 현재 입력 레벨이 dB로 표시됩니다. 기본적으로 꺼져 있습니다.
@@ -70,7 +70,9 @@ VOR(Voice-Operated Recording)은 소리가 임계값을 넘을 때만 녹음하�
 - **유연한 듀얼 마이크** — Primary와 Secondary를 따로 저장하거나 적응형 동기화 후 합칠 수 있으며, 두 입력을 섞지 않고 현재 가장 깨끗한 입력만 녹음할 수도 있습니다. 각각 **Keep separate**, **Blend both**, **Use the clearest**입니다.
 - **실시간 입력과 프롬프트 변환** — 오토타입 모델을 별도로 선택하고, 자막·전사·딕테이션의 번역 언어를 지정할 수 있습니다. Enhanced Prompt의 별도 단축키로 말한 초안을 프롬프트로 정리하며, 시스템 프롬프트도 수정할 수 있습니다.
 - **텍스트 처리 모델** — **Settings › Integrations**에서 [OpenAI 호환 채팅 서버](USAGE.md#openai-compatible-chat-server)의 Base URL, 모델 이름, 필요한 경우 API 키를 저장하세요. 텍스트 처리(자동 후처리·번역·Enhanced Prompt), 요약, 상세 리포트에서 각각 **Chat server** 또는 **OpenRouter**를 고릅니다. 음성 전사 서버와 키는 따로 관리합니다.
-- **로컬 및 opt-in 클라우드 ASR** — Whisper, sherpa-onnx, Qwen3-ASR는 로컬에서 실행되며 OpenRouter, OpenAI, Soniox는 해당 API key를 저장한 뒤에만 사용할 수 있습니다. Base URL과 모델 이름을 입력하면 직접 운영하는 서버 같은 [OpenAI 호환 전사 서버](USAGE.md#openai-compatible-endpoint)도 쓸 수 있습니다.
+- **내장 Tiny ASR** — 따로 내려받을 것 없이 오프라인에서 한국어, 영어, 일본어, 중국어, 스페인어, 프랑스어, 독일어를 전사하며, 오디오는 Mac 밖으로 나가지 않습니다. 녹음 파일, 받아쓰기, 회의의 기본 모델이고, 말하는 동안 보이는 실시간 텍스트와 **Auto-type**에도 쓸 수 있습니다.
+- **로컬 및 opt-in 클라우드 ASR** — Whisper, sherpa-onnx, Qwen3-ASR 모델도 내려받아 로컬에서 실행할 수 있습니다. OpenRouter, OpenAI, Soniox는 해당 API key를 저장한 뒤에만 사용할 수 있습니다. Base URL과 모델 이름을 입력하면 직접 운영하는 서버 같은 [OpenAI 호환 전사 서버](USAGE.md#openai-compatible-endpoint)도 쓸 수 있습니다.
+- **[대체 모델](USAGE.md#fallback-model)** — 서버에 연결할 수 없거나, 요금 한도에 걸리거나, 모델을 아직 내려받지 않아 선택한 모델이 전사하지 못하면 **Fallback model**이 대신 전사합니다. 기본값은 Tiny ASR이며 끌 수도 있습니다.
 - **받아쓰기와 기록 확인** — Hold-to-dictate hotkey와 Toggle dictation hotkey를 따로 지정할 수 있습니다. Recent dictations에서 최근 결과를 읽고 복사하거나 해당 날짜로 이동하며, Transcripts의 Dictations 필터로 받아쓰기만 모아 볼 수 있습니다.
 - **실시간 및 보관 workflow** — 커스터마이징 가능한 Subtitles, 페이지 처리된 날짜별 Transcripts·Activity 기록, M4A 회의 녹음, Markdown 보고서가 동일한 model 및 Dictionary 계약을 공유합니다.
 - **빠른 이동** — **Command+K**를 누르면 원하는 페이지나 설정을 바로 열고, 보고서 작성, 회의 녹음, 입력 시작을 실행할 수 있습니다. 설정 화면의 **Search settings**는 옵션을 이름으로 찾아 주며, 테마는 라이트, 다크, 시스템 설정 중에서 고릅니다.
@@ -100,6 +102,8 @@ pnpm install
 pnpm tauri dev
 ```
 
+처음 빌드할 때는 앱에 넣을 Tiny ASR 모델 파일(약 242 MB)을 내려받아 `~/.cache/wakenote/tinyasr`에 보관합니다.
+
 macOS 권한, 선택 모델별 추가 요구사항, release build, 로컬 설치, DMG packaging은 [사용법](USAGE.md#installation)을 참고하세요.
 
 ## 로컬 릴리스
@@ -117,11 +121,11 @@ pnpm release:publish
 
 1. **Settings › Audio**에서 Microphone 접근을 허용하고 Primary 입력을 선택하세요. 필요할 때만 서로 다른 Secondary 입력을 추가하세요.
 2. **Settings › Storage**의 **Save folder**에서 **Use this folder**를 눌러 표시된 폴더를 그대로 쓰거나, **Change…**로 다른 폴더를 고르세요.
-3. **Settings › Transcription**에서 모델을 내려받거나 선택하세요. 클라우드 key는 **Settings › Integrations**에서만 추가하세요.
+3. 기본 모델인 Tiny ASR로 바로 전사할 수 있습니다. 다른 모델을 쓰려면 **Settings › Transcription**에서 내려받거나 선택하세요. 클라우드 key는 **Settings › Integrations**에서만 추가하세요.
 4. **Capture**로 돌아가 입력을 시작하고, 말할 때 live level이 설정한 threshold를 넘는지 확인하세요.
 5. 완료된 결과는 **Transcripts**, queue 결과는 **Activity**에서 검토하세요.
 
-기본 저장 폴더는 `~/Documents/WakeNote`이고 기본 local model은 `whisper-medium`입니다.
+기본 저장 폴더는 `~/Documents/WakeNote`이고 기본 모델은 `tiny-asr`입니다.
 
 ## 자세한 문서
 
@@ -130,4 +134,4 @@ pnpm release:publish
 
 ## 라이선스
 
-WakeNote는 [MIT 라이선스](LICENSE)로 배포됩니다. 포함된 외부 구성 요소에는 각각의 라이선스가 적용됩니다.
+WakeNote는 [MIT 라이선스](LICENSE)로 배포됩니다. 포함된 외부 구성 요소에는 각각의 라이선스가 적용됩니다. [Tiny ASR](https://github.com/dkaraush/tinyasr)과 그 [모델](https://huggingface.co/TelegramMessenger/TinyASR)은 [Apache-2.0](src-tauri/resources/tinyasr/LICENSE-tinyasr.txt), Silero VAD는 [MIT](src-tauri/resources/tinyasr/LICENSE-silero-vad.txt) 라이선스입니다.
