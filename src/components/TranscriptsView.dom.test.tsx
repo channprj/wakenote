@@ -747,6 +747,40 @@ describe("selecting", () => {
     expect(checked()).toEqual([true, true, true]);
   });
 
+  it("selects a row by a click on its text, but not while words are selected", async () => {
+    const user = userEvent.setup();
+    render(<TranscriptsView {...viewProps({ [DAY]: threeEntries })} />);
+    const select = (text: string) =>
+      window.getSelection()?.selectAllChildren(screen.getByText(text));
+
+    await user.click(screen.getByText("evening notes"));
+    expect(checked()).toEqual([true, false, false]);
+    await user.keyboard("{Shift>}");
+    await user.click(screen.getByText("morning notes"));
+    await user.keyboard("{/Shift}");
+    expect(checked()).toEqual([true, true, true]);
+    await user.click(screen.getByText("noon notes"));
+    expect(checked()).toEqual([true, false, true]);
+
+    // A double click takes a word and leaves the row as it was.
+    await user.dblClick(screen.getByText("noon notes"));
+    expect(checked()).toEqual([true, false, true]);
+
+    // The end of a drag over words, and the click that lets go of them.
+    window.getSelection()?.removeAllRanges();
+    fireEvent.pointerDown(screen.getByText("noon notes"));
+    select("noon notes");
+    fireEvent.click(screen.getByText("noon notes"), { detail: 1 });
+    fireEvent.pointerDown(screen.getByText("noon notes"));
+    window.getSelection()?.removeAllRanges();
+    fireEvent.click(screen.getByText("noon notes"), { detail: 1 });
+    expect(checked()).toEqual([true, false, true]);
+
+    // Buttons keep their own job.
+    await user.click(screen.getByRole("button", { name: "Copy text from 12:00" }));
+    expect(checked()).toEqual([true, false, true]);
+  });
+
   it("selects with the mouse and with the keyboard, and Escape clears", async () => {
     const user = userEvent.setup();
     render(<TranscriptsView {...viewProps({ [DAY]: threeEntries })} />);

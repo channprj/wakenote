@@ -14,6 +14,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import {
+  type MouseEvent,
   type ReactNode,
   useCallback,
   useContext,
@@ -249,6 +250,8 @@ export function TranscriptsView({
   /** The row of the match gets the keyboard once it is in view. */
   const landing = useRef(initialFind !== undefined);
   const textWasSelected = useRef(false);
+  /** The row that the last click turned over. */
+  const clickedPath = useRef<string | null>(null);
   const correctWord = useContext(CorrectWordContext);
   /** What was selected in the row when its menu opened. */
   const wrongWord = useRef("");
@@ -478,6 +481,23 @@ export function TranscriptsView({
     }),
     [rows, play],
   );
+
+  const selectClickedRow = (event: MouseEvent) => {
+    const target = event.target as Element;
+    const row = target.closest<HTMLElement>("[data-path]");
+    // The margin selects on the press already.
+    if (!row?.dataset.path || target.closest("button, a, [data-control]"))
+      return;
+    const { path } = row.dataset;
+    // Dragging over words selects them, and a click lets go of them. A double
+    // click takes one word, so its second half turns the row back.
+    const turns =
+      event.detail === 1
+        ? !textWasSelected.current && !hasSelectedText(row)
+        : event.detail === 2 && clickedPath.current === path;
+    clickedPath.current = turns && event.detail === 1 ? path : null;
+    if (turns && !visibilityBusy) rows.pick(path, event.shiftKey);
+  };
 
   const copySelection = () =>
     void selectionCopy.copy(
@@ -953,6 +973,12 @@ export function TranscriptsView({
                   textWasSelected.current =
                     row !== null && hasSelectedText(row);
                 }}
+                onMouseDown={(event) => {
+                  // It extends the selected rows, not the selected words.
+                  if (event.shiftKey && !textWasSelected.current)
+                    event.preventDefault();
+                }}
+                onClick={selectClickedRow}
                 onContextMenuCapture={(event) => {
                   const row = (event.target as Element).closest<HTMLElement>(
                     "[data-path]",
