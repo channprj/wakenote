@@ -2,12 +2,12 @@ import {
   CheckCheckIcon,
   CircleCheckIcon,
   EllipsisIcon,
-  FileAudioIcon,
   FolderSearchIcon,
   ListChecksIcon,
   PlayIcon,
   SearchXIcon,
   SquareIcon,
+  UploadIcon,
 } from "lucide-react";
 import {
   memo,
@@ -398,7 +398,7 @@ const ActivityScreen = memo(function ActivityScreen({
     !shown.active.some((job) => job.status === "running");
   const importButton = (variant: "outline" | "default") => (
     <Button type="button" variant={variant} onClick={actions.importAudio}>
-      <FileAudioIcon data-icon="inline-start" />
+      <UploadIcon data-icon="inline-start" />
       Import audio
     </Button>
   );

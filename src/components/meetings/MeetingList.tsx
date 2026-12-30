@@ -217,7 +217,7 @@ export function MeetingList({
             ) : (
               <UploadIcon data-icon="inline-start" />
             )}
-            Import audio
+            Import meeting
           </Button>
           {recording ? null : (
             <Button

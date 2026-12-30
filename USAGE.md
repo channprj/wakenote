@@ -700,7 +700,7 @@ WakeNote writes separate source-labelled files and interleaves their transcript 
 
 ### Import and transcribe a meeting
 
-1. Open **Meetings**, choose **Import audio**, and pick an `mp3`, `m4a`, or `wav` file. Leave the source file in place until WakeNote has copied it into the meeting directory.
+1. Open **Meetings**, choose **Import meeting**, and pick an `mp3`, `m4a`, or `wav` file. Leave the source file in place until WakeNote has copied it into the meeting directory.
 2. Choose **Transcribe** in the meeting's row, then a **Model**.
 3. For speaker turns, turn on **Speaker labels** under **More options**. The switch works only with a model that supports it.
 4. Choose **Start transcription**.

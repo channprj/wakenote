@@ -396,7 +396,9 @@ describe("the meeting list", () => {
       await screen.findByRole("searchbox", { name: "Search meetings" }),
       "sync 11",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Import audio" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Import meeting" }),
+    );
     const body = () =>
       document.querySelector<HTMLElement>("[data-slot=page-body]")!;
     body().scrollTop = 120;
@@ -414,7 +416,7 @@ describe("the meeting list", () => {
     expect(field.value).toBe("sync 11");
     expect(body().scrollTop).toBe(120);
     expect(
-      screen.getByRole<HTMLButtonElement>("button", { name: /Import audio/ })
+      screen.getByRole<HTMLButtonElement>("button", { name: /Import meeting/ })
         .disabled,
     ).toBe(true);
     await act(async () => finishImport(null));
@@ -807,7 +809,7 @@ describe("starting transcriptions", () => {
     renderPanel({ selectedModelId: "soniox-realtime-v5" });
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "Import audio" }),
+      await screen.findByRole("button", { name: "Import meeting" }),
     );
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Transcribe meeting")).toBeTruthy();
