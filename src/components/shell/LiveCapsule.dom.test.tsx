@@ -223,5 +223,16 @@ describe("LiveCapsule", () => {
       screen.getByText("3 recordings left. Mic off.");
       expect(vi.getTimerCount()).toBe(0);
     });
+
+    it("tells a new dictation from an old one that began on Capture", () => {
+      const onCapture = { ...old, textOnPage: true };
+      const { show } = mount(queueOnly, "recording", null, onCapture);
+      expect(screen.queryByText(old.latestText)).toBeNull();
+      const elsewhere = { textOnPage: false };
+      show(queueOnly, "idle", elsewhere);
+      screen.getByText("3 recordings left. Mic off.");
+      show(queueOnly, "idle", { ...elsewhere, latestText: "방금 받아쓴 문장" });
+      screen.getByText("방금 받아쓴 문장");
+    });
   });
 });

@@ -91,6 +91,7 @@ export function LiveCapsule({
   sourceLabel = null,
   latestText,
   waitingCount,
+  textOnPage = false,
   busy,
   startDisabledReason,
   onStart,
@@ -107,8 +108,10 @@ export function LiveCapsule({
   /** The app whose sound is being recorded, such as Zoom. */
   sourceLabel?: string | null;
   latestText: string;
-  /** Recordings not transcribed yet; 0 where the page already says so. */
+  /** Recordings not transcribed yet. */
   waitingCount: number;
+  /** The page shows the text and the count itself. */
+  textOnPage?: boolean;
   busy: boolean;
   startDisabledReason: string | null;
   onStart: () => void;
@@ -136,12 +139,11 @@ export function LiveCapsule({
   const latest = latestText.trim();
   const freshDictation = useFreshDictation(dictating, latest);
   const queueOnly = !live && !dictating && status.tray_state === "transcribing";
-  const text =
-    !queueOnly || freshDictation
-      ? latest
-      : waitingCount > 0
-        ? `${waitingCount} ${waitingCount === 1 ? "recording" : "recordings"} left. Mic off.`
-        : "";
+  const count =
+    waitingCount > 0
+      ? `${waitingCount} ${waitingCount === 1 ? "recording" : "recordings"} left. Mic off.`
+      : "";
+  const text = textOnPage ? "" : queueOnly && !freshDictation ? count : latest;
   return (
     <section
       data-slot="live-capsule"

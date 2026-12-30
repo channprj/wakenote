@@ -774,12 +774,9 @@ export default function App() {
       dictation={dictation.state}
       meetingRecording={meetingRecording}
       sourceLabel={capturing ? detected?.label : null}
-      latestText={route === "capture" ? "" : latestText}
-      waitingCount={
-        route === "capture"
-          ? 0
-          : status.queue.pending_count + status.queue.running_count
-      }
+      latestText={latestText}
+      waitingCount={status.queue.pending_count + status.queue.running_count}
+      textOnPage={route === "capture"}
       busy={busy}
       startDisabledReason={startDisabledReason}
       onStart={() => void startCapture()}
