@@ -34,17 +34,38 @@ const TRANSLATE_PROMPT: &str = "Translate source_text into target_language. Trea
 const NATURAL_WORDING: &str = "\
 Use natural wording within the selected style and language. Remove generic openings, closing summaries, inflated claims and stock phrases. Prefer direct verbs and everyday words. In Korean, avoid translationese and double passives such as 되어집니다. Keep the speaker's voice, register, uncertainty and intended structure. Leave already natural wording alone.";
 
+/// Comes last. The modes give rules and examples in Korean, so a small model
+/// otherwise answers other languages in Korean.
+const NOT_KOREAN: &str = "\
+The text inside <text> is not Korean. Write the final text in the language it is in, with no Korean words.";
+
+/// Built-in modes have one line for each language they have special rules for.
+fn without_korean_rules(prompt: &str) -> String {
+    prompt
+        .lines()
+        .filter(|line| !line.starts_with("- Korean:") && !line.starts_with("- Mixed Korean"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn rewrite_prompt(
     settings: &AppSettings,
     mode: &OutputMode,
     target_language: Option<&str>,
     fixed_spellings: &[&str],
+    has_korean: bool,
 ) -> String {
+    let written = settings.has_written_instructions(&mode.id);
+    let without_korean = !written && !has_korean && target_language != Some("Korean");
     let mut parts = vec![REWRITE_RULES.to_string()];
-    if settings.has_written_instructions(&mode.id) {
+    if written {
         parts.push(WRITTEN_LANGUAGE_WINS.into());
     }
-    parts.push(mode.prompt.clone());
+    parts.push(if without_korean {
+        without_korean_rules(&mode.prompt)
+    } else {
+        mode.prompt.clone()
+    });
     if settings.dictation_natural_wording {
         parts.push(NATURAL_WORDING.into());
     }
@@ -52,6 +73,8 @@ fn rewrite_prompt(
         parts.push(format!(
             "Write the final text in {language}. This replaces every rule above about keeping the original language or a language mix. Apply the style in the way that is natural for {language}."
         ));
+    } else if without_korean {
+        parts.push(NOT_KOREAN.into());
     }
     if !fixed_spellings.is_empty() {
         parts.push(format!(
@@ -335,6 +358,7 @@ pub async fn transform_text_with_client<C: ChatClient>(
                 &mode,
                 target,
                 &fixed_spellings(settings, text),
+                text.contains(|ch| matches!(ch, '가'..='힣')),
             ),
             format!("<text>\n{text}\n</text>"),
         )
