@@ -9,6 +9,7 @@ import type { ActivityAttention } from "@/lib/activity-attention";
 import {
   inputAvailability,
   isInputRunning,
+  isLiveInputStreamErrored,
   startLiveCaptureDisabledReason,
 } from "@/lib/capture-controls";
 import { captureNotices } from "@/lib/capture-notices";
@@ -124,9 +125,8 @@ export function CapturePage({
         <div className="flex items-start gap-4">
           <div className="min-w-0 flex-1">
             <h2
-              key={state.label}
               data-tone={state.tone}
-              className="animate-page-in text-3xl font-semibold tracking-[-0.02em]"
+              className="text-3xl font-semibold tracking-[-0.02em]"
             >
               {state.label}
             </h2>
@@ -258,6 +258,11 @@ function captureGuidance(
         status.tray_state === "recording"
           ? "Recording until the next pause."
           : "Recording starts when someone speaks.",
+    };
+  }
+  if (isLiveInputStreamErrored(status)) {
+    return {
+      text: "Nothing is being recorded. WakeNote is trying to reconnect the microphone.",
     };
   }
   if (startReason) return { text: `${startReason}.` };

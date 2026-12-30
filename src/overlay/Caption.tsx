@@ -50,15 +50,19 @@ function captionStyle(style: OverlayCaptionStyle): CSSProperties {
 export function Caption({
   caption,
   exiting,
+  growing,
 }: {
   caption: OverlayCaptionSnapshot;
   exiting: boolean;
+  growing: boolean;
 }) {
   return (
     <div
       className="overlay-caption"
       data-source={caption.source}
       data-status={caption.phase}
+      data-position={caption.position}
+      data-growing={growing ? "" : undefined}
       data-animation={caption.style.animation}
       data-visibility={exiting ? "exiting" : "visible"}
       role="status"

@@ -2,7 +2,7 @@ import type { TranscriptEntry } from "./transcript-log";
 import { formatModelLabel, isLocalLiveModel, isUsableModel } from "./models";
 import type { ModelDescriptor } from "./types";
 
-const RECENT_TRANSCRIPT_LIMIT = 5;
+export const RECENT_TRANSCRIPT_LIMIT = 5;
 
 /** Oldest first, with whatever is still being heard at the end. */
 export function inRecordingOrder(
@@ -27,6 +27,7 @@ export function latestTranscriptText(
 
 export function newestLiveTranscriptEntries(
   entries: readonly TranscriptEntry[],
+  limit = RECENT_TRANSCRIPT_LIMIT,
 ): TranscriptEntry[] {
   const seen = new Set<string>();
   const visibleEntries: TranscriptEntry[] = [];
@@ -40,7 +41,7 @@ export function newestLiveTranscriptEntries(
     }
     seen.add(key);
     visibleEntries.push(entry);
-    if (visibleEntries.length === RECENT_TRANSCRIPT_LIMIT) {
+    if (visibleEntries.length === limit) {
       break;
     }
   }

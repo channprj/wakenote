@@ -1,9 +1,7 @@
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager};
 
-use crate::caption_layout::{
-    MAX_CAPTION_LINES, caption_line_capacity_for_width, caption_line_metrics,
-};
+use crate::caption_layout::{MAX_CAPTION_LINES, caption_line_metrics};
 use crate::settings::{
     DictationBubblePosition, DictationOverlayStyle, FloatingOverlayCaptionStyle,
     FloatingOverlayPosition,
@@ -490,15 +488,16 @@ pub(crate) fn caption_overlay_size_for_monitor(
     let requested_min_height = style.min_height_px.min(style.max_height_px) as f64;
     let requested_max_height = style.min_height_px.max(style.max_height_px) as f64;
 
-    let effective_max_width = caption_effective_max_width_for_monitor(monitor, style);
-    let line_capacity = caption_line_capacity_for_width(style, effective_max_width);
-    let line_metrics = caption_line_metrics(text, line_capacity);
-    // Caption line metrics are already normalized to em units: Korean glyphs
-    // occupy one em and ASCII glyphs use their narrower weighted width.
-    let desired_caption_width =
-        line_metrics.widest_line_width * font_size + padding_horizontal * 2.0 + border * 2.0;
-    let caption_width = desired_caption_width.min(effective_max_width).max(1.0);
-    let visible_line_count = line_metrics.line_count.min(MAX_CAPTION_LINES);
+    // The width does not follow the text: a window that is centered again for
+    // every word moves the words already on screen. The rest of the window is
+    // transparent and lets clicks through.
+    let caption_width = caption_effective_max_width_for_monitor(monitor, style);
+    // Caption line metrics are in em units: Korean glyphs occupy one em and
+    // ASCII glyphs use their narrower weighted width.
+    let row_width = (caption_width - padding_horizontal * 2.0 - border * 2.0) / font_size;
+    let visible_line_count = caption_line_metrics(text, row_width)
+        .line_count
+        .min(MAX_CAPTION_LINES);
     let text_height = visible_line_count as f64 * font_size * OVERLAY_CAPTION_LINE_HEIGHT_RATIO;
     let desired_caption_height = text_height + padding_vertical * 2.0 + border * 2.0;
     let three_row_height = MAX_CAPTION_LINES as f64 * font_size * OVERLAY_CAPTION_LINE_HEIGHT_RATIO
@@ -732,8 +731,7 @@ mod tests {
             &style,
         );
 
-        assert_eq!(short.0, 172.0);
-        assert_eq!(short.1, 76.0);
+        assert_eq!(short, (744.0, 76.0));
         assert!(long.1 > short.1);
         assert!(long.1 <= 1080.0 - OVERLAY_SCREEN_MARGIN_LOGICAL * 2.0);
     }
@@ -775,8 +773,20 @@ mod tests {
         );
 
         assert!(three_lines.1 > one_line.1);
-        assert!(three_lines.0 < style.max_width_px as f64);
-        assert!(three_lines.0 < one_line.0 * 1.5);
+        assert_eq!(three_lines.0, one_line.0);
+    }
+
+    #[test]
+    fn caption_overlay_height_counts_the_rows_a_long_line_wraps_into() {
+        let monitor = rect((0, 0), (1920, 1080), 1.0);
+        let style = caption_style();
+        let height = |characters: usize| {
+            caption_overlay_size_for_monitor(monitor, &"가".repeat(characters), &style).1
+        };
+        // 682px of text at 24px holds 28 Korean characters.
+        assert_eq!(height(28), 76.0);
+        assert_eq!(height(29), 106.0);
+        assert_eq!(height(57), 136.0);
     }
 
     #[test]
@@ -859,34 +869,18 @@ mod tests {
     }
 
     #[test]
-    fn short_korean_caption_reserves_a_physical_one_row_content_width() {
+    fn caption_overlay_width_does_not_follow_the_text() {
         let monitor = rect((0, 0), (1920, 1080), 1.0);
 
-        for font_size_px in [24, 48] {
+        for (font_size_px, max_width_px) in [(24, 720), (48, 720), (16, 1_000)] {
             let mut style = caption_style();
             style.font_size_px = font_size_px;
-            let size = caption_overlay_size_for_monitor(monitor, "짧은 자막", &style);
-            let clamped_font_size = (font_size_px as f64).clamp(10.0, 48.0);
-            // Four Korean glyphs occupy one em each and the inter-word space
-            // uses the layout metric of 0.58em.
-            let expected_content_width = 4.58 * clamped_font_size;
-            let expected_outer_width = (expected_content_width
-                + style.padding_horizontal_px as f64 * 2.0
-                + style.border_width_px as f64 * 2.0
-                + OVERLAY_CAPTION_HORIZONTAL_WINDOW_INSET_LOGICAL)
-                .ceil();
-            let content_width = size.0
-                - OVERLAY_CAPTION_HORIZONTAL_WINDOW_INSET_LOGICAL
-                - style.padding_horizontal_px as f64 * 2.0
-                - style.border_width_px as f64 * 2.0;
-            let effective_max_width = caption_effective_max_width_for_monitor(monitor, &style);
-
-            assert_eq!(size.0, expected_outer_width);
-            assert!(
-                content_width >= expected_content_width,
-                "{font_size_px}px content width was {content_width}"
-            );
-            assert!(size.0 < effective_max_width + OVERLAY_CAPTION_HORIZONTAL_WINDOW_INSET_LOGICAL);
+            style.max_width_px = max_width_px;
+            let expected = max_width_px as f64 + OVERLAY_CAPTION_HORIZONTAL_WINDOW_INSET_LOGICAL;
+            for text in ["짧은 자막", "짧은 자막이 단어마다 길어져도 첫 글자는 그대로"] {
+                let size = caption_overlay_size_for_monitor(monitor, text, &style);
+                assert_eq!(size.0, expected, "{font_size_px}px {text}");
+            }
         }
     }
 
@@ -908,10 +902,9 @@ mod tests {
         padded.border_width_px = 4;
         let padded_size = caption_overlay_size_for_monitor(monitor, "abc", &padded);
 
-        assert_eq!(compact_size, (66.0, 46.0));
-        assert!(padded_size.0 > compact_size.0);
+        assert_eq!(compact_size, (344.0, 46.0));
+        assert_eq!(padded_size.0, compact_size.0);
         assert!(padded_size.1 > compact_size.1);
-        assert!(padded_size.0 <= 344.0);
         assert!(padded_size.1 <= 96.0);
 
         let tiny_monitor = rect((0, 0), (100, 100), 1.0);

@@ -768,6 +768,11 @@ export default function App() {
       meetingRecording={meetingRecording}
       sourceLabel={capturing ? detected?.label : null}
       latestText={route === "capture" ? "" : latestText}
+      waitingCount={
+        route === "capture"
+          ? 0
+          : status.queue.pending_count + status.queue.running_count
+      }
       busy={busy}
       startDisabledReason={startDisabledReason}
       onStart={() => void startCapture()}

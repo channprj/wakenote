@@ -3485,7 +3485,7 @@ impl AppBackend {
             let mut models: Vec<String> = stuck_models.into_iter().collect();
             models.sort();
             Some(format!(
-                "Transcription queue is paused: model {} is not installed. Open Models tab to download it.",
+                "Transcription queue is paused: model {} is not installed. Open Settings > Transcription to download it.",
                 models.join(", ")
             ))
         }

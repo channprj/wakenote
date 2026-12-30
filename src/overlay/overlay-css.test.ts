@@ -29,6 +29,24 @@ describe("overlay css", () => {
     expect(rule).not.toMatch(/(^|\s)min-width\s*:/);
   });
 
+  it("starts growing captions at one fixed place", () => {
+    const rule = ruleBody(".overlay-caption[data-growing]");
+    expect(rule).toContain("width: 100%");
+    expect(rule).toContain("text-align: start");
+    expect(rule).toContain("align-items: flex-start");
+  });
+
+  it("puts the caption at its own edge of the window", () => {
+    for (const [selector, declaration] of [
+      ['[data-position^="top"]', "align-self: flex-start"],
+      ['[data-position^="bottom"]', "align-self: flex-end"],
+      ['[data-position$="left"]', "margin: 0 auto 0 12px"],
+      ['[data-position$="right"]', "margin: 0 12px 0 auto"],
+    ]) {
+      expect(ruleBody(`.overlay-caption${selector}`)).toContain(declaration);
+    }
+  });
+
   it("leaves the caption's color and size to its settings", () => {
     const text = ruleBody(".overlay-caption__text");
     expect(text).not.toMatch(/(^|\s)(color|font-size)\s*:/);
