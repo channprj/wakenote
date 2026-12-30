@@ -3734,6 +3734,9 @@ fn handle_dictation_shortcut_event(
                 overlay::DictationOverlayState::Recording,
                 Some("Starting…".to_string()),
             );
+            // The subtitle of the last dictation can still be there. It would
+            // take the place of the bubble when this one is transcribed.
+            hide_dictation_caption(app);
             refresh_tray_from_backend(app);
             play_dictation_cue_nonblocking_on_failure(app, DictationCue::Start, &settings);
             let _update_activity = RESTART_GATE.activity()?;
