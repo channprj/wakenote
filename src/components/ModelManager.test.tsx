@@ -190,6 +190,38 @@ describe("ModelManager", () => {
     expect(screen.getByRole("alert").textContent).toContain(text);
   });
 
+  it("does not count on a cloud fallback that is not connected", () => {
+    renderManager({
+      settings: {
+        transcription_options: {
+          streaming_enabled: false,
+          fallback_model_id: "soniox-async-v5",
+        },
+        selected_model: "openai-gpt-transcribe",
+      },
+      credentials: {
+        openai_key_configured: false,
+        soniox_key_configured: false,
+      },
+    });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Transcription needs an OpenAI API key to run.",
+    );
+  });
+
+  it.each([
+    ["cancelled by user", "Download canceled."],
+    ["Disk is full", "Disk is full."],
+  ])("still says who transcribes after %j", (download_error, problem) => {
+    renderManager({
+      settings: { selected_model: "whisper-large" },
+      changes: { "whisper-large": { status: "error", download_error } },
+    });
+    expect(screen.getByRole("alert").textContent).toBe(
+      `${problem} Tiny ASR transcribes until then.`,
+    );
+  });
+
   it("keeps an unknown selection visible", () => {
     renderManager({ settings: { selected_model: "retired-model" } });
     expect(screen.getByRole("alert").textContent).toContain(
