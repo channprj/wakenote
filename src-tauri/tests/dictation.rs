@@ -57,7 +57,8 @@ fn toggle_hotkey_records_until_the_next_distinct_press() {
     assert_eq!(runtime.handle_hotkey_event(Pressed, Toggle), Ignore);
     assert_eq!(runtime.handle_hotkey_event(Released, Toggle), Ignore);
     assert_eq!(runtime.stage(), DictationStage::Transcribing);
-    assert_eq!(runtime.handle_hotkey_event(Pressed, Toggle), Cancel);
+    // The microphone is still being closed.
+    assert_eq!(runtime.handle_hotkey_event(Pressed, Toggle), Ignore);
     runtime.finish();
     // Key repeat after completion must not start a fresh recording.
     assert_eq!(runtime.handle_hotkey_event(Pressed, Toggle), Ignore);
@@ -1503,7 +1504,8 @@ fn hold_to_talk_stops_only_on_release() {
     );
     assert_eq!(
         runtime.handle_shortcut_event(DictationShortcutEvent::Pressed),
-        DictationAction::Cancel
+        DictationAction::Ignore,
+        "the microphone is still being closed"
     );
 
     runtime.finish();
@@ -1701,6 +1703,204 @@ fn cancelling_a_transcription_hands_over_its_archive_until_the_text_is_there() {
         runtime.cancel(),
         Some(CanceledDictation::Ended { kept: false })
     );
+}
+
+/// Presses the shortcut and opens the microphone.
+fn begin(runtime: &mut DictationRuntime<ScriptedDictationInput>, mode: DictationHotkeyMode) -> u64 {
+    assert_eq!(
+        runtime.handle_hotkey_event(DictationShortcutEvent::Pressed, mode),
+        DictationAction::StartRecording
+    );
+    if mode == DictationHotkeyMode::Toggle {
+        runtime.handle_hotkey_event(DictationShortcutEvent::Released, mode);
+    }
+    let settings = AppSettings::default();
+    start_scripted_recording_with(runtime, "speak-again", settings, ScalingProcessor(1.0)).0
+}
+
+/// Ends the recording with the shortcut that began it.
+fn end(runtime: &mut DictationRuntime<ScriptedDictationInput>, mode: DictationHotkeyMode) {
+    let event = if mode == DictationHotkeyMode::Toggle {
+        DictationShortcutEvent::Pressed
+    } else {
+        DictationShortcutEvent::Released
+    };
+    assert_eq!(
+        runtime.handle_hotkey_event(event, mode),
+        DictationAction::StopAndTranscribe
+    );
+    if mode == DictationHotkeyMode::Toggle {
+        runtime.handle_hotkey_event(DictationShortcutEvent::Released, mode);
+    }
+    runtime.stop_recording().expect("capture stops");
+}
+
+#[test]
+fn the_next_dictation_starts_while_the_last_one_is_transcribed() {
+    use DictationHotkeyMode::*;
+    use DictationShortcutEvent::*;
+    for (first_mode, second_mode) in [
+        (Hold, Hold),
+        (Toggle, Toggle),
+        (Enhanced, Hold),
+        (Hold, Toggle),
+        (Toggle, Enhanced),
+    ] {
+        // The first text is typed while the second is still being spoken.
+        let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+        let first = begin(&mut runtime, first_mode);
+        end(&mut runtime, first_mode);
+        assert!(runtime.is_turn(first));
+        let second = begin(&mut runtime, second_mode);
+        assert_eq!(runtime.current_operation_id(), Some(second));
+        assert!(runtime.is_operation_active(first));
+        assert!(runtime.claim_result(first));
+        assert!(runtime.finish_if_active(first));
+        assert_eq!(runtime.stage(), DictationStage::Recording);
+        assert_eq!(runtime.current_operation_id(), Some(second));
+        assert!(runtime.listening_message().is_some());
+        end(&mut runtime, second_mode);
+        assert!(runtime.is_turn(second));
+        assert!(runtime.finish_if_active(second));
+        assert_eq!(runtime.stage(), DictationStage::Idle);
+
+        // The second is spoken before the first text is there.
+        let first = begin(&mut runtime, first_mode);
+        end(&mut runtime, first_mode);
+        let second = begin(&mut runtime, second_mode);
+        end(&mut runtime, second_mode);
+        assert!(!runtime.is_turn(second), "texts come in spoken order");
+        assert!(runtime.is_turn(first));
+        // With two open, there is no third.
+        for mode in [Hold, Toggle, Enhanced] {
+            for event in [Pressed, Released] {
+                assert_eq!(
+                    runtime.handle_hotkey_event(event, mode),
+                    DictationAction::Ignore
+                );
+            }
+        }
+        assert!(runtime.finish_if_active(first));
+        assert_eq!(runtime.stage(), DictationStage::Transcribing);
+        assert!(runtime.is_turn(second));
+        // With one open, there is again.
+        let third = begin(&mut runtime, first_mode);
+        assert!(runtime.is_operation_active(second));
+        assert!(runtime.finish_if_active(second));
+        assert!(runtime.finish_if_active(third));
+        assert_eq!(runtime.stage(), DictationStage::Idle);
+        assert!(!runtime.finish_if_active(first));
+    }
+}
+
+#[test]
+fn a_failure_ends_only_its_own_dictation() {
+    use DictationHotkeyMode::Hold;
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    let first = begin(&mut runtime, Hold);
+    end(&mut runtime, Hold);
+    let second = begin(&mut runtime, Hold);
+    assert!(runtime.fail_if_active(first));
+    assert_eq!(runtime.stage(), DictationStage::Recording);
+    end(&mut runtime, Hold);
+    assert!(runtime.finish_if_active(second));
+
+    // The microphone of the second does not start, so the first goes on.
+    let first = begin(&mut runtime, Hold);
+    end(&mut runtime, Hold);
+    assert_eq!(
+        runtime.handle_hotkey_event(DictationShortcutEvent::Pressed, Hold),
+        DictationAction::StartRecording
+    );
+    runtime.fail();
+    assert_eq!(runtime.stage(), DictationStage::Transcribing);
+    assert_eq!(runtime.current_operation_id(), Some(first));
+    assert_eq!(
+        runtime.handle_hotkey_event(DictationShortcutEvent::Released, Hold),
+        DictationAction::PlayStopCue
+    );
+    assert!(runtime.claim_result(first));
+    assert!(runtime.finish_if_active(first));
+    assert_eq!(runtime.stage(), DictationStage::Idle);
+}
+
+#[test]
+fn a_message_about_the_last_dictation_waits_until_the_next_was_spoken() {
+    use DictationHotkeyMode::Hold;
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    let first = begin(&mut runtime, Hold);
+    end(&mut runtime, Hold);
+    assert!(!runtime.postpone_message("shown at once"));
+    begin(&mut runtime, Hold);
+    assert!(runtime.fail_if_active(first));
+    assert!(runtime.postpone_message("The first failed"));
+    assert_eq!(runtime.take_postponed_message(), None);
+    end(&mut runtime, Hold);
+    assert_eq!(
+        runtime.take_postponed_message().as_deref(),
+        Some("The first failed")
+    );
+    assert_eq!(runtime.take_postponed_message(), None);
+}
+
+#[test]
+fn cancelling_ends_only_the_newest_dictation() {
+    use DictationHotkeyMode::{Hold, Toggle};
+    let dropped = Some(CanceledDictation::Ended { kept: false });
+    for spoken in [false, true] {
+        let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+        let first = begin(&mut runtime, Hold);
+        end(&mut runtime, Hold);
+        assert!(runtime.archived(first, RecordedChunk::from_audio_path("/recordings/1.wav")));
+        let second = begin(&mut runtime, Toggle);
+        if spoken {
+            end(&mut runtime, Toggle);
+        }
+        assert_eq!(runtime.cancel(), dropped);
+        assert!(!runtime.is_operation_active(second));
+        assert!(!runtime.claim_result(second));
+        assert!(runtime.is_operation_active(first));
+        assert!(runtime.is_turn(first));
+        assert_eq!(runtime.stage(), DictationStage::Transcribing);
+
+        // The next press starts again, and the next cancel is for that one.
+        let third = begin(&mut runtime, Toggle);
+        assert_eq!(runtime.cancel(), dropped);
+        assert!(!runtime.is_operation_active(third));
+        assert!(matches!(
+            runtime.cancel(),
+            Some(CanceledDictation::Archived(_))
+        ));
+        assert_eq!(runtime.stage(), DictationStage::Idle);
+        assert_eq!(runtime.cancel(), None);
+    }
+}
+
+#[test]
+fn quitting_saves_the_dictation_that_is_spoken_while_another_is_transcribed() {
+    use DictationHotkeyMode::Hold;
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    let first = begin(&mut runtime, Hold);
+    end(&mut runtime, Hold);
+    let second = begin(&mut runtime, Hold);
+    let newest = runtime.current_operation_id().unwrap();
+    let recording = runtime.stop_if_recording(newest).unwrap().unwrap();
+    assert_eq!(recording.operation_id, second);
+    assert!(runtime.is_operation_active(first));
+}
+
+#[test]
+fn text_waits_while_the_keys_of_the_next_recording_are_down() {
+    use DictationHotkeyMode::{Hold, Toggle};
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    begin(&mut runtime, Hold);
+    assert!(runtime.is_held_open());
+    end(&mut runtime, Hold);
+    assert!(!runtime.is_held_open());
+    begin(&mut runtime, Toggle);
+    assert!(!runtime.is_held_open(), "a toggle recording does not wait");
+    runtime.cancel();
+    assert!(!runtime.is_held_open());
 }
 
 #[test]
