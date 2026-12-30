@@ -33,6 +33,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("shows a recording that was added to Activity while the window is idle", async () => {
+  const handlers = {
+    onSnapshotStale: vi.fn(),
+    onTranscriptSaved: vi.fn(),
+    onError: vi.fn(),
+    onPermissionRequired: vi.fn(),
+    onModelFallback: vi.fn(),
+  };
+  renderHook(() => useBackendEvents(handlers));
+  await vi.waitFor(() =>
+    expect(tauri.handlers.has("activity-changed")).toBe(true),
+  );
+  act(() => tauri.handlers.get("activity-changed")?.({ payload: null }));
+  expect(handlers.onSnapshotStale).toHaveBeenCalledTimes(1);
+  expect(handlers.onTranscriptSaved).toHaveBeenCalledTimes(1);
+});
+
 describe("dictation-state", () => {
   it("reports why a dictation failed, once, and nothing for one that worked", async () => {
     const handlers = {

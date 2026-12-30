@@ -33,8 +33,8 @@ use crate::persistence::{
     AppPersistence, ListVisibilityState, PersistenceError, SetListVisibilityRequest,
 };
 use crate::queue::{
-    BacklogScan, COMPLETED_JOB_HISTORY_LIMIT, QueueActivityKind, QueueJob, QueueJobStatus,
-    QueueSnapshot, TranscriptionQueue, is_importable_audio_path,
+    BacklogScan, COMPLETED_JOB_HISTORY_LIMIT, QueueActivityKind, QueueJob, QueueJobIssue,
+    QueueJobStatus, QueueSnapshot, TranscriptionQueue, is_importable_audio_path,
 };
 use crate::recorder::{
     ChunkMetadata, ChunkSource, RecordedChunk, TranscriptionSidecar, TranscriptionStatus,
@@ -2561,6 +2561,17 @@ impl AppBackend {
             self.persist_queue();
         }
         self.queue.snapshot()
+    }
+
+    /// Lists a recording that was transcribed outside the queue and has no
+    /// transcript.
+    pub fn add_ended_recording(&mut self, audio_path: &Path, model_id: &str, issue: QueueJobIssue) {
+        if let Some(id) = self.queue.add_ended_file(audio_path, model_id, issue) {
+            let _ = self
+                .queue
+                .set_transcription_options(id, self.settings.transcription_options.clone());
+            self.persist_queue();
+        }
     }
 
     pub fn enqueue_backlog(

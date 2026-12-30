@@ -4,7 +4,7 @@ use std::process::Command;
 use std::sync::mpsc;
 use std::sync::{
     Arc, Condvar, Mutex, PoisonError,
-    atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU16, AtomicU64, AtomicUsize, Ordering},
 };
 use std::thread;
 use std::time::{Duration, Instant};
@@ -43,14 +43,14 @@ use wakenote::commands::{
     validate_audio_playback_file, with_live_runtime_warning,
 };
 use wakenote::dictation::{
-    DICTATION_MAX_RECORDING_DURATION, DICTATION_STATE_EVENT, DictationAction, DictationCancelKeys,
-    DictationCaptureHealth, DictationCaptureResult, DictationFailure, DictationHotkeyMode,
-    DictationMicrophoneInput, DictationModifierShortcuts, DictationRecording, DictationRuntime,
-    DictationShortcutEvent, DictationSlotFailure, DictationStage, DictationStatePayload,
-    ModifierShortcut, PhysicalModifierKey, ShortcutAction, active_dictation_shortcuts,
-    archive_dictation_recording, candidate_dictation_settings, dictation_cancel_shortcuts,
-    modifier_shortcut, normalize_dictation_patch, prepare_dictation_audio,
-    transcribe_dictation_recording_execution, validate_dictation_shortcut,
+    CanceledDictation, DICTATION_MAX_RECORDING_DURATION, DICTATION_STATE_EVENT, DictationAction,
+    DictationCancelKeys, DictationCaptureHealth, DictationCaptureResult, DictationFailure,
+    DictationHotkeyMode, DictationMicrophoneInput, DictationModifierShortcuts, DictationRecording,
+    DictationRuntime, DictationShortcutEvent, DictationSlotFailure, DictationStage,
+    DictationStatePayload, ModifierShortcut, PhysicalModifierKey, ShortcutAction,
+    active_dictation_shortcuts, archive_dictation_recording, candidate_dictation_settings,
+    dictation_cancel_shortcuts, modifier_shortcut, normalize_dictation_patch,
+    prepare_dictation_audio, transcribe_dictation_recording_execution, validate_dictation_shortcut,
 };
 use wakenote::dictionary::DictionaryContext;
 use wakenote::dictionary_file::{
@@ -100,8 +100,8 @@ use wakenote::permissions::{
 use wakenote::persistence::{
     ListVisibilityKind, ListVisibilityState, ListVisibilityTarget, SetListVisibilityRequest,
 };
-use wakenote::queue::{QueueIssueCode, QueueSnapshot};
-use wakenote::recorder::{ChunkMetadata, TranscriptionSidecar};
+use wakenote::queue::{QueueIssueCode, QueueJobIssue, QueueSnapshot};
+use wakenote::recorder::{ChunkMetadata, RecordedChunk, TranscriptionSidecar};
 use wakenote::settings::{
     AppSettings, CaptureMicrophoneEntry, DictationCueSound, DictationCueVolume,
     FloatingOverlayPosition, LaunchAtLoginAction, LiveCaptureRuntimeAction, MicrophoneSlot,
@@ -119,9 +119,9 @@ use wakenote::source_watcher::{
 use wakenote::sources::source_definitions;
 use wakenote::system_audio::{PIPELINE_SAMPLE_RATE, SystemAudioInput, enumerate_windows};
 use wakenote::transcription::{
-    FallbackNotice, FallbackTranscriber, RuntimeTranscriber, TranscriptionJobOutcome,
-    TranscriptionJobStatus, TranscriptionPartialCallback, TranscriptionWorker,
-    TranscriptionWorkerOptions, model_supports_live_partials,
+    FallbackNotice, FallbackTranscriber, RuntimeTranscriber, TranscriptionExecution,
+    TranscriptionJobOutcome, TranscriptionJobStatus, TranscriptionPartialCallback,
+    TranscriptionWorker, TranscriptionWorkerOptions, model_supports_live_partials,
 };
 use wakenote::transcription_cost::{
     TranscriptionCostDetails, TranscriptionCostEntry, TranscriptionCostLedger,
@@ -2421,16 +2421,19 @@ fn show_dictation_overlay(
     state: overlay::DictationOverlayState,
     message: Option<String>,
 ) {
-    OVERLAY_SHOW_REQUESTS.fetch_add(1, Ordering::SeqCst);
-    *dictation_bubble() = Some((state, message.clone()));
-    // Escape cancels on its own thread, so a step can get here after it.
-    if matches!(
-        state,
-        overlay::DictationOverlayState::Recording | overlay::DictationOverlayState::Transcribing
-    ) && dictation_is_idle(app)
     {
-        restore_overlay_after_dictation(app);
-        return;
+        let mut bubble = dictation_bubble();
+        // Escape cancels on its own thread, so a step can get here after it.
+        if matches!(
+            state,
+            overlay::DictationOverlayState::Recording
+                | overlay::DictationOverlayState::Transcribing
+        ) && dictation_is_idle(app)
+        {
+            return;
+        }
+        OVERLAY_SHOW_REQUESTS.fetch_add(1, Ordering::SeqCst);
+        *bubble = Some((state, message.clone()));
     }
     let (position, style) = app
         .try_state::<BackendState>()
@@ -2595,14 +2598,23 @@ fn show_dictation_not_typed(app: &AppHandle, settings: &AppSettings, error: &str
 /// Shows a bubble while Dictation is idle, until it has been read or the next
 /// bubble replaces it.
 fn show_idle_bubble(app: &AppHandle, state: overlay::DictationOverlayState, message: String) {
-    static LATEST: AtomicU64 = AtomicU64::new(0);
-    let id = LATEST.fetch_add(1, Ordering::SeqCst) + 1;
     // A failure comes unexpected and says more than the name of a mode.
     let shown_ms = if state == overlay::DictationOverlayState::Error {
         3_500
     } else {
         1_500
     };
+    show_idle_bubble_for(app, state, message, shown_ms);
+}
+
+fn show_idle_bubble_for(
+    app: &AppHandle,
+    state: overlay::DictationOverlayState,
+    message: String,
+    shown_ms: u64,
+) {
+    static LATEST: AtomicU64 = AtomicU64::new(0);
+    let id = LATEST.fetch_add(1, Ordering::SeqCst) + 1;
     show_dictation_overlay(app, state, Some(message));
     let app = app.clone();
     thread::spawn(move || {
@@ -2806,22 +2818,20 @@ fn show_dictation_failure(app: &AppHandle, operation_id: Option<u64>, failure: D
     hide_dictation_caption(app);
     emit_dictation_state(app, payload);
     refresh_tray_from_backend(app);
-    show_idle_bubble(
-        app,
-        overlay::DictationOverlayState::Error,
-        failure.bubble,
-    );
+    show_idle_bubble(app, overlay::DictationOverlayState::Error, failure.bubble);
 }
 
 fn cancel_dictation_runtime(app: &AppHandle) -> Result<bool, String> {
     let Some(state) = app.try_state::<DictationState>() else {
         return Ok(false);
     };
-    let payload = {
+    let canceled = {
         let mut runtime = state.lock().map_err(|error| error.to_string())?;
-        runtime.cancel_active().then(|| runtime.payload(None))
+        runtime
+            .cancel()
+            .map(|canceled| (canceled, runtime.payload(None)))
     };
-    let Some(payload) = payload else {
+    let Some((canceled, payload)) = canceled else {
         return Ok(false);
     };
 
@@ -2836,8 +2846,146 @@ fn cancel_dictation_runtime(app: &AppHandle) -> Result<bool, String> {
     hide_dictation_caption(app);
     emit_dictation_state(app, payload);
     refresh_tray_from_backend(app);
-    restore_overlay_after_dictation(app);
+    if canceled.is_kept() {
+        show_idle_bubble_for(
+            app,
+            overlay::DictationOverlayState::Notice,
+            "Canceled · kept in Activity".into(),
+            2_500,
+        );
+    } else {
+        restore_overlay_after_dictation(app);
+    }
+    let (app, save) = (app.clone(), DictationSave::start());
+    thread::spawn(move || {
+        match canceled {
+            CanceledDictation::Ended { .. } => {}
+            CanceledDictation::Recorded(result) => {
+                archive_dictation(
+                    &app,
+                    result.operation_id,
+                    &result.settings,
+                    &result.recording,
+                )
+                .ok();
+            }
+            CanceledDictation::Archived(canceled) => {
+                settle_canceled_dictation(
+                    &app,
+                    &canceled.settings,
+                    &canceled.archive,
+                    canceled.kept,
+                );
+            }
+        }
+        drop(save);
+    });
     Ok(true)
+}
+
+/// Dictation recordings that are being written, so that quitting waits for them.
+static DICTATION_SAVES: AtomicUsize = AtomicUsize::new(0);
+
+struct DictationSave;
+
+impl DictationSave {
+    fn start() -> Self {
+        DICTATION_SAVES.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+
+    fn wait_for_all(limit: Duration) {
+        let started = Instant::now();
+        while DICTATION_SAVES.load(Ordering::SeqCst) > 0 && started.elapsed() < limit {
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+impl Drop for DictationSave {
+    fn drop(&mut self) {
+        DICTATION_SAVES.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Archives a recording while the dictation goes on, or after it was canceled.
+fn archive_dictation(
+    app: &AppHandle,
+    operation_id: u64,
+    settings: &AppSettings,
+    recording: &DictationRecording,
+) -> Result<RecordedChunk, String> {
+    let started = Instant::now();
+    let archive = archive_dictation_recording(recording, settings, env!("CARGO_PKG_VERSION"));
+    let is_open = app
+        .state::<DictationState>()
+        .lock()
+        .is_ok_and(|mut runtime| match &archive {
+            Ok(archive) => runtime.archived(operation_id, archive.clone()),
+            Err(_) => runtime.is_operation_active(operation_id),
+        });
+    let kept = !is_open && recording.is_kept_when_canceled(settings);
+    match &archive {
+        Ok(archive) => {
+            debug_log::event(format!(
+                "[dictation] archive=created elapsed_ms={} audio_path={}",
+                started.elapsed().as_millis(),
+                archive.audio_path.display(),
+            ));
+            if !is_open {
+                settle_canceled_dictation(app, settings, archive, kept);
+            }
+        }
+        // The bubble has said that the recording is kept.
+        Err(error) if kept => {
+            let failure = DictationFailure::saving(error.clone());
+            log_error!("[dictation] {error}");
+            let _ = app.emit("text-transform-error", failure.window_notice());
+            if dictation_is_idle(app) {
+                show_idle_bubble(app, overlay::DictationOverlayState::Error, failure.bubble);
+            }
+        }
+        Err(_) => {}
+    }
+    archive
+}
+
+/// Lists a canceled recording in Activity, or removes what must not stay.
+fn settle_canceled_dictation(
+    app: &AppHandle,
+    settings: &AppSettings,
+    archive: &RecordedChunk,
+    kept: bool,
+) {
+    if kept {
+        add_dictation_job(app, settings, archive, DictationFailure::canceled());
+    } else if settings.discard_transcript_audio {
+        for path in [&archive.audio_path, &archive.metadata_path] {
+            if let Err(error) = std::fs::remove_file(path) {
+                log_error!(
+                    "[dictation] audio_discard_failed path={} error={error}",
+                    path.display()
+                );
+            }
+        }
+    }
+}
+
+/// Lists a dictation without a transcript in Activity, where it can be retried.
+fn add_dictation_job(
+    app: &AppHandle,
+    settings: &AppSettings,
+    archive: &RecordedChunk,
+    issue: QueueJobIssue,
+) {
+    if let Ok(mut backend) = app.state::<BackendState>().lock() {
+        backend.add_ended_recording(
+            &archive.audio_path,
+            settings.effective_dictation_model(),
+            issue,
+        );
+    }
+    let _ = app.emit("activity-changed", ());
 }
 
 fn transform_dictation_output(
@@ -2899,30 +3047,19 @@ fn prepare_dictation_transcriber(
     Ok((transcriber, credentials, models))
 }
 
-fn process_dictation_recording(
+/// `Ok(None)` when there is nothing to type.
+fn transcribe_dictation(
     app: &AppHandle,
     operation_id: u64,
-    settings: AppSettings,
-    recording: DictationRecording,
-) {
-    let started = Instant::now();
+    settings: &AppSettings,
+    recording: &DictationRecording,
+) -> Result<Option<TranscriptionExecution>, DictationFailure> {
+    if !dictation_operation_is_active(app, operation_id) {
+        return Ok(None);
+    }
     let dictation_model = settings.effective_dictation_model().to_string();
-    let (transcriber, credentials, models) = match prepare_dictation_transcriber(app, &settings) {
-        Ok(prepared) => prepared,
-        Err(error) => {
-            match archive_dictation_recording(&recording, &settings, env!("CARGO_PKG_VERSION")) {
-                Ok(archive) => {
-                    let failure = DictationFailure::transcription(error);
-                    fail_dictation_transcription(app, operation_id, &archive, failure);
-                }
-                Err(error) => {
-                    let failure = DictationFailure::saving(error);
-                    show_dictation_failure(app, Some(operation_id), failure);
-                }
-            }
-            return;
-        }
-    };
+    let (transcriber, credentials, models) =
+        prepare_dictation_transcriber(app, settings).map_err(DictationFailure::transcription)?;
     let transcription_options =
         validate_model_options(&models, &dictation_model, &settings.transcription_options);
     let uses_realtime_manager = matches!(
@@ -2962,104 +3099,72 @@ fn process_dictation_recording(
         !dictation_operation_is_active(&cancel_app, operation_id)
     }))
     .with_notice(fallback_notice(app.clone()));
-    let dictionary = DictionaryContext::from_settings(&settings);
-    let ((archive_result, archive_elapsed), result, transcription_elapsed) = if matches!(
-        dictation_model.as_str(),
-        "openai-gpt-live-transcribe" | "soniox-realtime-v5"
-    ) {
-        let archive_started = Instant::now();
-        let archive_result =
-            archive_dictation_recording(&recording, &settings, env!("CARGO_PKG_VERSION"));
-        let archive_elapsed = archive_started.elapsed();
-        let transcription_started = Instant::now();
-        let result = match &archive_result {
-            Ok(_) => {
-                let source_key = "dictation".to_string();
-                let chunk_id = operation_id;
-                let request = RealtimeSamplesRequest {
-                    source_key: source_key.clone(),
-                    source_label: "Dictation".to_string(),
-                    microphone_slot: None,
-                    chunk_id,
-                    model_id: dictation_model.clone(),
-                    language: settings.dictation_language,
-                    language_hints: settings.transcription_language_hints.clone(),
-                    dictionary: dictionary.clone(),
-                    sample_rate: recording.sample_rate,
-                    samples: Arc::new(recording.samples.clone()),
-                    credentials: credentials.clone(),
-                };
-                let submitted = match dictation_model.as_str() {
-                    "openai-gpt-live-transcribe" => {
-                        app.try_state::<OpenAiRealtimeManager>().map(|manager| {
-                            manager.submit_samples(request);
-                            manager.commit(source_key, chunk_id, realtime_result_key);
-                        })
-                    }
-                    "soniox-realtime-v5" => {
-                        app.try_state::<SonioxRealtimeManager>().map(|manager| {
-                            manager.submit_samples(request);
-                            manager.commit(source_key, chunk_id, realtime_result_key);
-                        })
-                    }
-                    _ => None,
-                };
-                if submitted.is_some() {
-                    transcribe_dictation_recording_execution(
-                        &recording,
-                        &dictation_model,
-                        settings.dictation_language,
-                        &settings.transcription_language_hints,
-                        settings.suppress_low_confidence_transcripts,
-                        &dictionary,
-                        transcriber,
-                    )
-                } else {
-                    Err(DictationFailure::transcription(
-                        "Real-time transcription is unavailable".into(),
-                    ))
-                }
-            }
-            Err(error) => Err(DictationFailure::saving(error.clone())),
+    let dictionary = DictionaryContext::from_settings(settings);
+    if uses_realtime_manager {
+        let source_key = "dictation".to_string();
+        let request = RealtimeSamplesRequest {
+            source_key: source_key.clone(),
+            source_label: "Dictation".to_string(),
+            microphone_slot: None,
+            chunk_id: operation_id,
+            model_id: dictation_model.clone(),
+            language: settings.dictation_language,
+            language_hints: settings.transcription_language_hints.clone(),
+            dictionary: dictionary.clone(),
+            sample_rate: recording.sample_rate,
+            samples: Arc::new(recording.samples.clone()),
+            credentials,
         };
-        (
-            (archive_result, archive_elapsed),
-            result,
-            transcription_started.elapsed(),
-        )
-    } else {
-        thread::scope(|scope| {
-            let archive_started = Instant::now();
-            let recording_for_archive = &recording;
-            let settings_for_archive = &settings;
-            let archive_task = scope.spawn(move || {
-                let result = archive_dictation_recording(
-                    recording_for_archive,
-                    settings_for_archive,
-                    env!("CARGO_PKG_VERSION"),
-                );
-                (result, archive_started.elapsed())
-            });
-            let transcription_started = Instant::now();
-            let result = transcribe_dictation_recording_execution(
-                &recording,
-                &dictation_model,
-                settings.dictation_language,
-                &settings.transcription_language_hints,
-                settings.suppress_low_confidence_transcripts,
-                &dictionary,
-                transcriber,
-            );
-            let transcription_elapsed = transcription_started.elapsed();
-            let archive = archive_task.join().unwrap_or_else(|_| {
-                (
-                    Err("Dictation archive worker panicked".to_string()),
-                    archive_started.elapsed(),
-                )
-            });
-            (archive, result, transcription_elapsed)
-        })
-    };
+        let submitted = match dictation_model.as_str() {
+            "openai-gpt-live-transcribe" => {
+                app.try_state::<OpenAiRealtimeManager>().map(|manager| {
+                    manager.submit_samples(request);
+                    manager.commit(source_key, operation_id, realtime_result_key);
+                })
+            }
+            _ => app.try_state::<SonioxRealtimeManager>().map(|manager| {
+                manager.submit_samples(request);
+                manager.commit(source_key, operation_id, realtime_result_key);
+            }),
+        };
+        if submitted.is_none() {
+            return Err(DictationFailure::transcription(
+                "Real-time transcription is unavailable".into(),
+            ));
+        }
+    }
+    transcribe_dictation_recording_execution(
+        recording,
+        &dictation_model,
+        settings.dictation_language,
+        &settings.transcription_language_hints,
+        settings.suppress_low_confidence_transcripts,
+        &dictionary,
+        transcriber,
+    )
+}
+
+fn process_dictation_recording(
+    app: &AppHandle,
+    operation_id: u64,
+    settings: AppSettings,
+    recording: DictationRecording,
+    save: DictationSave,
+) {
+    let started = Instant::now();
+    let (archive_result, result, transcription_elapsed) = thread::scope(|scope| {
+        let archive_task = scope.spawn(|| {
+            let _save = save;
+            archive_dictation(app, operation_id, &settings, &recording)
+        });
+        let transcription_started = Instant::now();
+        let result = transcribe_dictation(app, operation_id, &settings, &recording);
+        let transcription_elapsed = transcription_started.elapsed();
+        let archive_result = archive_task
+            .join()
+            .unwrap_or_else(|_| Err("Dictation archive worker panicked".to_string()));
+        (archive_result, result, transcription_elapsed)
+    });
     let archive = match archive_result {
         Ok(chunk) => chunk,
         Err(error) => {
@@ -3067,13 +3172,11 @@ fn process_dictation_recording(
             return;
         }
     };
-    debug_log::event(format!(
-        "[dictation] archive=created elapsed_ms={} audio_path={}",
-        archive_elapsed.as_millis(),
-        archive.audio_path.display(),
-    ));
-
-    if !dictation_operation_is_active(app, operation_id) {
+    let is_current = app
+        .state::<DictationState>()
+        .lock()
+        .is_ok_and(|mut runtime| runtime.claim_result(operation_id));
+    if !is_current {
         debug_log::event(format!(
             "[dictation] stale result ignored operation_id={operation_id}"
         ));
@@ -3126,8 +3229,8 @@ fn process_dictation_recording(
                 execution.fallback_from_model_id.as_deref(),
                 None,
             ) {
-                let failure = DictationFailure::saving(error.to_string());
-                show_dictation_failure(app, Some(operation_id), failure);
+                let failure = DictationFailure::saving_text(error.to_string());
+                fail_dictation_transcription(app, operation_id, &settings, &archive, failure);
                 return;
             }
             let (output_text, mode_error) =
@@ -3168,6 +3271,7 @@ fn process_dictation_recording(
                 fail_dictation_transcription(
                     app,
                     operation_id,
+                    &settings,
                     &archive,
                     DictationFailure::no_speech(),
                 );
@@ -3199,28 +3303,35 @@ fn process_dictation_recording(
         Ok(None) => fail_dictation_transcription(
             app,
             operation_id,
+            &settings,
             &archive,
             recording.failure_without_speech(),
         ),
-        Err(failure) => fail_dictation_transcription(app, operation_id, &archive, failure),
+        Err(failure) => {
+            fail_dictation_transcription(app, operation_id, &settings, &archive, failure);
+        }
     }
 }
 
 fn fail_dictation_transcription(
     app: &AppHandle,
     operation_id: u64,
-    archive: &wakenote::recorder::RecordedChunk,
+    settings: &AppSettings,
+    archive: &RecordedChunk,
     failure: DictationFailure,
 ) {
     let _ = TranscriptionSidecar::write_error(archive, &failure.error);
     refresh_transcript_day_index(&archive.audio_path);
+    if let Some(issue) = failure.activity_issue() {
+        add_dictation_job(app, settings, archive, issue);
+    }
     show_dictation_failure(app, Some(operation_id), failure);
 }
 
 /// Flagged transcripts keep their audio so they can be reprocessed.
 fn discard_dictation_audio_if_configured(
     settings: &AppSettings,
-    archive: &wakenote::recorder::RecordedChunk,
+    archive: &RecordedChunk,
     flagged: bool,
 ) {
     if !settings.discard_transcript_audio || flagged {
@@ -3245,9 +3356,10 @@ fn spawn_dictation_processing_task(
     settings: AppSettings,
     recording: DictationRecording,
 ) -> Result<(), String> {
+    let save = DictationSave::start();
     thread::Builder::new()
         .name(format!("dictation-transcription-{operation_id}"))
-        .spawn(move || process_dictation_recording(&app, operation_id, settings, recording))
+        .spawn(move || process_dictation_recording(&app, operation_id, settings, recording, save))
         .map(|_| ())
         .map_err(|error| format!("Could not start Dictation transcription: {error}"))
 }
@@ -3581,9 +3693,6 @@ fn finish_dictation_capture(
         overlay::DictationOverlayState::Transcribing,
         Some("Transcribing…".to_string()),
     );
-    if !dictation_operation_is_active(app, operation_id) {
-        return Ok(false);
-    }
     refresh_tray_from_backend(app);
     play_dictation_cue_nonblocking_on_failure(app, DictationCue::Stop, &result.settings);
     spawn_dictation_processing_task(app.clone(), operation_id, result.settings, result.recording)?;
@@ -3612,9 +3721,6 @@ fn finish_exhausted_dictation(
             overlay::DictationOverlayState::Transcribing,
             Some("Transcribing…".to_string()),
         );
-        if !dictation_operation_is_active(app, result.operation_id) {
-            return Ok(());
-        }
         refresh_tray_from_backend(app);
         spawn_dictation_processing_task(
             app.clone(),
@@ -8663,7 +8769,7 @@ fn finish_worker_job(
     };
     if cancelled {
         release_auto_type_chunk(app, backend_state, &audio_path);
-        let chunk = wakenote::recorder::RecordedChunk::from_audio_path(audio_path.clone());
+        let chunk = RecordedChunk::from_audio_path(audio_path.clone());
         if let Err(error) = TranscriptionSidecar::discard_cancelled_output(&chunk) {
             log_error!(
                 "[wakenote] queue worker: failed to discard cancelled job {} output: {error}",
@@ -9495,6 +9601,7 @@ fn finish_recordings_before_exit(app: &AppHandle) {
     if let Err(error) = save_dictation_before_exit(app) {
         log_error!("[dictation] could not save the recording before exit: {error}");
     }
+    DictationSave::wait_for_all(Duration::from_secs(10));
     if let Some(state) = app.try_state::<LiveCaptureState>()
         && let Ok(mut live_capture) = state.lock()
     {

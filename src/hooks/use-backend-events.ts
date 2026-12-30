@@ -141,13 +141,16 @@ export function useBackendEvents(handlers: BackendEventHandlers) {
         "transcription-model-fallback",
         (payload) => current.current.onModelFallback(payload),
       );
+      const recordingsChanged = () => {
+        current.current.onSnapshotStale();
+        current.current.onTranscriptSaved();
+      };
+      await on("activity-changed", recordingsChanged);
       await on<DictationStatePayload>("dictation-state", (next) => {
         setDictation(next);
         if (next.error) current.current.onError(next.error);
-        if (next.state !== "idle") return;
-        // A finished dictation adds an Activity job and a transcript.
-        current.current.onSnapshotStale();
-        current.current.onTranscriptSaved();
+        // A finished dictation adds an Activity job or a transcript.
+        if (next.state === "idle") recordingsChanged();
       });
       await on<ManualMeetingRecordingStatus>(
         "manual-meeting-recording-state",
