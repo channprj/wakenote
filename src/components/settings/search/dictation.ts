@@ -38,12 +38,13 @@ export const dictationEntries: readonly SettingEntry[] = [
     keywords: "words vocabulary names 사전 단어",
   },
   {
-    label: "Auto-process dictation",
-    keywords: "edit clean up ai 자동 편집 교정",
+    label: "Output mode",
+    keywords:
+      "writing tone rewrite edit clean up business casual custom instructions add mode ai 출력 모드 프롬프트 자동 편집 교정 문체 말투",
   },
   {
-    label: "Dictation writing style",
-    keywords: "tone custom instructions business casual 문체 말투",
+    label: "Next mode shortcut",
+    keywords: "cycle switch hotkey key 모드 전환 단축키",
   },
   {
     label: "Natural wording",
@@ -66,8 +67,8 @@ export const dictationEntries: readonly SettingEntry[] = [
     keywords: "hotkey key 프롬프트 단축키",
   },
   {
-    label: "Enhanced Prompt system prompt",
-    keywords: "instructions 프롬프트 지시문",
+    label: "Prompt mode instructions",
+    keywords: "enhanced prompt system 프롬프트 지시문",
   },
   {
     label: "Start sound",

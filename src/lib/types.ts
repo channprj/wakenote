@@ -10,15 +10,6 @@ export type FloatingOverlayPosition =
   | "bottom_right";
 export type SubtitleAnimation = "instant" | "fade" | "dissolve";
 export type SubtitleSourceMode = "live_transcription" | "dictation" | "both";
-export type DictationStyle =
-  | "off"
-  | "clean"
-  | "writing"
-  | "prompt"
-  | "formal"
-  | "concise"
-  | "casual"
-  | "custom";
 export type DictationCueSound = "original" | "alternative";
 export type DictationCueVolume = "muted" | "small" | "medium" | "large";
 export type DictationStage = "idle" | "recording" | "transcribing" | "error";
@@ -206,7 +197,6 @@ export interface AppSettings {
   transcription_translation_language: TranscriptionLanguage | null;
   dictation_translation_enabled: boolean;
   dictation_translation_language: TranscriptionLanguage;
-  dictation_style: DictationStyle;
   /** Id of the output mode that rewrites dictation. */
   dictation_mode: string;
   /** Id of the output mode that edits finished transcripts. */
@@ -221,12 +211,8 @@ export interface AppSettings {
   /** Global shortcut that selects the next mode; empty is off. */
   mode_cycle_shortcut: string;
   dictation_natural_wording: boolean;
-  transcription_post_processing_enabled: boolean;
-  dictation_post_processing_enabled: boolean;
-  dictation_custom_instructions: string;
   enhance_prompt_enabled: boolean;
   enhance_prompt_shortcut: string;
-  enhance_prompt_system_prompt: string;
   dictation_enabled: boolean;
   dictation_shortcut: string;
   dictation_toggle_shortcut: string;

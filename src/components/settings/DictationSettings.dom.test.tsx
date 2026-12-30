@@ -12,6 +12,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/lib/app-state";
+import { defaultModePrompt } from "@/lib/output-modes";
 import type { AppSettings } from "@/lib/types";
 import {
   installSettingsDom,
@@ -44,6 +45,7 @@ describe("Dictation settings", () => {
       "Change Hold-to-dictate hotkey",
       "Set Toggle dictation hotkey",
       "Change Enhanced Prompt shortcut",
+      "Change Next mode shortcut",
     ]) {
       expect(
         screen.getByRole("button", { name }).hasAttribute("disabled"),
@@ -59,6 +61,11 @@ describe("Dictation settings", () => {
         screen.getByRole("combobox", { name }).hasAttribute("disabled"),
       ).toBe(true);
     }
+    for (const choice of within(
+      screen.getByRole("radiogroup", { name: "Output mode" }),
+    ).getAllByRole("radio")) {
+      expect(choice.hasAttribute("disabled")).toBe(true);
+    }
     for (const name of ["Ding", "Beep", "Medium", "Bottom right", "Black"]) {
       for (const choice of screen.getAllByRole("radio", { name })) {
         expect(choice.hasAttribute("disabled")).toBe(true);
@@ -67,7 +74,6 @@ describe("Dictation settings", () => {
     for (const name of [
       "Copy result to clipboard",
       "Remove trailing space",
-      "Auto-process dictation",
       "Translate dictation",
       "Enhanced Prompt mode",
     ]) {
@@ -635,12 +641,12 @@ describe("Dictation settings", () => {
       auto_transcript_input_final_only: true,
     });
 
-    snapshot.settings.transcription_post_processing_enabled = true;
+    snapshot.settings.transcription_mode = "clean";
     view.rerender(page());
     expect(finalOnly().getAttribute("aria-checked")).toBe("true");
     expect(finalOnly().hasAttribute("disabled")).toBe(true);
     expect(model().hasAttribute("disabled")).toBe(true);
-    snapshot.settings.transcription_post_processing_enabled = false;
+    snapshot.settings.transcription_mode = "standard";
     view.rerender(page());
     expect(finalOnly().getAttribute("aria-checked")).toBe("false");
     expect(model().hasAttribute("disabled")).toBe(false);
@@ -682,7 +688,7 @@ describe("Dictation settings", () => {
     expect(snapshot.settings.selected_model).not.toBe("whisper-small");
   });
 
-  it("saves Enhanced Prompt drafts explicitly and configures dictation translation independently", async () => {
+  it("turns on Enhanced Prompt, edits the Prompt mode, and configures dictation translation", async () => {
     const snapshot = mockSnapshot();
     snapshot.settings.dictation_enabled = true;
     const actions = makeActions();
@@ -693,26 +699,19 @@ describe("Dictation settings", () => {
         actions={actions}
       />,
     );
-    const editor = screen.getByRole("textbox", {
-      name: "Enhanced Prompt system prompt",
+    const open = screen.getByRole("button", { name: "Edit instructions" });
+    await userEvent.click(open);
+    const dialog = within(screen.getByRole("dialog", { name: "Prompt" }));
+    fireEvent.change(dialog.getByLabelText("Instructions"), {
+      target: { value: "Write a concise task prompt." },
     });
-    fireEvent.change(editor, {
-      target: { value: "Write a concise task prompt. Keep my constraints." },
+    expect(actions.onPatch).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith({
+      mode_prompts: { prompt: "Write a concise task prompt." },
     });
-    expect(actions.onPatch).not.toHaveBeenCalledWith(
-      expect.objectContaining({
-        enhance_prompt_system_prompt: expect.anything(),
-      }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", {
-        name: "Save Enhanced Prompt system prompt",
-      }),
-    );
-    expect(actions.onPatch).toHaveBeenCalledWith({
-      enhance_prompt_system_prompt:
-        "Write a concise task prompt. Keep my constraints.",
-    });
+    await waitFor(() => expect(document.activeElement).toBe(open));
+
     await userEvent.click(
       screen.getByRole("switch", { name: "Enhanced Prompt mode" }),
     );
@@ -734,78 +733,293 @@ describe("Dictation settings", () => {
     });
   });
 
-  it("chooses a writing style, edits custom instructions, and warns when editing cannot run", async () => {
+  const modePage = (
+    settings: Partial<AppSettings> = {},
+    actions = makeActions(),
+  ) => {
     const snapshot = mockSnapshot();
-    snapshot.settings.dictation_enabled = true;
-    snapshot.openrouter_key_configured = false;
-    const actions = makeActions();
+    snapshot.openrouter_key_configured = true;
+    Object.assign(snapshot.settings, { dictation_enabled: true, ...settings });
     const page = () => (
       <SettingsPage
         section="dictation"
-        snapshot={{ ...snapshot }}
+        snapshot={{ ...snapshot, settings: { ...snapshot.settings } }}
         actions={actions}
       />
     );
-    const { rerender } = render(page());
-    const missingKey = /Automatic editing is on but cannot run/;
-    const chosen = () =>
-      within(
-        screen.getByRole("radiogroup", { name: "Dictation writing style" }),
-      )
-        .getAllByRole("radio")
-        .filter((style) => style.getAttribute("aria-checked") === "true")
-        .map((style) => style.textContent);
+    const view = render(page());
+    const user = userEvent.setup();
+    const list = () =>
+      within(screen.getByRole("radiogroup", { name: "Output mode" }));
+    return {
+      actions,
+      snapshot,
+      user,
+      list,
+      rerender: () => view.rerender(page()),
+      names: () =>
+        list()
+          .getAllByRole("radio")
+          .map(
+            (radio) =>
+              document.getElementById(radio.getAttribute("aria-labelledby")!)!
+                .textContent,
+          ),
+      menu: async (mode: string, item?: string) => {
+        await user.click(
+          screen.getByRole("button", { name: `${mode} actions` }),
+        );
+        if (item) {
+          await user.click(screen.getByRole("menuitem", { name: item }));
+        }
+      },
+    };
+  };
+  const custom = {
+    id: "haiku",
+    name: "Haiku",
+    prompt: "Write it as a haiku.",
+  };
+
+  it("selects a mode by patching the selection only", async () => {
+    const { actions, user, list, names } = modePage({
+      custom_modes: [custom],
+      mode_shortcuts: { haiku: "ctrl+alt+h" },
+    });
+    expect(names()).toEqual([
+      "As spoken",
+      "Clean up",
+      "Business",
+      "Casual",
+      "Friend",
+      "Prompt",
+      "Writing",
+      "Concise",
+      "Unslop",
+      "Robot",
+      "Haiku",
+    ]);
     expect(
-      screen.queryByRole("textbox", { name: "Custom instructions" }),
-    ).toBeNull();
-    // Without a chosen style, editing cleans up. Clicking it saves that choice.
-    expect(chosen()).toEqual([expect.stringMatching(/^Clean up/)]);
-    await userEvent.click(screen.getByRole("radio", { name: "Clean up" }));
-    expect(actions.onPatch).toHaveBeenLastCalledWith({
-      dictation_style: "clean",
+      list().getByRole("radio", { name: "As spoken", checked: true }),
+    ).toBeTruthy();
+    expect(
+      list().getByRole("img", { name: "Control + Option + H" }),
+    ).toBeTruthy();
+    await user.click(list().getByRole("radio", { name: "Business" }));
+    expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith({
+      dictation_mode: "business",
     });
-    for (const [name, dictation_style] of [
-      ["Writing", "writing"],
-      ["Business", "formal"],
-      ["Casual", "casual"],
-      ["Concise", "concise"],
-      ["AI prompt", "prompt"],
-      ["Custom", "custom"],
-    ]) {
-      await userEvent.click(screen.getByRole("radio", { name }));
-      expect(actions.onPatch).toHaveBeenLastCalledWith({ dictation_style });
-    }
+  });
 
-    snapshot.settings.dictation_style = "custom";
-    rerender(page());
-    expect(screen.queryByText(missingKey)).toBeNull();
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Custom instructions" }),
-      { target: { value: "Use bullet points" } },
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Save Custom instructions" }),
-    );
-    expect(actions.onPatch).toHaveBeenLastCalledWith({
-      dictation_custom_instructions: "Use bullet points",
-    });
+  it("warns when the selected mode cannot run", async () => {
+    const { actions, user, snapshot, rerender } = modePage();
+    const warning = /mode is on but cannot run/;
+    snapshot.openrouter_key_configured = false;
+    rerender();
+    expect(screen.queryByText(warning)).toBeNull();
 
-    snapshot.settings.dictation_post_processing_enabled = true;
-    rerender(page());
-    expect(screen.getByText(missingKey).textContent).toContain(
-      "Add an OpenRouter API key",
+    snapshot.settings.dictation_mode = "business";
+    rerender();
+    expect(screen.getByText(warning).textContent).toContain(
+      "Business mode is on but cannot run. Add an OpenRouter API key",
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Open Integrations" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Open Integrations" }));
     expect(actions.onOpenSetting).toHaveBeenCalledExactlyOnceWith(
       "integrations",
       "Text processing provider",
     );
+  });
 
-    snapshot.openrouter_key_configured = true;
-    rerender(page());
-    expect(screen.queryByText(missingKey)).toBeNull();
+  it("offers each mode the actions it allows", async () => {
+    const { user, menu } = modePage({ custom_modes: [custom] });
+    const items = () =>
+      screen.getAllByRole("menuitem").map((item) => item.textContent);
+    await menu("As spoken");
+    expect(items()).toEqual(["Set shortcut…", "Move up", "Move down"]);
+    expect(
+      screen
+        .getByRole("menuitem", { name: "Move up" })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
+    await user.keyboard("{Escape}");
+    await menu("Clean up");
+    expect(items()).toEqual(["Edit…", "Duplicate", "Move up", "Move down"]);
+    await user.keyboard("{Escape}");
+    await menu("Haiku");
+    expect(items()).toEqual([
+      "Edit…",
+      "Duplicate",
+      "Move up",
+      "Move down",
+      "Delete…",
+    ]);
+  });
+
+  it("duplicates, moves and deletes modes", async () => {
+    const { actions, user, menu } = modePage({
+      custom_modes: [custom],
+      dictation_mode: "haiku",
+    });
+    await menu("Friend", "Duplicate");
+    expect(actions.onPatch).toHaveBeenLastCalledWith({
+      custom_modes: [
+        custom,
+        {
+          id: expect.any(String),
+          name: "Friend copy",
+          prompt: defaultModePrompt("friend"),
+        },
+      ],
+    });
+    await menu("Clean up", "Move up");
+    expect(actions.onPatch).toHaveBeenLastCalledWith({
+      mode_order: expect.arrayContaining(["clean", "standard", "haiku"]),
+    });
+    expect(
+      vi.mocked(actions.onPatch).mock.lastCall![0].mode_order!.slice(0, 2),
+    ).toEqual(["clean", "standard"]);
+
+    vi.mocked(actions.onPatch).mockClear();
+    await menu("Haiku", "Delete…");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(actions.onPatch).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Haiku actions" }),
+      ),
+    );
+    await menu("Haiku", "Delete…");
+    await user.click(screen.getByRole("button", { name: "Delete mode" }));
+    expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith({
+      custom_modes: [],
+      mode_order: [],
+      mode_shortcuts: {},
+      dictation_mode: "standard",
+    });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Add mode" }),
+      ),
+    );
+  });
+
+  it("adds a mode once it has a name and instructions, and keeps the draft on failure", async () => {
+    const actions = makeActions();
+    actions.onSavePatch = vi.fn().mockRejectedValueOnce(new Error("Disk full"));
+    const { user } = modePage({}, actions);
+    await user.click(screen.getByRole("button", { name: "Add mode" }));
+    const dialog = within(screen.getByRole("dialog", { name: "New mode" }));
+    const add = dialog.getByRole("button", { name: "Add mode" });
+    expect(add.hasAttribute("disabled")).toBe(true);
+    await user.type(dialog.getByLabelText("Name"), "Notes");
+    expect(add.hasAttribute("disabled")).toBe(true);
+    await user.type(dialog.getByLabelText("Instructions"), "Bullet points.");
+    await user.click(add);
+    expect((await dialog.findByRole("alert")).textContent).toBe("Disk full");
+    expect(
+      (dialog.getByLabelText("Instructions") as HTMLTextAreaElement).value,
+    ).toBe("Bullet points.");
+
+    await user.click(add);
+    expect(actions.onSavePatch).toHaveBeenLastCalledWith({
+      custom_modes: [
+        { id: expect.any(String), name: "Notes", prompt: "Bullet points." },
+      ],
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("edits and resets a built-in mode, and renames a custom one", async () => {
+    const { actions, user, menu } = modePage({
+      custom_modes: [custom],
+      mode_prompts: { business: "Be brief." },
+    });
+    await menu("Business", "Edit…");
+    let dialog = within(screen.getByRole("dialog", { name: "Business" }));
+    expect(dialog.queryByLabelText("Name")).toBeNull();
+    const instructions = dialog.getByLabelText(
+      "Instructions",
+    ) as HTMLTextAreaElement;
+    expect(instructions.value).toBe("Be brief.");
+    await user.clear(instructions);
+    expect(
+      dialog.getByRole("button", { name: "Save" }).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(dialog.getByText("Instructions cannot be empty.")).toBeTruthy();
+    await user.click(
+      dialog.getByRole("button", { name: "Reset to default" }),
+    );
+    expect(instructions.value).toBe(defaultModePrompt("business"));
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    expect(actions.onPatch).toHaveBeenLastCalledWith({ mode_prompts: {} });
+
+    await menu("Haiku", "Edit…");
+    dialog = within(screen.getByRole("dialog", { name: "Haiku" }));
+    await user.clear(dialog.getByLabelText("Name"));
+    await user.type(dialog.getByLabelText("Name"), "Verse{Enter}");
+    expect(actions.onPatch).toHaveBeenLastCalledWith({
+      custom_modes: [{ ...custom, name: "Verse" }],
+    });
+  });
+
+  it("records a mode shortcut in the editor, where Escape ends only the recording", async () => {
+    const { actions, user, menu } = modePage({
+      mode_shortcuts: { clean: "ctrl+alt+c" },
+    });
+    await menu("As spoken", "Set shortcut…");
+    const dialog = within(screen.getByRole("dialog", { name: "As spoken" }));
+    expect(dialog.queryByLabelText("Instructions")).toBeNull();
+    const set = dialog.getByRole("button", { name: "Set Mode shortcut" });
+    await user.click(set);
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(dialog.queryByText("Press keys")).toBeNull();
+    expect(actions.onPatch).not.toHaveBeenCalled();
+
+    await user.click(set);
+    fireEvent.keyDown(set, { code: "ControlLeft", key: "Control", ctrlKey: true });
+    fireEvent.keyUp(set, { code: "ControlLeft", key: "Control" });
+    expect(dialog.getByRole("alert").textContent).toContain("Add a main key");
+    fireEvent.keyDown(set, {
+      code: "KeyS",
+      key: "s",
+      ctrlKey: true,
+      altKey: true,
+    });
+    expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith({
+      mode_shortcuts: { clean: "ctrl+alt+c", standard: "ctrl+alt+s" },
+    });
+    await waitFor(() =>
+      expect(actions.onResumeDictationShortcut).toHaveBeenCalledTimes(2),
+    );
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("records and clears the next mode shortcut", async () => {
+    const { actions, user } = modePage();
+    const change = screen.getByRole("button", {
+      name: "Change Next mode shortcut",
+    });
+    await user.click(change);
+    fireEvent.keyDown(change, {
+      code: "KeyN",
+      key: "n",
+      ctrlKey: true,
+      altKey: true,
+    });
+    expect(actions.onPatch).toHaveBeenLastCalledWith({
+      mode_cycle_shortcut: "ctrl+alt+n",
+    });
+    await waitFor(() =>
+      expect(actions.onResumeDictationShortcut).toHaveBeenCalledOnce(),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Clear Next mode shortcut" }),
+    );
+    expect(actions.onPatch).toHaveBeenLastCalledWith({
+      mode_cycle_shortcut: "",
+    });
   });
 
   it("saves natural wording while dictation is off, because transcripts use it", async () => {
@@ -823,44 +1037,6 @@ describe("Dictation settings", () => {
     expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith({
       dictation_natural_wording: true,
     });
-  });
-
-  it("toggles Auto-process dictation without touching the saved style", async () => {
-    const snapshot = mockSnapshot();
-    snapshot.openrouter_key_configured = false;
-    snapshot.settings.dictation_enabled = true;
-    snapshot.settings.dictation_style = "formal";
-    const actions = makeActions();
-    const page = () => (
-      <SettingsPage
-        section="dictation"
-        snapshot={{ ...snapshot, settings: { ...snapshot.settings } }}
-        actions={actions}
-      />
-    );
-    const { rerender } = render(page());
-    const toggle = () =>
-      screen.getByRole("switch", { name: "Auto-process dictation" });
-    expect(toggle().getAttribute("aria-checked")).toBe("false");
-    expect(screen.queryByText(/Automatic editing is on/)).toBeNull();
-    const styles = screen.getByRole("button", { name: /^Writing style/ });
-    expect(styles.getAttribute("aria-expanded")).toBe("false");
-
-    await userEvent.click(toggle());
-    expect(styles.getAttribute("aria-expanded")).toBe("true");
-    expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith({
-      dictation_post_processing_enabled: true,
-    });
-
-    snapshot.settings.dictation_post_processing_enabled = true;
-    rerender(page());
-    expect(toggle().getAttribute("aria-checked")).toBe("true");
-
-    await userEvent.click(toggle());
-    expect(actions.onPatch).toHaveBeenLastCalledWith({
-      dictation_post_processing_enabled: false,
-    });
-    expect(snapshot.settings.dictation_style).toBe("formal");
   });
 
   it("keeps the compact Dictionary editor in Dictation instead of Models", async () => {
@@ -928,7 +1104,7 @@ describe("Dictation settings", () => {
     snapshot.openrouter_key_configured = true;
     snapshot.settings.text_transform_provider = "custom";
     snapshot.settings.dictation_enabled = true;
-    snapshot.settings.dictation_post_processing_enabled = true;
+    snapshot.settings.dictation_mode = "clean";
     snapshot.settings.dictation_translation_enabled = true;
     snapshot.settings.enhance_prompt_enabled = true;
     render(
@@ -940,7 +1116,7 @@ describe("Dictation settings", () => {
     );
 
     for (const feature of [
-      "Automatic editing",
+      "Clean up mode",
       "Translation",
       "Enhanced Prompt",
     ]) {

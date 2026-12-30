@@ -1,3 +1,4 @@
+import { outputModes } from "./output-modes";
 import type { AppSettings } from "./types";
 
 export interface DictationShortcutKeyEvent {
@@ -199,10 +200,13 @@ function isModifierShortcut(shortcut: string): boolean {
   );
 }
 
-export function normalizeEnhancedPromptShortcut(shortcut: string): string {
+export function normalizeMainKeyShortcut(
+  shortcut: string,
+  feature: string,
+): string {
   const normalized = normalizeDictationShortcut(shortcut);
   if (isModifierShortcut(normalized)) {
-    throw new Error("Enhanced Prompt requires a shortcut with a main key");
+    throw new Error(`${feature} requires a shortcut with a main key`);
   }
   return normalized;
 }
@@ -238,6 +242,11 @@ export function validateDictationHotkeys(
     | "dictation_toggle_shortcut"
     | "enhance_prompt_enabled"
     | "enhance_prompt_shortcut"
+    | "mode_prompts"
+    | "custom_modes"
+    | "mode_order"
+    | "mode_shortcuts"
+    | "mode_cycle_shortcut"
   >,
 ): void {
   if (!settings.dictation_enabled) return;
@@ -249,11 +258,29 @@ export function validateDictationHotkeys(
     ]);
   }
   if (settings.enhance_prompt_enabled) {
-    normalizeEnhancedPromptShortcut(settings.enhance_prompt_shortcut);
+    normalizeMainKeyShortcut(
+      settings.enhance_prompt_shortcut,
+      "Enhanced Prompt",
+    );
     hotkeys.push([
       "Enhanced Prompt shortcut",
       settings.enhance_prompt_shortcut,
     ]);
+  }
+  if (settings.mode_cycle_shortcut) {
+    hotkeys.push([
+      "Next mode shortcut",
+      normalizeMainKeyShortcut(settings.mode_cycle_shortcut, "Next mode"),
+    ]);
+  }
+  for (const { id, name } of outputModes(settings)) {
+    const shortcut = settings.mode_shortcuts[id];
+    if (shortcut) {
+      hotkeys.push([
+        `${name} shortcut`,
+        normalizeMainKeyShortcut(shortcut, name),
+      ]);
+    }
   }
   for (const [index, [label, shortcut]] of hotkeys.entries()) {
     normalizeDictationShortcut(shortcut);

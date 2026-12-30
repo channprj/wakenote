@@ -1,4 +1,3 @@
-import enhancePromptDefault from "../assets/enhance-prompt.txt?raw";
 import type {
   AppMode,
   AppSettings,
@@ -229,7 +228,6 @@ export function defaultSettings(): AppSettings {
     transcription_translation_language: null,
     dictation_translation_enabled: false,
     dictation_translation_language: "ko",
-    dictation_style: "off",
     dictation_mode: "standard",
     transcription_mode: "standard",
     mode_prompts: {},
@@ -238,12 +236,8 @@ export function defaultSettings(): AppSettings {
     mode_shortcuts: {},
     mode_cycle_shortcut: "ctrl+alt+m",
     dictation_natural_wording: false,
-    transcription_post_processing_enabled: false,
-    dictation_post_processing_enabled: false,
-    dictation_custom_instructions: "",
     enhance_prompt_enabled: false,
     enhance_prompt_shortcut: "ctrl+alt+space",
-    enhance_prompt_system_prompt: enhancePromptDefault.trim(),
     dictation_enabled: false,
     dictation_shortcut: "ctrl+shift",
     dictation_toggle_shortcut: "",

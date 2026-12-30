@@ -3,12 +3,18 @@ import {
   dictationShortcutFromKeyboardEvent,
   formatDictationShortcut,
 } from "@/lib/dictation-shortcut";
+import { setModeShortcut } from "@/lib/output-modes";
 import type { AppSettings } from "@/lib/types";
 
 export type HotkeyField =
   | "dictation_shortcut"
   | "dictation_toggle_shortcut"
-  | "enhance_prompt_shortcut";
+  | "enhance_prompt_shortcut"
+  | "mode_cycle_shortcut"
+  /** The shortcut that selects the mode with this id. */
+  | `mode_shortcut:${string}`;
+
+const MODE_FIELD = "mode_shortcut:";
 
 interface HotkeyActions {
   save: (patch: Partial<AppSettings>) => void | Promise<void>;
@@ -16,6 +22,8 @@ interface HotkeyActions {
   resume: () => void | Promise<void>;
   /** Modifiers held down now, read natively: the webview misses some of them. */
   pressedModifiers: () => Promise<string | null>;
+  /** Saved mode shortcuts, which one mode's change is merged into. */
+  modeShortcuts: AppSettings["mode_shortcuts"];
 }
 
 const NATIVE_POLL_MS = 30;
@@ -85,6 +93,16 @@ export function useHotkeyRecorder(actions: HotkeyActions) {
     );
   }
 
+  function patchFor(field: HotkeyField, shortcut: string) {
+    return field.startsWith(MODE_FIELD)
+      ? setModeShortcut(
+          { mode_shortcuts: latest.current.modeShortcuts },
+          field.slice(MODE_FIELD.length),
+          shortcut,
+        )
+      : { [field]: shortcut };
+  }
+
   function hold(shortcut: string | null) {
     pending.current = shortcut;
     setHeld(shortcut);
@@ -148,7 +166,7 @@ export function useHotkeyRecorder(actions: HotkeyActions) {
     setWorking(true);
     setProblem(null);
     try {
-      await latest.current.save({ [field]: shortcut });
+      await latest.current.save(patchFor(field, shortcut));
     } catch (caught) {
       fail(field, message(caught));
     }
@@ -164,12 +182,16 @@ export function useHotkeyRecorder(actions: HotkeyActions) {
   }
 
   async function releaseModifiers(field: HotkeyField, shortcut: string) {
-    if (field === "enhance_prompt_shortcut") {
+    // Only the two dictation hotkeys can be modifiers alone.
+    if (
+      field !== "dictation_shortcut" &&
+      field !== "dictation_toggle_shortcut"
+    ) {
       hold(null);
       fail(field, "Add a main key, such as Space.");
       return;
     }
-    await finish(field, { [field]: shortcut });
+    await finish(field, patchFor(field, shortcut));
   }
 
   useEffect(() => {
@@ -235,7 +257,7 @@ export function useHotkeyRecorder(actions: HotkeyActions) {
         `${formatDictationShortcut(shortcut)} is needed for typing. Hold Control, Option, or Command as well.`,
       );
     } else {
-      void finish(field, { [field]: shortcut });
+      void finish(field, patchFor(field, shortcut));
     }
   }
 

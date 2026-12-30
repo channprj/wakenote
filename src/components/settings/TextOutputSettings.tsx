@@ -3,6 +3,7 @@ import {
   SettingSwitch,
   SettingsGroup,
 } from "./settings-controls";
+import { AS_SPOKEN_MODE } from "@/lib/output-modes";
 import type { AppSettings, ModelDescriptor } from "@/lib/types";
 
 /** Types what Capture hears into the app in front. */
@@ -16,7 +17,7 @@ export function TextOutputSettings({
   models?: ModelDescriptor[];
 }) {
   const off = !settings.auto_transcript_input_enabled;
-  const editing = settings.transcription_post_processing_enabled;
+  const editing = settings.transcription_mode !== AS_SPOKEN_MODE;
   const finalOnly = editing || settings.auto_transcript_input_final_only;
   const compatibleModels = models.filter(
     (model) =>
@@ -60,7 +61,7 @@ export function TextOutputSettings({
         label="Type final transcripts only"
         description={
           editing
-            ? "On, because Auto-process transcriptions edits the text before it is typed."
+            ? "On, because Transcript mode edits the text before it is typed."
             : "Waits until Capture shows a phrase as final. Uses the transcription model."
         }
         checked={finalOnly}

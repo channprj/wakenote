@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { type ModelActions, ModelManager } from "@/components/ModelManager";
 import { Button } from "@/components/ui/button";
 import { modelSupportsMultipleLanguageHints } from "@/lib/models";
+import { AS_SPOKEN_MODE, findMode, outputModes } from "@/lib/output-modes";
 import { textRoute } from "@/lib/text-route";
 import type { AppSnapshot } from "@/lib/types";
 import { LanguageHintsRow } from "./LanguageHintsRow";
@@ -29,6 +30,7 @@ export function ModelsSettings({
 }) {
   const { settings, models } = snapshot;
   const editing = textRoute(snapshot, "text_transform");
+  const transcriptMode = findMode(settings, settings.transcription_mode);
   const usesSoniox = modelSupportsMultipleLanguageHints(
     settings.selected_model,
   );
@@ -101,18 +103,23 @@ export function ModelsSettings({
       </SettingsGroup>
 
       <SettingsGroup title="Editing and filtering">
-        <SettingSwitch
-          label="Auto-process transcriptions"
-          description="Edits final recordings and imported files in the style set under Dictation. If editing fails, the original text is kept."
-          checked={settings.transcription_post_processing_enabled}
-          onCheckedChange={(transcription_post_processing_enabled) =>
-            void actions.onPatch({ transcription_post_processing_enabled })
+        <SettingSelect
+          label="Transcript mode"
+          description="AI edits final recordings and imported files in this mode. If editing fails, the original text is kept."
+          value={transcriptMode.id}
+          options={[
+            { value: AS_SPOKEN_MODE, label: "Keep as transcribed" },
+            ...outputModes(settings)
+              .filter((mode) => mode.id !== AS_SPOKEN_MODE)
+              .map((mode) => ({ value: mode.id, label: mode.name })),
+          ]}
+          onValueChange={(transcription_mode) =>
+            void actions.onPatch({ transcription_mode })
           }
         />
-        {settings.transcription_post_processing_enabled &&
-        editing.blockedReason ? (
+        {transcriptMode.id !== AS_SPOKEN_MODE && editing.blockedReason ? (
           <ProviderNotice
-            feature="Automatic editing"
+            feature={`${transcriptMode.name} mode`}
             reason={editing.blockedReason}
           />
         ) : null}

@@ -1,0 +1,342 @@
+import { EllipsisIcon, PlusIcon } from "lucide-react";
+import { RadioGroup } from "radix-ui";
+import { useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { IconButton } from "@/components/ui/icon-button";
+import type { HotkeyRecorder } from "@/hooks/use-hotkey-recorder";
+import {
+  AS_SPOKEN_MODE,
+  defaultModePrompt,
+  deleteMode,
+  duplicateMode,
+  findMode,
+  isBuiltInMode,
+  moveMode,
+  outputModes,
+} from "@/lib/output-modes";
+import { textRoute } from "@/lib/text-route";
+import type { AppSnapshot, OutputMode } from "@/lib/types";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { HotkeyRow, KeyCaps } from "./DictationHotkeys";
+import type { ModeEditorTarget } from "./ModeEditor";
+import { OutputModePreview } from "./OutputModePreview";
+import { settingId } from "./setting-id";
+import { ProviderNotice } from "./SettingNotice";
+import { SettingsGroup, SettingSwitch } from "./settings-controls";
+import type { SettingsActions } from "./types";
+
+const SPOKEN =
+  "Um, so can you, uh, send me the Q3 report by Friday? No wait, Thursday. I want to check the numbers before the client call.";
+
+/** Each example is what the mode's instructions make of the spoken sentence. */
+const BUILT_INS: Record<string, { description: string; example?: string }> = {
+  [AS_SPOKEN_MODE]: { description: "Typed as you say it, without AI." },
+  clean: {
+    description: "Removes fillers and repetition.",
+    example:
+      "So can you send me the Q3 report by Thursday? I want to check the numbers before the client call.",
+  },
+  business: {
+    description: "Courteous writing for work.",
+    example:
+      "Could you please send me the Q3 report by Thursday? I would like to check the numbers before the client call.",
+  },
+  casual: {
+    description: "A relaxed message to a colleague.",
+    example:
+      "Can you send me the Q3 report by Thursday? I'd like to check the numbers before the client call.",
+  },
+  friend: {
+    description: "A warm chat message to a friend.",
+    example:
+      "Can you send me the Q3 report by Thursday? I wanna check the numbers before the client call",
+  },
+  prompt: {
+    description: "An instruction for an AI assistant.",
+    example:
+      "Write a message asking for the Q3 report by Thursday. Mention that I want to check the numbers before the client call.",
+  },
+  writing: {
+    description: "Connected written prose.",
+    example:
+      "Can you send me the Q3 report by Thursday, so that I can check the numbers before the client call?",
+  },
+  concise: {
+    description: "The main points, kept short.",
+    example:
+      "Can you send the Q3 report by Thursday? Need to check numbers before client call.",
+  },
+  unslop: {
+    description: "Removes padded, machine-like phrasing.",
+    example:
+      "Can you send me the Q3 report by Thursday? I want to check the numbers before the client call.",
+  },
+  robot: {
+    description: "A clipped status report.",
+    example:
+      "Request: send Q3 report by Thursday. Reason: check numbers before client call.",
+  },
+};
+
+export function OutputModeSettings({
+  snapshot,
+  actions,
+  recorder,
+  onEdit,
+}: {
+  snapshot: AppSnapshot;
+  actions: SettingsActions;
+  recorder: HotkeyRecorder;
+  onEdit: (target: ModeEditorTarget) => void;
+}) {
+  const { settings } = snapshot;
+  const off = !settings.dictation_enabled;
+  const route = textRoute(snapshot, "text_transform");
+  const modes = outputModes(settings);
+  const selected = findMode(settings, settings.dictation_mode);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const deleting = useRef<{ mode: OutputMode; opener: HTMLElement | null }>(
+    null,
+  );
+  const deleted = useRef(false);
+  const [confirming, setConfirming] = useState(false);
+
+  return (
+    <SettingsGroup
+      title="Output mode"
+      description={`How AI rewrites what you say before it is typed. Every mode except As spoken sends your words to ${route.provider === "custom" ? "your chat server" : "OpenRouter"}; provider charges may apply. If that fails, the original text is typed, unless translation is on.`}
+    >
+      <div
+        data-setting={settingId("Output mode")}
+        className="py-2 data-[flash=true]:animate-flash"
+      >
+        <p className="grid grid-cols-[1rem_1fr] gap-x-3 px-4 pb-2 text-sm text-muted-foreground prose-text">
+          <span className="col-start-2">You say: “{SPOKEN}”</span>
+        </p>
+        <RadioGroup.Root
+          aria-label="Output mode"
+          value={selected.id}
+          disabled={off}
+          onValueChange={(dictation_mode) =>
+            void actions.onPatch({ dictation_mode })
+          }
+        >
+          {modes.map((mode, index) => (
+            <ModeRow
+              key={mode.id}
+              mode={mode}
+              shortcut={settings.mode_shortcuts[mode.id]}
+              first={index === 0}
+              last={index === modes.length - 1}
+              onEdit={(opener) => onEdit({ id: mode.id, opener })}
+              onDuplicate={() =>
+                void actions.onPatch(duplicateMode(settings, mode.id))
+              }
+              onMove={(offset) =>
+                void actions.onPatch(moveMode(settings, mode.id, offset))
+              }
+              onDelete={(opener) => {
+                deleting.current = { mode, opener };
+                deleted.current = false;
+                setConfirming(true);
+              }}
+            />
+          ))}
+        </RadioGroup.Root>
+      </div>
+      {selected.id !== AS_SPOKEN_MODE && route.blockedReason ? (
+        <ProviderNotice
+          feature={`${selected.name} mode`}
+          reason={route.blockedReason}
+        />
+      ) : null}
+      <div className="px-4 py-2.5">
+        <Button
+          ref={addRef}
+          size="sm"
+          variant="outline"
+          onClick={(event) =>
+            onEdit({ id: null, opener: event.currentTarget })
+          }
+        >
+          <PlusIcon data-icon="inline-start" />
+          Add mode
+        </Button>
+      </div>
+      <HotkeyRow
+        field="mode_cycle_shortcut"
+        label="Next mode shortcut"
+        description="Each press selects the next mode in the list."
+        recordingHint="Press the new keys, with a main key such as M. Esc cancels."
+        value={settings.mode_cycle_shortcut}
+        resetTo=""
+        recorder={recorder}
+        disabled={off}
+      />
+      <SettingSwitch
+        label="Natural wording"
+        description="Simplifies stiff or repetitive phrasing. Applies to every mode except As spoken."
+        checked={settings.dictation_natural_wording}
+        onCheckedChange={(dictation_natural_wording) =>
+          void actions.onPatch({ dictation_natural_wording })
+        }
+      />
+      <OutputModePreview snapshot={snapshot} />
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Delete “${deleting.current?.mode.name}”?`}
+        description="Its instructions and shortcut are removed. Anything set to this mode goes back to As spoken. This cannot be undone."
+        action="Delete mode"
+        onConfirm={() => {
+          deleted.current = true;
+          void actions.onPatch(
+            deleteMode(settings, deleting.current!.mode.id),
+          );
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          // The row's menu button leaves with the deleted mode.
+          if (deleted.current) addRef.current?.focus();
+          else deleting.current?.opener?.focus();
+        }}
+      />
+    </SettingsGroup>
+  );
+}
+
+function ModeRow({
+  mode,
+  shortcut,
+  first,
+  last,
+  onEdit,
+  onDuplicate,
+  onMove,
+  onDelete,
+}: {
+  mode: OutputMode;
+  shortcut: string | undefined;
+  first: boolean;
+  last: boolean;
+  onEdit: (opener: HTMLElement) => void;
+  onDuplicate: () => void;
+  onMove: (offset: -1 | 1) => void;
+  onDelete: (opener: HTMLElement | null) => void;
+}) {
+  const id = useId();
+  const menuRef = useRef<HTMLButtonElement>(null);
+  /** A dialog opened from the menu keeps the focus it takes. */
+  const handedOff = useRef(false);
+  const builtIn = isBuiltInMode(mode.id);
+  const standard = mode.id === AS_SPOKEN_MODE;
+  const edited = builtIn && mode.prompt !== defaultModePrompt(mode.id);
+  const { description, example } = BUILT_INS[mode.id] ?? {};
+  const line = !builtIn
+    ? mode.prompt || "No instructions yet."
+    : edited
+      ? "Uses your edited instructions."
+      : example;
+
+  return (
+    <div className="flex items-start pr-3 transition-colors hover:bg-accent">
+      <RadioGroup.Item
+        value={mode.id}
+        aria-labelledby={`${id}-name`}
+        aria-describedby={`${id}-detail`}
+        className="group grid min-w-0 flex-1 grid-cols-[1rem_1fr] items-start gap-x-3 py-2 pr-2 pl-4 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-55"
+      >
+        <span
+          aria-hidden="true"
+          className="mt-0.5 grid size-4 place-items-center rounded-full border border-input transition-colors group-focus-visible:ring-3 group-focus-visible:ring-focus group-data-[state=checked]:border-primary group-data-[state=checked]:bg-primary"
+        >
+          <RadioGroup.Indicator className="size-1.5 rounded-full bg-primary-foreground" />
+        </span>
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+            <span
+              id={`${id}-name`}
+              title={mode.name}
+              className="max-w-full truncate font-medium"
+            >
+              {mode.name}
+            </span>
+            {description ? (
+              <span className="text-xs text-muted-foreground">
+                {description}
+              </span>
+            ) : null}
+          </span>
+          {shortcut ? <KeyCaps shortcut={shortcut} small /> : null}
+        </span>
+        <span
+          id={`${id}-detail`}
+          className="col-start-2 line-clamp-2 text-muted-foreground transition-colors prose-text group-data-[state=checked]:text-foreground empty:hidden"
+        >
+          {line}
+        </span>
+      </RadioGroup.Item>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <IconButton
+            ref={menuRef}
+            label={`${mode.name} actions`}
+            tooltip="Actions"
+            className="mt-1.5"
+          >
+            <EllipsisIcon />
+          </IconButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-auto min-w-44"
+          onCloseAutoFocus={(event) => {
+            if (handedOff.current) event.preventDefault();
+            handedOff.current = false;
+          }}
+        >
+          <DropdownMenuItem
+            onSelect={() => {
+              handedOff.current = true;
+              onEdit(menuRef.current!);
+            }}
+          >
+            {standard ? "Set shortcut…" : "Edit…"}
+          </DropdownMenuItem>
+          {standard ? null : (
+            <DropdownMenuItem onSelect={onDuplicate}>
+              Duplicate
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem disabled={first} onSelect={() => onMove(-1)}>
+            Move up
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={last} onSelect={() => onMove(1)}>
+            Move down
+          </DropdownMenuItem>
+          {builtIn ? null : (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => {
+                  handedOff.current = true;
+                  onDelete(menuRef.current);
+                }}
+              >
+                Delete…
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}

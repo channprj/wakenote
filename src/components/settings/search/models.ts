@@ -23,8 +23,8 @@ export const modelsEntries: readonly SettingEntry[] = [
     keywords: "target 번역 언어",
   },
   {
-    label: "Auto-process transcriptions",
-    keywords: "edit clean up ai 자동 편집 교정",
+    label: "Transcript mode",
+    keywords: "output mode edit clean up ai 출력 모드 프롬프트 자동 편집 교정",
   },
   {
     label: "Hide low-confidence transcripts",
