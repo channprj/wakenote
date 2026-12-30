@@ -1,4 +1,10 @@
-import { modelProvider, type ProviderCredentials } from "@/lib/model-choice";
+import {
+  isBuiltInModel,
+  isModelBusy,
+  joinWords,
+  modelProvider,
+  type ProviderCredentials,
+} from "@/lib/model-choice";
 import {
   billingProvider,
   canTakeOver,
@@ -72,7 +78,7 @@ export function FallbackModelSetting({
           })
         }
       />
-      <FallbackNotice
+      <FallbackNotices
         settings={settings}
         models={models}
         credentials={credentials}
@@ -101,8 +107,8 @@ function fallbackOptions(models: ModelDescriptor[], chosen: string | null) {
   ];
 }
 
-/** Why the chosen fallback cannot take over for the model in use. */
-function FallbackNotice({
+/** Why the chosen fallback cannot take over, for each model it has to cover. */
+function FallbackNotices({
   settings,
   models,
   credentials,
@@ -111,30 +117,70 @@ function FallbackNotice({
   models: ModelDescriptor[];
   credentials: ProviderCredentials;
 }) {
-  const primaryId = settings.selected_model;
+  const inUse = settings.selected_model;
   const fallbackId = settings.transcription_options.fallback_model_id;
-  if (!fallbackId || fallbackId === primaryId) return null;
+  if (!fallbackId) return null;
+  const problemFor = (primaryId: string, feature?: string) =>
+    fallbackProblem(primaryId, fallbackId, models, credentials, feature);
+  const main = problemFor(inUse);
+  // Dictation and meetings add to this only with a cloud model of their own.
+  const features = new Map<string, string[]>();
+  for (const [feature, id] of [
+    ["dictation", settings.dictation_model],
+    ["meetings", settings.meeting_model],
+  ]) {
+    const cloud = models.find((model) => model.id === id)?.offline === false;
+    if (cloud && id !== inUse) {
+      features.set(id, [...(features.get(id) ?? []), feature]);
+    }
+  }
+  const others = [...features]
+    .map(([id, names]) => problemFor(id, joinWords(names)))
+    // A problem with the fallback itself needs saying only once.
+    .filter((problem) => !(main?.ofFallback && problem?.ofFallback));
+  return [main, ...others].map((problem) =>
+    problem ? (
+      <SettingNotice
+        key={problem.text}
+        action={
+          problem.setUp ? (
+            <OpenSettingButton section="integrations" setting={problem.setUp}>
+              Set up
+            </OpenSettingButton>
+          ) : null
+        }
+      >
+        {problem.text}
+      </SettingNotice>
+    ) : null,
+  );
+}
+
+/** `feature` is unset for the model in use. */
+function fallbackProblem(
+  primaryId: string,
+  fallbackId: string,
+  models: ModelDescriptor[],
+  credentials: ProviderCredentials,
+  feature?: string,
+): { text: string; setUp?: string; ofFallback?: boolean } | null {
+  if (fallbackId === primaryId) return null;
   const primary = models.find((model) => model.id === primaryId);
   const fallback = models.find((model) => model.id === fallbackId);
   const name = formatModelLabel(fallbackId, models);
-  const inUse = formatModelLabel(primaryId, models);
+  const primaryName = formatModelLabel(primaryId, models);
+  const forFeature = feature ? ` for ${feature}` : "";
   // Reasons that downloading or connecting would not change come first.
   if (fallback && !fallback.offline) {
     if (!primary || primary.offline) {
-      return (
-        <SettingNotice>
-          Audio for {inUse} stays on this Mac, so {name} does not take over for
-          it.
-        </SettingNotice>
-      );
+      return {
+        text: `Audio for ${primaryName} stays on this Mac, so ${name} does not take over for it.`,
+      };
     }
     if (billingProvider(fallback) === billingProvider(primary)) {
-      return (
-        <SettingNotice>
-          {name} and {inUse} use the same account, so {name} does not take over
-          for it.
-        </SettingNotice>
-      );
+      return {
+        text: `${name} and ${primaryName} use the same account, so ${name} does not take over for ${feature ?? "it"}.`,
+      };
     }
   }
   if (
@@ -142,30 +188,30 @@ function FallbackNotice({
     primary?.capabilities.diarization &&
     !fallback.capabilities.diarization
   ) {
-    return (
-      <SettingNotice>
-        {name} cannot tell speakers apart, so it does not take over for {inUse}.
-      </SettingNotice>
-    );
+    return {
+      text: `${name} cannot tell speakers apart, so it does not take over for ${feature ?? primaryName}.`,
+    };
   }
   const provider = fallback && modelProvider(fallback);
   if (provider && !provider.isConnected(credentials)) {
-    return (
-      <SettingNotice
-        action={
-          <OpenSettingButton section="integrations" setting={provider.name}>
-            Set up
-          </OpenSettingButton>
-        }
-      >
-        {name} needs {provider.needs} to take over.
-      </SettingNotice>
-    );
+    return {
+      text: `${name} needs ${provider.needs} to take over${forFeature}.`,
+      setUp: provider.name,
+      ofFallback: true,
+    };
   }
-  return fallback && canTakeOver(primary, fallback) ? null : (
-    <SettingNotice>
-      {name} is not available, so nothing takes over. Download it or choose
-      another model.
-    </SettingNotice>
-  );
+  if (fallback && canTakeOver(primary, fallback)) return null;
+  if (fallback && isModelBusy(fallback.status)) {
+    return {
+      text: `${name} takes over${forFeature} once it is downloaded.`,
+      ofFallback: true,
+    };
+  }
+  return {
+    text:
+      fallback && isBuiltInModel(fallback)
+        ? `${name} is missing from the app, so nothing takes over${forFeature}. Install WakeNote again or choose another model.`
+        : `${name} is not available, so nothing takes over${forFeature}. Download it or choose another model.`,
+    ofFallback: true,
+  };
 }

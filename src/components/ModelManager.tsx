@@ -30,6 +30,7 @@ import {
   type ProviderCredentials,
   SPEECH_SERVER,
   speedWord,
+  withConnections,
 } from "@/lib/model-choice";
 import { fallbackFor } from "@/lib/models";
 import type { AppSettings, ModelDescriptor } from "@/lib/types";
@@ -118,7 +119,7 @@ export function ModelManager({
           connected={selected ? isConnected(selected) : true}
           fallback={fallbackFor(
             settings.selected_model,
-            models,
+            withConnections(models, credentials),
             settings.transcription_options,
           )}
           actions={actions}
@@ -202,6 +203,9 @@ function ModelInUse({
   const provider = modelProvider(model);
   const Icon = model.offline ? LaptopIcon : CloudIcon;
   const action = modelAction(model, { selected: true, connected });
+  const problem =
+    modelProblem(model)?.text ??
+    (isBuiltInModel(model) ? BUILT_IN_MISSING : null);
   return (
     <>
       <div
@@ -252,12 +256,13 @@ function ModelInUse({
               : `Transcription needs ${provider?.needs} to run.`
             : action === "cancel"
               ? `${modelProgressLabel(model)}. Transcription waits until it is ready.`
-              : (modelProblem(model)?.text ??
-                (isBuiltInModel(model)
-                  ? BUILT_IN_MISSING
-                  : fallback
-                    ? `Until this model is downloaded, ${fallback.display_name} transcribes.`
-                    : "This model is not downloaded, so transcription cannot run."))}
+              : problem
+                ? fallback
+                  ? `${problem.replace(/([^.!?])$/, "$1.")} ${fallback.display_name} transcribes until then.`
+                  : problem
+                : fallback
+                  ? `Until this model is downloaded, ${fallback.display_name} transcribes.`
+                  : "This model is not downloaded, so transcription cannot run."}
         </SettingNotice>
       )}
     </>

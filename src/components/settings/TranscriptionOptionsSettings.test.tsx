@@ -26,11 +26,13 @@ function renderOptions(
   options: Partial<AppSettings["transcription_options"]> = {},
   models: ModelDescriptor[] = readyLocalModels(),
   credentials: Partial<AppSnapshot> = {},
+  features: Partial<AppSettings> = {},
 ) {
   const onPatch = vi.fn();
   const settings = {
     ...defaultSettings(),
     selected_model: selectedModel,
+    ...features,
     transcription_options: {
       ...defaultSettings().transcription_options,
       ...options,
@@ -225,6 +227,51 @@ describe("FallbackModelSetting", () => {
     "says why the model in use %s gets no help from %s",
     (selected, fallback_model_id, notice) => {
       renderOptions(selected, { fallback_model_id });
+      expect(screen.getByRole("alert").textContent).toBe(notice);
+    },
+  );
+
+  it("checks the dictation and meeting cloud models too", () => {
+    renderOptions(
+      "tiny-asr",
+      { fallback_model_id: "openai-gpt-transcribe" },
+      readyLocalModels(),
+      {},
+      {
+        dictation_model: "openai-gpt-live-transcribe",
+        meeting_model: "openai-gpt-4o-transcribe-diarize",
+      },
+    );
+    expect(
+      screen.getAllByRole("alert").map((alert) => alert.textContent),
+    ).toEqual([
+      "Audio for Tiny ASR stays on this Mac, so OpenAI · GPT Transcribe does not take over for it.",
+      "OpenAI · GPT Transcribe and OpenAI · GPT Live Transcribe use the same account, so OpenAI · GPT Transcribe does not take over for dictation.",
+      "OpenAI · GPT Transcribe and OpenAI · GPT-4o Transcribe Diarize use the same account, so OpenAI · GPT Transcribe does not take over for meetings.",
+    ]);
+  });
+
+  it.each([
+    [
+      "tiny-asr",
+      "missing",
+      "Tiny ASR is missing from the app, so nothing takes over. Install WakeNote again or choose another model.",
+    ],
+    [
+      "whisper-small",
+      "downloading",
+      "Whisper Small takes over once it is downloaded.",
+    ],
+  ] as const)(
+    "does not ask to download %s while it is %s",
+    (fallback_model_id, status, notice) => {
+      renderOptions(
+        "openai-gpt-transcribe",
+        { fallback_model_id },
+        readyLocalModels().map((model) =>
+          model.id === fallback_model_id ? { ...model, status } : model,
+        ),
+      );
       expect(screen.getByRole("alert").textContent).toBe(notice);
     },
   );

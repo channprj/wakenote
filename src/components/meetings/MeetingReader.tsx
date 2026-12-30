@@ -554,7 +554,7 @@ function meetingModels(
 ): string {
   const model = formatModelLabel(model_id, models);
   return fallback_model_id
-    ? `${model}, with parts by ${formatModelLabel(fallback_model_id, models)}`
+    ? `${model}, or ${formatModelLabel(fallback_model_id, models)} where it failed`
     : model;
 }
 

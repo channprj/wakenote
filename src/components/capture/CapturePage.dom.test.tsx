@@ -353,4 +353,14 @@ describe("latest transcripts", () => {
       "Live preview uses Whisper Turbo; final transcription remains Qwen3-ASR 1.7B.",
     );
   });
+
+  it("drops the live preview line while the chosen model cannot run", () => {
+    const snapshot = listening(false);
+    snapshot.settings.selected_model = "qwen3-asr-1.7b";
+    for (const model of snapshot.models) {
+      model.status = model.id === "whisper-turbo" ? "ready" : "missing";
+    }
+    capture({ snapshot });
+    expect(screen.queryByText(/final transcription/)).toBeNull();
+  });
 });
