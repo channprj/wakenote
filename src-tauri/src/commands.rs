@@ -830,6 +830,18 @@ impl Default for AppBackend {
     }
 }
 
+/// A recording keeps the model and streaming it was queued with. The fallback is
+/// the choice as it stands, so none that was turned off since gets the audio.
+fn options_for_job(job: &QueueJob, current: &TranscriptionOptions) -> TranscriptionOptions {
+    TranscriptionOptions {
+        fallback_model_id: current.fallback_model_id.clone(),
+        ..job
+            .transcription_options
+            .clone()
+            .unwrap_or_else(|| current.clone())
+    }
+}
+
 /// Keeps the user's fallback even when the selected model cannot use it. Each
 /// job and dictation run checks it against its own model, and switching back to
 /// a compatible model should find it still on.
@@ -2518,8 +2530,6 @@ impl AppBackend {
                 .map_err(|error| error.to_string())?;
         }
         self.queue.retry(id)?;
-        self.queue
-            .set_transcription_options(id, self.settings.transcription_options.clone())?;
         self.persist_queue();
         Ok(self.queue.snapshot())
     }
@@ -3089,7 +3099,7 @@ impl AppBackend {
                 }) && validate_model_options(
                     &models,
                     &job.model_id,
-                    job.transcription_options.as_ref().unwrap_or(&options),
+                    &options_for_job(job, &options),
                 )
                 .fallback_model_id
                 .is_some())
@@ -3185,12 +3195,11 @@ impl AppBackend {
             can_start(job) && (!unresumable_only || cannot_resume(job))
         }) {
             self.active_transcription_jobs.insert(job.id);
-            let requested_options = job
-                .transcription_options
-                .clone()
-                .unwrap_or_else(|| requested_transcription_options.clone());
-            let transcription_options =
-                validate_model_options(&models, &job.model_id, &requested_options);
+            let transcription_options = validate_model_options(
+                &models,
+                &job.model_id,
+                &options_for_job(&job, &requested_transcription_options),
+            );
             let fallback_supports_diarization = transcription_options
                 .fallback_model_id
                 .as_deref()

@@ -4413,34 +4413,37 @@ fn cloud_transcription_dispatch_snapshots_private_provider_credentials() {
 }
 
 #[test]
-fn queued_transcription_keeps_the_options_present_when_it_was_enqueued() {
+fn a_queued_recording_keeps_its_streaming_and_follows_the_fallback() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let model_directory = tmp.path().join("models");
-    write_ready_local_model(&model_directory, "whisper-medium");
-    let audio_path = tmp.path().join("sample.wav");
-    std::fs::write(&audio_path, b"wav bytes").expect("audio");
-    let mut backend = AppBackend::default();
-    let queued_options = TranscriptionOptions {
-        streaming_enabled: true,
-        fallback_model_id: Some("whisper-medium".into()),
+    write_ready_local_models(&model_directory, &["whisper-medium", "whisper-small"]);
+    let options = |streaming_enabled, fallback: Option<&str>| TranscriptionOptions {
+        streaming_enabled,
+        fallback_model_id: fallback.map(Into::into),
     };
-    backend.update_settings(SettingsPatch {
-        model_directory: Some(model_directory.to_string_lossy().to_string()),
-        selected_model: Some("openai-gpt-transcribe".into()),
-        transcription_options: Some(queued_options.clone()),
-        ..SettingsPatch::default()
-    });
-    backend.enqueue_audio_file(&audio_path, None);
+    // Turned off, or changed, while the recording waits.
+    for (index, chosen_since) in [None, Some("whisper-small")].into_iter().enumerate() {
+        let audio_path = tmp.path().join(format!("sample-{index}.wav"));
+        std::fs::write(&audio_path, b"wav bytes").expect("audio");
+        let mut backend = AppBackend::default();
+        backend.update_settings(SettingsPatch {
+            model_directory: Some(model_directory.to_string_lossy().to_string()),
+            selected_model: Some("openai-gpt-transcribe".into()),
+            transcription_options: Some(options(true, Some("whisper-medium"))),
+            ..SettingsPatch::default()
+        });
+        backend.enqueue_audio_file(&audio_path, None);
 
-    backend.update_settings(SettingsPatch {
-        transcription_options: Some(TranscriptionOptions::default()),
-        ..SettingsPatch::default()
-    });
-    let started = backend
-        .start_next_transcription_job()
-        .expect("queued cloud job");
+        backend.update_settings(SettingsPatch {
+            transcription_options: Some(options(false, chosen_since)),
+            ..SettingsPatch::default()
+        });
+        let started = backend
+            .start_next_transcription_job()
+            .expect("queued cloud job");
 
-    assert_eq!(started.transcription_options, queued_options);
+        assert_eq!(started.transcription_options, options(true, chosen_since));
+    }
 }
 
 #[test]
