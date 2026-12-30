@@ -1,6 +1,8 @@
 import { CircleAlertIcon, CircleSlashIcon, RotateCcwIcon } from "lucide-react";
+import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useKeptScroll } from "@/hooks/use-kept-scroll";
 import {
   isActiveLlmReportRun,
   type ReportListEntry,
@@ -42,6 +44,8 @@ export function ReportRunView({
   onBack: () => void;
 }) {
   const { run } = entry;
+  const body = useRef<HTMLDivElement>(null);
+  useKeptScroll(body, entry.key);
   const active = isActiveLlmReportRun(run);
   const description = [
     describeReport(
@@ -55,6 +59,7 @@ export function ReportRunView({
   return (
     <ReaderPage
       onBack={onBack}
+      bodyRef={body}
       title={active || opening ? writingLabel(run.kind) : description}
       actions={
         <>

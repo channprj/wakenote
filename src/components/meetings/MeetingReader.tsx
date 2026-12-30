@@ -34,6 +34,7 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Progress } from "@/components/ui/progress";
+import { useKeptScroll } from "@/hooks/use-kept-scroll";
 import { dayLabel } from "@/lib/day-label";
 import { meetingTime } from "@/lib/meeting-days";
 import {
@@ -58,6 +59,7 @@ import type {
 } from "@/lib/types";
 import { FindBar } from "./FindBar";
 import { useNow } from "./MeetingRow";
+import { focusPassage, passageInView } from "./passage";
 import { TranscriptDocument } from "./TranscriptDocument";
 import { useFind } from "./use-find";
 import { useFollowPlayback } from "./use-follow-playback";
@@ -77,6 +79,9 @@ export interface MeetingReaderProps {
   onOpenFolder: () => void;
   onSetHidden: (hidden: boolean) => void;
 }
+
+/** How far each recording was played, kept while the app is open. */
+const playbacks = new Map<string, { seconds: number; following: boolean }>();
 
 /** One meeting: its transcript, with the recording playing underneath. */
 export function MeetingReader({
@@ -103,30 +108,51 @@ export function MeetingReader({
 
   const body = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
+  useKeptScroll(body, `meeting:${record.id}`);
   useSteadyScroll(body, head);
-  useEffect(() => head.current?.focus({ preventScroll: true }), []);
+  const startReading = (match?: Element | null) => {
+    if (!body.current) return;
+    focusPassage(
+      match?.closest<HTMLElement>("[data-passage]") ??
+        passageInView(body.current, "[data-passage]"),
+    );
+  };
+  useEffect(() => startReading(), []);
 
+  const [playback] = useState(() => {
+    const kept = playbacks.get(record.id) ?? { seconds: 0, following: true };
+    playbacks.set(record.id, kept);
+    return kept;
+  });
   const [paused, setPaused] = useState(true);
   const [seek, setSeek] = useState<{ seconds: number; key: number } | null>(
-    null,
+    playback.seconds > 0 ? { seconds: playback.seconds, key: 0 } : null,
   );
   const [playingLine, setPlayingLine] = useState(-1);
   const { following, setFollowing, reveal } = useFollowPlayback({
     body,
     line: playingLine,
     playing: !paused,
+    initiallyFollowing: playback.following,
   });
+  useEffect(() => {
+    playback.following = following;
+  }, [following, playback]);
   const playFrom = (ms: number) => {
     setSeek((last) => ({ seconds: ms / 1000, key: (last?.key ?? 0) + 1 }));
     setFollowing(true);
     setPaused(false);
   };
 
-  const find = useFind(lines, body, () => {
-    // Reading a match and following the playback cannot both hold the page.
-    setFollowing(false);
-    reveal("[data-current-match]");
-  });
+  const find = useFind(
+    lines,
+    () => {
+      // Reading a match and following the playback cannot both hold the page.
+      setFollowing(false);
+      reveal("[data-current-match]");
+    },
+    () => startReading(body.current?.querySelector("[data-current-match]")),
+  );
   useEscape(true, find.open ? find.close : onBack);
 
   return (
@@ -163,6 +189,7 @@ export function MeetingReader({
             position={find.position}
             onQueryChange={find.setQuery}
             onMove={find.move}
+            onLeave={find.leave}
             onClose={find.close}
           />
         ) : (
@@ -230,15 +257,16 @@ export function MeetingReader({
             paused={paused}
             seek={seek}
             onPausedChange={setPaused}
-            // A moment early, so a seek to a line never lands on the one before.
-            onTimeChange={(seconds) =>
-              setPlayingLine(lineIndexAt(lines, seconds * 1000 + 50))
-            }
+            onTimeChange={(seconds) => {
+              playback.seconds = seconds;
+              // A moment early, so a seek to a line never lands on the one before.
+              setPlayingLine(lineIndexAt(lines, seconds * 1000 + 50));
+            }}
           />
         </div>
       }
     >
-      <div ref={head} tabIndex={-1} className="pt-4 pb-3 outline-none">
+      <div ref={head} data-passage className="pt-4 pb-3">
         {/* Screen readers get the title from the heading in the bar. */}
         <p
           aria-hidden="true"

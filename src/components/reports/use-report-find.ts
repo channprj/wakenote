@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
+import { focusPassage, passageInView } from "@/components/meetings/passage";
 import { useFind } from "@/components/meetings/use-find";
 import { scrollToRead } from "@/components/meetings/use-follow-playback";
 import type { TranscriptLine, TranscriptMatch } from "@/lib/meeting-transcript";
@@ -8,7 +9,7 @@ interface TextBlock extends TranscriptLine {
   nodes: Text[];
 }
 
-const BLOCK = "p, li, h1, h2, h3, h4, h5, h6, th, td, pre, blockquote";
+export const BLOCK = "p, li, h1, h2, h3, h4, h5, h6, th, td, pre, blockquote";
 
 /** Styles for the marks below, on the element around the text. */
 export const REPORT_MATCHES =
@@ -26,17 +27,27 @@ export function useReportFind(
   const [blocks, setBlocks] = useState<TextBlock[]>([]);
   useLayoutEffect(() => setBlocks(textBlocks(text.current)), [content, text]);
 
-  const find = useFind(blocks, body, (match, stepped) => {
-    const range = rangeOf(blocks, match);
-    scrollSideways(range);
-    if (body.current) scrollToRead(body.current, range);
-    // A selection takes the keyboard from the field, so it waits until the
-    // reader is done typing.
-    if (stepped && !canHighlight()) {
-      getSelection()?.removeAllRanges();
-      getSelection()?.addRange(range);
-    }
-  });
+  const find = useFind(
+    blocks,
+    (match, stepped) => {
+      const range = rangeOf(blocks, match);
+      scrollSideways(range);
+      if (body.current) scrollToRead(body.current, range);
+      // A selection takes the keyboard from the field, so it waits until the
+      // reader is done typing.
+      if (stepped && !canHighlight()) {
+        getSelection()?.removeAllRanges();
+        getSelection()?.addRange(range);
+      }
+    },
+    (match) => {
+      const block =
+        match &&
+        blocks[match.line].nodes[0].parentElement?.closest<HTMLElement>(BLOCK);
+      if (block) focusPassage(block);
+      else if (body.current) focusPassage(passageInView(body.current, BLOCK));
+    },
+  );
 
   const { matches, current } = find;
   useEffect(() => {

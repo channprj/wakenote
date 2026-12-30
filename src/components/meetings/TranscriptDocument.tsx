@@ -108,6 +108,7 @@ const Block = memo(function Block({
   const start = block.lines[0].startMs;
   return (
     <div
+      data-passage
       className={cn(
         "grid gap-x-4 py-2.5",
         start !== null && "grid-cols-[3.25rem_minmax(0,1fr)]",

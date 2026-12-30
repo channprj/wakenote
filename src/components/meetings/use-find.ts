@@ -1,11 +1,4 @@
-import {
-  type RefObject,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useFindShortcut } from "@/hooks/use-find-shortcut";
 import {
   findInTranscript,
@@ -16,10 +9,10 @@ import {
 /** Search state, its shortcuts, and which match the page is on. */
 export function useFind(
   lines: readonly TranscriptLine[],
-  /** What scrolls the text. It takes the keyboard back from the find bar. */
-  body: RefObject<HTMLElement | null>,
   /** `stepped` is false when the match is the first one of a new query. */
   onMoved: (match: TranscriptMatch, stepped: boolean) => void,
+  /** The text takes the keyboard back, at the current match if there is one. */
+  onLeave: (match: TranscriptMatch | undefined) => void,
 ) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -45,7 +38,7 @@ export function useFind(
   };
   const close = () => {
     setOpen(false);
-    body.current?.focus({ preventScroll: true });
+    onLeave(current);
   };
   const move = (step: 1 | -1) => {
     if (matches.length === 0) return;
@@ -91,6 +84,7 @@ export function useFind(
     inputRef,
     show,
     close,
+    leave: () => onLeave(current),
     move,
   };
 }

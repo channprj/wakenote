@@ -37,12 +37,14 @@ export function useFollowPlayback({
   body,
   line,
   playing,
+  initiallyFollowing,
 }: {
   body: RefObject<HTMLElement | null>;
   line: number;
   playing: boolean;
+  initiallyFollowing: boolean;
 }) {
-  const [following, setFollowing] = useState(true);
+  const [following, setFollowing] = useState(initiallyFollowing);
 
   const reveal = useCallback(
     (selector: string) => {

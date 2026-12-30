@@ -18,6 +18,7 @@ export function FindBar({
   position,
   onQueryChange,
   onMove,
+  onLeave,
   onClose,
 }: {
   label: string;
@@ -28,6 +29,8 @@ export function FindBar({
   position: number;
   onQueryChange: (query: string) => void;
   onMove: (step: 1 | -1) => void;
+  /** Tab is about to leave the bar. It goes on from what has focus then. */
+  onLeave: () => void;
   onClose: () => void;
 }) {
   return (
@@ -80,7 +83,14 @@ export function FindBar({
       >
         <ChevronDownIcon />
       </IconButton>
-      <IconButton label="Close find" shortcut="Esc" onClick={onClose}>
+      <IconButton
+        label="Close find"
+        shortcut="Esc"
+        onClick={onClose}
+        onKeyDown={(event) => {
+          if (event.key === "Tab" && !event.shiftKey) onLeave();
+        }}
+      >
         <XIcon />
       </IconButton>
     </div>
