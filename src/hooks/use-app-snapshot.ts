@@ -210,7 +210,7 @@ export function useAppSnapshot({
       reportError(caught);
       return { ok: false as const, error: caught };
     } finally {
-      if (writes.current.pending === 0) setBusy(false);
+      setBusy(false);
     }
   }, []);
 
@@ -230,7 +230,6 @@ export function useAppSnapshot({
       const queue = writes.current;
       queue.pending += 1;
       queue.revision += 1;
-      setBusy(true);
       toast.dismiss(ERROR_TOAST);
       const pending = queue.tail.then(async () => {
         const next = await saveSettingsPatch(patch);
@@ -244,7 +243,6 @@ export function useAppSnapshot({
       queue.tail = pending.catch(() => {});
       return pending.finally(() => {
         queue.pending -= 1;
-        if (queue.pending === 0) setBusy(false);
       });
     },
     [],

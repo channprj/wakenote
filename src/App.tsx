@@ -426,7 +426,8 @@ export default function App() {
       if (model && isUsableModel(model)) return true;
       // A model that is being installed is worth the wait.
       if (model && isModelBusy(model.status)) return false;
-      const options = job.transcription_options ?? settings.transcription_options;
+      const options =
+        job.transcription_options ?? settings.transcription_options;
       return fallbackFor(job.model_id, models, options) !== undefined;
     };
     return (
@@ -755,6 +756,11 @@ export default function App() {
       meetingRecording={meetingRecording}
       sourceLabel={capturing ? detected?.label : null}
       latestText={route === "capture" ? "" : latestText}
+      waitingCount={
+        route === "capture"
+          ? 0
+          : status.queue.pending_count + status.queue.running_count
+      }
       busy={busy}
       startDisabledReason={startDisabledReason}
       onStart={() => void startCapture()}

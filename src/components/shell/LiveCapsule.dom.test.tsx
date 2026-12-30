@@ -1,13 +1,22 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/lib/app-state";
 import type { AppStatus, DictationStage } from "@/lib/types";
 import { LiveCapsule, liveCapsuleState } from "./LiveCapsule";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const status = (patch: Partial<AppStatus>): AppStatus => ({
   ...mockSnapshot().status,
@@ -73,37 +82,46 @@ describe("LiveCapsule", () => {
       onCancelDictation: vi.fn(),
       onOpenCapture: vi.fn(),
     };
-    render(
+    const capsule = (
+      nextPatch: Partial<AppStatus>,
+      nextDictation: DictationStage,
+      props: Partial<ComponentProps<typeof LiveCapsule>> = {},
+    ) => (
       <LiveCapsule
-        status={status(patch)}
-        dictation={dictation}
+        status={status(nextPatch)}
+        dictation={nextDictation}
         latestText=""
+        waitingCount={0}
         busy={false}
         startDisabledReason={reason}
         {...handlers}
         {...meeting}
-      />,
+        {...props}
+      />
     );
-    return handlers;
+    const view = render(capsule(patch, dictation));
+    return {
+      ...handlers,
+      show: (...next: Parameters<typeof capsule>) =>
+        view.rerender(capsule(...next)),
+    };
   }
 
   it("offers the one action that fits the state", () => {
     const idle = mount({ live_input_active: false });
-    fireEvent.click(screen.getByRole("button", { name: "Start microphone" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start input" }));
     expect(idle.onStart).toHaveBeenCalledOnce();
     cleanup();
 
     const live = mount({ live_input_active: true });
-    fireEvent.click(screen.getByRole("button", { name: "Stop microphone" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop input" }));
     expect(live.onStop).toHaveBeenCalledOnce();
     cleanup();
 
     const dictating = mount({ live_input_active: true }, "recording");
     fireEvent.click(screen.getByRole("button", { name: "Cancel Dictation" }));
     expect(dictating.onCancelDictation).toHaveBeenCalledOnce();
-    expect(
-      screen.queryByRole("button", { name: "Stop microphone" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stop input" })).toBeNull();
   });
 
   it("shows and stops a meeting recording from any page", () => {
@@ -146,9 +164,64 @@ describe("LiveCapsule", () => {
 
   it("explains why input cannot start", () => {
     mount({ live_input_active: false }, "idle", "Pick a microphone first.");
-    const start = screen.getByRole("button", { name: "Start microphone" });
+    const start = screen.getByRole("button", { name: "Start input" });
 
     expect(start.hasAttribute("disabled")).toBe(true);
     expect(start.title).toBe("Pick a microphone first.");
+  });
+
+  it("keeps its controls below everything that changes the height", () => {
+    mount({ live_input_active: true }, "idle", null, {
+      latestText: "방금 들은 문장",
+    });
+    const text = screen.getByText("방금 들은 문장");
+    for (const button of screen.getAllByRole("button")) {
+      expect(
+        text.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  describe("while the queue works with input off", () => {
+    const queueOnly = {
+      live_input_active: false,
+      tray_state: "transcribing",
+    } as const;
+    const old = { latestText: "어제 받아쓴 문장", waitingCount: 3 };
+
+    it("shows what is left instead of an old sentence", () => {
+      const { show } = mount(queueOnly, "idle", null, old);
+      expect(screen.queryByText(old.latestText)).toBeNull();
+      screen.getByText("3 recordings left. Mic off.");
+      show(queueOnly, "idle", { waitingCount: 1 });
+      screen.getByText("1 recording left. Mic off.");
+      show(queueOnly, "idle", { waitingCount: 0 });
+      expect(screen.queryByText(/Mic off/)).toBeNull();
+    });
+
+    it("keeps the words that are being spoken", () => {
+      const { show } = mount(
+        { live_input_active: true, tray_state: "transcribing" },
+        "idle",
+        null,
+        old,
+      );
+      screen.getByText(old.latestText);
+      show(queueOnly, "transcribing");
+      screen.getByText(old.latestText);
+    });
+
+    it("confirms a dictation before it goes back to the count", () => {
+      vi.useFakeTimers();
+      const { show } = mount(queueOnly, "recording", null, old);
+      show(queueOnly, "transcribing");
+      show(queueOnly, "idle");
+      screen.getByText("3 recordings left. Mic off.");
+      show(queueOnly, "idle", { latestText: "방금 받아쓴 문장" });
+      screen.getByText("방금 받아쓴 문장");
+      act(() => vi.advanceTimersByTime(10_000));
+      screen.getByText("3 recordings left. Mic off.");
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 });

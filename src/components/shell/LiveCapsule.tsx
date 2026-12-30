@@ -1,4 +1,5 @@
 import { MicIcon, SquareIcon, XIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import {
   LiveWaveform,
   type LiveWaveformState,
@@ -64,6 +65,24 @@ export function liveCapsuleState(
   return { label: "Mic off", tone: "neutral", waveform: "idle" };
 }
 
+/** How long the result of a dictation stays before the queue count. */
+const DICTATION_RESULT_MS = 10_000;
+
+/** Whether `text` came from a dictation that just ended. */
+function useFreshDictation(dictating: boolean, text: string): boolean {
+  const [before, setBefore] = useState<string | null>(null);
+  useEffect(() => {
+    if (dictating) {
+      setBefore(text);
+      return;
+    }
+    const timer = window.setTimeout(() => setBefore(null), DICTATION_RESULT_MS);
+    return () => window.clearTimeout(timer);
+    // Only the text from before the dictation counts, not each later one.
+  }, [dictating]);
+  return before !== null && text !== before;
+}
+
 /** Always-visible recording state and its one control, on every screen. */
 export function LiveCapsule({
   status,
@@ -71,6 +90,7 @@ export function LiveCapsule({
   meetingRecording = false,
   sourceLabel = null,
   latestText,
+  waitingCount,
   busy,
   startDisabledReason,
   onStart,
@@ -87,6 +107,8 @@ export function LiveCapsule({
   /** The app whose sound is being recorded, such as Zoom. */
   sourceLabel?: string | null;
   latestText: string;
+  /** Recordings not transcribed yet; 0 where the page already says so. */
+  waitingCount: number;
   busy: boolean;
   startDisabledReason: string | null;
   onStart: () => void;
@@ -110,8 +132,16 @@ export function LiveCapsule({
     ? { label: "Stop and save meeting", run: onStopMeeting }
     : sourceLabel
       ? { label: `Stop recording ${sourceLabel}`, run: onStopSource }
-      : { label: "Stop microphone", run: onStop };
-  const text = latestText.trim();
+      : { label: "Stop input", run: onStop };
+  const latest = latestText.trim();
+  const freshDictation = useFreshDictation(dictating, latest);
+  const queueOnly = !live && !dictating && status.tray_state === "transcribing";
+  const text =
+    !queueOnly || freshDictation
+      ? latest
+      : waitingCount > 0
+        ? `${waitingCount} ${waitingCount === 1 ? "recording" : "recordings"} left. Mic off.`
+        : "";
   return (
     <section
       data-slot="live-capsule"
@@ -120,6 +150,38 @@ export function LiveCapsule({
       aria-label="Recording status"
       className="mb-2 overflow-hidden rounded-xl bg-card shadow-raised ring-1 ring-border"
     >
+      {/* The sidebar holds the bottom edge still, so what grows goes above the
+          button and never moves it away from the pointer. */}
+      <div
+        data-open={live || dictation === "recording"}
+        className={cn("disclosure", railHiddenClass)}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="pt-2">
+            <LiveWaveform
+              state={state.waveform}
+              barWidth={2}
+              gap={2}
+              className="h-6 px-3"
+            />
+          </div>
+        </div>
+      </div>
+      <div
+        data-open={Boolean(text)}
+        className={cn("disclosure", railHiddenClass)}
+      >
+        <div className="min-h-0 overflow-hidden">
+          {text ? (
+            <p
+              title={text}
+              className="mx-3 mt-2 line-clamp-2 text-xs text-muted-foreground prose-text"
+            >
+              {text}
+            </p>
+          ) : null}
+        </div>
+      </div>
       <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-3 max-[900px]:group-data-[rail=true]/sidebar:flex-col max-[900px]:group-data-[rail=true]/sidebar:gap-0.5 max-[900px]:group-data-[rail=true]/sidebar:p-1.5">
         <button
           type="button"
@@ -171,7 +233,7 @@ export function LiveCapsule({
             type="button"
             size="icon-sm"
             variant="secondary"
-            aria-label="Start microphone"
+            aria-label="Start input"
             title={startDisabledReason ?? "Start input"}
             disabled={busy || startDisabledReason !== null}
             onClick={onStart}
@@ -179,33 +241,6 @@ export function LiveCapsule({
             <MicIcon />
           </Button>
         )}
-      </div>
-      <div
-        data-open={live || dictating || Boolean(text)}
-        className={cn("disclosure", railHiddenClass)}
-      >
-        <div className="min-h-0 overflow-hidden">
-          {live || dictation === "recording" ? (
-            <LiveWaveform
-              state={state.waveform}
-              barWidth={2}
-              gap={2}
-              className="h-6 px-3"
-            />
-          ) : null}
-          {text ? (
-            <div className="px-3 pt-0.5 pb-2.5">
-              <p
-                title={text}
-                className="line-clamp-2 text-xs text-muted-foreground prose-text"
-              >
-                {text}
-              </p>
-            </div>
-          ) : (
-            <div className="h-2" />
-          )}
-        </div>
       </div>
     </section>
   );
