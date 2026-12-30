@@ -90,7 +90,7 @@ Live callbacks push frames into bounded queues so filesystem or inference work d
 
 `FallbackTranscriber` repeats a failed recording or Dictation request once on the fallback model. `validate_model_options` in `models.rs` decides whether that model may take over for the chosen one, and `src/lib/models.ts` mirrors the rule for the UI.
 
-`cloud_transcription.rs` owns shared cloud credentials and failure categories. `openai_realtime.rs` and `soniox_realtime.rs` keep provider protocols separate while sharing the provider-neutral request, partial, and final-result store in `cloud_realtime.rs`. `soniox_async.rs` owns Soniox upload, polling, result retrieval, and best-effort remote cleanup.
+`cloud_transcription.rs` owns shared cloud credentials and failure categories. `openai_realtime.rs` and `soniox_realtime.rs` keep provider protocols separate while sharing the provider-neutral request, partial, and final-result store in `cloud_realtime.rs`. `soniox_async.rs` owns Soniox upload, polling, result retrieval, and best-effort remote cleanup. For a meeting with speaker labels it streams the saved file from disk, with an upload timeout that grows with the file, and keeps retrying the cleanup in the background, because Soniox refuses to delete a transcription that it is still processing.
 
 ### Queue and Activity
 
@@ -126,7 +126,7 @@ The `recent_dictations` command scans daily transcript storage on a blocking wor
 
 `meeting.rs` keeps long-form work separate from short capture chunks. Imported `mp3`, `m4a`, or `wav` files are copied into `meetings/<id>/` without changing their durable codec, normalized for inference, split into bounded segments, and checkpointed to `meeting.json` after each segment. A segment the meeting's model cannot transcribe goes to the fallback model, and the record keeps its ID in `fallback_model_id`. Manual Meeting capture streams PCM into a hidden WAV, finalizes `audio.m4a` through the same native encoder and configured bitrate as transcript recordings, and removes the temporary file after success. Encoding failure preserves recoverable audio. `RunEvent::Exit` finishes active recordings for every way the app can quit, and startup turns a hidden WAV without `meeting.json` into a listed meeting. Interrupted transcription work can resume from persisted progress.
 
-OpenAI GPT-4o Transcribe Diarize can persist speaker turns when **Speaker labels** is requested. Other compatible models use the standard segment transcript path.
+OpenAI GPT-4o Transcribe Diarize and Soniox Async can persist speaker turns when **Speaker labels** is requested. Other compatible models use the standard segment transcript path. OpenAI labels each segment on its own. Soniox tells speakers apart over a whole recording, so such a meeting is one segment that covers its full length, and the saved audio file is uploaded as it is. A fallback that takes over transcribes in the usual segments, and once it has finished some, a resumed run goes on in segments too.
 
 ### Reports
 
@@ -290,7 +290,7 @@ Model descriptors define selectable contexts, streaming, diarization, and fallba
 
 ### Explicit network use
 
-Local models are the default, and Tiny ASR ships inside the app. Cloud runtimes require a saved provider key, or a saved endpoint for the OpenAI-compatible runtime, and a job retains its selected model. The fallback model, Tiny ASR unless the user chooses another or none, takes over when the selected model cannot transcribe: an unreachable server, a provider error, a rate or billing limit, a missing key, or a local model that is missing or does not load. Unreadable audio, silence, and cancellation do not trigger it, because another model would not help. A local model never falls back to a cloud one, so audio is not uploaded unasked. A cloud fallback for a cloud model must be a different provider, because one account usually fails for all of its models; the provider is the first segment of the descriptor's `provider_runtime`, such as `openai` in both `openai-stt` and `openai-realtime`. A model that labels speakers only falls back to one that does too. The job, transcript metadata, and meeting record keep the fallback's ID.
+Local models are the default, and Tiny ASR ships inside the app. Cloud runtimes require a saved provider key, or a saved endpoint for the OpenAI-compatible runtime, and a job retains its selected model. The fallback model, Tiny ASR unless the user chooses another or none, takes over when the selected model cannot transcribe: an unreachable server, a provider error, a rate or billing limit, a missing key, or a local model that is missing or does not load. Unreadable audio, silence, and cancellation do not trigger it, because another model would not help. A local model never falls back to a cloud one, so audio is not uploaded unasked. A cloud fallback for a cloud model must be a different provider, because one account usually fails for all of its models; the provider is the first segment of the descriptor's `provider_runtime`, such as `openai` in both `openai-stt` and `openai-realtime`. For a meeting with speaker labels, only a model that labels speakers too takes over; `meeting.rs` checks this per request. The job, transcript metadata, and meeting record keep the fallback's ID.
 
 ### Provider isolation with shared result contracts
 

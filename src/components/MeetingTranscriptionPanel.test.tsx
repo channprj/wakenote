@@ -1403,9 +1403,11 @@ describe("starting transcriptions", () => {
       await screen.findByRole("button", { name: "Start over" }),
     );
     await userEvent.click(screen.getByRole("button", { name: "More options" }));
-    await userEvent.click(
-      screen.getByRole("switch", { name: "Speaker labels" }),
-    );
+    expect(
+      screen
+        .getByRole("switch", { name: "Speaker labels" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
     await userEvent.click(screen.getByRole("switch", { name: "Streaming" }));
     await userEvent.click(screen.getByRole("combobox", { name: "Language" }));
     await userEvent.click(screen.getByRole("option", { name: "Korean" }));

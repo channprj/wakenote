@@ -3204,22 +3204,11 @@ fn transcribe_dictation(
     let transcriber = transcriber
         .with_file_streaming(transcription_options.streaming_enabled, partial_callback)
         .with_realtime_result_key(realtime_result_key.clone());
-    let fallback_model_id = transcription_options.fallback_model_id;
-    let fallback_supports_diarization = fallback_model_id
-        .as_deref()
-        .and_then(|model_id| models.iter().find(|model| model.id == model_id))
-        .is_some_and(|model| model.capabilities.diarization);
-    let diarization_required = models
-        .iter()
-        .find(|model| model.id == dictation_model)
-        .is_some_and(|model| model.capabilities.diarization);
     let cancel_app = app.clone();
     let transcriber = FallbackTranscriber::configured(
         transcriber.clone(),
         transcriber,
-        fallback_model_id,
-        fallback_supports_diarization,
-        diarization_required,
+        transcription_options.fallback_model_id,
     )
     .with_cancellation(Arc::new(move || {
         !dictation_operation_is_active(&cancel_app, operation_id)
@@ -8886,8 +8875,6 @@ fn spawn_transcription_job(
             transcriber.clone(),
             transcriber,
             started.transcription_options.fallback_model_id,
-            started.fallback_supports_diarization,
-            started.diarization_required,
         )
         .with_cancellation(is_cancelled.clone())
         .with_notice(fallback_notice(app.clone()));

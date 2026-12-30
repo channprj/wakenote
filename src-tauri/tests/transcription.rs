@@ -1136,8 +1136,6 @@ fn the_fallback_can_be_another_api_provider() {
         BillingLimitTranscriber,
         runtime,
         Some("custom-endpoint".into()),
-        false,
-        false,
     )
     .transcribe_execution(TranscriptionRequest {
         language_hints: &[],

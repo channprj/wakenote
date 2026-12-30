@@ -94,6 +94,74 @@ describe("MeetingReader facts", () => {
   });
 });
 
+describe("MeetingReader progress", () => {
+  const running = (
+    segments_total: number,
+    speaker_separation_enabled = true,
+    canceling = false,
+  ) => {
+    const base = props(
+      {
+        status: "processing",
+        model_id: "soniox-async-v5",
+        progress: {
+          phase: "transcribing",
+          segments_done: 0,
+          segments_total,
+          processed_ms: 0,
+          elapsed_ms: 65_000,
+        },
+      },
+      [],
+      {
+        transcription_request: {
+          model_id: "soniox-async-v5",
+          language: "auto",
+          streaming_enabled: false,
+          speaker_separation_enabled,
+        },
+      },
+    );
+    render(
+      <MeetingReader
+        {...base}
+        canceling={canceling}
+        models={base.models.map((model) => ({
+          ...model,
+          capabilities: {
+            ...model.capabilities,
+            diarization: model.id === "soniox-async-v5",
+          },
+        }))}
+      />,
+    );
+    return screen.getByRole("button", { name: "Cancel" }).parentElement
+      ?.textContent;
+  };
+
+  it("counts nothing while Soniox has the whole recording", () => {
+    expect(running(1)).toMatch(/^Transcribing[\d:]+ elapsedCancel$/);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(
+      screen.getByText(
+        "The transcript appears here when the whole meeting is done.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("does not wait for a part when the whole recording is canceled", () => {
+    expect(running(1, true, true)).toBe("CancelingCancel");
+  });
+
+  it.each([
+    ["a fallback took over in parts", 4, true],
+    ["speaker labels are off", 1, false],
+  ])("shows how far it has come when %s", (_, total, labels) => {
+    expect(running(total, labels)).toContain("0%");
+    expect(screen.getByRole("progressbar")).toBeTruthy();
+  });
+});
+
 describe("MeetingReader playback", () => {
   it("plays from a timestamp and from the text itself", async () => {
     render(<MeetingReader {...props()} />);

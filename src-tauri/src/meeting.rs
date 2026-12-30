@@ -25,15 +25,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::audio_codec::convert_to_pcm_wav;
 use crate::cloud_realtime::{RealtimeStoredResult, realtime_result_store};
-use crate::cloud_transcription::TranscriptionCredentials;
+use crate::cloud_transcription::{FailureCategory, TranscriptionCredentials};
 use crate::commands::DatalessMaterializationGuard;
 use crate::dictionary::DictionaryContext;
 use crate::queue::QueueIssueCode;
 use crate::recorder::encode_wav_to_m4a;
 use crate::settings::TranscriptionLanguage;
 use crate::transcription::{
-    DecodedWindow, RuntimeTranscriber, SpeakerTurn, Transcriber, TranscriptionError,
-    TranscriptionExecution, TranscriptionRequest, cached_whisper_context, model_runtime_for_id,
+    DecodedWindow, MIN_TRANSCRIBABLE_RMS, RuntimeTranscriber, SpeakerTurn, Transcriber,
+    TranscriptionError, TranscriptionExecution, TranscriptionRequest, TranscriptionUsage,
+    cached_whisper_context, model_labels_speakers, model_runtime_for_id,
     transcribe_samples_with_context,
 };
 use crate::transcription_cost::estimated_provider_cost_usd;
@@ -1563,6 +1564,125 @@ fn finish_failed(
     Ok(())
 }
 
+fn finish_canceled(
+    record: &mut MeetingRecord,
+    record_path: &Path,
+    emit: &MeetingEventCallback,
+    elapsed_ms: u64,
+) -> Result<(), String> {
+    record.status = MeetingStatus::Canceled;
+    record.progress.elapsed_ms = elapsed_ms;
+    record.touch();
+    let _ = record.save_atomic(record_path);
+    emit(MeetingEvent::Finished(MeetingFinishedEvent {
+        id: record.id.clone(),
+        status: record.status,
+        error: None,
+    }));
+    Ok(())
+}
+
+fn pending_segments(spans: Vec<(u64, u64)>) -> Vec<MeetingSegment> {
+    spans
+        .into_iter()
+        .enumerate()
+        .map(|(index, (start_ms, end_ms))| MeetingSegment {
+            index,
+            start_ms,
+            end_ms,
+            status: MeetingSegmentStatus::Pending,
+            text: String::new(),
+            no_speech: false,
+        })
+        .collect()
+}
+
+/// What one request brought: the text, who said it, and what it is billed by.
+type SegmentResult = (DecodedWindow, Vec<SpeakerTurn>, Option<TranscriptionUsage>);
+
+/// `offset_ms` is where the audio of the request begins in the recording.
+fn segment_result(
+    execution: TranscriptionExecution,
+    index: usize,
+    offset_ms: u64,
+    audio_ms: u64,
+    speaker_labels: bool,
+    dictionary: &DictionaryContext,
+) -> SegmentResult {
+    let text = dictionary.correct(execution.text.trim());
+    let mut speaker_turns = execution.speaker_turns;
+    if !speaker_labels {
+        speaker_turns.clear();
+    }
+    for turn in &mut speaker_turns {
+        turn.part_index = index;
+        turn.start_ms = turn.start_ms.saturating_add(offset_ms);
+        turn.end_ms = turn.end_ms.saturating_add(offset_ms);
+        turn.text = dictionary.correct(turn.text.trim());
+    }
+    let usage = execution.usage.map(|mut usage| {
+        usage.audio_duration_ms = audio_ms;
+        if usage.provider_cost_usd.is_none()
+            && let Some(provider) = usage.provider.as_deref()
+        {
+            usage.provider_cost_usd =
+                estimated_provider_cost_usd(provider, &execution.effective_model_id, audio_ms);
+        }
+        usage
+    });
+    (
+        DecodedWindow {
+            no_speech: text.is_empty(),
+            text,
+        },
+        speaker_turns,
+        usage,
+    )
+}
+
+/// Saves what was heard in a segment, and tells the page.
+fn commit_segment(
+    record: &mut MeetingRecord,
+    dir: &Path,
+    emit: &MeetingEventCallback,
+    index: usize,
+    elapsed_ms: u64,
+    (decoded, speaker_turns, usage): SegmentResult,
+) {
+    let segment = &mut record.segments[index];
+    segment.status = MeetingSegmentStatus::Completed;
+    segment.text = decoded.text.clone();
+    segment.no_speech = decoded.no_speech;
+    let (start_ms, end_ms) = (segment.start_ms, segment.end_ms);
+    record.speaker_turns.retain(|turn| turn.part_index != index);
+    record.speaker_turns.extend(speaker_turns);
+    if let Some(usage) = usage.filter(|usage| usage.provider.is_some()) {
+        record.api_audio_duration_ms = record
+            .api_audio_duration_ms
+            .saturating_add(usage.audio_duration_ms);
+        record.api_request_count = record.api_request_count.saturating_add(1);
+        if let Some(cost) = usage.provider_cost_usd {
+            record.api_cost_microusd = record
+                .api_cost_microusd
+                .saturating_add((cost * 1_000_000.0).round().max(0.0) as u64);
+        } else {
+            record.api_unpriced_request_count = record.api_unpriced_request_count.saturating_add(1);
+        }
+    }
+    record.recompute_progress();
+    record.progress.elapsed_ms = elapsed_ms;
+    record.touch();
+    let _ = write_transcript(dir, record);
+    let _ = record.save_atomic(&record_path(dir));
+    emit(MeetingEvent::SegmentCommitted(MeetingSegmentEvent {
+        id: record.id.clone(),
+        index,
+        start_ms,
+        end_ms,
+        text: decoded.text,
+    }));
+}
+
 fn concise_meeting_error(context: &str, error: &str) -> String {
     const MAX_ERROR_CHARS: usize = 320;
     let mut redact_next = false;
@@ -1658,7 +1778,18 @@ pub fn run_meeting_job(
                 speaker_separation_enabled: false,
             });
 
+    let speaker_labels = transcription_request.speaker_separation_enabled;
+    // A transcript in which only some parts have speakers is worse than an error
+    // that can be resumed.
+    let fallback_model_id = fallback_model_id
+        .filter(|model_id| !speaker_labels || model_labels_speakers(model_directory, model_id));
+
     let model_runtime = model_runtime_for_id(model_directory, &record.model_id);
+    // Soniox tells speakers apart over a whole recording, so it gets one. Once a
+    // fallback has finished some parts, the rest goes on in parts too.
+    let done = |segment: &MeetingSegment| segment.status == MeetingSegmentStatus::Completed;
+    let in_one_piece =
+        speaker_labels && model_runtime == "soniox-async-stt" && !record.segments.iter().any(done);
     let model_path = model_directory.join(format!("{}.bin", record.model_id));
     record.status = MeetingStatus::Processing;
     record.error = None;
@@ -1711,25 +1842,18 @@ pub fn run_meeting_job(
         }
     };
     record.duration_ms = total_ms;
-    if record.segments.is_empty() {
-        let spans = plan_segments(
+    let plan_parts = || {
+        pending_segments(plan_segments(
             &frame_rms,
             FRAME_MS,
             total_ms,
             SegmentPlanOptions::default(),
-        );
-        record.segments = spans
-            .into_iter()
-            .enumerate()
-            .map(|(index, (start_ms, end_ms))| MeetingSegment {
-                index,
-                start_ms,
-                end_ms,
-                status: MeetingSegmentStatus::Pending,
-                text: String::new(),
-                no_speech: false,
-            })
-            .collect();
+        ))
+    };
+    if in_one_piece {
+        record.segments = pending_segments(vec![(0, total_ms)]);
+    } else if record.segments.is_empty() {
+        record.segments = plan_parts();
     }
     record.recompute_progress();
     record.progress.phase = Some(MeetingPhase::Transcribing);
@@ -1760,9 +1884,9 @@ pub fn run_meeting_job(
         model_directory,
         credentials.clone(),
     ) {
-        Ok(transcriber) => {
-            transcriber.with_file_streaming(transcription_request.streaming_enabled, None)
-        }
+        Ok(transcriber) => transcriber
+            .with_file_streaming(transcription_request.streaming_enabled, None)
+            .with_speaker_labels(speaker_labels),
         Err(error) => {
             let _ = fs::remove_file(&wav);
             return finish_failed(
@@ -1786,6 +1910,64 @@ pub fn run_meeting_job(
     // final status; otherwise a fully successful resume would remain Failed.
     let mut any_failed = false;
 
+    // Why the whole recording could not be transcribed in one piece.
+    let mut whole_failure = None;
+    if in_one_piece {
+        let request = TranscriptionRequest {
+            audio_path: &dir.join(&record.audio_file),
+            model_id: &record.model_id,
+            language,
+            language_hints: &transcription_request.language_hints,
+            dictionary,
+        };
+        let nothing_said = (
+            DecodedWindow {
+                text: String::new(),
+                no_speech: true,
+            },
+            Vec::new(),
+            None,
+        );
+        let transcribed = if frame_rms.iter().all(|rms| *rms < MIN_TRANSCRIBABLE_RMS) {
+            Ok(nothing_said)
+        } else {
+            match runtime_transcriber.transcribe_speakers_with_soniox(request, total_ms, &cancel) {
+                Err(TranscriptionError::Failure(failure))
+                    if failure.category == FailureCategory::EmptyTranscript =>
+                {
+                    Ok(nothing_said)
+                }
+                transcribed => transcribed.map(|execution| {
+                    segment_result(execution, 0, 0, total_ms, speaker_labels, dictionary)
+                }),
+            }
+        };
+        let elapsed_ms = started.elapsed().as_millis() as u64;
+        match transcribed {
+            Ok(result) => {
+                commit_segment(&mut record, &dir, &emit, 0, elapsed_ms, result);
+                emit_progress_running(&emit, &record, elapsed_ms, processed_at_start);
+            }
+            Err(_) if cancel.load(Ordering::Acquire) => {
+                let _ = fs::remove_file(&wav);
+                return finish_canceled(&mut record, &rpath, &emit, elapsed_ms);
+            }
+            Err(error) if fallback_model_id.is_some() && error.another_model_may_succeed() => {
+                record.segments = plan_parts();
+                record.recompute_progress();
+                record.touch();
+                let _ = record.save_atomic(&rpath);
+                emit_progress_running(&emit, &record, elapsed_ms, processed_at_start);
+                whole_failure = Some(error);
+            }
+            Err(error) => {
+                crate::log_error!("[wakenote] meeting {}: failed: {error}", record.id);
+                let _ = fs::remove_file(&wav);
+                return finish_failed(&mut record, &rpath, &emit, error.to_string());
+            }
+        }
+    }
+
     for idx in 0..record.segments.len() {
         if record.segments[idx].status == MeetingSegmentStatus::Completed {
             continue;
@@ -1797,16 +1979,8 @@ pub fn run_meeting_job(
                 replay.close_source(source_key.clone());
             }
             let _ = fs::remove_file(&wav);
-            record.status = MeetingStatus::Canceled;
-            record.progress.elapsed_ms = started.elapsed().as_millis() as u64;
-            record.touch();
-            let _ = record.save_atomic(&rpath);
-            emit(MeetingEvent::Finished(MeetingFinishedEvent {
-                id: record.id.clone(),
-                status: record.status,
-                error: None,
-            }));
-            return Ok(());
+            let elapsed_ms = started.elapsed().as_millis() as u64;
+            return finish_canceled(&mut record, &rpath, &emit, elapsed_ms);
         }
 
         let start_ms = record.segments[idx].start_ms;
@@ -1877,42 +2051,15 @@ pub fn run_meeting_job(
             }));
         };
 
-        let finish_execution = |mut execution: TranscriptionExecution| {
-            let text = dictionary.correct(execution.text.trim());
-            let speaker_turns = if transcription_request.speaker_separation_enabled {
-                execution
-                    .speaker_turns
-                    .into_iter()
-                    .map(|mut turn| {
-                        turn.part_index = idx;
-                        turn.start_ms = turn.start_ms.saturating_add(read_lo);
-                        turn.end_ms = turn.end_ms.saturating_add(read_lo);
-                        turn.text = dictionary.correct(turn.text.trim());
-                        turn
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            if let Some(usage) = execution.usage.as_mut() {
-                usage.audio_duration_ms = samples.len() as u64 * 1_000 / 16_000;
-                if usage.provider_cost_usd.is_none()
-                    && let Some(provider) = usage.provider.as_deref()
-                {
-                    usage.provider_cost_usd = estimated_provider_cost_usd(
-                        provider,
-                        &execution.effective_model_id,
-                        usage.audio_duration_ms,
-                    );
-                }
-            }
-            (
-                DecodedWindow {
-                    no_speech: text.is_empty(),
-                    text,
-                },
-                speaker_turns,
-                execution.usage,
+        let audio_ms = samples.len() as u64 * 1_000 / 16_000;
+        let finish_execution = |execution: TranscriptionExecution| {
+            segment_result(
+                execution,
+                idx,
+                read_lo,
+                audio_ms,
+                speaker_labels,
+                dictionary,
             )
         };
         let transcribe_file = |model_id: &str| {
@@ -1933,8 +2080,9 @@ pub fn run_meeting_job(
         };
 
         let mut canceled_during_replay = false;
-        let transcribed = match (&whisper, realtime_source_key.as_ref()) {
-            (Some(Ok(context)), _) => transcribe_samples_with_context(
+        let transcribed = match (&whole_failure, &whisper, realtime_source_key.as_ref()) {
+            (Some(error), ..) => Err(error.clone()),
+            (None, Some(Ok(context)), _) => transcribe_samples_with_context(
                 context,
                 &samples,
                 language,
@@ -1943,9 +2091,9 @@ pub fn run_meeting_job(
                 progress_cb,
             )
             .map(|decoded| (decoded, Vec::new(), None)),
-            (Some(Err(error)), _) => Err(error.clone()),
-            (None, None) => transcribe_file(&record.model_id).map(finish_execution),
-            (None, Some(source_key)) => {
+            (None, Some(Err(error)), _) => Err(error.clone()),
+            (None, None, None) => transcribe_file(&record.model_id).map(finish_execution),
+            (None, None, Some(source_key)) => {
                 let segment_wav =
                     dir.join(format!(".wakenote-segment-{realtime_run_token}-{idx}.wav"));
                 let result = write_samples_wav16k(&segment_wav, &samples)
@@ -2024,54 +2172,14 @@ pub fn run_meeting_job(
                 replay.close_source(source_key.clone());
             }
             let _ = fs::remove_file(&wav);
-            record.status = MeetingStatus::Canceled;
-            record.progress.elapsed_ms = started.elapsed().as_millis() as u64;
-            record.touch();
-            let _ = record.save_atomic(&rpath);
-            emit(MeetingEvent::Finished(MeetingFinishedEvent {
-                id: record.id.clone(),
-                status: record.status,
-                error: None,
-            }));
-            return Ok(());
+            let elapsed_ms = started.elapsed().as_millis() as u64;
+            return finish_canceled(&mut record, &rpath, &emit, elapsed_ms);
         }
 
         match decoded {
-            Ok((decoded, speaker_turns, usage)) => {
-                record.segments[idx].status = MeetingSegmentStatus::Completed;
-                record.segments[idx].text = decoded.text.clone();
-                record.segments[idx].no_speech = decoded.no_speech;
-                record.speaker_turns.retain(|turn| turn.part_index != idx);
-                record.speaker_turns.extend(speaker_turns);
-                if let Some(usage) = usage
-                    && let Some(provider) = usage.provider
-                {
-                    record.api_audio_duration_ms = record
-                        .api_audio_duration_ms
-                        .saturating_add(usage.audio_duration_ms);
-                    record.api_request_count = record.api_request_count.saturating_add(1);
-                    if let Some(cost) = usage.provider_cost_usd {
-                        record.api_cost_microusd = record
-                            .api_cost_microusd
-                            .saturating_add((cost * 1_000_000.0).round().max(0.0) as u64);
-                    } else {
-                        record.api_unpriced_request_count =
-                            record.api_unpriced_request_count.saturating_add(1);
-                    }
-                    let _ = provider;
-                }
-                record.recompute_progress();
-                record.progress.elapsed_ms = started.elapsed().as_millis() as u64;
-                record.touch();
-                let _ = write_transcript(&dir, &record);
-                let _ = record.save_atomic(&rpath);
-                emit(MeetingEvent::SegmentCommitted(MeetingSegmentEvent {
-                    id: record.id.clone(),
-                    index: idx,
-                    start_ms,
-                    end_ms,
-                    text: decoded.text,
-                }));
+            Ok(result) => {
+                let elapsed_ms = started.elapsed().as_millis() as u64;
+                commit_segment(&mut record, &dir, &emit, idx, elapsed_ms, result);
                 emit_progress_running(
                     &emit,
                     &record,
@@ -2152,6 +2260,7 @@ pub fn run_meeting_job(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::soniox_async::stand_in::{self, StandIn, transcript};
     use chrono::{TimeDelta, TimeZone};
 
     fn rms_with_silence(
@@ -2391,6 +2500,348 @@ mod tests {
             assert_eq!(detail.record.status, MeetingStatus::Failed, "{model_id}");
             assert_eq!(detail.record.fallback_model_id, None);
         }
+    }
+
+    const DIARIZE: &str = "openai-gpt-4o-transcribe-diarize";
+
+    /// A meeting of two minutes, which is two parts for a model that gets parts.
+    struct LabeledMeeting {
+        temp: tempfile::TempDir,
+        id: String,
+        events: Arc<Mutex<Vec<MeetingEvent>>>,
+    }
+
+    impl LabeledMeeting {
+        fn new(model_id: &str, speaker_labels: bool, loudness: f32) -> Self {
+            let temp = tempfile::tempdir().expect("tempdir");
+            let source = temp.path().join("source.wav");
+            write_samples_wav16k(&source, &vec![loudness; 120 * 16_000]).expect("source wav");
+            let id = import_meeting(
+                temp.path(),
+                &source,
+                model_id,
+                TranscriptionLanguage::Ko,
+                "test",
+                Local::now(),
+            )
+            .expect("import meeting")
+            .id;
+            let request = MeetingTranscriptionRequest {
+                model_id: model_id.into(),
+                language: TranscriptionLanguage::Ko,
+                language_hints: Vec::new(),
+                streaming_enabled: false,
+                speaker_separation_enabled: speaker_labels,
+            };
+            start_recorded_meeting_transcription(temp.path(), &id, request).expect("start");
+            Self {
+                temp,
+                id,
+                events: Arc::default(),
+            }
+        }
+
+        fn dir(&self) -> PathBuf {
+            meeting_dir(self.temp.path(), &self.id)
+        }
+
+        fn run(&self, fallback_model_id: Option<&str>, cancel: &Arc<AtomicBool>) -> MeetingDetail {
+            let events = self.events.clone();
+            run_meeting_job(
+                self.temp.path(),
+                &self.temp.path().join("models"),
+                &self.id,
+                fallback_model_id,
+                false,
+                &DictionaryContext::default(),
+                TranscriptionCredentials::new(None, None, Some("soniox-secret".into())),
+                None,
+                cancel.clone(),
+                Arc::new(move |event| events.lock().expect("events").push(event)),
+            )
+            .expect("meeting job");
+            let leftovers: Vec<_> = fs::read_dir(self.dir())
+                .expect("meeting directory")
+                .flatten()
+                .filter(|entry| entry.file_name().to_string_lossy().starts_with('.'))
+                .collect();
+            assert!(leftovers.is_empty(), "{leftovers:?}");
+            meeting_detail(self.temp.path(), &self.id).expect("detail")
+        }
+
+        fn progress(&self) -> Vec<MeetingProgressEvent> {
+            self.events
+                .lock()
+                .expect("events")
+                .iter()
+                .filter_map(|event| match event {
+                    MeetingEvent::Progress(progress) => Some(progress.clone()),
+                    _ => None,
+                })
+                .collect()
+        }
+    }
+
+    fn dialog() -> serde_json::Value {
+        transcript(&[
+            (Some("2"), 500, "안녕하세요."),
+            (Some("1"), 40_000, "네, 시작할게요."),
+            (Some("2"), 100_000, "좋아요."),
+        ])
+    }
+
+    #[test]
+    fn soniox_gets_a_labeled_meeting_as_one_file_and_keeps_its_speakers() {
+        let soniox = StandIn::with_job(&["queued", "processing", "completed"], dialog());
+        let meeting = LabeledMeeting::new("soniox-async-v5", true, 0.2);
+
+        let detail = meeting.run(None, &Arc::default());
+
+        let record = detail.record;
+        assert_eq!(
+            record.status,
+            MeetingStatus::Completed,
+            "{:?}",
+            record.error
+        );
+        assert_eq!(record.segments.len(), 1);
+        let whole = &record.segments[0];
+        assert_eq!((whole.index, whole.start_ms, whole.end_ms), (0, 0, 120_000));
+        assert_eq!(whole.text, "안녕하세요.네, 시작할게요.좋아요.");
+        let turns: Vec<_> = record
+            .speaker_turns
+            .iter()
+            .map(|turn| (turn.part_index, turn.speaker_id.as_str(), turn.start_ms))
+            .collect();
+        assert_eq!(turns, [(0, "A", 500), (0, "B", 40_000), (0, "A", 100_000)]);
+        assert_eq!(
+            detail.transcript,
+            "[00:00:00] Part 1 · A: 안녕하세요.\n\
+             [00:00:40] Part 1 · B: 네, 시작할게요.\n\
+             [00:01:40] Part 1 · A: 좋아요."
+        );
+        assert_eq!(record.api_request_count, 1);
+        assert_eq!(record.api_audio_duration_ms, 120_000);
+        assert_eq!(record.api_unpriced_request_count, 1);
+
+        // The saved file itself, not samples that were decoded from it.
+        assert_eq!(soniox.count("POST /v1/files"), 1);
+        let saved = fs::read(meeting.dir().join("audio.wav")).expect("saved audio");
+        let upload = &soniox.asked()[0].body;
+        assert!(
+            upload
+                .windows(saved.len())
+                .any(|window| window == saved.as_slice())
+        );
+        let progress = meeting.progress();
+        assert!(progress.iter().any(|progress| {
+            progress.phase == MeetingPhase::Transcribing
+                && progress.segments_total == 1
+                && progress.segments_done == 0
+        }));
+        assert!(progress.iter().all(|progress| progress.eta_ms == 0));
+    }
+
+    #[test]
+    fn soniox_gets_a_meeting_without_labels_in_parts() {
+        let soniox = StandIn::with_job(&["completed"], transcript(&[(None, 0, "들렸습니다.")]));
+        let meeting = LabeledMeeting::new("soniox-async-v5", false, 0.2);
+
+        let detail = meeting.run(None, &Arc::default());
+
+        assert_eq!(detail.record.status, MeetingStatus::Completed);
+        assert_eq!(detail.record.segments.len(), 2);
+        assert!(detail.record.speaker_turns.is_empty());
+        assert_eq!(detail.transcript, "들렸습니다.\n들렸습니다.");
+        assert_eq!(soniox.count("POST /v1/files"), 2);
+        for asked in soniox.asked() {
+            let body = String::from_utf8_lossy(&asked.body);
+            assert!(!body.contains("enable_speaker_diarization"));
+        }
+    }
+
+    #[test]
+    fn resuming_a_labeled_meeting_sends_the_whole_file_again() {
+        let soniox = StandIn::start(|asked, before| match (asked.what.as_str(), before) {
+            ("POST /v1/files", _) => (201, stand_in::file()),
+            ("POST /v1/transcriptions", 0) => {
+                stand_in::error(402, "organization_balance_exhausted")
+            }
+            ("POST /v1/transcriptions", _) => (201, stand_in::job("queued")),
+            ("GET /v1/transcriptions/job-1", _) => (200, stand_in::job("completed")),
+            ("GET /v1/transcriptions/job-1/transcript", _) => (200, dialog()),
+            _ => (204, serde_json::Value::Null),
+        });
+        let meeting = LabeledMeeting::new("soniox-async-v5", true, 0.2);
+
+        // Tiny ASR hears no speakers, so it does not take over.
+        let failed = meeting.run(Some("tiny-asr"), &Arc::default()).record;
+        assert_eq!(failed.status, MeetingStatus::Failed);
+        assert_eq!(failed.fallback_model_id, None);
+        assert_eq!(failed.failed_phase, Some(MeetingPhase::Transcribing));
+        assert_eq!(failed.failed_segments, 0);
+        let error = failed.error.expect("reason");
+        assert!(
+            error.contains("HTTP 402 (organization_balance_exhausted)"),
+            "{error}"
+        );
+        assert_eq!(soniox.count("POST /v1/files"), 1);
+
+        let record = meeting.run(Some("tiny-asr"), &Arc::default()).record;
+        assert_eq!(
+            record.status,
+            MeetingStatus::Completed,
+            "{:?}",
+            record.error
+        );
+        assert_eq!(record.error, None);
+        assert_eq!(record.segments.len(), 1);
+        assert_eq!(record.speaker_turns.len(), 3);
+        assert_eq!(soniox.count("POST /v1/files"), 2);
+
+        // Closed after the text was saved: only the end is left to do.
+        let mut interrupted = record;
+        interrupted.status = MeetingStatus::Failed;
+        interrupted
+            .save_atomic(&record_path(&meeting.dir()))
+            .expect("save");
+        let record = meeting.run(None, &Arc::default()).record;
+        assert_eq!(record.status, MeetingStatus::Completed);
+        assert_eq!(record.speaker_turns.len(), 3);
+        assert_eq!(soniox.count("POST /v1/files"), 2);
+    }
+
+    #[test]
+    fn a_canceled_labeled_meeting_can_be_resumed() {
+        let soniox = StandIn::start(|asked, before| match (asked.what.as_str(), before) {
+            ("POST /v1/files", _) => (201, stand_in::file()),
+            ("POST /v1/transcriptions", _) => (201, stand_in::job("queued")),
+            ("GET /v1/transcriptions/job-1", 0..20) => (200, stand_in::job("processing")),
+            ("GET /v1/transcriptions/job-1", _) => (200, stand_in::job("completed")),
+            ("GET /v1/transcriptions/job-1/transcript", _) => (200, dialog()),
+            _ => (204, serde_json::Value::Null),
+        });
+        let meeting = LabeledMeeting::new("soniox-async-v5", true, 0.2);
+        let cancel = Arc::new(AtomicBool::new(false));
+
+        let record = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                soniox.wait_for("GET /v1/transcriptions/job-1", 2);
+                cancel.store(true, Ordering::Release);
+            });
+            // A canceled job is not handed to another model.
+            meeting.run(Some(DIARIZE), &cancel).record
+        });
+        assert_eq!(record.status, MeetingStatus::Canceled);
+        assert_eq!(record.error, None);
+        assert_eq!(record.segments[0].status, MeetingSegmentStatus::Pending);
+        soniox.wait_for("DELETE /v1/files/file-1", 1);
+
+        let record = meeting.run(None, &Arc::default()).record;
+        assert_eq!(
+            record.status,
+            MeetingStatus::Completed,
+            "{:?}",
+            record.error
+        );
+        assert_eq!(record.speaker_turns.len(), 3);
+        assert_eq!(soniox.count("POST /v1/files"), 2);
+    }
+
+    #[test]
+    fn a_labeled_meeting_without_speech_is_not_a_failure() {
+        let soniox = StandIn::with_job(&["completed"], transcript(&[(Some("1"), 0, " ")]));
+        for (loudness, uploads) in [(0.0, 0), (0.2, 1)] {
+            let meeting = LabeledMeeting::new("soniox-async-v5", true, loudness);
+            let detail = meeting.run(None, &Arc::default());
+            assert_eq!(detail.record.status, MeetingStatus::Completed);
+            assert!(detail.record.segments[0].no_speech);
+            assert_eq!(detail.transcript, "");
+            assert_eq!(soniox.count("POST /v1/files"), uploads);
+        }
+    }
+
+    #[test]
+    fn a_fallback_that_labels_speakers_takes_a_whole_meeting_in_parts() {
+        let soniox = StandIn::start(|_, _| stand_in::error(500, "internal_error"));
+        let meeting = LabeledMeeting::new("soniox-async-v5", true, 0.2);
+
+        // Without a key the fallback fails too, in both parts.
+        let record = meeting.run(Some(DIARIZE), &Arc::default()).record;
+        assert_eq!(record.status, MeetingStatus::Failed);
+        assert_eq!(record.segments.len(), 2);
+        assert_eq!(record.failed_segments, 2);
+        let error = record.error.expect("reason");
+        assert!(
+            error.contains("HTTP 500") && error.contains("OpenAI API key"),
+            "{error}"
+        );
+        assert_eq!(soniox.count("POST /v1/files"), 1);
+        assert_eq!(
+            meeting.progress().last().map(|it| it.segments_total),
+            Some(2)
+        );
+
+        // Resume begins with the whole file again.
+        let record = meeting.run(None, &Arc::default()).record;
+        assert_eq!(record.segments.len(), 1);
+        assert_eq!(soniox.count("POST /v1/files"), 2);
+    }
+
+    #[test]
+    fn resuming_after_a_fallback_keeps_the_parts_it_finished() {
+        let soniox = StandIn::with_job(&["completed"], transcript(&[(Some("1"), 0, "둘.")]));
+        let meeting = LabeledMeeting::new("soniox-async-v5", true, 0.2);
+        let path = record_path(&meeting.dir());
+        let mut record = MeetingRecord::load(&path).expect("record");
+        record.status = MeetingStatus::Failed;
+        record.segments = pending_segments(vec![(0, 60_000), (60_000, 120_000)]);
+        record.segments[0].status = MeetingSegmentStatus::Completed;
+        record.segments[0].text = "하나.".into();
+        record.segments[1].status = MeetingSegmentStatus::Failed;
+        record.speaker_turns = vec![SpeakerTurn {
+            speaker_id: "A".into(),
+            part_index: 0,
+            start_ms: 0,
+            end_ms: 100,
+            text: "하나.".into(),
+        }];
+        record.save_atomic(&path).expect("save");
+
+        let detail = meeting.run(None, &Arc::default());
+
+        assert_eq!(detail.record.status, MeetingStatus::Completed);
+        assert_eq!(soniox.count("POST /v1/files"), 1);
+        assert_eq!(
+            detail.transcript,
+            "[00:00:00] Part 1 · A: 하나.\n[00:00:59] Part 2 · A: 둘."
+        );
+    }
+
+    #[test]
+    fn soniox_labels_the_parts_it_takes_over() {
+        let soniox = StandIn::with_job(
+            &["completed"],
+            transcript(&[(Some("1"), 0, "하나."), (Some("2"), 200, "둘.")]),
+        );
+        let meeting = LabeledMeeting::new(DIARIZE, true, 0.2);
+
+        let record = meeting.run(Some("soniox-async-v5"), &Arc::default()).record;
+
+        assert_eq!(
+            record.status,
+            MeetingStatus::Completed,
+            "{:?}",
+            record.error
+        );
+        assert_eq!(record.fallback_model_id.as_deref(), Some("soniox-async-v5"));
+        let turns: Vec<_> = record
+            .speaker_turns
+            .iter()
+            .map(|turn| (turn.part_index, turn.speaker_id.as_str()))
+            .collect();
+        assert_eq!(turns, [(0, "A"), (0, "B"), (1, "A"), (1, "B")]);
+        assert_eq!(soniox.count("POST /v1/files"), 2);
     }
 
     #[test]

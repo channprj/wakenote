@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { speakerLabels } from "@/lib/model-choice";
 import {
   meetingTranscriptionModels,
   modelSupportsMultipleLanguageHints,
@@ -50,6 +51,8 @@ export interface MeetingTranscriptionDialogProps {
   initialModelId: string;
   initialLanguage: TranscriptionLanguage;
   initialLanguageHints?: TranscriptionLanguage[];
+  /** Replaces the default of the model that is offered first. */
+  initialSpeakerLabels?: boolean;
   targetCount: number;
   /** Title of the meeting when there is only one. */
   targetTitle?: string;
@@ -100,6 +103,7 @@ function TranscriptionForm({
   initialModelId,
   initialLanguage,
   initialLanguageHints = DEFAULT_TRANSCRIPTION_LANGUAGE_HINTS,
+  initialSpeakerLabels,
   targetCount,
   targetTitle,
   savedParts = 0,
@@ -120,7 +124,9 @@ function TranscriptionForm({
   const [language, setLanguage] = useState(initialLanguage);
   const [languageHints, setLanguageHints] = useState(initialLanguageHints);
   const [streaming, setStreaming] = useState(false);
-  const [speakerLabels, setSpeakerLabels] = useState(false);
+  const [labelChoices, setLabelChoices] = useState<
+    Readonly<Record<string, boolean | undefined>>
+  >({ [initialModelId]: initialSpeakerLabels });
   const modelFieldId = useId();
   const languageFieldId = useId();
 
@@ -134,11 +140,14 @@ function TranscriptionForm({
   const streamingOn =
     capabilities?.streaming === "required" ||
     (capabilities?.streaming === "optional" && Boolean(chosen) && streaming);
+  const labels = speakerLabels(model);
   const speakerLabelsOn =
-    Boolean(capabilities?.diarization) && Boolean(chosen) && speakerLabels;
-  const speakerModel = meetingModels.find(
-    (candidate) => candidate.capabilities.diarization,
-  );
+    model !== undefined &&
+    labels !== null &&
+    (labelChoices[model.id] ?? labels.onByDefault);
+  const speakerModels = meetingModels
+    .filter((candidate) => candidate.capabilities.diarization)
+    .map((candidate) => candidate.display_name);
   const severalLanguages =
     model !== undefined && modelSupportsMultipleLanguageHints(model.id);
   const many = targetCount !== 1;
@@ -226,17 +235,23 @@ function TranscriptionForm({
             <MoreOptions>
               <Option
                 label="Speaker labels"
-                description="Marks who is speaking with a letter. Letters start over in each part of the recording."
+                description={
+                  labels?.wholeMeeting
+                    ? "Marks who is speaking with a letter. Everyone keeps theirs for the whole meeting, which can be up to 5 hours long."
+                    : "Marks who is speaking with a letter. Letters start over in each part of the recording."
+                }
                 checked={speakerLabelsOn}
                 disabled={submitting}
                 fixed={
-                  capabilities?.diarization
+                  labels
                     ? null
-                    : speakerModel
-                      ? `Needs ${speakerModel.display_name}`
+                    : speakerModels.length > 0
+                      ? `Needs ${speakerModels.join(" or ")}`
                       : "Not available with this model"
                 }
-                onCheckedChange={setSpeakerLabels}
+                onCheckedChange={(on) =>
+                  setLabelChoices((choices) => ({ ...choices, [model.id]: on }))
+                }
               />
               <Option
                 label="Streaming"

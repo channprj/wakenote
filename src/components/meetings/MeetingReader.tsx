@@ -46,6 +46,7 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Progress } from "@/components/ui/progress";
+import { Spinner } from "@/components/ui/spinner";
 import { LAYER } from "@/hooks/use-focus-keeper";
 import { useKeptScroll } from "@/hooks/use-kept-scroll";
 import { isComposingKey } from "@/lib/composition";
@@ -64,6 +65,7 @@ import {
   type TranscriptLine,
   transcriptText,
 } from "@/lib/meeting-transcript";
+import { speakerLabels } from "@/lib/model-choice";
 import {
   formatModelLabel,
   modelSupportsMultipleLanguageHints,
@@ -155,6 +157,14 @@ export function MeetingReader({
   const [namingHint] = useState(
     () => Object.keys(record.speaker_names ?? {}).length === 0,
   );
+  // A fallback that takes over works in parts.
+  const inOnePiece =
+    Boolean(record.transcription_request?.speaker_separation_enabled) &&
+    Boolean(
+      speakerLabels(models.find(({ id }) => id === record.model_id))
+        ?.wholeMeeting,
+    ) &&
+    (live?.progress?.payload ?? record.progress).segments_total <= 1;
   const reports = useContext(MeetingReportContext);
   const correctWord = useContext(CorrectWordContext);
   const { copy } = useCopy();
@@ -469,6 +479,7 @@ export function MeetingReader({
             <RunProgress
               record={record}
               live={live}
+              inOnePiece={inOnePiece}
               canceling={canceling}
               onCancel={onCancel}
             />
@@ -556,7 +567,9 @@ export function MeetingReader({
         />
       ) : active ? (
         <p className="py-6 text-sm text-muted-foreground">
-          The transcript appears here, part by part.
+          {inOnePiece
+            ? "The transcript appears here when the whole meeting is done."
+            : "The transcript appears here, part by part."}
         </p>
       ) : null}
     </Page>
@@ -606,38 +619,53 @@ function useSteadyScroll(
 function RunProgress({
   record,
   live,
+  inOnePiece,
   canceling,
   onCancel,
 }: {
   record: MeetingRecord;
   live: LiveMeeting | undefined;
+  inOnePiece: boolean;
   canceling: boolean;
   onCancel: () => void;
 }) {
   const run = meetingRunState(record, live?.progress, useNow());
+  // Nothing tells how far a whole recording has come at the provider.
+  const counted = run.queued || !inOnePiece;
   return (
     <div className="flex items-center gap-4 py-3">
       <div className="min-w-0 flex-1">
-        <p className="flex gap-1.5 text-sm tabular-nums">
+        <p className="flex items-center gap-1.5 text-sm tabular-nums">
+          {counted ? null : (
+            <Spinner
+              role="presentation"
+              aria-label={undefined}
+              className="mr-1 shrink-0 text-primary"
+            />
+          )}
           <span role="status" className="font-medium">
             {canceling ? "Canceling" : run.stage}
           </span>
           <span className="min-w-0 truncate text-muted-foreground">
             {canceling
-              ? "after this part"
+              ? counted && "after this part"
               : run.queued
                 ? "Starts when the meeting before it is done"
-                : [run.part, run.time].filter(Boolean).join(" · ")}
+                : [counted && run.part, run.time].filter(Boolean).join(" · ")}
           </span>
-          <span className="ml-auto text-muted-foreground">
-            {run.queued ? null : `${run.percent}%`}
-          </span>
+          {counted ? (
+            <span className="ml-auto text-muted-foreground">
+              {run.queued ? null : `${run.percent}%`}
+            </span>
+          ) : null}
         </p>
-        <Progress
-          value={run.percent}
-          aria-label="Transcription progress"
-          className="mt-2"
-        />
+        {counted ? (
+          <Progress
+            value={run.percent}
+            aria-label="Transcription progress"
+            className="mt-2"
+          />
+        ) : null}
       </div>
       <Button
         type="button"
