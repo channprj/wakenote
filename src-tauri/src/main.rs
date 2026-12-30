@@ -9343,6 +9343,7 @@ fn prepare_main_window_for_launch(
         if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
             window.hide()?;
         }
+        apply_interface_zoom(app);
     }
     Ok(())
 }
