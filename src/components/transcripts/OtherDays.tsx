@@ -13,6 +13,13 @@ import { useTranscriptSearch } from "./use-transcript-search";
 
 const SHOWN_DAYS = 3;
 
+/** Whether one text can become the other by typing on, or by one Backspace. */
+function isSameWord(left: string, right: string): boolean {
+  return (
+    left.startsWith(right.slice(0, -1)) || right.startsWith(left.slice(0, -1))
+  );
+}
+
 /** Leads from a find in one day to the other days with the same words. */
 export function OtherDays({
   query,
@@ -20,6 +27,7 @@ export function OtherDays({
   todayDay,
   foundHere,
   visibleByDay,
+  reloadingDay = null,
   onOpenDay,
 }: {
   query: string;
@@ -29,12 +37,15 @@ export function OtherDays({
   foundHere: boolean;
   /** The days that were read, without hidden transcripts. */
   visibleByDay: ReadonlyMap<string, readonly RecentTranscript[]>;
+  /** The day that is being fetched from iCloud. It has more to search then. */
+  reloadingDay?: string | null;
   onOpenDay: (day: string) => void;
 }) {
-  const { active, found, answered, searching, failed } = useTranscriptSearch(
-    query,
-    0,
-  );
+  const { active, needle, answered, searching, ...search } =
+    useTranscriptSearch(query, 0, reloadingDay);
+  // Days and counts of another word would read as those of the new one.
+  const kept = !searching || isSameWord(needle, answered);
+  const found = kept ? search.found : null;
   const [answeredHere, setAnsweredHere] = useState(foundHere);
   if (!searching && answeredHere !== foundHere) setAnsweredHere(foundHere);
   const days = useMemo(() => {
@@ -64,7 +75,7 @@ export function OtherDays({
             : "Found on"
           : searching
             ? "Looking through the other days…"
-            : failed
+            : search.failed
               ? "Could not search the other days"
               : inCloud > 0
                 ? "Not on any other day on this Mac"

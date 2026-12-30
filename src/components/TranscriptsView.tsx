@@ -720,6 +720,7 @@ export function TranscriptsView({
               todayDay={todayDay}
               foundHere={matches.length > 0}
               visibleByDay={visibleByDay}
+              reloadingDay={reloadingDay}
               onOpenDay={openFoundDay}
             />
             <TranscriptNotices notices={notices} />

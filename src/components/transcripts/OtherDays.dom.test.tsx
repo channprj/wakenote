@@ -34,10 +34,12 @@ function row({
   query,
   foundHere = true,
   read = {},
+  reloadingDay,
 }: {
   query: string;
   foundHere?: boolean;
   read?: Record<string, RecentTranscript[]>;
+  reloadingDay?: string | null;
 }) {
   return (
     <OtherDays
@@ -46,6 +48,7 @@ function row({
       todayDay="2026-05-10"
       foundHere={foundHere}
       visibleByDay={new Map(Object.entries(read))}
+      reloadingDay={reloadingDay}
       onOpenDay={vi.fn()}
     />
   );
@@ -105,6 +108,32 @@ describe("OtherDays", () => {
     await wait(700);
     expect(status()).toBe("Not on any other day");
     expect(buttons()).toEqual([]);
+  });
+
+  it("does not show the days of one word as those of another", async () => {
+    searchTranscripts.mockResolvedValueOnce(answer({ "2026-05-09": 30 }));
+    const { rerender } = render(row({ query: "배포" }));
+    await wait(200);
+    searchTranscripts.mockResolvedValueOnce(answer({ "2026-05-01": 5 }));
+    rerender(row({ query: "roadmap" }));
+    expect(status()).toBe("Looking through the other days…");
+    expect(buttons()).toEqual([]);
+    await wait(200);
+    expect(buttons()).toEqual(["May 1 5"]);
+  });
+
+  it("counts again once a day has come back from iCloud", async () => {
+    searchTranscripts.mockResolvedValueOnce(answer({ "2026-05-09": 4 }, 40));
+    const { rerender } = render(row({ query: "배포" }));
+    await wait(200);
+    screen.getByText("40 in iCloud were not searched");
+    searchTranscripts.mockResolvedValue(answer({ "2026-05-09": 44 }));
+    rerender(row({ query: "배포", reloadingDay: "2026-05-09" }));
+    expect(buttons()).toEqual(["Yesterday 4"]);
+    rerender(row({ query: "배포", reloadingDay: null }));
+    await wait(200);
+    expect(screen.queryByText(/in iCloud/)).toBeNull();
+    expect(buttons()).toEqual(["Yesterday 44"]);
   });
 
   it("follows what was hidden, shown, or removed without another search", async () => {

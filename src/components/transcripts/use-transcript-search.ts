@@ -11,8 +11,13 @@ const NOT_LATIN = /[^\x00-\x7f]/;
  * Searches the transcripts of every day for `query`. The last answer stays
  * until the one for the new text is there: 회의록 passes through 회읠, which
  * nobody said, so that nothing was found counts only once the typing pauses.
+ * A new `revision` searches for the same text again.
  */
-export function useTranscriptSearch(query: string, limit: number) {
+export function useTranscriptSearch(
+  query: string,
+  limit: number,
+  revision?: unknown,
+) {
   const needle = query.trim();
   // One Latin letter is in nearly every transcript; one Hangul letter is a word.
   const active = needle.length > 1 || NOT_LATIN.test(needle);
@@ -45,10 +50,11 @@ export function useTranscriptSearch(query: string, limit: number) {
       wanted = false;
       window.clearTimeout(timer);
     };
-  }, [active, needle, limit]);
+  }, [active, needle, limit, revision]);
 
   return {
     active,
+    needle,
     found: answer?.found ?? null,
     /** The text that `found` answers. */
     answered: answer?.needle ?? "",
