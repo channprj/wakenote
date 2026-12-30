@@ -1186,7 +1186,6 @@ export function devFixtures(now: Date = new Date()): DevFixtures {
         aliases: aliases.split(", "),
         enabled: term !== "Tauri",
       })),
-      openrouter_model: fixtureModel,
       threshold_dbfs: -44,
       live_transcription_webhook: {
         enabled: true,

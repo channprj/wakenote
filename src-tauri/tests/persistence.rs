@@ -250,7 +250,7 @@ fn persistence_migrates_legacy_settings_with_missing_fields() {
         loaded.floating_overlay_position,
         FloatingOverlayPosition::Top
     );
-    assert_eq!(loaded.openrouter_model, "z-ai/glm-5.2");
+    assert_eq!(loaded.openrouter_model, "deepseek/deepseek-v4.1-flash-1214");
     assert_eq!(loaded.llm_max_iterations, 3);
     assert!(loaded.dictionary_enabled);
     assert!(loaded.dictionary.is_empty());

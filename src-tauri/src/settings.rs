@@ -66,7 +66,7 @@ pub const SUBTITLE_WIDTH_MAX_PX: u32 = 1_600;
 pub const SUBTITLE_HEIGHT_MAX_PX: u32 = 1_200;
 pub const LLM_MAX_ITERATIONS_MIN: u8 = 1;
 pub const LLM_MAX_ITERATIONS_MAX: u8 = 30;
-pub const OPENROUTER_DEFAULT_MODEL_ID: &str = "z-ai/glm-5.2";
+pub const OPENROUTER_DEFAULT_MODEL_ID: &str = "deepseek/deepseek-v4.1-flash-1214";
 
 pub const fn default_true() -> bool {
     true

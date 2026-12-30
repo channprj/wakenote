@@ -224,7 +224,7 @@ fn default_settings_match_prd_mvp_defaults() {
     assert!(!settings.permission_onboarding_seen);
     assert_eq!(settings.theme_mode, ThemeMode::Dark);
     assert_eq!(settings.theme_primary_color, "#000");
-    assert_eq!(settings.openrouter_model, "z-ai/glm-5.2");
+    assert_eq!(settings.openrouter_model, "deepseek/deepseek-v4.1-flash-1214");
     assert_eq!(settings.llm_max_iterations, 3);
     assert!(
         settings

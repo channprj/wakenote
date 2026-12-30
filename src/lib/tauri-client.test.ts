@@ -420,7 +420,7 @@ describe("tauri live capture client", () => {
     await saveSettingsPatch({ summary_provider: "openrouter" });
     await saveOpenRouterApiKey("sk-or-browser");
     const retried = await retryLlmReport(started.run_id);
-    expect(retried.model).toBe("z-ai/glm-5.2");
+    expect(retried.model).toBe("deepseek/deepseek-v4.1-flash-1214");
     await vi.runAllTimersAsync();
     vi.useRealTimers();
   });
@@ -471,7 +471,7 @@ describe("tauri live capture client", () => {
     );
     expect(completed).toMatchObject({
       status: "completed",
-      model: "z-ai/glm-5.2",
+      model: "deepseek/deepseek-v4.1-flash-1214",
       success_criteria_met: true,
     });
     expect(completed?.report_path).toContain("/reports/");

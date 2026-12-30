@@ -387,7 +387,7 @@ Settings patches are clamped or normalized by the Rust backend.
 | Text size | `100%` | 100 / 110 / 125 / 150% |
 | Density | comfortable | comfortable / compact |
 | Text processing, summary, and detailed report providers | OpenRouter | OpenRouter or Chat server, selected independently |
-| OpenRouter report model | `z-ai/glm-5.2` | provider model ID |
+| OpenRouter report model | `deepseek/deepseek-v4.1-flash-1214` | provider model ID |
 | Maximum report passes | `3` | `1 … 30` |
 
 ### Model capabilities

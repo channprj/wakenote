@@ -285,7 +285,7 @@ export function defaultSettings(): AppSettings {
     interface_density: "comfortable",
     system_audio_enabled: false,
     autoplay_next_transcript: false,
-    openrouter_model: "z-ai/glm-5.2",
+    openrouter_model: "deepseek/deepseek-v4.1-flash-1214",
     text_transform_provider: "openrouter",
     summary_provider: "openrouter",
     detailed_report_provider: "openrouter",
