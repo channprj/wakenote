@@ -4,16 +4,22 @@ import { extendPathSelection } from "@/lib/transcript-reading";
 const NONE: ReadonlySet<string> = new Set();
 
 /**
- * Selected rows of the shown page. Pressing a row's margin selects or clears
- * it, dragging on paints the same over other rows, and Shift extends from the
- * last pressed row. `scope` names the shown page; another one starts empty.
+ * Selected rows of the list. Pressing a row's margin selects or clears it,
+ * dragging on paints the same over other rows, and Shift extends from the last
+ * pressed row. New rows can move a selected one to the next page, so `paths` are
+ * those of the whole list and `pagePaths` the shown ones. `scope` names the page
+ * the reader chose; another one starts empty.
  */
-export function useRowSelection(paths: readonly string[], scope: string) {
+export function useRowSelection(
+  paths: readonly string[],
+  pagePaths: readonly string[],
+  scope: string,
+) {
   const [selected, setSelected] = useState(NONE);
   const anchor = useRef<string | null>(null);
   const painting = useRef<"select" | "clear" | null>(null);
-  const latest = useRef({ paths, selected });
-  latest.current = { paths, selected };
+  const latest = useRef({ paths, pagePaths, selected });
+  latest.current = { paths, pagePaths, selected };
 
   const set = useCallback((path: string, on: boolean) => {
     setSelected((previous) => {
@@ -71,10 +77,11 @@ export function useRowSelection(paths: readonly string[], scope: string) {
     [set],
   );
 
+  /** Adds every row of the shown page. */
   const selectAll = useCallback(() => {
-    const { paths } = latest.current;
-    anchor.current = paths[0] ?? null;
-    setSelected(new Set(paths));
+    const { pagePaths } = latest.current;
+    anchor.current = pagePaths[0] ?? null;
+    setSelected((previous) => new Set([...previous, ...pagePaths]));
   }, []);
 
   const remove = useCallback((removed: ReadonlySet<string>) => {

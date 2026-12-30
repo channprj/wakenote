@@ -13,7 +13,9 @@ import {
   memo,
   type ReactNode,
   useCallback,
+  useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -41,6 +43,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { activityIssue, needsAttention } from "@/lib/activity-attention";
 import {
   ACTIVITY_KIND_LABELS,
+  ACTIVITY_PAGE_SIZE,
   type ActivityFilters,
   type ActivityOrder,
   type ActivityView,
@@ -53,7 +56,6 @@ import {
   groupActivityByDay,
   historySpansDays,
   nearestDay,
-  pageOf,
   processNextBlocker,
   reprocessingModels,
   transcriptPathForJob,
@@ -89,9 +91,32 @@ import {
   formatLocalDay,
   weekStartFor,
 } from "./DatePagePicker";
+import {
+  type ListPlace,
+  useHeldValue,
+  useSteadyList,
+} from "./transcripts/use-steady-list";
 
 /** Rows of a section that is not the one being paged. */
 const PREVIEW_SIZE = 5;
+
+/** What the screen showed; it opens with it again in the same session. */
+interface ActivityPlace {
+  view: ActivityView;
+  filters: ActivityFilters;
+  order: ActivityOrder;
+  pickedDay: string | null;
+  openId: number | null;
+  place: ListPlace | null;
+}
+
+/** Kept while the app is open, so the page comes back the way it was left. */
+let left: Partial<ActivityPlace> = {};
+
+/** Opens Activity in its first state the next time. */
+export function forgetActivityPlace() {
+  left = {};
+}
 
 interface QueuePanelProps {
   queue: QueueSnapshot;
@@ -167,16 +192,17 @@ const ActivityScreen = memo(function ActivityScreen({
   today: string;
   actions: ReturnType<typeof stableActions>;
 }) {
-  const { jobs } = queue;
   const listId = useId();
-  const [view, setView] = useState<ActivityView>("all");
-  const [filters, setFilters] = useState(DEFAULT_ACTIVITY_FILTERS);
-  const [order, setOrder] = useState<ActivityOrder>("newest");
-  const [requestedPage, setRequestedPage] = useState(1);
+  const [initial] = useState(left);
+  const [view, setView] = useState(initial.view ?? "all");
+  const [filters, setFilters] = useState(
+    initial.filters ?? DEFAULT_ACTIVITY_FILTERS,
+  );
+  const [order, setOrder] = useState(initial.order ?? "newest");
   /** Null follows today, also past midnight. */
-  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const [pickedDay, setPickedDay] = useState(initial.pickedDay ?? null);
   const [week, setWeek] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState(initial.openId ?? null);
   const [player, setPlayer] = useState<{
     job: QueueJob;
     paused: boolean;
@@ -185,6 +211,8 @@ const ActivityScreen = memo(function ActivityScreen({
   const [trashAsked, setTrashAsked] = useState<number[] | null>(null);
   const [trashing, setTrashing] = useState(false);
   const [reprocessing, setReprocessing] = useState(false);
+  const [menuId, setMenuId] = useState<number | null>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const pagedRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
 
@@ -195,6 +223,10 @@ const ActivityScreen = memo(function ActivityScreen({
   );
 
   const day = pickedDay ?? today;
+  const heldId = menuId ?? trashAsked?.[0] ?? null;
+  const jobs = useHeldValue(queue.jobs, heldId !== null);
+  // At midnight today's rows leave the page, and with them an open menu.
+  useEffect(() => () => setMenuId(null), [day]);
   const spansDays = historySpansDays(filters.status);
   const sections = useMemo(
     () => activitySections(jobs, filters, order, today),
@@ -221,22 +253,33 @@ const ActivityScreen = memo(function ActivityScreen({
       : filters.status === "pending" || filters.status === "running"
         ? "active"
         : "history";
-  const page = useMemo(
-    () => pageOf({ ...sections, history }[paged], requestedPage),
-    [history, paged, requestedPage, sections],
-  );
+  const { items: pageJobs, ...page } = useSteadyList({
+    body: bodyRef,
+    attribute: "data-job-id",
+    items: { ...sections, history }[paged],
+    keyOf: jobKey,
+    pageSize: ACTIVITY_PAGE_SIZE,
+    list: JSON.stringify([view, filters, order, day]),
+    held: heldId === null ? null : String(heldId),
+    initialPlace: initial.place,
+  });
+  const leave = useRef(() => {});
+  leave.current = () => {
+    left = { view, filters, order, pickedDay, openId, place: page.place() };
+  };
+  useLayoutEffect(() => () => leave.current(), []);
   const shown = {
     attention:
       paged === "attention"
-        ? page.items
+        ? pageJobs
         : sections.attention.slice(0, PREVIEW_SIZE),
     active:
       view === "attention"
         ? []
         : paged === "active"
-          ? page.items
+          ? pageJobs
           : sections.active.slice(0, PREVIEW_SIZE),
-    history: paged === "history" ? page.items : [],
+    history: paged === "history" ? pageJobs : [],
   };
 
   const matching = useMemo(
@@ -304,13 +347,13 @@ const ActivityScreen = memo(function ActivityScreen({
       reprocess: (id, model) => void actions.reprocess([id], model),
       reveal: actions.openFolder,
       trash: (id) => setTrashAsked([id]),
+      menu: (id, open) => setMenuId(open ? id : null),
     }),
     [actions, toggleSelected],
   );
 
-  /** A different list starts at its first page with nothing selected. */
+  /** A different list starts with nothing open or selected. */
   const restart = useCallback(() => {
-    setRequestedPage(1);
     setOpenId(null);
     clearSelection();
   }, [clearSelection]);
@@ -382,9 +425,13 @@ const ActivityScreen = memo(function ActivityScreen({
   const pager = (
     <Pager
       label="Activity"
-      {...page}
+      page={page.page}
+      pageCount={page.pageCount}
+      start={page.start}
+      end={page.end}
+      total={page.total}
       onPage={(next) => {
-        setRequestedPage(next);
+        page.turnPage(next > page.page ? 1 : -1);
         setOpenId(null);
         pagedRef.current?.scrollIntoView?.({ block: "start" });
       }}
@@ -407,6 +454,7 @@ const ActivityScreen = memo(function ActivityScreen({
     <Page
       slot="activity"
       title="Activity"
+      bodyRef={bodyRef}
       meta={<span role="status">{summary}</span>}
       actions={
         <>
@@ -598,7 +646,7 @@ const ActivityScreen = memo(function ActivityScreen({
             history.length > 0 ? (
               <div ref={(node) => void (pagedRef.current = node)}>
                 <div className="flex flex-col gap-6">
-                  {groupActivityByDay(page.items, today).map((group) => (
+                  {groupActivityByDay(pageJobs, today).map((group) => (
                     <Section key={group.day} {...dayHeading(group.day, today)}>
                       <ul className="flex flex-col">
                         {group.jobs.map((job) => row(job, false))}
@@ -636,7 +684,7 @@ const ActivityScreen = memo(function ActivityScreen({
             >
               {history.length > 0 ? (
                 <ul className="flex flex-col">
-                  {page.items.map((job) => row(job, false))}
+                  {pageJobs.map((job) => row(job, false))}
                 </ul>
               ) : (
                 <EmptyDay
@@ -678,13 +726,15 @@ const ActivityScreen = memo(function ActivityScreen({
       </AlertDialog>
       <TrashDialog
         ids={trashAsked}
-        jobs={jobs}
+        jobs={queue.jobs}
         onClose={() => setTrashAsked(null)}
         onConfirm={(ids) => void moveToTrash(ids)}
       />
     </Page>
   );
 });
+
+const jobKey = (job: QueueJob) => String(job.id);
 
 /** The model asked for, or the one that transcribed in its place. */
 function jobModelLabel(job: QueueJob, models: ModelDescriptor[]): string {

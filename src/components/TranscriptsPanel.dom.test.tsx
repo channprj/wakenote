@@ -17,6 +17,9 @@ import {
   DAY,
   deferred,
   installDomStubs,
+  installRowLayout,
+  pageBody,
+  scrollPageTo,
   transcript,
 } from "./transcripts/test-helpers";
 
@@ -369,4 +372,76 @@ it("comes back to the day it was left on, unless a link names another", async ()
   await openPanel({ initialSourceFilter: "dictation", initialActiveDay: DAY });
   expect(screen.getByRole("heading", { name: "Today" })).toBeTruthy();
   expect(screen.getByText("No dictations on this day")).toBeTruthy();
+});
+
+describe("coming back", () => {
+  const line = (index: number) =>
+    transcript({
+      text: `Line ${index}`,
+      recorded_at: new Date(
+        Date.parse(`${DAY}T01:00:00+09:00`) + index * 1000,
+      ).toISOString(),
+    });
+  const today = (count: number) =>
+    api.loadTranscriptsForDay.mockResolvedValue(
+      Array.from({ length: count }, (_, index) => line(index + 1)),
+    );
+  const top = (text: string) =>
+    screen.getByText(text).closest("li")!.getBoundingClientRect().top;
+  // Whatever an earlier test left behind, this link opens today at its top.
+  const openToday = async () => {
+    (await openPanel({ initialActiveDay: DAY })).view.unmount();
+  };
+
+  it("shows the row that was being read, although others came first", async () => {
+    installRowLayout();
+    today(120);
+    await openToday();
+    const first = await openPanel();
+    await screen.findByText("Line 80");
+    scrollPageTo(1600);
+    const reading = top("Line 80");
+    first.view.unmount();
+
+    today(130);
+    const second = await openPanel();
+    await screen.findByText("Line 80");
+    expect(top("Line 80")).toBe(reading);
+
+    await second.user.click(
+      screen.getByRole("button", { name: "Next Transcript page" }),
+    );
+    expect(pageBody().scrollTop).toBe(0);
+    scrollPageTo(400);
+    const below = top("Line 55");
+    second.view.unmount();
+
+    // Left again before the day was read.
+    api.loadTranscriptsForDay.mockReturnValue(new Promise(() => {}));
+    (await openPanel()).view.unmount();
+
+    today(131);
+    await openPanel();
+    await screen.findByText("Line 55");
+    expect(top("Line 55")).toBe(below);
+  }, 20_000);
+
+  it("starts at the top after a link, or when it was left there", async () => {
+    installRowLayout();
+    today(60);
+    await openToday();
+    const first = await openPanel();
+    await screen.findByText("Line 60");
+    first.view.unmount();
+    today(61);
+    const second = await openPanel();
+    expect(await screen.findByText("Line 61")).toBeTruthy();
+    expect(pageBody().scrollTop).toBe(0);
+    scrollPageTo(800);
+    second.view.unmount();
+
+    await openPanel({ initialActiveDay: DAY, initialSourceFilter: "all" });
+    await screen.findByText("Line 61");
+    expect(pageBody().scrollTop).toBe(0);
+  });
 });

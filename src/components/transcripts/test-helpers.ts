@@ -1,3 +1,4 @@
+import { fireEvent } from "@testing-library/react";
 import { vi } from "vitest";
 import type { RecentTranscript } from "@/lib/types";
 import type { TranscriptsViewProps } from "../TranscriptsView";
@@ -61,6 +62,38 @@ export function installDomStubs() {
     play: () => Promise.resolve(),
   });
   Object.assign(HTMLCanvasElement.prototype, { getContext: () => null });
+}
+
+const ROW_HEIGHT = 40;
+const VIEW = { top: 100, height: 400 };
+
+/** Gives every list row a height, so tests can see where a row is on screen. */
+export function installRowLayout() {
+  Element.prototype.scrollBy = function (this: Element, ...[, y]: unknown[]) {
+    this.scrollTop += Number(y);
+  } as Element["scrollBy"];
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: Element) {
+      if (this.matches('[data-slot="page-body"]')) {
+        return new DOMRect(0, VIEW.top, 800, VIEW.height);
+      }
+      if (this.tagName !== "LI") return new DOMRect();
+      const index = [...document.getElementsByTagName("li")].indexOf(
+        this as HTMLLIElement,
+      );
+      const top = VIEW.top + index * ROW_HEIGHT - pageBody().scrollTop;
+      return new DOMRect(0, top, 800, ROW_HEIGHT);
+    },
+  );
+}
+
+export function pageBody(): HTMLElement {
+  return document.querySelector<HTMLElement>('[data-slot="page-body"]')!;
+}
+
+export function scrollPageTo(top: number) {
+  pageBody().scrollTop = top;
+  fireEvent.scroll(pageBody());
 }
 
 /** A promise that the test settles. */

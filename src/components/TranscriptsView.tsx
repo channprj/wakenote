@@ -18,6 +18,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -25,6 +26,7 @@ import {
 import { toast } from "sonner";
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
 import { Page } from "@/components/shell/Page";
+import { useFindShortcut } from "@/hooks/use-find-shortcut";
 import { eligibleAudioMergeEntries } from "@/lib/audio-merge";
 import { isComposingKey } from "@/lib/composition";
 import { dayLabel } from "@/lib/day-label";
@@ -43,7 +45,6 @@ import {
   nextPlayableTranscript,
   orderTranscripts,
   TRANSCRIPT_PAGE_SIZE,
-  transcriptPage,
   transcriptSource,
   transcriptSourceOptions,
 } from "@/lib/transcript-reading";
@@ -79,8 +80,12 @@ import {
 } from "./transcripts/TranscriptNotices";
 import { TranscriptRow } from "./transcripts/TranscriptRow";
 import { TrashDialog } from "./transcripts/TrashDialog";
-import { useReadingAnchor } from "./transcripts/use-reading-anchor";
 import { useRowSelection } from "./transcripts/use-row-selection";
+import {
+  type ListPlace,
+  useHeldValue,
+  useSteadyList,
+} from "./transcripts/use-steady-list";
 import { Button } from "./ui/button";
 import {
   ContextMenu,
@@ -121,12 +126,15 @@ export interface TranscriptFind {
   start: number;
 }
 
-/** What the reader chose; the page opens with it again in the same session. */
-export interface ReadingChoice {
+/** What the page showed; it opens with it again in the same session. */
+export interface ReadingPlace {
+  /** Null follows today. */
   day: string | null;
   source: string;
   order: HistorySortOrder;
   pageSize: number;
+  mode: ListVisibilityMode;
+  place: ListPlace | null;
 }
 
 export interface TranscriptsViewProps {
@@ -150,10 +158,10 @@ export interface TranscriptsViewProps {
   trashRunning?: boolean;
   visibilityBusy?: boolean;
   visibilityAnnouncement?: string;
-  initialChoice?: Partial<ReadingChoice>;
+  initialPlace?: Partial<ReadingPlace>;
   initialFind?: TranscriptFind;
   today?: Date;
-  onChoose?: (choice: Partial<ReadingChoice>) => void;
+  onLeave?: (place: ReadingPlace) => void;
   onOpenDay?: (day: string) => void;
   onReloadDay: (day: string) => void;
   /** Exports one day, or every day for null. */
@@ -188,10 +196,10 @@ export function TranscriptsView({
   trashRunning = false,
   visibilityBusy = false,
   visibilityAnnouncement = "",
-  initialChoice = {},
+  initialPlace = {},
   initialFind,
   today = new Date(),
-  onChoose,
+  onLeave,
   onOpenDay,
   onReloadDay,
   onExport,
@@ -205,18 +213,17 @@ export function TranscriptsView({
 }: TranscriptsViewProps) {
   const todayDay = formatLocalDay(today);
   const [chosenDay, setChosenDay] = useState(() => {
-    const day = initialChoice.day;
+    const day = initialPlace.day;
     return day && isYearMonthDayLabel(day) && day <= todayDay ? day : null;
   });
   const [chosenSource, setChosenSource] = useState(
-    initialChoice.source ?? ALL_SOURCES,
+    initialPlace.source ?? ALL_SOURCES,
   );
-  const [order, setOrder] = useState(initialChoice.order ?? "newest");
+  const [order, setOrder] = useState(initialPlace.order ?? "newest");
   const [pageSize, setPageSize] = useState(
-    initialChoice.pageSize ?? TRANSCRIPT_PAGE_SIZE,
+    initialPlace.pageSize ?? TRANSCRIPT_PAGE_SIZE,
   );
-  const [requestedPage, setRequestedPage] = useState(1);
-  const [mode, setMode] = useState<ListVisibilityMode>("visible");
+  const [mode, setMode] = useState(initialPlace.mode ?? "visible");
   const [viewWeekStart, setViewWeekStart] = useState<string | null>(null);
   const [playback, setPlayback] = useState<{
     entry: RecentTranscript;
@@ -227,6 +234,7 @@ export function TranscriptsView({
     initialFind ?? null,
   );
   const [contextPath, setContextPath] = useState<string | null>(null);
+  const [menuPath, setMenuPath] = useState<string | null>(null);
   const [trashTargets, setTrashTargets] = useState<Entries | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -240,7 +248,12 @@ export function TranscriptsView({
   const day = chosenDay ?? todayDay;
   const hiddenList = mode === "hidden";
   const byDay = hiddenList ? (hiddenByDay ?? new Map()) : visibleByDay;
-  const dayEntries: RecentTranscript[] = byDay.get(day) ?? NO_ENTRIES;
+  const heldPath =
+    contextPath ?? menuPath ?? trashTargets?.[0]?.transcript_path ?? null;
+  const dayEntries: RecentTranscript[] = useHeldValue(
+    byDay.get(day) ?? NO_ENTRIES,
+    heldPath !== null,
+  );
   const hiddenCount = hiddenByDay?.get(day)?.length ?? 0;
   const loaded = visibleByDay.has(day);
   const loadError = errorByDay?.get(day) ?? null;
@@ -249,6 +262,15 @@ export function TranscriptsView({
   useEffect(() => {
     onOpenDay?.(day);
   }, [onOpenDay, day]);
+
+  // At midnight today's rows leave the page, and with them an open menu.
+  useEffect(
+    () => () => {
+      setContextPath(null);
+      setMenuPath(null);
+    },
+    [day],
+  );
 
   // Undo acts on this page's list, so the offer ends with the page.
   useEffect(() => () => void toast.dismiss(HIDDEN_TOAST), []);
@@ -286,31 +308,49 @@ export function TranscriptsView({
     () => filterTranscriptsBySource(ordered, source),
     [ordered, source],
   );
-  const pagination = useMemo(
-    () => transcriptPage(entries, requestedPage, pageSize),
-    [entries, requestedPage, pageSize],
-  );
-  const pageEntries = pagination.entries;
-  const pagePaths = useMemo(
-    () => pageEntries.map((entry) => entry.transcript_path),
-    [pageEntries],
-  );
+  const list = [day, mode, source, order, pageSize].join("|");
+  const page = useSteadyList({
+    body: bodyRef,
+    attribute: "data-path",
+    items: entries,
+    keyOf: pathOf,
+    pageSize,
+    list,
+    held: heldPath,
+    startsAtTop: true,
+    initialPlace: initialPlace.place,
+  });
+  const pageEntries = page.items;
   const lines = useMemo(
     () => layoutTranscripts(pageEntries, sourceLabels),
     [pageEntries, sourceLabels],
   );
 
-  const scope = [day, mode, source, order, pageSize, pagination.page].join("|");
-  const selection = useRowSelection(pagePaths, scope);
+  const leave = useRef(() => {});
+  leave.current = () =>
+    onLeave?.({
+      day: chosenDay,
+      source: chosenSource,
+      order,
+      pageSize,
+      mode,
+      place: page.place(),
+    });
+  useLayoutEffect(() => () => leave.current(), []);
+
+  const selection = useRowSelection(
+    useMemo(() => entries.map(pathOf), [entries]),
+    useMemo(() => pageEntries.map(pathOf), [pageEntries]),
+    `${list}|${page.turn}`,
+  );
   const selectedEntries = useMemo(
-    () =>
-      pageEntries.filter((entry) =>
-        selection.selected.has(entry.transcript_path),
-      ),
-    [pageEntries, selection.selected],
+    () => entries.filter((entry) => selection.selected.has(pathOf(entry))),
+    [entries, selection.selected],
   );
   const selectedCount = selectedEntries.length;
-  useReadingAnchor(bodyRef, listRef, scope, lines.length > 0);
+  const pageSelected = pageEntries.every((entry) =>
+    selection.selected.has(pathOf(entry)),
+  );
 
   const searched = useDeferredValue(query);
   const matches = useMemo(
@@ -337,25 +377,15 @@ export function TranscriptsView({
     const position = match
       ? entries.findIndex((entry) => entry.transcript_path === match.path)
       : -1;
-    const page = Math.floor(position / pageSize) + 1;
-    if (match && page !== pagination.page) {
-      setRequestedPage(page);
+    if (position >= 0 && (position < page.start - 1 || position >= page.end)) {
+      page.showItem(position);
       return;
     }
     revealed.current = reveal;
     listRef.current
       ?.querySelector("mark[data-current='true']")
       ?.scrollIntoView({ block: "center" });
-  }, [
-    reveal,
-    match,
-    query,
-    searched,
-    loaded,
-    entries,
-    pageSize,
-    pagination.page,
-  ]);
+  }, [reveal, match, query, searched, loaded, entries, page]);
 
   const changeQuery = (next: string) => {
     setQuery(next);
@@ -392,7 +422,14 @@ export function TranscriptsView({
   };
 
   const { rows, selectAll, clear: clearSelection } = selection;
-  const rowActions = useMemo(() => ({ ...rows, play }), [rows, play]);
+  const rowActions = useMemo(
+    () => ({
+      ...rows,
+      play,
+      menu: (path: string, open: boolean) => setMenuPath(open ? path : null),
+    }),
+    [rows, play],
+  );
 
   const copySelection = () =>
     void selectionCopy.copy(
@@ -432,16 +469,10 @@ export function TranscriptsView({
   const handleKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || isComposingKey(event)) return;
     const command =
-      (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
-    // Physical keys: with a Korean layout `event.key` is a Hangul letter.
-    if (command && event.code === "KeyF") {
-      event.preventDefault();
-      findRef.current?.focus();
-      findRef.current?.select();
-      return;
-    }
+      event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
     if (event.target instanceof Element && event.target.closest(TYPING_TARGETS))
       return;
+    // Physical keys: with a Korean layout `event.key` is a Hangul letter.
     if (command && event.code === "KeyA" && pageEntries.length > 0) {
       event.preventDefault();
       selectAll();
@@ -455,6 +486,7 @@ export function TranscriptsView({
       copySelection();
     }
   };
+  useFindShortcut(findRef);
   const latestKeyDown = useRef(handleKeyDown);
   latestKeyDown.current = handleKeyDown;
   useEffect(() => {
@@ -530,19 +562,12 @@ export function TranscriptsView({
   const chooseDay = (next: string) => {
     setChosenDay(next === todayDay ? null : next);
     setViewWeekStart(null);
-    setRequestedPage(1);
-    onChoose?.({ day: next === todayDay ? null : next });
-  };
-  const chooseSource = (next: string) => {
-    setChosenSource(next);
-    setRequestedPage(1);
-    onChoose?.({ source: next });
   };
 
   /** Shows the first match of another day, whatever this day was filtered by. */
   const openFoundDay = (next: string) => {
     chooseDay(next);
-    chooseSource(ALL_SOURCES);
+    setChosenSource(ALL_SOURCES);
     setMode("visible");
     setCursor(null);
     setReveal((count) => count + 1);
@@ -586,7 +611,7 @@ export function TranscriptsView({
         isToday={day === todayDay}
         onShowList={() => setMode("visible")}
         onShowHidden={() => setMode("hidden")}
-        onShowAllSources={() => chooseSource(ALL_SOURCES)}
+        onShowAllSources={() => setChosenSource(ALL_SOURCES)}
         onShowToday={() => chooseDay(todayDay)}
         onOpenCapture={onOpenCapture}
       />
@@ -613,10 +638,7 @@ export function TranscriptsView({
             <HiddenToggle
               mode={mode}
               hiddenCount={hiddenCount}
-              onModeChange={(next) => {
-                setMode(next);
-                setRequestedPage(1);
-              }}
+              onModeChange={setMode}
             />
             {entries.length > 0 ? (
               <CopyButton
@@ -644,16 +666,8 @@ export function TranscriptsView({
               onExportAll={() => onExport(null)}
               onReload={() => onReloadDay(day)}
               onSelectAll={selectAll}
-              onOrderChange={(next) => {
-                setOrder(next);
-                setRequestedPage(1);
-                onChoose?.({ order: next });
-              }}
-              onPageSizeChange={(next) => {
-                setPageSize(next);
-                setRequestedPage(1);
-                onChoose?.({ pageSize: next });
-              }}
+              onOrderChange={setOrder}
+              onPageSizeChange={setPageSize}
             />
           </>
         }
@@ -682,7 +696,7 @@ export function TranscriptsView({
                   onQueryChange={changeQuery}
                   onStep={stepMatch}
                 />
-                <Select value={source} onValueChange={chooseSource}>
+                <Select value={source} onValueChange={setChosenSource}>
                   <SelectTrigger
                     size="sm"
                     aria-label="Transcript source"
@@ -716,7 +730,7 @@ export function TranscriptsView({
             <>
               {selectedCount > 0 ? (
                 <SelectionBar count={selectedCount} onClear={clearSelection}>
-                  {selectedCount < pageEntries.length ? (
+                  {pageSelected ? null : (
                     <Button
                       type="button"
                       size="sm"
@@ -725,7 +739,7 @@ export function TranscriptsView({
                     >
                       Select all
                     </Button>
-                  ) : null}
+                  )}
                   <Button
                     type="button"
                     size="sm"
@@ -877,7 +891,7 @@ export function TranscriptsView({
                 ref={listRef}
                 aria-label="Transcripts"
                 data-selecting={selectedCount > 0}
-                className="group/list [overflow-anchor:none]"
+                className="group/list"
                 onPointerDownCapture={(event) => {
                   // Opening a menu makes macOS select the word under the pointer,
                   // so only text that was selected before counts.
@@ -931,31 +945,30 @@ export function TranscriptsView({
             </ContextMenuContent>
           </ContextMenu>
         )}
-        {pagination.pageCount > 1 ? (
+        {page.pageCount > 1 ? (
           <nav
             aria-label="Transcript pages"
             className="mt-8 flex items-center gap-1 text-sm text-muted-foreground tabular-nums"
           >
             <span className="mr-auto">
-              {pagination.rangeStart}–{pagination.rangeEnd} of{" "}
-              {pagination.total}
+              {page.start}–{page.end} of {page.total}
             </span>
             <span className="mr-1">
-              Page {pagination.page} of {pagination.pageCount}
+              Page {page.page} of {page.pageCount}
             </span>
             <IconButton
               label="Previous Transcript page"
               side="top"
-              disabled={pagination.page === 1}
-              onClick={() => setRequestedPage(pagination.page - 1)}
+              disabled={page.page === 1}
+              onClick={() => page.turnPage(-1)}
             >
               <ChevronLeftIcon />
             </IconButton>
             <IconButton
               label="Next Transcript page"
               side="top"
-              disabled={pagination.page === pagination.pageCount}
-              onClick={() => setRequestedPage(pagination.page + 1)}
+              disabled={page.page === page.pageCount}
+              onClick={() => page.turnPage(1)}
             >
               <ChevronRightIcon />
             </IconButton>
@@ -973,6 +986,8 @@ export function TranscriptsView({
     </TranscriptCommandsContext>
   );
 }
+
+const pathOf = (entry: RecentTranscript) => entry.transcript_path;
 
 /** Text is selected, at least partly inside `node` when one is given. */
 function hasSelectedText(node?: Element): boolean {

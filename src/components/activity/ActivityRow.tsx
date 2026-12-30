@@ -371,7 +371,7 @@ function RowControls({
           {playing ? <PauseIcon /> : <PlayIcon />}
         </IconButton>
       ) : null}
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={(open) => actions.menu(job.id, open)}>
         <DropdownMenuTrigger asChild>
           <Button
             type="button"

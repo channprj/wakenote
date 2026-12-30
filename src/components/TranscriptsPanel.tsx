@@ -12,7 +12,7 @@ import type {
 } from "@/lib/types";
 import { formatLocalDay } from "./DatePagePicker";
 import {
-  type ReadingChoice,
+  type ReadingPlace,
   type TranscriptFind,
   TranscriptsView,
 } from "./TranscriptsView";
@@ -22,10 +22,10 @@ import { useTranscriptDays } from "./transcripts/use-transcript-days";
 import { useTranscriptEvents } from "./transcripts/use-transcript-events";
 
 /** Kept while the app is open, so the page comes back the way it was left. */
-let lastChoice: Partial<ReadingChoice> = {};
+let left: Partial<ReadingPlace> = {};
 
-function rememberChoice(choice: Partial<ReadingChoice>) {
-  lastChoice = { ...lastChoice, ...choice };
+function rememberPlace(place: ReadingPlace) {
+  left = place;
 }
 
 export function TranscriptsPanel({
@@ -130,7 +130,10 @@ export function TranscriptsPanel({
     [enabled, language, model, configured],
   );
 
-  const deepLink = initialSourceFilter && initialSourceFilter !== "all";
+  const linked =
+    initialActiveDay ||
+    initialFind ||
+    (initialSourceFilter && initialSourceFilter !== "all");
   const notices: TranscriptNotice[] = [...actions.notices];
   if (translation?.enabled && language && translation.blockedReason) {
     notices.push({
@@ -203,17 +206,18 @@ export function TranscriptsPanel({
       trashRunning={actions.trashRunning}
       visibilityBusy={visibility.loading || visibility.mutating}
       visibilityAnnouncement={visibility.announcement}
-      initialChoice={
-        deepLink || initialActiveDay
+      initialPlace={
+        linked
           ? {
-              ...lastChoice,
+              order: left.order,
+              pageSize: left.pageSize,
               source: initialSourceFilter,
               day: initialActiveDay ?? null,
             }
-          : lastChoice
+          : left
       }
       initialFind={initialFind}
-      onChoose={rememberChoice}
+      onLeave={rememberPlace}
       onOpenDay={archive.openDay}
       onReloadDay={archive.reloadDay}
       onExport={(day) => void actions.exportDays(day)}

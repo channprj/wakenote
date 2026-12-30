@@ -5,8 +5,9 @@ const OPEN_DIALOG =
   ':is([role="dialog"], [role="alertdialog"]):not([data-state="closed"])';
 
 /**
- * ⌘F or Control+F: goes to a search field and selects its text, or runs a
- * callback. A field that is not on screen, or null, leaves the key alone.
+ * ⌘F: goes to a search field and selects its text, or runs a callback. A field
+ * that is not on screen, or null, leaves the key alone. So does Control, which
+ * moves the cursor in a text field and with ⌘ makes the window full screen.
  */
 export function useFindShortcut(
   target: RefObject<HTMLInputElement | null> | (() => void) | null,
@@ -16,7 +17,7 @@ export function useFindShortcut(
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
       // Physical keys: with a Korean layout `event.key` is a Hangul letter.
-      if (event.code !== "KeyF" || !(event.metaKey || event.ctrlKey)) return;
+      if (event.code !== "KeyF" || !event.metaKey || event.ctrlKey) return;
       if (event.altKey || event.shiftKey || event.defaultPrevented) return;
       if (isComposingKey(event) || document.querySelector(OPEN_DIALOG)) return;
       const target = latest.current;

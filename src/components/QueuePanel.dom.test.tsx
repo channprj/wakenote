@@ -28,8 +28,13 @@ import type {
   QueueSnapshot,
   RecentTranscript,
 } from "@/lib/types";
-import { QueuePanel } from "./QueuePanel";
+import { forgetActivityPlace, QueuePanel } from "./QueuePanel";
 import { SETTINGS_SEARCH } from "./settings/search";
+import {
+  installRowLayout,
+  pageBody,
+  scrollPageTo,
+} from "./transcripts/test-helpers";
 
 const api = vi.hoisted(() => ({ day: vi.fn() }));
 vi.mock("@/lib/tauri-client", async (original) => ({
@@ -50,6 +55,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  forgetActivityPlace();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -493,6 +499,71 @@ describe("history", () => {
       ),
     ).toBeTruthy();
   });
+});
+
+describe("while recordings are transcribed", () => {
+  const done = (count: number, from = 1) =>
+    Array.from({ length: count }, (_, index) => job(from + index));
+  const top = (id: number) =>
+    document.querySelector(`[data-job-id="${id}"]`)!.getBoundingClientRect()
+      .top;
+
+  it("holds the row under the pointer while work comes and goes above it", () => {
+    installRowLayout();
+    const failed = [job(901, "failed"), job(902, "failed")];
+    const { update } = mount([...failed, ...done(60)]);
+    scrollPageTo(40);
+    fireEvent.pointerOver(rowToggle(55));
+    const before = top(55);
+    for (const status of ["pending", "running", "completed"] as const) {
+      update([...failed, ...done(60), job(61, status)]);
+      expect(top(55)).toBe(before);
+    }
+  });
+
+  it("keeps the end of a full page for its reader", () => {
+    installRowLayout();
+    const { update } = mount(done(120));
+    scrollPageTo(1600);
+    const before = top(71);
+    update(done(130));
+    expect(top(71)).toBe(before);
+  });
+
+  it("moves nothing under an open menu or its dialog", async () => {
+    installRowLayout();
+    const { user, update } = mount(done(20));
+    await user.click(button(`More actions for ${file(15)}`));
+    update([...done(20), job(21, "running")]);
+    expect(shownIds()[0]).toBe(20);
+    await user.click(screen.getByRole("menuitem", { name: "Move to Trash…" }));
+    update(done(21));
+    expect(shownIds()[0]).toBe(20);
+    await user.click(button("Cancel"));
+    expect(shownIds()[0]).toBe(21);
+    expect(pageBody().scrollTop).toBe(0);
+  });
+
+  it("comes back to the view, filters, page, and row it was left on", async () => {
+    installRowLayout();
+    const first = mount([job(901, "failed"), ...done(120)]);
+    await setFilter(first.user, "Filter by status", "Completed");
+    await first.user.keyboard("{Escape}");
+    await first.user.click(button("Next Activity page"));
+    scrollPageTo(400);
+    const before = top(55);
+    first.unmount();
+
+    const second = mount([job(901, "failed"), ...done(125)]);
+    expect(top(55)).toBe(before);
+    expect(screen.getByText("56–105 of 125")).toBeTruthy();
+    await second.user.click(button("Remove filter: Completed"));
+    await second.user.click(screen.getByRole("tab", { name: /^Needs/ }));
+    second.unmount();
+
+    mount([job(901, "failed"), ...done(125)]);
+    expect(shownIds()).toEqual([901]);
+  }, 20_000);
 });
 
 describe("filters", () => {
