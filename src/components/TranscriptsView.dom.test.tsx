@@ -823,9 +823,10 @@ describe("selecting", () => {
     expect(checked()).toEqual([true, true, true]);
   });
 
-  it("selects and clears the whole day above the list, also on other pages", async () => {
+  it("selects and clears the whole day from the fixed header, also on other pages", async () => {
     const user = userEvent.setup();
     render(<TranscriptsView {...viewProps({ [DAY]: lines(53) })} />);
+    expect(selectAll().closest('[data-slot="page-body"]')).toBeNull();
     expect(selectAll().getAttribute("aria-checked")).toBe("false");
     await user.click(screen.getByText("Line 53"));
     expect(selectAll().getAttribute("aria-checked")).toBe("mixed");

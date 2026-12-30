@@ -720,6 +720,15 @@ export function TranscriptsView({
               hiddenCount={hiddenCount}
               onModeChange={setMode}
             />
+            {/* Up here it takes no line of its own away from the list. */}
+            <SelectAll
+              className="mr-0 h-8"
+              total={entries.length}
+              selected={selectedCount}
+              disabled={visibilityBusy}
+              onSelectAll={selectAll}
+              onClear={clearSelection}
+            />
             {entries.length > 0 ? (
               <CopyButton
                 size="default"
@@ -944,26 +953,18 @@ export function TranscriptsView({
               {heading.detail}
             </p>
           ) : null}
-          <div className="ml-auto flex items-center gap-3">
-            {cloudCount > 0 && dayEntries.length > 0 ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => onReloadDay(day)}
-              >
-                <CloudDownloadIcon data-icon="inline-start" />
-                Download {cloudCount} more from iCloud
-              </Button>
-            ) : null}
-            <SelectAll
-              total={entries.length}
-              selected={selectedCount}
-              disabled={visibilityBusy}
-              onSelectAll={selectAll}
-              onClear={clearSelection}
-            />
-          </div>
+          {cloudCount > 0 && dayEntries.length > 0 ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="ml-auto"
+              onClick={() => onReloadDay(day)}
+            >
+              <CloudDownloadIcon data-icon="inline-start" />
+              Download {cloudCount} more from iCloud
+            </Button>
+          ) : null}
         </div>
         {hiddenList && visibilityAnnouncement ? (
           <p role="status" className="sr-only">
