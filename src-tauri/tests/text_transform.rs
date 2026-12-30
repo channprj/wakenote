@@ -411,6 +411,18 @@ async fn natural_wording_adds_to_a_mode_but_never_starts_one() {
 }
 
 #[tokio::test]
+async fn only_instructions_the_user_wrote_can_change_the_language() {
+    let rule = "This replaces the rule about keeping the original language";
+    let mut settings = dictating_in("business");
+    assert!(!system_prompt_for(&settings).await.contains(rule));
+
+    settings
+        .mode_prompts
+        .insert("business".into(), "Write in English".into());
+    assert!(system_prompt_for(&settings).await.contains(rule));
+}
+
+#[tokio::test]
 async fn preview_tries_the_requested_mode_and_needs_one_that_rewrites() {
     let preview = |mode: Option<&str>| TextTransformRequest {
         kind: TextTransformKind::Dictation,

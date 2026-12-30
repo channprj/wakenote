@@ -2,7 +2,7 @@
 use tokio_util::sync::CancellationToken;
 use wakenote::cloud_transcription::EndpointKind;
 use wakenote::llm::{ChatTarget, ReqwestChatClient};
-use wakenote::output_modes::AS_SPOKEN_MODE;
+use wakenote::output_modes::{AS_SPOKEN_MODE, OutputMode};
 use wakenote::persistence::AppPersistence;
 use wakenote::settings::{AppSettings, ChatProvider, TranscriptionLanguage};
 use wakenote::text_transform::{dictation_transform_request, transform_text_with_client};
@@ -116,6 +116,37 @@ async fn every_mode_rewrites_spoken_korean_without_answering_it() {
             if has_filler || answered || !has_korean(&text) || !keeps_count {
                 failures.push(format!("{}: {text}", mode.id));
             }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[tokio::test]
+#[ignore = "Sends synthetic dictations to the saved provider; requires WAKENOTE_TEXT_SMOKE_APP_DATA"]
+async fn written_instructions_can_name_another_language() {
+    let (mut settings, target) = saved_configuration();
+    settings.dictation_mode = "mine".into();
+    let mut failures = Vec::new();
+    for instructions in [
+        "Write in English",
+        "영어로 써 줘",
+        "Use bullet points. Write in English.",
+        "Use bullet points",
+    ] {
+        settings.custom_modes = vec![OutputMode {
+            id: "mine".into(),
+            name: "Mine".into(),
+            prompt: instructions.into(),
+        }];
+        let text = rewrite(
+            &settings,
+            &target,
+            "어 내일 회의는 4시에 하고요, 음 자료 3개를 미리 보내 달라고 전해 주세요.",
+        )
+        .await;
+        println!("[{instructions}]\n{text}\n");
+        if has_korean(&text) != (instructions == "Use bullet points") {
+            failures.push(format!("{instructions}: {text}"));
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");

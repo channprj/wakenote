@@ -123,6 +123,12 @@ impl AppSettings {
         })
     }
 
+    /// Whether the user wrote this mode's prompt, in a mode of their own or by
+    /// editing a built-in one.
+    pub fn has_written_instructions(&self, id: &str) -> bool {
+        self.mode_prompts.contains_key(id) || self.custom_modes.iter().any(|mode| mode.id == id)
+    }
+
     pub fn output_mode_name(&self, id: &str) -> String {
         self.output_mode(id)
             .map_or_else(|| BUILT_IN_MODES[0].1.into(), |mode| mode.name)
