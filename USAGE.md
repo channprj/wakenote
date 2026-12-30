@@ -152,7 +152,11 @@ It should return `false`. The setting is managed under **Settings → Actions �
 
 ### First launch
 
-1. Open **Settings › Audio** and grant the requested Microphone permission. If you skip this, macOS asks when you first choose **Start input**, and input starts once you allow it.
+A short tour opens the first time you start WakeNote. Choose English or Korean, then try each main feature: speaking, dictation, meetings, and search. It also sets the theme and density, and its last step asks for permissions. The menus of the app stay in English. **Continue** and the arrow keys move between steps, and **Skip** or **Escape** leaves. Open the tour again with **Show tour** in **Settings › General**, or find **Show welcome tour** with **Command+K**.
+
+To set up WakeNote:
+
+1. Allow the Microphone permission in the last step of the tour or in **Settings › Audio**. If you skip this, macOS asks when you first choose **Start input**, and input starts once you allow it.
 2. Select one Primary microphone. `System Default` can be combined with a distinct Secondary device. WakeNote prevents capturing the same physical device twice, including when the default input resolves to it. Speaker/app audio is configured separately under **System audio**. With it on, WakeNote records Google Meet and Zoom calls and YouTube by itself. A call includes your microphone and is saved in Meetings. The sidebar and Capture name the app while it is recorded, and **Stop recording** keeps it off until you choose **Resume** or close that app or tab. When the call window closes, recording ends once neither side has been heard for two minutes, so you can use another tab during a call.
 3. With input running, stay quiet and choose **Calibrate** beside **Auto calibration**. WakeNote measures the room for 10 seconds and sets **Threshold** just above its noise. Then speak and check that the level crosses the threshold.
 4. The notice on **Capture** names the folder for your recordings. Choose **Keep**, or pick another one with **Change…**. The folder is also under **Settings › Storage**.

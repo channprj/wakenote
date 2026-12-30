@@ -641,6 +641,7 @@ pub struct AppSettings {
     pub voice_auto_level_enabled: bool,
     pub launch_at_login: bool,
     pub start_live_input_on_launch: bool,
+    /// The welcome tour was finished or skipped.
     #[serde(default = "default_true")]
     pub permission_onboarding_seen: bool,
     #[serde(default)]

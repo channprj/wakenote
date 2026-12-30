@@ -162,7 +162,9 @@ macOS marks apps downloaded in a web browser and blocks the first launch if Appl
 
 ## Quick start
 
-1. **Microphone** — In **Settings › Audio**, allow microphone access and pick the microphone to use.
+The first launch opens a tour that lets you try the main features, in English or Korean. If you skip it, **Show tour** in **Settings › General** opens it again.
+
+1. **Microphone** — In the last step of the tour or in **Settings › Audio**, allow microphone access and pick the microphone to use.
 2. **Save folder** — In **Settings › Storage**, choose **Use this folder** or pick another with **Change…**. The default is `~/Documents/WakeNote`.
 3. **Model** — The default, Tiny ASR, is ready to use. To use another one, download or pick it in **Settings › Transcription**. The default transcription language is Korean, so change it if you speak another one.
 4. **Record** — Go back to **Capture** and talk. If input is off, press **Start input**. When the gray waveform turns teal, it is recording.

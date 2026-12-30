@@ -1,4 +1,5 @@
 import {
+  CompassIcon,
   CopyIcon,
   FileTextIcon,
   FolderOpenIcon,
@@ -79,7 +80,6 @@ import type { PrimaryRoute, SettingsSection } from "./lib/navigation";
 import {
   missingPermissions,
   type PermissionFeature,
-  permissionOnboardingNeedsGuidance,
 } from "./lib/permission-guidance";
 import * as backend from "./lib/tauri-client";
 import { textRoute } from "./lib/text-route";
@@ -92,6 +92,7 @@ import { shouldHandleFrontendHideShortcut } from "./lib/window-shortcuts";
 const TranscriptionCostsPage = lazy(
   () => import("./components/TranscriptionCostsPage"),
 );
+const WelcomeTour = lazy(() => import("./components/welcome/WelcomeTour"));
 
 interface ReportsLink {
   runId?: string;
@@ -150,6 +151,8 @@ export default function App() {
     null,
   );
   const [commandsOpen, setCommandsOpen] = useState(false);
+  /** Null until someone opens the tour, so its code loads only then. */
+  const [touring, setTouring] = useState<boolean | null>(null);
   const [wrongWord, setWrongWord] = useState<string | null>(null);
   const [transcriptsLink, setTranscriptsLink] =
     useState<TranscriptsLink | null>(null);
@@ -336,15 +339,13 @@ export default function App() {
     });
   }
 
-  /** A fresh install without permissions opens Settings › Audio once. */
+  /** A fresh install opens the welcome tour once. */
   async function guideFirstLaunch(next: AppSnapshot) {
     if (!backend.isTauriRuntime() || onboardingHandled.current) return;
     onboardingHandled.current = true;
     if (next.settings.permission_onboarding_seen) return;
     setAwaitingAutoStart(false);
-    if (permissionOnboardingNeedsGuidance(next.permissions))
-      openSettings("audio");
-    await saveSettings({ permission_onboarding_seen: true });
+    setTouring(true);
   }
 
   useEffect(() => {
@@ -549,6 +550,12 @@ export default function App() {
 
   useSaveFolderNotice(settings, patchSettings);
 
+  const closeTour = () => {
+    setTouring(false);
+    if (!settings.permission_onboarding_seen)
+      void patchSettings({ permission_onboarding_seen: true });
+  };
+
   const settingsActions = useMemo<SettingsActions>(() => {
     const run = (action: () => Promise<AppSnapshot>) => () =>
       void runAction(action);
@@ -560,6 +567,7 @@ export default function App() {
       onSavePatch: saveSettings,
       onListMicrophones: () => void refreshQuietly(),
       onOpenTranscriptionCosts: () => navigate("costs"),
+      onOpenTour: () => setTouring(true),
       onOpenSetting: openSettings,
       onPermissionRequired: ensurePermission,
       onPreviewSubtitle: backend.previewSubtitle,
@@ -728,6 +736,13 @@ export default function App() {
       icon: otherDensity === "compact" ? Rows4Icon : Rows2Icon,
       keywords: "density spacing dense view 컴팩트 콤팩트 밀도 간격 여백",
       run: () => void patchSettings({ interface_density: otherDensity }),
+    },
+    {
+      id: "welcome-tour",
+      label: "Show welcome tour",
+      icon: CompassIcon,
+      keywords: "onboarding intro guide tutorial help 온보딩 둘러보기 안내 튜토리얼 도움말",
+      run: () => setTouring(true),
     },
   ];
 
@@ -968,6 +983,32 @@ export default function App() {
           onPatch={saveSettings}
           onClose={() => setWrongWord(null)}
         />
+        {touring === null ? null : (
+          <Suspense fallback={null}>
+            <WelcomeTour
+              open={touring}
+              settings={settings}
+              permissions={snapshot.permissions}
+              inputRunning={live}
+              onPatch={(patch) => void patchSettings(patch)}
+              onAllow={(permission) =>
+                ({
+                  microphone: settingsActions.onRequestMicrophonePermission,
+                  accessibility:
+                    settingsActions.onRequestAccessibilityPermission,
+                  screen_recording:
+                    settingsActions.onRequestScreenRecordingPermission,
+                })[permission]()
+              }
+              onStartInput={() => {
+                closeTour();
+                navigate("capture");
+                void startCapture();
+              }}
+              onClose={closeTour}
+            />
+          </Suspense>
+        )}
         <Toaster />
       </Tabs.Root>
     </AppUpdates>

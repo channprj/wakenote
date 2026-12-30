@@ -292,65 +292,80 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
 });
 
-describe("permission onboarding", () => {
-  it("routes a fresh installation with a missing permission to Settings Audio once", async () => {
-    const first = nativeSnapshot(false, "microphone");
-    const persisted = structuredClone(first);
-    persisted.settings.permission_onboarding_seen = true;
-    mocks.loadSnapshot.mockResolvedValue(first);
-    mocks.saveSettingsPatch.mockResolvedValue(persisted);
+describe("welcome tour", () => {
+  const tour = () => screen.findByRole("dialog", { name: "Choose your language" });
 
+  function freshInstall() {
+    const first = nativeSnapshot(false, "microphone");
+    const seen = structuredClone(first);
+    seen.settings.permission_onboarding_seen = true;
+    mocks.loadSnapshot.mockResolvedValue(first);
+    mocks.saveSettingsPatch.mockResolvedValue(seen);
+  }
+
+  it("opens on a fresh installation and is remembered once it is skipped", async () => {
+    freshInstall();
     render(<App />);
 
-    expect(
-      (await screen.findByRole("tab", { name: "Audio" })).getAttribute(
-        "aria-selected",
-      ),
-    ).toBe("true");
-    expect(mocks.saveSettingsPatch).toHaveBeenCalledTimes(1);
-    expect(mocks.saveSettingsPatch).toHaveBeenCalledWith({
-      permission_onboarding_seen: true,
-    });
+    await tour();
+    expect(mocks.saveSettingsPatch).not.toHaveBeenCalled();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Skip" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mocks.saveSettingsPatch.mock.calls).toEqual([
+      [{ permission_onboarding_seen: true }],
+    ]);
+    expect(screen.getByText("Capture", { selector: "h1" })).toBeTruthy();
     expect(mocks.startLiveCapture).not.toHaveBeenCalled();
   });
 
-  it("persists the fresh-install check without leaving Capture when all permissions are granted", async () => {
-    const first = nativeSnapshot(false, null);
-    const persisted = structuredClone(first);
-    persisted.settings.permission_onboarding_seen = true;
-    mocks.loadSnapshot.mockResolvedValue(first);
-    mocks.saveSettingsPatch.mockResolvedValue(persisted);
-
+  it("starts input from the last step", async () => {
+    const user = userEvent.setup();
+    freshInstall();
+    mocks.startLiveCapture.mockResolvedValue(nativeSnapshot(true, null));
+    mocks.loadPermissionSnapshot.mockResolvedValue(
+      nativeSnapshot(true, null).permissions,
+    );
     render(<App />);
 
-    await waitFor(() => expect(mocks.saveSettingsPatch).toHaveBeenCalledOnce());
-    expect(screen.getByText("Capture", { selector: "h1" })).toBeTruthy();
-    expect(screen.queryByRole("tab", { name: "Audio" })).toBeNull();
+    await tour();
+    await user.click(screen.getByRole("button", { name: /^Step 7 of 7/ }));
+    await user.click(screen.getByRole("button", { name: "Start input" }));
+
+    await waitFor(() => expect(mocks.startLiveCapture).toHaveBeenCalledOnce());
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("does not route or persist an existing installation", async () => {
+  it("stays away from an existing installation until Settings opens it", async () => {
+    const user = userEvent.setup();
     mocks.loadSnapshot.mockResolvedValue(nativeSnapshot(true, "microphone"));
-
     render(<App />);
 
     await waitFor(() => expect(mocks.loadSnapshot).toHaveBeenCalled());
     expect(screen.getByText("Capture", { selector: "h1" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(await screen.findByRole("button", { name: "Show tour" }));
+    await tour();
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(mocks.saveSettingsPatch).not.toHaveBeenCalled();
   });
 
-  it("does not loop after a marker save fails in the same session", async () => {
-    const user = userEvent.setup();
-    mocks.loadSnapshot.mockResolvedValue(nativeSnapshot(false, "microphone"));
+  it("does not come back in the same session when it could not be remembered", async () => {
+    freshInstall();
     mocks.saveSettingsPatch.mockRejectedValue(new Error("save failed"));
-
     render(<App />);
 
+    await tour();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Skip" }));
     expect(await screen.findByText("save failed")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.focus(window);
     await waitFor(() => expect(mocks.loadSnapshot).toHaveBeenCalledTimes(2));
 
-    expect(screen.getByText("Capture", { selector: "h1" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(mocks.saveSettingsPatch).toHaveBeenCalledTimes(1);
   });
 });

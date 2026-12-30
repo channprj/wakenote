@@ -43,6 +43,11 @@ export const generalEntries: readonly SettingEntry[] = [
       "compact comfortable layout spacing dense 컴팩트 콤팩트 밀도 간격 여백 촘촘",
   },
   {
+    label: "Welcome tour",
+    keywords:
+      "onboarding intro guide tutorial help 온보딩 둘러보기 안내 튜토리얼 도움말 다시 보기",
+  },
+  {
     label: "Show Dock icon",
     keywords: "hide 독 아이콘",
   },

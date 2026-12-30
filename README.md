@@ -162,7 +162,9 @@ macOS는 웹 브라우저로 내려받은 앱에 표시를 남기고, Apple 공�
 
 ## 빠른 시작
 
-1. **마이크** — **Settings › Audio**에서 마이크 접근을 허용하고 쓸 마이크를 고르세요.
+처음 실행하면 주요 기능을 직접 눌러 보며 익히는 안내가 열립니다. 한국어와 영어 중에서 고를 수 있고, 건너뛰었다면 **Settings › General**의 **Show tour**로 다시 볼 수 있습니다.
+
+1. **마이크** — 안내의 마지막 단계나 **Settings › Audio**에서 마이크 접근을 허용하고 쓸 마이크를 고르세요.
 2. **저장 폴더** — **Settings › Storage**에서 **Use this folder**를 누르거나 <strong>Change…</strong>로 다른 폴더를 고르세요. 기본 폴더는 `~/Documents/WakeNote`입니다.
 3. **모델** — 기본 모델인 Tiny ASR로 바로 전사할 수 있습니다. 다른 모델을 쓰려면 **Settings › Transcription**에서 내려받거나 고르세요. 전사 언어의 기본값은 한국어입니다.
 4. **녹음** — **Capture**로 돌아가 말해 보세요. 입력이 꺼져 있다면 **Start input**을 누르세요. 회색 파형이 청록색으로 바뀌면 녹음 중입니다.
