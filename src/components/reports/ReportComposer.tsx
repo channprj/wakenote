@@ -37,7 +37,6 @@ export function ReportComposer({
   daysError = null,
   routes,
   maxIterations,
-  hasActiveRun,
   submitting = false,
   error = null,
   onReloadDays,
@@ -52,7 +51,6 @@ export function ReportComposer({
   daysError?: string | null;
   routes: Record<LlmReportKind, TextRoute>;
   maxIterations: number;
-  hasActiveRun: boolean;
   submitting?: boolean;
   error?: string | null;
   onReloadDays: () => void;
@@ -101,7 +99,7 @@ export function ReportComposer({
   const route = routes[kind];
   const blockedReason = reportComposerBlockedReason({
     providerBlockedReason: route.blockedReason,
-    hasActiveRun,
+    hasActiveRun: false,
     selectedTranscriptCount: selectedTranscriptCount(days, selectedDays),
   });
   const noDays = !daysLoading && !daysError && orderedDays.length === 0;

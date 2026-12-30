@@ -15,11 +15,12 @@ import {
   parseReportPeriod,
   type ReportFailure,
 } from "@/lib/report-text";
+import { cn } from "@/lib/utils";
 import type { ReportActions, RunBlockers } from "./actions";
 import { Elapsed } from "./Elapsed";
 import { ReportMenu } from "./ReportMenu";
 import { ReaderPage } from "./ReportReader";
-import { passLabel, stageLabel, writingLabel } from "./ReportRow";
+import { passLabel, stageLabel, unfinishedLabel } from "./ReportRow";
 import { RunDetails, RunSteps } from "./RunDetails";
 
 export type ReportRunEntry = Extract<ReportListEntry, { report: null }>;
@@ -47,6 +48,7 @@ export function ReportRunView({
   const body = useRef<HTMLDivElement>(null);
   useKeptScroll(body, entry.key);
   const active = isActiveLlmReportRun(run);
+  const waiting = run.status === "queued";
   const description = [
     describeReport(
       run.kind,
@@ -60,7 +62,7 @@ export function ReportRunView({
     <ReaderPage
       onBack={onBack}
       bodyRef={body}
-      title={active || opening ? writingLabel(run.kind) : description}
+      title={active || opening ? unfinishedLabel(run) : description}
       actions={
         <>
           {active ? (
@@ -95,16 +97,24 @@ export function ReportRunView({
                 {passLabel(run)}
               </span>
             </p>
-            <span className="text-sm text-muted-foreground">
-              <Elapsed since={run.started_at ?? run.created_at} />
-            </span>
+            {waiting ? null : (
+              <span className="text-sm text-muted-foreground">
+                <Elapsed since={run.started_at ?? run.created_at} />
+              </span>
+            )}
           </div>
           {run.progress.length > 0 ? (
             <div className="mt-6">
               <RunSteps events={run.progress} live />
             </div>
           ) : null}
-          <p className="mt-8 text-sm text-muted-foreground prose-text">
+          <p
+            className={cn(
+              "text-sm text-muted-foreground prose-text",
+              waiting ? "mt-2" : "mt-8",
+            )}
+          >
+            {waiting ? "It starts when the report before it is done. " : null}
             You can leave this screen. The report opens from the list when it is
             ready.
           </p>
@@ -187,7 +197,7 @@ function Unfinished({
                 Run again
               </Button>
             )}
-            {setup || blocked?.setup ? (
+            {setup || blocked ? (
               <Button
                 type="button"
                 size="sm"

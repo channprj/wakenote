@@ -1,15 +1,21 @@
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio_util::sync::CancellationToken;
 
 use crate::llm::{
-    LlmCompletionReason, LlmGenerateRequest, LlmGenerateResponse, LlmProgressEvent,
-    LlmProgressStage, LlmReportKind, LlmUsageTotals, ReportMeeting, format_transcripts_for_llm,
+    ChatClient, ChatTarget, LlmCompletionReason, LlmGenerateError, LlmGenerateRequest,
+    LlmGenerateResponse, LlmProgressEvent, LlmProgressStage, LlmReportKind, LlmUsageTotals,
+    ReportMeeting, format_transcripts_for_llm,
+    generate_transcript_report_with_client_progress_and_cancel, remove_persisted_report,
 };
+use crate::settings::{AppSettings, clamp_llm_max_iterations};
 
 const INTERRUPTED_ERROR: &str = "WakeNote closed before this report finished";
+const MEETING_GONE_ERROR: &str = "The meeting was deleted before this report started";
 static RUN_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -252,20 +258,38 @@ impl LlmReportRunRecord {
     }
 }
 
+/// A report that was asked for and has not ended yet.
 #[derive(Debug, Clone)]
-pub struct ActiveLlmRun {
+pub struct AcceptedLlmRun {
     pub run_id: String,
     pub cancellation: CancellationToken,
+    /// Where it was asked for. The save folder can change while it waits.
+    store: LlmRunStore,
+    /// The folder of the meeting it is about, if the meeting was there.
+    meeting_dir: Option<PathBuf>,
 }
 
+/// One report is written at a time. The others wait in the order they came.
 #[derive(Debug, Default)]
 pub struct LlmRunRuntime {
-    active: Option<ActiveLlmRun>,
+    active: Option<AcceptedLlmRun>,
+    /// A worker has the active run, so no other one may take it.
+    taken: bool,
+    waiting: VecDeque<AcceptedLlmRun>,
 }
 
 impl LlmRunRuntime {
-    pub fn active(&self) -> Option<ActiveLlmRun> {
+    pub fn active(&self) -> Option<AcceptedLlmRun> {
         self.active.clone()
+    }
+
+    /// Hands the active run to exactly one worker.
+    pub fn take_active(&mut self) -> Option<AcceptedLlmRun> {
+        if self.taken {
+            return None;
+        }
+        self.taken = self.active.is_some();
+        self.active()
     }
 
     pub fn start(
@@ -277,15 +301,18 @@ impl LlmRunRuntime {
         max_iterations: u8,
         now: &str,
     ) -> Result<LlmReportRunSnapshot, String> {
-        if let Some(active) = &self.active {
-            return Err(format!("Report run {} is already active", active.run_id));
-        }
         if request.transcripts.is_empty() {
             return Err("Select at least one transcript".into());
         }
         let run_id = next_run_id();
         request.run_id = Some(run_id.clone());
-        let record = LlmReportRunRecord::queued(
+        let meeting_dir = request
+            .meeting
+            .as_ref()
+            .filter(|meeting| validate_run_id(&meeting.id).is_ok())
+            .map(|meeting| crate::meeting::meeting_dir(&store.save_root, &meeting.id))
+            .filter(|dir| dir.is_dir());
+        let mut record = LlmReportRunRecord::queued(
             run_id.clone(),
             parent_run_id,
             request,
@@ -293,11 +320,17 @@ impl LlmRunRuntime {
             max_iterations,
             now.into(),
         );
+        if self.active.is_none() {
+            record.mark_running(now);
+        }
         store.write(&record)?;
-        self.active = Some(ActiveLlmRun {
+        self.waiting.push_back(AcceptedLlmRun {
             run_id,
             cancellation: CancellationToken::new(),
+            store: store.clone(),
+            meeting_dir,
         });
+        self.advance();
         Ok(record.snapshot())
     }
 
@@ -309,9 +342,6 @@ impl LlmRunRuntime {
         max_iterations: u8,
         now: &str,
     ) -> Result<LlmReportRunSnapshot, String> {
-        if let Some(active) = &self.active {
-            return Err(format!("Report run {} is already active", active.run_id));
-        }
         let source_run_id = source.snapshot.run_id;
         if !source.snapshot.status.is_terminal() {
             return Err(format!("Report run {source_run_id} is not retryable"));
@@ -324,6 +354,26 @@ impl LlmRunRuntime {
             max_iterations,
             now,
         )
+    }
+
+    /// The turn of a run that waited has come. It uses the settings of now.
+    fn begin(
+        &mut self,
+        store: &LlmRunStore,
+        run_id: &str,
+        model: &str,
+        max_iterations: u8,
+        now: &str,
+    ) -> Result<Option<LlmReportRunSnapshot>, String> {
+        let mut record = store.load(run_id)?;
+        if record.snapshot.status != LlmReportRunStatus::Queued {
+            return Ok(None);
+        }
+        record.snapshot.model = model.into();
+        record.snapshot.max_iterations = max_iterations;
+        record.mark_running(now);
+        store.write(&record)?;
+        Ok(Some(record.snapshot()))
     }
 
     pub fn progress(
@@ -355,21 +405,29 @@ impl LlmRunRuntime {
         run_id: &str,
         now: &str,
     ) -> Result<LlmReportRunSnapshot, String> {
+        let active = self.active.as_ref().filter(|run| run.run_id == run_id);
+        let waiting = self.waiting.iter().position(|run| run.run_id == run_id);
+        let store = active
+            .or_else(|| waiting.map(|index| &self.waiting[index]))
+            .map_or(store, |run| &run.store);
         let mut record = store.load(run_id)?;
-        if record.snapshot.status.is_terminal()
-            || record.snapshot.status == LlmReportRunStatus::Stopping
-        {
+        if record.snapshot.status.is_terminal() {
             return Ok(record.snapshot());
         }
-        let active = self
-            .active
-            .as_ref()
-            .filter(|active| active.run_id == run_id)
-            .ok_or_else(|| format!("Report run {run_id} is not active"))?;
-        let cancellation = active.cancellation.clone();
-        record.mark_stopping(now);
+        if let Some(active) = active {
+            if record.snapshot.status != LlmReportRunStatus::Stopping {
+                record.mark_stopping(now);
+                store.write(&record)?;
+                active.cancellation.cancel();
+            }
+            return Ok(record.snapshot());
+        }
+        // Nobody works on it: it waits, or its end could not be saved.
+        record.mark_cancelled(now);
         store.write(&record)?;
-        cancellation.cancel();
+        if let Some(index) = waiting {
+            self.waiting.remove(index);
+        }
         Ok(record.snapshot())
     }
 
@@ -453,18 +511,131 @@ impl LlmRunRuntime {
     fn clear_active(&mut self, run_id: &str) {
         if self.matches_active(run_id) {
             self.active = None;
+            self.advance();
+        }
+    }
+
+    fn advance(&mut self) {
+        if self.active.is_none() {
+            self.active = self.waiting.pop_front();
+            self.taken = false;
         }
     }
 }
 
+/// Writes the active report and then the ones that wait, until none is left.
+/// `provider` reads the settings and the key when the turn of a report comes.
+pub async fn run_llm_reports<C: ChatClient>(
+    runtime: &Mutex<LlmRunRuntime>,
+    client: &C,
+    provider: impl Fn(LlmReportKind) -> Result<(AppSettings, ChatTarget), String>,
+    emit: impl Fn(&LlmReportRunSnapshot),
+) {
+    let take = || runtime.lock().ok()?.take_active();
+    while let Some(run) = take() {
+        match run_llm_report(runtime, &run, client, &provider, &emit).await {
+            Ok(Some(ended)) => emit(&ended),
+            Ok(None) => {}
+            Err(error) => crate::log_error!("[llm-report] could not save how a run ended: {error}"),
+        }
+        // A run whose end could not be saved must not hold up the next one.
+        if let Ok(mut runtime) = runtime.lock() {
+            runtime.clear_active(&run.run_id);
+        }
+    }
+}
+
+async fn run_llm_report<C: ChatClient>(
+    runtime: &Mutex<LlmRunRuntime>,
+    run: &AcceptedLlmRun,
+    client: &C,
+    provider: impl Fn(LlmReportKind) -> Result<(AppSettings, ChatTarget), String>,
+    emit: impl Fn(&LlmReportRunSnapshot),
+) -> Result<Option<LlmReportRunSnapshot>, String> {
+    let AcceptedLlmRun {
+        run_id,
+        cancellation,
+        store,
+        meeting_dir,
+    } = run;
+    let lock = || runtime.lock().map_err(|error| error.to_string());
+    let prepare = || {
+        if meeting_dir.as_ref().is_some_and(|dir| !dir.is_dir()) {
+            return Err(MEETING_GONE_ERROR.to_string());
+        }
+        let request = store.load(run_id)?.request;
+        let (mut settings, target) = provider(request.kind)?;
+        // The report belongs beside its run.
+        settings.save_root = store.save_root.to_string_lossy().into_owned();
+        let begun = lock()?.begin(
+            store,
+            run_id,
+            target.model(&settings.openrouter_model),
+            clamp_llm_max_iterations(settings.llm_max_iterations),
+            &llm_now(),
+        )?;
+        if let Some(begun) = begun {
+            emit(&begun);
+        }
+        Ok((settings, target, request))
+    };
+    let result = match prepare() {
+        Ok((settings, target, request)) => {
+            generate_transcript_report_with_client_progress_and_cancel(
+                &settings,
+                &target,
+                request,
+                client,
+                cancellation,
+                |event| {
+                    if let Some(update) = lock()?.progress(store, event, &llm_now())? {
+                        emit(&update);
+                    }
+                    Ok(())
+                },
+            )
+            .await
+        }
+        Err(error) => Err(LlmGenerateError::Failed(error)),
+    };
+
+    let response = match result {
+        Ok(response) => response,
+        Err(LlmGenerateError::Cancelled) => {
+            return lock()?.finish_cancelled(store, run_id, &llm_now());
+        }
+        // A run that was being cancelled ends as cancelled.
+        Err(LlmGenerateError::Failed(error)) => {
+            return lock()?.fail(store, run_id, &error, &llm_now());
+        }
+    };
+    let completed = lock()?.complete(store, run_id, &response, &llm_now());
+    if let Ok(Some(completed)) = completed {
+        return Ok(Some(completed));
+    }
+    if let Some(report_path) = &response.report_path {
+        remove_persisted_report(report_path);
+    }
+    match completed {
+        Err(error) => lock()?.fail(store, run_id, &error, &llm_now()),
+        _ => lock()?.finish_cancelled(store, run_id, &llm_now()),
+    }
+}
+
+pub fn llm_now() -> String {
+    chrono::Utc::now().to_rfc3339()
+}
+
 #[derive(Debug, Clone)]
 pub struct LlmRunStore {
+    save_root: PathBuf,
     runs_dir: PathBuf,
 }
 
 impl LlmRunStore {
     pub fn new(save_root: impl AsRef<Path>) -> Self {
         Self {
+            save_root: save_root.as_ref().to_path_buf(),
             runs_dir: save_root.as_ref().join("reports").join(".runs"),
         }
     }

@@ -109,8 +109,9 @@ export function useLlmReportRuns() {
     };
   }, []);
 
+  /** The report being written. The newer ones wait for it. */
   const activeRun = useMemo(
-    () => state.runs.find(isActiveLlmReportRun) ?? null,
+    () => state.runs.filter(isActiveLlmReportRun).at(-1) ?? null,
     [state.runs],
   );
 

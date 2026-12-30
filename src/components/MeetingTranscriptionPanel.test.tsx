@@ -30,10 +30,11 @@ import type {
   SetListVisibilityRequest,
 } from "@/lib/types";
 import { meetingDetailOf, meetingSummary } from "./meetings/test-meetings";
-import { meetingReportRuns } from "./meetings/use-meeting-reports";
+import { meetingReportsPlace } from "./meetings/use-meeting-reports";
 
 const mocks = vi.hoisted(() => {
   const backend = {
+    cancelLlmReport: vi.fn(),
     cancelMeeting: vi.fn(),
     importMeetingRecording: vi.fn(),
     isTauriRuntime: vi.fn(),
@@ -165,7 +166,8 @@ afterEach(() => {
   cleanup();
   Object.assign(meetingsPlace, untouched);
   forgetScroll("meetings");
-  meetingReportRuns.clear();
+  meetingReportsPlace.runs = [];
+  meetingReportsPlace.dismissed.clear();
   vi.useRealTimers();
 });
 
@@ -359,13 +361,11 @@ describe("the meeting list", () => {
     renderPanel();
     const row = async (title: string) =>
       (await screen.findByRole("button", { name: title })).closest("li")!;
-    expect((await row("Done")).textContent).toContain(
-      "30 min · Whisper Medium",
-    );
+    expect((await row("Done")).textContent).toMatch(/30 min$/);
     expect((await row("Done")).textContent).not.toMatch(/completed/i);
     expect((await row("Waiting")).textContent).toContain("Not transcribed");
     expect((await row("Waiting")).textContent).not.toContain("Whisper");
-    expect((await row("Broken")).textContent).toContain("Failed");
+    expect((await row("Broken")).textContent).toMatch(/Failed.*Whisper Medium/);
     expect(screen.queryByText(/whisper-medium/)).toBeNull();
   });
 
@@ -1842,8 +1842,18 @@ describe("reports on meetings", () => {
     success_criteria_met: null,
     quality_feedback: null,
     usage: null,
+    meeting: { id: "sync", title: "Design sync" },
     ...overrides,
   });
+  const finished = (overrides: Partial<LlmReportRunSnapshot> = {}) =>
+    report({
+      revision: 9,
+      status: "completed",
+      finished_at: new Date().toISOString(),
+      report_id: "r",
+      ...overrides,
+    });
+  const longAgo = { run_id: "old", finished_at: "2026-08-12T02:05:00Z" };
   const reports = {
     blockers: { summary: null, detailed_report: null } as {
       summary: string | null;
@@ -1896,10 +1906,63 @@ describe("reports on meetings", () => {
     expect(backend.startLlmReport).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(button("Summarize"));
 
-    publishRun(report({ revision: 2, status: "completed", report_id: "r" }));
+    publishRun(finished());
     expect(screen.getByText("Summary is ready")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Summarize" })).toBeNull();
+    // One button for it, in the header.
     await userEvent.click(button("Open summary"));
     expect(reports.onOpen).toHaveBeenCalledWith("run-1");
+    await userEvent.click(button("Dismiss: Summary is ready"));
+    expect(screen.queryByText("Summary is ready")).toBeNull();
+    expect(button("Open summary")).toBeTruthy();
+  });
+
+  it("opens the summary and the detailed report of an earlier day", async () => {
+    backend.listLlmReportRuns.mockResolvedValue([
+      finished({ ...longAgo, created_at: "2026-08-11T04:00:00Z" }),
+      finished({
+        ...longAgo,
+        run_id: "older",
+        created_at: "2026-08-11T03:00:00Z",
+      }),
+      finished({ ...longAgo, run_id: "detailed", kind: "detailed_report" }),
+      finished({ run_id: "elsewhere", meeting: { id: "x", title: "X" } }),
+      finished({ run_id: "days", meeting: null }),
+    ]);
+    renderPanel({ reports });
+    const row = (await screen.findByText("Design sync")).closest("li");
+    await waitFor(() => expect(row?.textContent).toMatch(/min · Summary$/));
+    expect(screen.getByText("Zoom").closest("li")?.textContent).not.toContain(
+      "Summary",
+    );
+    await openMenu("More actions for Design sync");
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Open summary" }),
+    );
+    expect(reports.onOpen).toHaveBeenLastCalledWith("old");
+
+    await openSync();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Open summary" }),
+    );
+    expect(reports.onOpen).toHaveBeenCalledTimes(2);
+    // It is no news any more.
+    expect(screen.queryByText("Summary is ready")).toBeNull();
+    await openMenu("More actions");
+    expect(screen.queryByRole("menuitem", { name: "Open summary" })).toBeNull();
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Open detailed report" }),
+    );
+    expect(reports.onOpen).toHaveBeenLastCalledWith("detailed");
+    await openMenu("More actions");
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Summarize again" }),
+    );
+    expect(backend.startLlmReport.mock.calls[0][0].kind).toBe("summary");
+    // The one that exists can still be opened meanwhile.
+    expect(await screen.findByText("Summary in progress")).toBeTruthy();
+    await userEvent.click(button("Open summary"));
+    expect(reports.onOpen).toHaveBeenLastCalledWith("old");
   });
 
   it("starts from a row, on the meeting that then shows its progress", async () => {
@@ -1944,22 +2007,110 @@ describe("reports on meetings", () => {
     expect(reports.onOpenSettings).toHaveBeenCalled();
   });
 
-  it("waits for a report on something else, without calling it its own", async () => {
-    backend.listLlmReportRuns.mockResolvedValue([report({ run_id: "other" })]);
+  it("waits in line behind another report, and can be canceled", async () => {
+    backend.listLlmReportRuns.mockResolvedValue([
+      report({ run_id: "other", meeting: null }),
+    ]);
+    backend.startLlmReport.mockImplementation(async ({ kind }) => {
+      const run = report({ kind, status: "queued", stage: null });
+      publishRun(run);
+      return run;
+    });
+    backend.cancelLlmReport.mockResolvedValue({});
     renderPanel({ reports });
     await openSync();
     expect(screen.queryByText("Summary in progress")).toBeNull();
     await userEvent.click(button("Summarize"));
-    expect(backend.startLlmReport).not.toHaveBeenCalled();
-    expect(screen.getByText("Another report is being written")).toBeTruthy();
-    await userEvent.click(button("Open report"));
-    expect(reports.onOpen).toHaveBeenCalledWith("other");
+    expect(await screen.findByText("Summary is waiting")).toBeTruthy();
+    await openMenu("More actions");
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Create detailed report" }),
+    );
+    expect(backend.startLlmReport).toHaveBeenCalledTimes(2);
 
-    publishRun(report({ run_id: "other", revision: 2, status: "completed" }));
-    expect(screen.queryByText("Another report is being written")).toBeNull();
-    // The next report elsewhere is none of this meeting's business.
-    publishRun(report({ run_id: "next" }));
-    expect(screen.queryByText("Another report is being written")).toBeNull();
+    publishRun(report({ status: "queued", stage: null, revision: 2 }));
+    await userEvent.click(button("Cancel"));
+    expect(backend.cancelLlmReport).toHaveBeenCalledWith("run-1");
+    publishRun(report({ status: "cancelled", revision: 3 }));
+    expect(screen.queryByText(/^Summary/)).toBeNull();
+    expect(button("Summarize").getAttribute("aria-disabled")).toBe("false");
+  });
+
+  it("summarizes the chosen meetings that have no summary yet", async () => {
+    const more = ["a", "b", "c"].map((id) =>
+      meetingSummary({ id, title: id.toUpperCase(), status: "completed" }),
+    );
+    backend.listMeetings.mockResolvedValue([...more, sync, call]);
+    backend.listLlmReportRuns.mockResolvedValue([finished(longAgo)]);
+    backend.meetingDetail.mockImplementation(async (id: string) => {
+      if (id === "c") throw new Error("The disk is gone");
+      return meetingDetailOf(
+        more.find((meeting) => meeting.id === id) ?? sync,
+        id === "b" ? [] : ["Text."],
+      );
+    });
+    let number = 0;
+    backend.startLlmReport.mockImplementation(async ({ meeting }) => {
+      number += 1;
+      const run = report({
+        run_id: `run-${number}`,
+        status: number === 1 ? "running" : "queued",
+        meeting,
+      });
+      publishRun(run);
+      return run;
+    });
+    renderPanel({ reports });
+    await select("Zoom");
+    expect(screen.queryByRole("button", { name: /^Summarize/ })).toBeNull();
+    await select("Zoom");
+    for (const title of ["Design sync", "C", "B", "A"]) await select(title);
+    await userEvent.click(button("Summarize 3 meetings"));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledOnce());
+    const [message, { description, action }] = mocks.toast.mock.calls[0];
+    expect(message).toBe("1 summary started");
+    expect(description).toBe(
+      "1 meeting has no speech. 1 meeting could not be summarized. The disk is gone",
+    );
+    action.onClick();
+    expect(reports.onOpen).toHaveBeenCalledWith();
+    expect(checked()).toEqual(["C"]);
+    expect(screen.getByText("A").closest("li")?.textContent).toContain(
+      "Writing summary",
+    );
+
+    await select("C");
+    await select("Design sync");
+    // One that is being written is not asked for twice.
+    await select("A");
+    await userEvent.click(button("Summarize 1 meeting again"));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledTimes(2));
+    expect(mocks.toast.mock.calls[1][0]).toBe("1 summary started");
+    expect(checked()).toEqual([]);
+    expect(
+      screen.getByText("Design sync").closest("li")?.textContent,
+    ).toContain("Summary waiting");
+  });
+
+  it("says that several summaries need a provider first", async () => {
+    renderPanel({
+      reports: {
+        ...reports,
+        blockers: { summary: "Add a key", detailed_report: null },
+      },
+    });
+    await select("Design sync");
+    await userEvent.click(button("Summarize 1 meeting"));
+    const [message, { description, action }] = mocks.toast.error.mock.calls[0];
+    expect([message, description]).toEqual([
+      "No provider is set up for summaries",
+      "Add a key.",
+    ]);
+    action.onClick();
+    expect(reports.onOpenSettings).toHaveBeenCalled();
+    expect(backend.startLlmReport).not.toHaveBeenCalled();
+    expect(checked()).toEqual(["Design sync"]);
   });
 
   it("shows a failed start and a failed run until they are dismissed", async () => {
@@ -1974,9 +2125,7 @@ describe("reports on meetings", () => {
 
     await userEvent.click(button("Summarize"));
     expect(screen.queryByText("The disk is full")).toBeNull();
-    publishRun(
-      report({ revision: 2, status: "failed", error: "OpenRouter: HTTP 402" }),
-    );
+    publishRun(finished({ status: "failed", error: "OpenRouter: HTTP 402" }));
     expect(screen.getByText("OpenRouter: HTTP 402")).toBeTruthy();
     await userEvent.click(button("Dismiss: Summary failed"));
     expect(screen.queryByText("Summary failed")).toBeNull();
@@ -1986,11 +2135,12 @@ describe("reports on meetings", () => {
     renderPanel({ reports });
     await openSync();
     await userEvent.click(button("Summarize"));
-    publishRun(report({ revision: 5, status: "completed" }));
+    publishRun(finished());
     cleanup();
     backend.listLlmReportRuns.mockReturnValue(new Promise(() => {}));
     renderPanel({ reports });
-    // Before the runs are listed: arriving later, it would push the text down.
-    expect(await screen.findByText("Summary is ready")).toBeTruthy();
+    // Before the runs are listed, so that the button does not change its name.
+    await screen.findByText("We ship on Monday.");
+    expect(button("Open summary")).toBeTruthy();
   });
 });

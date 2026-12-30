@@ -62,6 +62,8 @@ export interface MeetingActions {
 interface MeetingRowProps extends MeetingActions {
   meeting: MeetingSummary;
   modelLabel: string;
+  /** How the summary of the meeting stands, if it has one. */
+  summary: string | null;
   /** The list shows hidden meetings. */
   hidden: boolean;
   selected: boolean;
@@ -83,6 +85,7 @@ const STATUS_ICON: Partial<Record<MeetingStatus, ReactNode>> = {
 export const MeetingRow = memo(function MeetingRow({
   meeting,
   modelLabel,
+  summary,
   hidden,
   selected,
   selecting,
@@ -119,8 +122,9 @@ export const MeetingRow = memo(function MeetingRow({
           {[
             meetingTime(meeting.created_at),
             formatDuration(meeting.duration_ms),
-            // Until it is transcribed, the saved model is only a default.
-            status === "recorded" ? null : modelLabel,
+            // It tells whether another model is worth a try.
+            resumable ? modelLabel : null,
+            summary,
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -175,7 +179,7 @@ export const ActiveMeetingRow = memo(function ActiveMeetingRow({
   passage,
   words,
   ...actions
-}: Omit<MeetingRowProps, "modelLabel"> & {
+}: Omit<MeetingRowProps, "modelLabel" | "summary"> & {
   live: LiveMeeting | undefined;
   /** Cancel was asked for; the part being transcribed still has to finish. */
   canceling: boolean;
@@ -356,7 +360,7 @@ function MeetingMenu({
             <DropdownMenuSeparator />
           </>
         ) : null}
-        <MeetingReportItems id={id} status={status} />
+        <MeetingReportItems id={id} canReport={status === "completed"} />
         <DropdownMenuItem onSelect={() => actions.onRename(meeting)}>
           <PencilIcon />
           Rename…

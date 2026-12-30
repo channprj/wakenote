@@ -675,7 +675,9 @@ Choose **Summary provider** and **Detailed report provider** independently under
 
 - Summary produces a concise Markdown structure with key points, decisions, actions, and open questions.
 - Detailed report adds context, chronology, risks, and evidence notes, with grading/refinement up to **Maximum report passes**.
-- Only one report run is active at a time. Active work can be cancelled; **Run again** repeats a finished, failed, or cancelled one.
+- Reports are written one at a time, and you can start more while one is being written. The others are marked **Waiting** and start in order, each with the provider and model chosen at that moment. **Cancel** takes one out of the line or stops the one being written; **Run again** repeats a finished, failed, or cancelled one.
+- Quitting WakeNote ends the report being written and the ones that wait. They are then listed as failed, and **Run again** starts them over.
+- When a report ends while you are on another page, a message says so and **Open** leads to it.
 - In an open report, **Find in report** (**Command+F**) searches the text and **Escape** returns to the list. On the list, **Command+F** goes to the search field.
 - Report Markdown and metadata remain in `reports/` inside the save folder. Hiding a report changes list visibility and does not delete files.
 
@@ -716,7 +718,7 @@ WakeNote writes separate source-labelled files and interleaves their transcript 
 3. For speaker turns, turn on **Speaker labels** under **More options**. The switch works only with a model that supports it.
 4. Choose **Start transcription**.
 
-Progress is checkpointed to `meeting.json` after each segment so **Resume** can continue interrupted work.
+Progress is checkpointed to `meeting.json` after each segment so **Resume** can continue interrupted work. When a transcription ends while you are on another page, a message says so and **Open** leads to the meeting.
 
 Open a finished meeting to read it. The transcript follows playback. Click in the text to play from about that place: WakeNote estimates the time from where you clicked in the passage and starts a few seconds early. The time beside a passage plays it from its exact start; while it plays, the time pauses it, and goes on when you press it again. **K** plays and pauses from anywhere on the page, while **Space** scrolls. If you scroll away, **Back to now** returns to the spoken line. **Find in transcript** (**Command+F**) searches the text. **Escape** returns to the list, where **Command+F** goes to the search field.
 
@@ -724,7 +726,9 @@ Open a finished meeting to read it. The transcript follows playback. Click in th
 
 **Copy transcript** copies the text as the page shows it: a paragraph for each passage, with the name of the speaker in front when there are speakers. **Copy with times** in the page's menu also puts the time of each passage first, such as `[4:16]`. A line `---` in the copy stands where speaker letters start over.
 
-**Summarize** at the top of a finished meeting turns it into a summary with key points, decisions, and action items. The menu of the meeting, on its page and in the list, also has **Create detailed report**. A notice above the transcript shows the progress and then links to the result, which is kept in **Reports**. WakeNote asks the model to end each decision, action item, and key point with the time of the passage it rests on, such as `[4:16]`. In the report, a time that matches a passage is a button: it opens the meeting there, ready to play, and **Report** at the top leads back. A model can leave times out or cite the wrong one, so listen before you rely on a point. The times stay in copied and downloaded reports as text. This sends the meeting's title and text, with the time of each passage, to the provider chosen under [Reports](#reports). A meeting is sent in one request, so a long one needs a model whose context can hold all of it. When speaker letters start over in each part of a recording, the report cannot tell who is who across parts, so check who said what before you rely on it. If you correct `transcript.txt` by hand, the corrected text is used.
+**Summarize** at the top of a finished meeting turns it into a summary with key points, decisions, and action items. The menu of the meeting, on its page and in the list, also has **Create detailed report**. A notice above the transcript shows the progress, and the result is kept in **Reports**. Once a meeting has a summary, its row says **Summary** and the button becomes **Open summary**. The menu then has **Summarize again**, which keeps the earlier one, and **Open detailed report** if there is one. WakeNote asks the model to end each decision, action item, and key point with the time of the passage it rests on, such as `[4:16]`. In the report, a time that matches a passage is a button: it opens the meeting there, ready to play, and **Report** at the top leads back. A model can leave times out or cite the wrong one, so listen before you rely on a point. The times stay in copied and downloaded reports as text. This sends the meeting's title and text, with the time of each passage, to the provider chosen under [Reports](#reports). A meeting is sent in one request, so a long one needs a model whose context can hold all of it. When speaker letters start over in each part of a recording, the report cannot tell who is who across parts, so check who said what before you rely on it. If you correct `transcript.txt` by hand, the corrected text is used.
+
+To summarize several meetings, select their rows and choose **Summarize … meetings** in the bar that appears. Meetings that already have a summary are left out, unless all the selected ones have one. The bar offers **Transcribe** instead while a selected meeting still has to be transcribed.
 
 The search field above the list finds meetings by title, file name, day, and what was said. A meeting found by its words shows them in its row and opens where they were said. Hidden meetings are found only in the **Hidden** list.
 

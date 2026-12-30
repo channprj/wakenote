@@ -60,6 +60,7 @@ import { useActivityAttention } from "./hooks/use-activity-attention";
 import { reportError, useAppSnapshot } from "./hooks/use-app-snapshot";
 import { useAppShortcuts } from "./hooks/use-app-shortcuts";
 import { useBackendEvents } from "./hooks/use-backend-events";
+import { useFinishedNotices } from "./hooks/use-finished-notices";
 import { LAYER, useFocusKeeper, usePageFocus } from "./hooks/use-focus-keeper";
 import { isCallSource, useSourceCapture } from "./hooks/use-source-capture";
 import { appearanceFromSettings, applyAppearance } from "./lib/appearance";
@@ -286,6 +287,13 @@ export default function App() {
             "It may be in the Trash, or the save folder may have changed.",
         }),
     );
+
+  useFinishedNotices({
+    route,
+    transcriptsKey: transcriptsLink?.key,
+    onOpenMeeting: openMeetings,
+    onOpenReport: byKey((runId) => openReports({ runId })),
+  });
 
   useAppShortcuts({
     onNavigate: byKey((route) => {

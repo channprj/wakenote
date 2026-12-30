@@ -2,6 +2,7 @@ import {
   AudioLinesIcon,
   EyeIcon,
   EyeOffIcon,
+  FileTextIcon,
   MessagesSquareIcon,
   MicIcon,
   SearchIcon,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 import {
   type RefObject,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -58,6 +60,7 @@ import {
 import { localDateKey } from "@/lib/transcription-costs";
 import type { MeetingSummary, ModelDescriptor } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { MeetingReportContext } from "./MeetingReportMenu";
 import {
   ActiveMeetingRow,
   type MeetingActions,
@@ -66,6 +69,7 @@ import {
 import { startInView } from "./passage";
 import { RecordingNoticeBar, RecordingPanel } from "./RecordingPanel";
 import type { useManualRecording } from "./use-manual-recording";
+import type { MeetingReportRuns } from "./use-meeting-reports";
 import { useMeetingSearch } from "./use-meeting-search";
 import type { LiveMeeting } from "./use-meetings";
 
@@ -100,6 +104,7 @@ export interface MeetingListProps extends Omit<MeetingActions, "onSelect"> {
   onModeChange: (mode: ListVisibilityMode) => void;
   onSelectionChange: (selection: ReadonlySet<string>) => void;
   onTranscribeSelected: (meetings: MeetingSummary[]) => void;
+  onSummarizeSelected: (meetings: MeetingSummary[]) => void;
   onMeetingModelChange: (modelId: string) => void;
   onOpenModelSettings: () => void;
 }
@@ -125,6 +130,7 @@ export function MeetingList({
   onModeChange,
   onSelectionChange,
   onTranscribeSelected,
+  onSummarizeSelected,
   onMeetingModelChange,
   onOpenModelSettings,
   ...actions
@@ -220,6 +226,18 @@ export function MeetingList({
   const ready = selectedMeetings.filter((meeting) =>
     canStartMeetingTranscription(meeting.status),
   );
+  const reports = useContext(MeetingReportContext);
+  const summarizable = reports
+    ? selectedMeetings.filter(
+        ({ id, status }) =>
+          status === "completed" && !reports.reportsOf(id).summary.unfinished,
+      )
+    : [];
+  const unsummarized = summarizable.filter(
+    ({ id }) => !reports?.reportsOf(id).summary.finished,
+  );
+  /** Only when every chosen one has a summary are they written again. */
+  const toSummarize = unsummarized.length > 0 ? unsummarized : summarizable;
 
   return (
     <Page
@@ -346,6 +364,19 @@ export function MeetingList({
                 <AudioLinesIcon data-icon="inline-start" />
                 Transcribe{" "}
                 {ready.length === 1 ? "1 meeting" : `${ready.length} meetings`}
+              </Button>
+            ) : toSummarize.length > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => onSummarizeSelected(toSummarize)}
+              >
+                <FileTextIcon data-icon="inline-start" />
+                Summarize{" "}
+                {toSummarize.length === 1
+                  ? "1 meeting"
+                  : `${toSummarize.length} meetings`}
+                {unsummarized.length === 0 ? " again" : null}
               </Button>
             ) : (
               <span className="px-2 text-xs text-muted-foreground">
@@ -493,6 +524,7 @@ export function MeetingList({
                   key={meeting.id}
                   meeting={meeting}
                   modelLabel={formatModelLabel(meeting.model_id, models)}
+                  summary={summaryLabel(reports?.reportsOf(meeting.id).summary)}
                   passage={passages.get(meeting.id)}
                   words={passages.has(meeting.id) ? words : undefined}
                   hidden={hidden}
@@ -508,6 +540,15 @@ export function MeetingList({
       )}
     </Page>
   );
+}
+
+function summaryLabel(summary: MeetingReportRuns | undefined): string | null {
+  if (summary?.unfinished) {
+    return summary.unfinished.status === "queued"
+      ? "Summary waiting"
+      : "Writing summary";
+  }
+  return summary?.finished ? "Summary" : null;
 }
 
 /** Toggles one row, or everything between it and the last one with Shift. */

@@ -71,6 +71,7 @@ import type {
   LlmProgressEvent,
   LlmReportHistoryDetail,
   LlmReportHistoryItem,
+  LlmReportKind,
   LlmReportRunSnapshot,
   ApiKeyStatus,
   CustomEndpointStatus,
@@ -1246,9 +1247,95 @@ function publishBrowserLlmReportRun(record: BrowserLlmReportRunRecord) {
   }
 }
 
-function activeBrowserLlmReportRun(): BrowserLlmReportRunRecord | undefined {
+function browserLlmReportRunWithStatus(
+  ...statuses: LlmReportRunSnapshot["status"][]
+): BrowserLlmReportRunRecord | undefined {
   return [...browserLlmReportRuns.values()].find((record) =>
-    ["queued", "running", "stopping"].includes(record.snapshot.status),
+    statuses.includes(record.snapshot.status),
+  );
+}
+
+/** Which model writes, and an error while no provider is set up for it. */
+function browserLlmReportSettings(kind: LlmReportKind) {
+  const settings = browserSnapshot.settings ?? defaultSettings();
+  const route = textRoute(
+    {
+      settings,
+      openrouter_key_configured: Boolean(browserOpenRouterApiKey),
+      chat_endpoint: browserChatEndpoint,
+    },
+    kind,
+  );
+  if (route.blockedReason) {
+    throw new Error(
+      route.provider === "custom"
+        ? "OpenAI-compatible chat server is not configured"
+        : "OpenRouter API key is not configured",
+    );
+  }
+  return { model: route.model, max_iterations: settings.llm_max_iterations };
+}
+
+/** Starts the report that waited longest, unless one is being written. */
+function startNextBrowserLlmReportRun() {
+  if (browserLlmReportRunWithStatus("running", "stopping")) return;
+  const record = browserLlmReportRunWithStatus("queued");
+  if (!record) return;
+  const { meeting, kind } = record.request;
+  try {
+    if (meeting && !browserMeetingDetails.has(meeting.id)) {
+      throw new Error("The meeting was deleted before this report started");
+    }
+    updateBrowserLlmRun(record, {
+      ...browserLlmReportSettings(kind),
+      status: "running",
+      started_at: new Date().toISOString(),
+    });
+    scheduleBrowserLlmReportRun(record);
+  } catch (error) {
+    const message = "Report generation failed";
+    const detail = error instanceof Error ? error.message : String(error);
+    updateBrowserLlmRun(
+      record,
+      {
+        status: "failed",
+        stage: "failed",
+        message,
+        detail,
+        error: detail,
+        finished_at: new Date().toISOString(),
+      },
+      browserLlmProgressEvent(record, "failed", message, detail),
+    );
+    startNextBrowserLlmReportRun();
+  }
+}
+
+function scheduleBrowserLlmReportRun(record: BrowserLlmReportRunRecord) {
+  record.timer = setTimeout(
+    () => advanceBrowserLlmReportRun(record.snapshot.run_id),
+    10,
+  );
+}
+
+function endCancelledBrowserLlmReportRun(record: BrowserLlmReportRunRecord) {
+  const progress = browserLlmProgressEvent(
+    record,
+    "cancelled",
+    "Report generation cancelled",
+  );
+  record.timer = null;
+  updateBrowserLlmRun(
+    record,
+    {
+      status: "cancelled",
+      stage: "cancelled",
+      message: progress.message,
+      detail: null,
+      error: null,
+      finished_at: new Date().toISOString(),
+    },
+    progress,
   );
 }
 
@@ -1368,11 +1455,12 @@ function completeBrowserLlmReportRun(record: BrowserLlmReportRunRecord) {
     },
     content,
   });
+  startNextBrowserLlmReportRun();
 }
 
 function advanceBrowserLlmReportRun(runId: string) {
   const record = browserLlmReportRuns.get(runId);
-  if (!record || !["queued", "running"].includes(record.snapshot.status)) {
+  if (record?.snapshot.status !== "running") {
     return;
   }
   const stage = browserLlmProgressStages[record.nextStage];
@@ -1384,9 +1472,7 @@ function advanceBrowserLlmReportRun(runId: string) {
   updateBrowserLlmRun(
     record,
     {
-      status: "running",
       stage: stage.stage,
-      started_at: record.snapshot.started_at ?? new Date().toISOString(),
       iteration: progress.iteration,
       message: stage.message,
       detail: null,
@@ -1394,36 +1480,18 @@ function advanceBrowserLlmReportRun(runId: string) {
     progress,
   );
   record.nextStage += 1;
-  record.timer = setTimeout(() => advanceBrowserLlmReportRun(runId), 10);
+  scheduleBrowserLlmReportRun(record);
 }
 
 function createBrowserLlmReportRun(
   request: LlmGenerateRequest,
   parentRunId: string | null,
 ): LlmReportRunSnapshot {
-  const settings = browserSnapshot.settings ?? defaultSettings();
-  const route = textRoute(
-    {
-      settings,
-      openrouter_key_configured: Boolean(browserOpenRouterApiKey),
-      chat_endpoint: browserChatEndpoint,
-    },
-    request.kind,
-  );
-  if (route.blockedReason) {
-    throw new Error(
-      route.provider === "custom"
-        ? "OpenAI-compatible chat server is not configured"
-        : "OpenRouter API key is not configured",
-    );
-  }
+  const settings = browserLlmReportSettings(request.kind);
   if (request.transcripts.length === 0) {
     throw new Error("Select at least one transcript");
   }
-  const active = activeBrowserLlmReportRun();
-  if (active) {
-    throw new Error(`Report run ${active.snapshot.run_id} is already active`);
-  }
+  const waits = browserLlmReportRunWithStatus("queued", "running", "stopping");
   const runId = nextLlmReportRunId();
   const now = new Date().toISOString();
   const privateRequest = copyLlmGenerateRequest({
@@ -1435,20 +1503,20 @@ function createBrowserLlmReportRun(
       run_id: runId,
       parent_run_id: parentRunId,
       revision: 1,
-      status: "queued",
+      status: waits ? "queued" : "running",
       stage: null,
       kind: privateRequest.kind,
       created_at: now,
       updated_at: now,
-      started_at: null,
+      started_at: waits ? null : now,
       finished_at: null,
       iteration: 0,
-      max_iterations: settings.llm_max_iterations,
+      max_iterations: settings.max_iterations,
       message: "Queued for report generation",
       detail: null,
       error: null,
       progress: [],
-      model: route.model,
+      model: settings.model,
       selected_count: privateRequest.transcripts.length,
       date_range: browserReportDateRange(privateRequest.transcripts) ?? "",
       report_id: null,
@@ -1465,7 +1533,7 @@ function createBrowserLlmReportRun(
   };
   browserLlmReportRuns.set(runId, record);
   publishBrowserLlmReportRun(record);
-  record.timer = setTimeout(() => advanceBrowserLlmReportRun(runId), 10);
+  if (!waits) scheduleBrowserLlmReportRun(record);
   return copyLlmReportRunSnapshot(record.snapshot);
 }
 
@@ -1500,6 +1568,10 @@ export async function cancelLlmReport(
   if (!["queued", "running"].includes(record.snapshot.status)) {
     throw new Error(`Report run ${runId} is not active`);
   }
+  if (record.snapshot.status === "queued") {
+    endCancelledBrowserLlmReportRun(record);
+    return copyLlmReportRunSnapshot(record.snapshot);
+  }
   if (record.timer) {
     clearTimeout(record.timer);
     record.timer = null;
@@ -1514,24 +1586,8 @@ export async function cancelLlmReport(
     if (record.snapshot.status !== "stopping") {
       return;
     }
-    const progress = browserLlmProgressEvent(
-      record,
-      "cancelled",
-      "Report generation cancelled",
-    );
-    updateBrowserLlmRun(
-      record,
-      {
-        status: "cancelled",
-        stage: "cancelled",
-        message: progress.message,
-        detail: null,
-        error: null,
-        finished_at: new Date().toISOString(),
-      },
-      progress,
-    );
-    record.timer = null;
+    endCancelledBrowserLlmReportRun(record);
+    startNextBrowserLlmReportRun();
   }, 0);
   return stopping;
 }

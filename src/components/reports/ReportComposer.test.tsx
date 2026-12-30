@@ -37,7 +37,6 @@ function renderComposer(
   render(
     <ReportComposer
       days={days}
-      hasActiveRun={false}
       maxIterations={3}
       routes={routes}
       onGenerate={onGenerate}
@@ -96,7 +95,6 @@ describe("ReportComposer", () => {
   it("preserves the edited day selection while days refresh", async () => {
     const onGenerate = vi.fn();
     const props = {
-      hasActiveRun: false,
       maxIterations: 3,
       routes,
       onGenerate,
@@ -121,7 +119,6 @@ describe("ReportComposer", () => {
 
   it("selects the newest day when the days finish loading", () => {
     const props = {
-      hasActiveRun: false,
       maxIterations: 3,
       routes,
       onGenerate: vi.fn(),
@@ -140,7 +137,6 @@ describe("ReportComposer", () => {
   it("starts a fresh default selection when reopened", async () => {
     const onGenerate = vi.fn();
     const props = {
-      hasActiveRun: false,
       maxIterations: 3,
       routes,
       onGenerate,
@@ -272,11 +268,6 @@ describe("ReportComposer", () => {
       overrides: Partial<Parameters<typeof ReportComposer>[0]>;
       explanation: string | RegExp;
     }> = [
-      {
-        label: "active run",
-        overrides: { hasActiveRun: true },
-        explanation: /being written/,
-      },
       {
         label: "no days",
         overrides: { days: [] },
