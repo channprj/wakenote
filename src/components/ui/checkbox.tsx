@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { CheckIcon } from "lucide-react"
+import { CheckIcon, MinusIcon } from "lucide-react"
 import { Checkbox as CheckboxPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
@@ -21,10 +21,14 @@ function Checkbox({
     >
       <CheckboxPrimitive.Indicator
         data-slot="checkbox-indicator"
-        className="grid place-items-center text-primary-foreground"
+        className="group/indicator grid place-items-center text-primary-foreground"
       >
         <CheckIcon
-          className="size-3.5"
+          className="size-3.5 group-data-indeterminate/indicator:hidden"
+          aria-hidden="true"
+        />
+        <MinusIcon
+          className="hidden size-3.5 group-data-indeterminate/indicator:block"
           aria-hidden="true"
         />
       </CheckboxPrimitive.Indicator>
