@@ -92,6 +92,20 @@ describe("recording", () => {
     expect(onStop).toHaveBeenCalledOnce();
   });
 
+  it("says that the microphone is off while recordings are transcribed", () => {
+    const snapshot = listening(false);
+    snapshot.status.tray_state = "transcribing";
+    const { show } = capture({ snapshot });
+    screen.getByRole("heading", { name: "Mic off" });
+
+    const broken = listening(false);
+    broken.status.tray_state = "transcribing";
+    broken.status.live_input_active = true;
+    broken.status.runtime_warning = "Live input stream error: gone";
+    show(broken);
+    screen.getByRole("heading", { name: "Needs attention" });
+  });
+
   it("does not say Mic off while Dictating", () => {
     capture({ dictation: "recording" });
     screen.getByRole("heading", { name: "Dictating" });

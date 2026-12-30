@@ -9,6 +9,7 @@ export interface CaptureNotice {
   key: string;
   tone: "neutral" | "warning" | "danger";
   title: string;
+  /** Empty when the title says everything. */
   detail: string;
   /** The backend's own words, when `detail` says it more plainly. */
   raw?: string;
@@ -29,7 +30,15 @@ export function captureNotices(
   const notices: CaptureNotice[] = [];
   const warning = captureWarning(snapshot, attention);
   const waitingFor = warning?.message.match(PAUSED_QUEUE)?.[1].split(", ");
-  if (warning) {
+  if (warning?.key.startsWith("queue-")) {
+    notices.push({
+      key: warning.key,
+      tone: warning.tone,
+      title: warning.message,
+      detail: "",
+      target: "activity",
+    });
+  } else if (warning) {
     const detail = waitingFor
       ? waitingDetail(waitingFor, models)
       : inputProblem(warning.message);
@@ -42,11 +51,7 @@ export function captureNotices(
         : warningTitle(warning.key),
       detail: detail ?? warning.message,
       ...(detail ? { raw: warning.message } : null),
-      target: waitingFor
-        ? "models"
-        : warning.key.startsWith("queue-")
-          ? "activity"
-          : "audio",
+      target: waitingFor ? "models" : "audio",
     });
   }
   const input = inputAvailability(settings, microphones);
@@ -130,7 +135,6 @@ function inputProblem(message: string): string | null {
 function warningTitle(key: string): string {
   if (key.startsWith("microphone:")) return "Microphone unavailable";
   if (key.startsWith("silence:")) return "No sound from the microphone";
-  if (key.startsWith("queue-")) return "Transcription needs attention";
   if (key.startsWith("runtime:Live input stream error:")) {
     return "Input stopped unexpectedly";
   }

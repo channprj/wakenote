@@ -186,8 +186,8 @@ describe("captureNotices", () => {
       {
         key: "queue-warning:1",
         tone: "warning",
-        title: "Transcription needs attention",
-        detail: "1 transcription warning needs review",
+        title: "1 transcription warning needs review",
+        detail: "",
         target: "activity",
       },
     ]);

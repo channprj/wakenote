@@ -56,12 +56,14 @@ export function CaptureNotices({
               <p className="overflow-wrap-anywhere font-medium">
                 {notice.title}
               </p>
-              <p
-                title={notice.raw}
-                className="overflow-wrap-anywhere text-muted-foreground"
-              >
-                {notice.detail}
-              </p>
+              {notice.detail ? (
+                <p
+                  title={notice.raw}
+                  className="overflow-wrap-anywhere text-muted-foreground"
+                >
+                  {notice.detail}
+                </p>
+              ) : null}
             </div>
             {target === "folder" ? (
               <div className="flex shrink-0 gap-2">

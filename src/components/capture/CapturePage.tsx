@@ -71,7 +71,15 @@ export function CapturePage({
 }: CapturePageProps) {
   const { settings, status, microphones, models } = snapshot;
   const running = isInputRunning(status);
-  const state = liveCapsuleState(status, dictation, meetingRecording);
+  const state = liveCapsuleState(
+    // This page is about the microphone, and the line below tells what is left
+    // to transcribe.
+    status.tray_state === "transcribing"
+      ? { ...status, tray_state: "idle" }
+      : status,
+    dictation,
+    meetingRecording,
+  );
   const startReason = startLiveCaptureDisabledReason(
     settings,
     status,
@@ -89,7 +97,7 @@ export function CapturePage({
     preview.previewModelId !== settings.selected_model;
 
   return (
-    <Page slot="capture" title="Capture" width="narrow">
+    <Page slot="capture" title="Capture">
       <CaptureNotices
         notices={captureNotices(snapshot, activityAttention)}
         onOpen={(target) =>
