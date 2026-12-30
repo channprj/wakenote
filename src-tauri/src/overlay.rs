@@ -139,6 +139,11 @@ pub fn create_overlay_window(app: &AppHandle) -> tauri::Result<()> {
     use tauri::{Size, WebviewUrl};
     use tauri_nspanel::{PanelBuilder, PanelLevel};
 
+    // `no_activate` makes macOS hide the whole app, which would take an open
+    // main window with it.
+    let main_window_open = app
+        .get_webview_window("main")
+        .is_some_and(|window| window.is_visible().unwrap_or(false));
     let panel = PanelBuilder::<_, WakeNoteOverlayPanel>::new(app, OVERLAY_LABEL)
         .url(WebviewUrl::App("overlay.html".into()))
         .title("WakeNote Overlay")
@@ -149,7 +154,7 @@ pub fn create_overlay_window(app: &AppHandle) -> tauri::Result<()> {
         )))
         .has_shadow(false)
         .transparent(true)
-        .no_activate(true)
+        .no_activate(!main_window_open)
         .corner_radius(0.0)
         .collection_behavior(overlay_collection_behavior())
         .ignores_mouse_events(true)

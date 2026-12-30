@@ -152,7 +152,7 @@ It should return `false`. The setting is managed under **Settings → Actions �
 
 ### First launch
 
-A short tour opens the first time you start WakeNote. Choose English or Korean, then try each main feature: speaking, dictation, meetings, and search. It also sets the theme and density, and its last step asks for permissions. The menus of the app stay in English. **Continue** and the arrow keys move between steps, and **Skip** or **Escape** leaves. If WakeNote restarts before that, for example after you allow Screen Recording, the tour continues at the same step. Open the tour again with **Show tour** in **Settings › General**, or find **Show welcome tour** with **Command+K**.
+A short tour opens the first time you start WakeNote. Until you finish or skip it, the window opens at every start; after that WakeNote starts in the menu bar. Choose English or Korean, then try each main feature: speaking, dictation, meetings, and search. It also sets the theme and density, and its last step asks for permissions. The menus of the app stay in English. **Continue** and the arrow keys move between steps, and **Skip** or **Escape** leaves. If WakeNote restarts before that, for example after you allow Screen Recording, the tour continues at the same step. Open the tour again with **Show tour** in **Settings › General**, or find **Show welcome tour** with **Command+K**.
 
 To set up WakeNote:
 
