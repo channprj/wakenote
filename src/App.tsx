@@ -114,6 +114,20 @@ function transcriptEntriesFromRecent(
   }));
 }
 
+/**
+ * Fields save what was typed when they lose focus. One that leaves together
+ * with its page never tells.
+ */
+function finishTyping() {
+  const field = document.activeElement;
+  if (
+    field instanceof HTMLElement &&
+    field.matches('[data-slot="page-body"] :is(input, textarea)')
+  ) {
+    field.blur();
+  }
+}
+
 export default function App() {
   const [route, setRoute] = useState<PrimaryRoute>("capture");
   const [settingsSection, setSettingsSection] =
@@ -169,6 +183,7 @@ export default function App() {
   const attention = useActivityAttention(queue.jobs);
 
   const navigate = useCallback((next: PrimaryRoute) => {
+    finishTyping();
     setTranscriptsLink(null);
     setReportsLink(null);
     setSettingsTarget(null);
@@ -810,6 +825,7 @@ export default function App() {
         orientation="vertical"
         value={settingsSection}
         onValueChange={(value) => {
+          finishTyping();
           setSettingsTarget(null);
           setSettingsSection(value as SettingsSection);
         }}

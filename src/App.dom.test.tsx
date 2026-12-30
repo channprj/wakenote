@@ -431,6 +431,41 @@ describe("settings sections", () => {
     );
   });
 
+  it.each([
+    [
+      "another tab",
+      (user: ReturnType<typeof userEvent.setup>) =>
+        user.pointer({
+          keys: "[MouseLeft]",
+          target: screen.getByRole("tab", { name: "Audio" }),
+        }),
+    ],
+    [
+      "another page",
+      async () => {
+        fireEvent.keyDown(document.body, {
+          key: "1",
+          code: "Digit1",
+          metaKey: true,
+        });
+      },
+    ],
+  ])("saves a typed folder when %s is opened", async (_, leave) => {
+    const user = await openSettings();
+    await user.click(screen.getByRole("tab", { name: "Storage" }));
+    const folder = await screen.findByRole("textbox", { name: "Save folder" });
+    mocks.saveSettingsPatch.mockResolvedValue(nativeSnapshot(true, null));
+    await user.clear(folder);
+    await user.type(folder, "/tmp/elsewhere");
+    expect(mocks.saveSettingsPatch).not.toHaveBeenCalled();
+    await leave(user);
+    await waitFor(() =>
+      expect(mocks.saveSettingsPatch).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ save_root: "/tmp/elsewhere" }),
+      ),
+    );
+  });
+
   it("changes the section with the arrow keys", async () => {
     const user = await openSettings();
     await user.keyboard("{ArrowDown}");
