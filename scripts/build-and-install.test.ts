@@ -99,7 +99,9 @@ describe("package.json scripts", () => {
   it("exposes pnpm build install [open] convenience aliases", () => {
     const scripts = packageJson.scripts ?? {};
     expect(scripts.build).toBe("node scripts/build.mjs");
-    expect(scripts["native:preflight"]).toBe("node scripts/native-build-preflight.mjs");
+    expect(scripts["native:preflight"]).toBe(
+      "node scripts/native-build-preflight.mjs && node scripts/fetch-tinyasr-models.mjs",
+    );
     expect(scripts["build:debug"]).toBe("pnpm build debug");
     expect(scripts["build:install"]).toBe("pnpm build install");
     expect(scripts["build:install:open"]).toBe("pnpm build install open");
