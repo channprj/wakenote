@@ -17,6 +17,7 @@ export function FindField({
   total,
   onQueryChange,
   onStep,
+  onLeave,
 }: {
   inputRef: RefObject<HTMLInputElement | null>;
   query: string;
@@ -25,6 +26,8 @@ export function FindField({
   total: number;
   onQueryChange: (query: string) => void;
   onStep: (direction: 1 | -1) => void;
+  /** The list takes the keyboard, at the current match if there is one. */
+  onLeave: () => void;
 }) {
   const active = query.trim() !== "";
   return (
@@ -49,8 +52,8 @@ export function FindField({
             onStep(event.shiftKey ? -1 : 1);
           } else if (event.key === "Escape") {
             event.preventDefault();
-            if (query) onQueryChange("");
-            else event.currentTarget.blur();
+            if (query && total === 0) onQueryChange("");
+            else onLeave();
           }
         }}
         className="h-full w-0 min-w-0 flex-1 bg-transparent px-1.5 text-sm outline-none placeholder:text-muted-foreground"
@@ -91,8 +94,13 @@ export function FindField({
           ) : null}
           <IconButton
             label="Clear find"
-            shortcut="Esc"
             className="size-6"
+            onKeyDown={(event) => {
+              // Tab goes on from what has the focus then.
+              if (event.key === "Tab" && !event.shiftKey && total > 0) {
+                onLeave();
+              }
+            }}
             onClick={() => {
               onQueryChange("");
               inputRef.current?.focus();

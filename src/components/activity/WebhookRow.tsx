@@ -23,6 +23,7 @@ import {
   webhookResult,
 } from "@/lib/webhook-history";
 import { Disclosure } from "./Disclosure";
+import { toggleRow } from "./follow-opening";
 
 export interface WebhookRowProps {
   entry: WebhookHistoryEntry;
@@ -105,7 +106,7 @@ export const WebhookRow = memo(function WebhookRow({
           type="button"
           aria-expanded={open}
           aria-controls={open ? detailsId : undefined}
-          onClick={() => onToggleOpen(id)}
+          onClick={toggleRow(open, () => onToggleOpen(id))}
           className="-mx-1.5 flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-md px-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-focus"
         >
           <time

@@ -53,6 +53,7 @@ import type {
 import { cn } from "@/lib/utils";
 import { ActivityDetails } from "./ActivityDetails";
 import { Disclosure } from "./Disclosure";
+import { toggleRow } from "./follow-opening";
 import type { ActivityRowActions } from "./types";
 
 const KIND_ICONS: Record<QueueActivityKind, LucideIcon> = {
@@ -141,7 +142,7 @@ export const ActivityRow = memo(function ActivityRow(props: ActivityRowProps) {
           aria-controls={open ? detailsId : undefined}
           data-row-toggle=""
           title={job.audio_path}
-          onClick={() => actions.toggleOpen(job.id)}
+          onClick={toggleRow(open, () => actions.toggleOpen(job.id))}
           className="-mx-1.5 -my-1 min-w-0 flex-1 self-stretch rounded-md px-1.5 py-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-focus"
         >
           {attention ? <AttentionText {...props} /> : <LineText {...props} />}

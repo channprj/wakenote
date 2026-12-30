@@ -106,6 +106,7 @@ export const TranscriptRow = memo(function TranscriptRow({
       )}
     >
       <div
+        data-control
         title={`${named} · ${source.title}\n${path}`}
         className="relative flex h-6.5 items-center pl-3 select-none"
         onPointerDown={(event) => {

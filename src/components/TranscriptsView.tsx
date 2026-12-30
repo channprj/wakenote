@@ -16,6 +16,7 @@ import {
 import {
   type ReactNode,
   useCallback,
+  useContext,
   useDeferredValue,
   useEffect,
   useLayoutEffect,
@@ -62,6 +63,9 @@ import {
   isYearMonthDayLabel,
   weekStartFor,
 } from "./DatePagePicker";
+import { CorrectWordContext } from "./dictionary/CorrectWord";
+import { selectedWord } from "./dictionary/selected-word";
+import { focusPassage, passageInView } from "./meetings/passage";
 import { HiddenToggle, type ListVisibilityMode } from "./HiddenToggle";
 import { FindField } from "./transcripts/FindField";
 import { OtherDays } from "./transcripts/OtherDays";
@@ -242,7 +246,12 @@ export function TranscriptsView({
   // Counts requests to bring the current match into view.
   const [reveal, setReveal] = useState(initialFind ? 1 : 0);
   const revealed = useRef(0);
+  /** The row of the match gets the keyboard once it is in view. */
+  const landing = useRef(initialFind !== undefined);
   const textWasSelected = useRef(false);
+  const correctWord = useContext(CorrectWordContext);
+  /** What was selected in the row when its menu opened. */
+  const wrongWord = useRef("");
   const selectionCopy = useCopy();
 
   const day = chosenDay ?? todayDay;
@@ -382,15 +391,36 @@ export function TranscriptsView({
       return;
     }
     revealed.current = reveal;
-    listRef.current
-      ?.querySelector("mark[data-current='true']")
-      ?.scrollIntoView({ block: "center" });
+    const mark = currentMark();
+    mark?.scrollIntoView({ block: "center" });
+    if (landing.current && !document.activeElement?.closest(TYPING_TARGETS)) {
+      focusRowOf(mark);
+    }
+    landing.current = false;
   }, [reveal, match, query, searched, loaded, entries, page]);
+
+  const currentMark = () =>
+    listRef.current?.querySelector("mark[data-current='true']");
 
   const changeQuery = (next: string) => {
     setQuery(next);
     setCursor(null);
     setReveal((count) => count + 1);
+  };
+  /** From the find field back to the text, where Tab goes on. */
+  const leaveFind = () => {
+    const mark = currentMark();
+    if (match && !mark) {
+      // It is on another page.
+      findRef.current?.blur();
+      landing.current = true;
+      setReveal((count) => count + 1);
+    } else if (mark) {
+      focusRowOf(mark);
+      mark.scrollIntoView({ block: "nearest" });
+    } else if (bodyRef.current) {
+      focusPassage(passageInView(bodyRef.current, "[data-path]"));
+    }
   };
   const stepMatch = (direction: 1 | -1) => {
     if (matches.length === 0) return;
@@ -426,7 +456,15 @@ export function TranscriptsView({
     () => ({
       ...rows,
       play,
-      menu: (path: string, open: boolean) => setMenuPath(open ? path : null),
+      menu: (path: string, open: boolean) => {
+        if (open) {
+          const row = listRef.current?.querySelector(
+            `[data-path=${JSON.stringify(path)}]`,
+          );
+          wrongWord.current = row ? selectedWord(row) : "";
+        }
+        setMenuPath(open ? path : null);
+      },
     }),
     [rows, play],
   );
@@ -477,7 +515,9 @@ export function TranscriptsView({
       event.preventDefault();
       selectAll();
     } else if (selectedCount === 0) {
-      return;
+      if (event.key !== "Escape" || query === "") return;
+      event.preventDefault();
+      changeQuery("");
     } else if (event.key === "Escape") {
       event.preventDefault();
       clearSelection();
@@ -541,6 +581,7 @@ export function TranscriptsView({
       onOpenFolder(entry.audio_path ?? entry.transcript_path),
     onRegenerate: (targets, modelId) =>
       onRegenerate(targets, modelId, formatModelLabel(modelId, [...models])),
+    onCorrectWord: correctWord && (() => correctWord(wrongWord.current)),
     onMergeAudio,
     onReport,
     onSetHidden: (targets) => void setHidden(targets),
@@ -570,6 +611,7 @@ export function TranscriptsView({
     setChosenSource(ALL_SOURCES);
     setMode("visible");
     setCursor(null);
+    landing.current = true;
     setReveal((count) => count + 1);
   };
 
@@ -695,6 +737,7 @@ export function TranscriptsView({
                   total={matches.length}
                   onQueryChange={changeQuery}
                   onStep={stepMatch}
+                  onLeave={leaveFind}
                 />
                 <Select value={source} onValueChange={setChosenSource}>
                   <SelectTrigger
@@ -908,6 +951,8 @@ export function TranscriptsView({
                     event.stopPropagation();
                     return;
                   }
+                  // The word that the right click selected.
+                  wrongWord.current = selectedWord(row);
                   window.getSelection()?.removeAllRanges();
                   setContextPath(row.dataset.path ?? null);
                 }}
@@ -986,6 +1031,11 @@ export function TranscriptsView({
       />
     </TranscriptCommandsContext>
   );
+}
+
+function focusRowOf(mark: Element | null | undefined) {
+  const row = mark?.closest<HTMLElement>("[data-path]");
+  if (row) focusPassage(row);
 }
 
 const pathOf = (entry: RecentTranscript) => entry.transcript_path;

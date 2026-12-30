@@ -11,6 +11,7 @@ import {
   PauseIcon,
   PlayIcon,
   RefreshCwIcon,
+  SpellCheckIcon,
   Trash2Icon,
 } from "lucide-react";
 import { createContext, useContext } from "react";
@@ -49,6 +50,8 @@ export interface TranscriptCommands {
   onCopy: (entries: Entries, format: "text" | "lines") => void;
   onOpenFolder: (entry: RecentTranscript) => void;
   onRegenerate: (entries: Entries, modelId: string) => void;
+  /** Teaches the Dictionary the word that was selected; null leaves it out. */
+  onCorrectWord: (() => void) | null;
   onMergeAudio: (entries: Entries) => void;
   onReport: (entries: Entries, kind: LlmReportKind) => void;
   onSetHidden: (entries: Entries) => void;
@@ -167,6 +170,14 @@ export function RowMenuItems({
       />
       <parts.Separator />
       <ProcessItems targets={targets} parts={parts} />
+      {commands.onCorrectWord ? (
+        <MenuAction
+          parts={parts}
+          icon={SpellCheckIcon}
+          label="Correct a word…"
+          onSelect={commands.onCorrectWord}
+        />
+      ) : null}
       <parts.Separator />
       <ListItems targets={targets} parts={parts} />
     </>

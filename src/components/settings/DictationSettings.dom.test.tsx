@@ -1084,7 +1084,7 @@ describe("Dictation settings", () => {
     await user.click(
       screen.getByRole("button", { name: "Edit Dictionary entry WakeNote" }),
     );
-    fireEvent.change(screen.getByLabelText("Aliases"), {
+    fireEvent.change(screen.getByLabelText("Heard as"), {
       target: { value: "wake-note, WakeNote, wake-note, 웨이크노트" },
     });
     await user.click(
