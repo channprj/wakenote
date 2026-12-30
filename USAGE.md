@@ -102,8 +102,8 @@ pnpm dmg:downloads
 
 GitHub Actions is disabled in the repository settings to avoid hosted build and release costs. There are no hosted workflows in this checkout. Pushes and tags do not build or publish the app; maintainers run the following commands on a Mac.
 
-1. Commit the functional changes and run the relevant local tests. Use the installed Headatever skill's `scripts/headatever.sh patch --no-git` to advance `VERSION`. Synchronize the same value in `package.json`, `src-tauri/Cargo.toml`, the `wakenote` entry of `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`.
-2. Create a separate `chore(release): v<version>` commit containing the five version files, then create an annotated `v<version>` tag on that commit. The worktree must be clean, including untracked source files.
+1. Commit the functional changes and run the relevant local tests. Issue the next version and write it to `VERSION` with `version="$(sh scripts/headver2.sh bump)" && printf '%s\n' "$version" > VERSION`. Versions are `{head}.{yearweek}.{patch}`: `yearweek` is the last two digits of the ISO week-numbering year and the two-digit ISO week in `Asia/Seoul`, and `patch` starts at `0` each week and grows by one for each later version in that week. `bump` records the issued version in `.headver2`; to raise `head`, edit `head=` there first. Synchronize the same value in `package.json`, `src-tauri/Cargo.toml`, the `wakenote` entry of `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`.
+2. Create a separate `chore(release): v<version>` commit containing the six version files (`VERSION`, `.headver2`, `package.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and `src-tauri/tauri.conf.json`), then create an annotated `v<version>` tag on that commit. The worktree must be clean, including untracked source files.
 3. Push the branch and tag before publication:
 
 ```bash
@@ -135,7 +135,7 @@ pnpm release:publish
 pnpm release:publish --draft
 ```
 
-Publication checks all five versions, the clean source commit, checksums, the annotated tag, live remote branch/tag parity, and that Actions remains disabled. Remote prerequisites are checked before an automatic build and again afterward. `--dry-run` checks these prerequisites and reports whether artifacts will be reused or built; it never builds, changes local artifacts, or creates a release. `--draft` uses the same automatic build behavior. Publication refuses an existing release, including a draft, and never pushes refs or overwrites release assets. If an upload fails, inspect the release in GitHub before retrying; a partially uploaded draft may already exist. A draft created with `--draft` is published through GitHub, not by rerunning `release:publish`.
+Publication checks that `VERSION`, `package.json`, both Cargo files and `tauri.conf.json` carry the same version, along with the clean source commit, checksums, the annotated tag, live remote branch/tag parity, and that Actions remains disabled. Remote prerequisites are checked before an automatic build and again afterward. `--dry-run` checks these prerequisites and reports whether artifacts will be reused or built; it never builds, changes local artifacts, or creates a release. `--draft` uses the same automatic build behavior. Publication refuses an existing release, including a draft, and never pushes refs or overwrites release assets. If an upload fails, inspect the release in GitHub before retrying; a partially uploaded draft may already exist. A draft created with `--draft` is published through GitHub, not by rerunning `release:publish`.
 
 The app uses **ad-hoc signing and is not notarized**. The release notes state this as well. Downloads can therefore require macOS approval before opening; verify their source and checksum first, then clear the quarantine flag once as described in [Install a published release](#install-a-published-release). This local workflow does not configure Developer ID signing or notarization.
 

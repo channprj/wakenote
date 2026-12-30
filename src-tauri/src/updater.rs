@@ -1046,7 +1046,7 @@ mod tests {
     }
 
     #[test]
-    fn numeric_headatever_ordering_and_honest_current_state() {
+    fn numeric_version_ordering_and_honest_current_state() {
         assert_eq!(
             info_for(
                 "0.260930.9",
@@ -1094,6 +1094,26 @@ mod tests {
         ] {
             assert!(version(invalid).is_err(), "{invalid}");
         }
+    }
+
+    #[test]
+    fn head_outranks_a_larger_middle_number() {
+        let newer = info_for(
+            "0.261230.2",
+            Some(&release("1.2653.0", "aarch64")),
+            "aarch64",
+        )
+        .unwrap();
+        assert_eq!(newer.status, "available");
+        assert!(newer.can_install);
+        let older = info_for(
+            "1.2653.0",
+            Some(&release("0.261230.2", "aarch64")),
+            "aarch64",
+        )
+        .unwrap();
+        assert_eq!(older.status, "ahead");
+        assert!(!older.can_install);
     }
 
     #[test]
