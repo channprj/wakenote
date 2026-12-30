@@ -109,7 +109,7 @@ export function OutputModePreview({ snapshot }: { snapshot: AppSnapshot }) {
               setPicked(next);
             }}
           >
-            <SelectTrigger id={`${id}-mode`} className="max-w-full min-w-[min(12rem,100%)]">
+            <SelectTrigger id={`${id}-mode`} className="max-w-full min-w-40 sm:min-w-48">
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="max-w-96">
