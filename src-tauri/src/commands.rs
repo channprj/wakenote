@@ -46,7 +46,7 @@ use crate::settings::{
 };
 use crate::storage::copy_uploaded_audio_file;
 use crate::text_transform::{
-    TextTransformRequest, edit_recording_text, transcription_transform_request,
+    TextTransformRequest, edit_recording_text, language_name, transcription_transform_request,
 };
 use crate::tiny_asr::TINY_ASR_RUNTIME;
 use crate::transcription::{
@@ -194,10 +194,6 @@ pub fn tray_presentation_for_dictation(stage: DictationStage) -> Option<TrayPres
             rgba: TRAY_ICON_TRANSCRIBING_RGBA,
             tooltip: "WakeNote: Dictation transcribing",
         }),
-        DictationStage::Error => Some(TrayPresentation {
-            rgba: TRAY_ICON_DISCONNECTED_RGBA,
-            tooltip: "WakeNote: Dictation failed",
-        }),
         DictationStage::Idle => None,
     }
 }
@@ -340,6 +336,7 @@ pub struct TrayMenuPresentation {
     pub output_mode_text: String,
     pub output_modes: Vec<TrayOutputMode>,
     pub next_mode_shortcut: Option<String>,
+    pub dictation_translation: TrayToggle,
     pub microphone_text: String,
     pub model_text: String,
     pub threshold_text: String,
@@ -387,6 +384,13 @@ pub fn tray_menu_presentation(
             })
             .collect(),
         next_mode_shortcut: shortcut(Some(&settings.mode_cycle_shortcut)),
+        dictation_translation: TrayToggle::new(
+            &language_name(settings.dictation_translation_language).map_or_else(
+                || "Translate Dictation".into(),
+                |language| format!("Translate Dictation to {language}"),
+            ),
+            settings.dictation_translation_enabled,
+        ),
         microphone_text: format!("Microphone: {}", status.active_microphone),
         model_text: format!("Model: {}", status.active_model),
         threshold_text: format!("Threshold: {:.0} dBFS", status.threshold_dbfs),
@@ -5286,12 +5290,6 @@ mod tests {
                 .expect("transcribing override")
                 .tooltip,
             "WakeNote: Dictation transcribing"
-        );
-        assert_eq!(
-            tray_presentation_for_dictation(DictationStage::Error)
-                .expect("error override")
-                .tooltip,
-            "WakeNote: Dictation failed"
         );
         assert!(tray_presentation_for_dictation(DictationStage::Idle).is_none());
     }

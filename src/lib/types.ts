@@ -12,7 +12,7 @@ export type SubtitleAnimation = "instant" | "fade" | "dissolve";
 export type SubtitleSourceMode = "live_transcription" | "dictation" | "both";
 export type DictationCueSound = "original" | "alternative";
 export type DictationCueVolume = "muted" | "small" | "medium" | "large";
-export type DictationStage = "idle" | "recording" | "transcribing" | "error";
+export type DictationStage = "idle" | "recording" | "transcribing";
 export interface DictationStatePayload {
   state: DictationStage;
   error: string | null;

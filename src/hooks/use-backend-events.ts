@@ -143,6 +143,7 @@ export function useBackendEvents(handlers: BackendEventHandlers) {
       );
       await on<DictationStatePayload>("dictation-state", (next) => {
         setDictation(next);
+        if (next.error) current.current.onError(next.error);
         if (next.state !== "idle") return;
         // A finished dictation adds an Activity job and a transcript.
         current.current.onSnapshotStale();

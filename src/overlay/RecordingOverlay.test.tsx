@@ -327,6 +327,44 @@ describe("dictation capsule", () => {
     expect(status()?.textContent).toContain("0:02");
   });
 
+  it.each([
+    ["recording", "Listening · To English", ["To English"]],
+    [
+      "recording",
+      "Listening · Weekly status update, to Japanese",
+      ["Weekly status update", "to Japanese"],
+    ],
+    [
+      "recording",
+      "Listening · Primary mic only · Business, to English",
+      ["Primary only · Business", "to English"],
+    ],
+    [
+      "recording",
+      "Listening · Secondary mic only, to English",
+      ["Secondary only", "to English"],
+    ],
+    ["transcribing", "Translating to English…", ["Translating", "to English…"]],
+    [
+      "transcribing",
+      "Rewriting · Business, to English",
+      ["Rewriting · Business", "to English"],
+    ],
+  ])(
+    "gives the language its own line, %s, %s",
+    async (state, message, lines) => {
+      await open();
+      dictation(state, message);
+      for (const line of lines) expect(screen.getByText(line)).toBeTruthy();
+      // A screen reader hears the message once, whole.
+      const spoken = status()?.cloneNode(true) as HTMLElement;
+      for (const hidden of spoken.querySelectorAll('[aria-hidden="true"]')) {
+        hidden.remove();
+      }
+      expect(spoken.textContent).toBe(message);
+    },
+  );
+
   it("stays one capsule from recording to the result", async () => {
     await open();
     dictation("recording", "Listening…");

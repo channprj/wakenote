@@ -11,13 +11,15 @@ use tauri_plugin_global_shortcut::Shortcut;
 use crate::dictionary::DictionaryContext;
 use crate::live_capture::{AudioFrame, AudioInputBackend, AudioInputConfig};
 use crate::multi_capture::{MicrophoneMixMode, MicrophoneMixer, MultiCaptureRuntime};
+use crate::queue::QueueIssueCode;
 use crate::recorder::{ChunkSource, RecordedChunk, Recorder, RecordingRequest};
 use crate::settings::{
     AppSettings, CaptureMicrophoneEntry, MicrophoneSlot, SettingsPatch, TranscriptionLanguage,
     expand_user_path,
 };
+use crate::text_transform::dictation_step_message;
 use crate::transcription::{
-    Transcriber, TranscriptionExecution, TranscriptionRequest, resample_linear,
+    Transcriber, TranscriptionError, TranscriptionExecution, TranscriptionRequest, resample_linear,
     should_skip_low_signal_audio, should_suppress_transcript_artifact,
 };
 use crate::voice_leveling::AudioFrameProcessor;
@@ -36,13 +38,119 @@ pub enum DictationStage {
     Idle,
     Recording,
     Transcribing,
-    Error,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DictationStatePayload {
     pub state: DictationStage,
+    /// Why the dictation before this state failed, for the app window.
     pub error: Option<String>,
+}
+
+/// Why a dictation typed nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DictationFailure {
+    /// The cause in the bubble, which has room for two short lines. Never the
+    /// words of a provider.
+    pub bubble: &'static str,
+    pub error: String,
+    /// What the app window says before and after the error, if anything.
+    notice: Option<(&'static str, &'static str)>,
+}
+
+impl DictationFailure {
+    fn new(bubble: &'static str, error: String, before: &'static str, after: &'static str) -> Self {
+        Self {
+            bubble,
+            error,
+            notice: Some((before, after)),
+        }
+    }
+
+    pub fn no_speech() -> Self {
+        Self {
+            bubble: "No speech detected",
+            error: "No speech detected".into(),
+            notice: None,
+        }
+    }
+
+    pub fn microphone(error: String) -> Self {
+        Self::new(
+            if error.contains("not connected") {
+                "Microphone not connected"
+            } else {
+                "Microphone did not start"
+            },
+            error,
+            "Nothing was recorded. ",
+            " Check the microphone in Settings › Audio.",
+        )
+    }
+
+    pub fn saving(error: String) -> Self {
+        Self::new(
+            "Could not save the recording",
+            error,
+            "The dictation could not be saved, so nothing was typed. ",
+            " Check the save folder and the free disk space.",
+        )
+    }
+
+    pub fn transcription(error: String) -> Self {
+        Self::new(
+            "Transcription failed",
+            error,
+            "The dictation was not transcribed. ",
+            " The recording is kept in your save folder.",
+        )
+    }
+
+    pub fn typing(error: String) -> Self {
+        Self::new(
+            "Could not type · saved in Transcripts",
+            error,
+            "",
+            " What you said is saved in Transcripts.",
+        )
+    }
+
+    pub fn accessibility(error: String) -> Self {
+        Self::new("Text copied · Accessibility access is off", error, "", "")
+    }
+
+    /// `None` when the bubble says enough.
+    pub fn window_notice(&self) -> Option<String> {
+        self.notice.map(|(before, after)| {
+            let error = self.error.trim().trim_end_matches('.');
+            format!("{before}{error}.{after}")
+        })
+    }
+}
+
+impl From<String> for DictationFailure {
+    fn from(error: String) -> Self {
+        Self::new("Dictation failed", error, "Dictation failed. ", "")
+    }
+}
+
+impl From<&TranscriptionError> for DictationFailure {
+    fn from(error: &TranscriptionError) -> Self {
+        let mut failure = Self::transcription(error.to_string());
+        failure.bubble = match error.queue_issue().code {
+            QueueIssueCode::Authentication => "API key missing or rejected",
+            QueueIssueCode::BillingLimit => "Provider spending limit reached",
+            QueueIssueCode::RateLimit => "The provider is busy · try again",
+            QueueIssueCode::Provider | QueueIssueCode::InvalidResponse => {
+                "The provider reported an error"
+            }
+            QueueIssueCode::Transport => "No connection to the provider",
+            QueueIssueCode::EmptyTranscript => "The model returned no text",
+            QueueIssueCode::Model => "Model not downloaded",
+            _ => failure.bubble,
+        };
+        failure
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -552,7 +660,6 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
                     DictationAction::StopAndTranscribe
                 }
                 DictationStage::Transcribing => DictationAction::Cancel,
-                DictationStage::Error => DictationAction::Ignore,
             }
         } else {
             self.handle_shortcut_event(event)
@@ -583,7 +690,6 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
                 DictationAction::StopAndTranscribe
             }
             DictationStage::Transcribing => DictationAction::Cancel,
-            DictationStage::Error => DictationAction::Ignore,
         }
     }
 
@@ -1083,6 +1189,33 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         }
     }
 
+    /// Like `change_output_mode`, for the translation in `settings`.
+    pub fn change_translation(&mut self, settings: &AppSettings) -> bool {
+        if self.stage != DictationStage::Recording {
+            return false;
+        }
+        let Some(recording) = &mut self.settings_snapshot else {
+            return false;
+        };
+        recording.dictation_translation_enabled = settings.dictation_translation_enabled;
+        recording.dictation_translation_language = settings.dictation_translation_language;
+        true
+    }
+
+    /// What the bubble says about this recording, or `None` before its settings
+    /// and microphones are known.
+    pub fn listening_message(&self) -> Option<String> {
+        let settings = self.settings_snapshot.as_ref()?;
+        let session = self.mix_session.as_ref()?.lock().ok()?;
+        let note = match session.active_slots().as_slice() {
+            _ if session.failures().is_empty() => None,
+            [MicrophoneSlot::Primary] => Some("Primary mic only"),
+            [MicrophoneSlot::Secondary] => Some("Secondary mic only"),
+            _ => None,
+        };
+        Some(dictation_step_message("Listening", note, settings))
+    }
+
     pub fn is_operation_active(&self, operation_id: u64) -> bool {
         self.active_recording_id == Some(operation_id)
             && matches!(
@@ -1119,10 +1252,12 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         true
     }
 
+    /// Ends like `finish`, but letting go of a hold shortcut still plays the stop
+    /// cue.
     pub fn fail(&mut self) {
-        self.capture.stop_all();
-        self.stage = DictationStage::Error;
-        self.clear_capture_state();
+        let stop_cue_armed = self.stop_cue_armed;
+        self.finish();
+        self.stop_cue_armed = stop_cue_armed;
     }
 
     fn clear_capture_state(&mut self) {
@@ -1135,14 +1270,6 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         if let Ok(mut samples) = self.samples.lock() {
             samples.clear();
         }
-    }
-
-    pub fn reset_error(&mut self) -> bool {
-        if self.stage != DictationStage::Error {
-            return false;
-        }
-        self.stage = DictationStage::Idle;
-        true
     }
 }
 
@@ -1564,6 +1691,7 @@ pub fn transcribe_dictation_recording<T: Transcriber>(
         transcriber,
     )
     .map(|execution| execution.map(|execution| execution.text))
+    .map_err(|failure| failure.error)
 }
 
 pub fn transcribe_dictation_recording_execution<T: Transcriber>(
@@ -1574,12 +1702,14 @@ pub fn transcribe_dictation_recording_execution<T: Transcriber>(
     suppress_low_confidence_transcripts: bool,
     dictionary: &DictionaryContext,
     transcriber: T,
-) -> Result<Option<TranscriptionExecution>, String> {
-    let Some(samples) = prepare_dictation_audio(&recording.samples, recording.sample_rate)? else {
+) -> Result<Option<TranscriptionExecution>, DictationFailure> {
+    let Some(samples) = prepare_dictation_audio(&recording.samples, recording.sample_rate)
+        .map_err(DictationFailure::transcription)?
+    else {
         return Ok(None);
     };
     let path = next_temp_wav_path();
-    write_dictation_wav(&path, &samples)?;
+    write_dictation_wav(&path, &samples).map_err(DictationFailure::transcription)?;
     let result = transcriber
         .transcribe_execution(TranscriptionRequest {
             audio_path: &path,
@@ -1588,7 +1718,7 @@ pub fn transcribe_dictation_recording_execution<T: Transcriber>(
             language_hints,
             dictionary,
         })
-        .map_err(|error| error.to_string())
+        .map_err(|error| DictationFailure::from(&error))
         .map(|mut execution| {
             execution.text = dictionary.correct(&execution.text);
             if suppress_low_confidence_transcripts

@@ -271,6 +271,12 @@ body {
   text-overflow: ellipsis;
 }
 
+.overlay-dictation__line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .overlay-dictation:is([data-state="error"], [data-state="notice"])
   .overlay-dictation__content {
   padding-left: 11px;

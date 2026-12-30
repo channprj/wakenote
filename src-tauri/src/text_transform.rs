@@ -145,6 +145,41 @@ pub fn dictation_types_original_on_failure(settings: &AppSettings) -> bool {
         && !settings.dictation_translation_enabled
 }
 
+/// What the bubble says during a step of a dictation: the output mode and the
+/// language when they change the words, and a `note` such as a lost microphone.
+pub fn dictation_step_message(step: &str, note: Option<&str>, settings: &AppSettings) -> String {
+    let mode = settings.dictation_output_mode().map(|mode| mode.name);
+    let details = note
+        .map(str::to_string)
+        .into_iter()
+        .chain(mode)
+        .collect::<Vec<_>>()
+        .join(" · ");
+    match (details.as_str(), dictation_translation_target(settings)) {
+        ("", None) => format!("{step}…"),
+        ("", Some(language)) => format!("{step} · To {language}"),
+        (details, None) => format!("{step} · {details}"),
+        (details, Some(language)) => format!("{step} · {details}, to {language}"),
+    }
+}
+
+/// What the bubble says while a language model works on the words.
+pub fn dictation_rewrite_message(settings: &AppSettings) -> String {
+    match dictation_translation_target(settings) {
+        Some(language) if settings.dictation_output_mode().is_none() => {
+            format!("Translating to {language}…")
+        }
+        _ => dictation_step_message("Rewriting", None, settings),
+    }
+}
+
+fn dictation_translation_target(settings: &AppSettings) -> Option<&'static str> {
+    settings
+        .dictation_translation_enabled
+        .then(|| language_name(settings.dictation_translation_language))
+        .flatten()
+}
+
 /// What a dictation that typed nothing says in its bubble, and why in the app
 /// window. The spoken words are already saved.
 pub fn dictation_not_typed_notice(settings: &AppSettings, error: &str) -> (String, String) {
