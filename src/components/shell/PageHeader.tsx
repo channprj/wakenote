@@ -25,7 +25,7 @@ export function PageHeader({
     <header
       data-slot="page-header"
       data-tauri-drag-region="deep"
-      className="h-13 shrink-0 border-b border-transparent transition-colors group-data-[scrolled=true]/page:border-border"
+      className="h-13"
     >
       <div className={cn("flex h-full items-center gap-3", className)}>
         {leading}

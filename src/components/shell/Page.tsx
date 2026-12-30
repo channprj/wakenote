@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, useRef } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "./PageHeader";
 
@@ -39,24 +39,42 @@ export function Page({
 }) {
   const pageRef = useRef<HTMLDivElement>(null);
   const column = cn("mx-auto w-full px-8 max-[900px]:px-5", WIDTHS[width]);
+
+  // Page Down, Space and the arrow keys scroll what has focus. A page chosen
+  // with the mouse or a shortcut would leave it on the document, which does not
+  // scroll.
+  useEffect(() => {
+    if (document.activeElement !== document.body) return;
+    pageRef.current
+      ?.querySelector<HTMLElement>('[data-slot="page-body"]')
+      ?.focus({ preventScroll: true });
+  }, [slot]);
+
   return (
     <div
       ref={pageRef}
       data-slot={`${slot}-page`}
       className="group/page relative flex h-full min-h-0 animate-page-in flex-col"
     >
-      <PageHeader
-        leading={leading}
-        title={title}
-        meta={meta}
-        actions={actions}
-        className={column}
-      />
-      {toolbar ? (
-        <div data-slot="page-toolbar" className={cn(column, "shrink-0 pb-3")}>
-          {toolbar}
-        </div>
-      ) : null}
+      {/* Reserves the same room for a scroll bar as the body, so both columns
+          line up when macOS always shows scroll bars. */}
+      <div
+        data-slot="page-top"
+        className="shrink-0 overflow-hidden border-b border-transparent transition-colors [scrollbar-gutter:stable] group-data-[scrolled=true]/page:border-border"
+      >
+        <PageHeader
+          leading={leading}
+          title={title}
+          meta={meta}
+          actions={actions}
+          className={column}
+        />
+        {toolbar ? (
+          <div data-slot="page-toolbar" className={cn(column, "pb-3")}>
+            {toolbar}
+          </div>
+        ) : null}
+      </div>
       <div
         ref={bodyRef}
         data-slot="page-body"
@@ -78,7 +96,9 @@ export function Page({
       {floating ? (
         <div
           data-slot="page-floating"
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-30 px-6 pb-5 *:pointer-events-auto"
+          // The fade hides the lines that would show cut in half under the bar.
+          // It stays clear of the scroll bar.
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-30 px-6 pb-5 before:absolute before:right-2.5 before:bottom-0 before:left-0 before:-z-10 before:h-11 before:bg-linear-to-t before:from-background before:from-45% before:to-transparent *:pointer-events-auto max-[900px]:px-5"
         >
           {floating}
         </div>

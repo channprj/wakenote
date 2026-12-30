@@ -143,7 +143,14 @@ export function LiveCapsule({
     waitingCount > 0
       ? `${waitingCount} ${waitingCount === 1 ? "recording" : "recordings"} left. Mic off.`
       : "";
-  const text = textOnPage ? "" : queueOnly && !freshDictation ? count : latest;
+  // Words of a running dictation are not here yet. The last sentence would look
+  // like them.
+  const text =
+    textOnPage || (dictating && !freshDictation)
+      ? ""
+      : queueOnly && !freshDictation
+        ? count
+        : latest;
   return (
     <section
       data-slot="live-capsule"

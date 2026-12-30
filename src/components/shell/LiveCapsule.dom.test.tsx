@@ -200,15 +200,27 @@ describe("LiveCapsule", () => {
     });
 
     it("keeps the words that are being spoken", () => {
-      const { show } = mount(
+      mount(
         { live_input_active: true, tray_state: "transcribing" },
         "idle",
         null,
         old,
       );
       screen.getByText(old.latestText);
+    });
+
+    it("does not show an old sentence as the words of a dictation", () => {
+      const { show } = mount(
+        { live_input_active: true, tray_state: "transcribing" },
+        "recording",
+        null,
+        old,
+      );
+      expect(screen.queryByText(old.latestText)).toBeNull();
       show(queueOnly, "transcribing");
-      screen.getByText(old.latestText);
+      expect(screen.queryByText(old.latestText)).toBeNull();
+      show(queueOnly, "transcribing", { latestText: "방금 받아쓴 문장" });
+      screen.getByText("방금 받아쓴 문장");
     });
 
     it("confirms a dictation before it goes back to the count", () => {
