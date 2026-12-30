@@ -202,6 +202,18 @@ describe("next action of a model", () => {
       "The download failed. Check the network, then retry.",
     ],
     [
+      "io error: peer closed connection without sending TLS close_notify: https://docs.rs/rustls",
+      "The download failed. Check the network, then retry.",
+    ],
+    [
+      "io error: No route to host (os error 65)",
+      "The download failed. Check the network, then retry.",
+    ],
+    [
+      "io error: Software caused connection abort (os error 53)",
+      "The download failed. Check the network, then retry.",
+    ],
+    [
       // The server answered, so the network works.
       "https://models.example/network/whisper.bin: status code 404",
       "The download failed. Retry, or choose another model.",

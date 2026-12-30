@@ -170,6 +170,9 @@ const NETWORK_ERROR = new RegExp(
   "i",
 );
 
+const DISK_ERROR =
+  /permission denied|not permitted|read-only|no such file|not a directory|is a directory|file exists|name too long|input\/output error|not configured|too many open files/i;
+
 /** What went wrong with a download, and what to do about it. */
 function downloadProblem(
   error: string,
@@ -199,8 +202,11 @@ function downloadProblem(
   if (NETWORK_ERROR.test(error.replace(/https?:\/\/\S+/g, ""))) {
     return "The download failed. Check the network, then retry.";
   }
+  // The backend reports a broken connection as an input error too.
   if (error.startsWith("io error:")) {
-    return "The files could not be saved. Check the model folder under Advanced, then retry.";
+    return DISK_ERROR.test(error)
+      ? "The files could not be saved. Check the model folder under Advanced, then retry."
+      : "The download failed. Check the network, then retry.";
   }
   return runtime === "qwen3-asr"
     ? "Setup failed. Retry, or choose another model."
