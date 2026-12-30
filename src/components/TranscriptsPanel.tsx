@@ -48,8 +48,8 @@ export function TranscriptsPanel({
   selectedModelId?: string;
   autoPlayNext?: boolean;
   reportBlockers?: Readonly<Record<LlmReportKind, string | null>>;
-  /** Opens the page, on the report of a run when one is given. */
-  onOpenReports?: (runId?: string) => void;
+  /** Opens the report of a run, or its progress. */
+  onOpenReports?: (runId: string) => void;
   onOpenCapture?: () => void;
   onOpenSettings?: (section: SettingsSection, label?: string) => void;
   /** These transcripts are in the Trash now. */

@@ -200,7 +200,8 @@ export function ReportHistoryPanel({
     ]
       .find((row) => row.dataset.key === lastKey.current)
       ?.querySelector<HTMLElement>('[data-slot="report-open"]');
-    if (opened) opened.focus({ preventScroll: true });
+    // Scrolls only to a row that the restored position leaves out.
+    if (opened) opened.focus();
     else startInView(body, '[data-slot="report-row"]');
   }, [readerKey, ready]);
 

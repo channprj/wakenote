@@ -161,6 +161,19 @@ export function MeetingList({
     else startInView(body, "li");
   }, [loaded, openedId]);
 
+  const { recording, busy: recorderBusy } = recorder;
+  // The recording and news about it are at the top of the list.
+  const top = recording ? "recording" : recorder.notice?.title;
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (!top || !body || !loaded) return;
+    body.scrollTop = 0;
+    // Tab would go on from a row that is out of view now.
+    if (body.contains(document.activeElement)) {
+      body.focus({ preventScroll: true });
+    }
+  }, [loaded, top]);
+
   // Rows are memoized, so the handler they get must not change with the
   // selection it reads.
   const select = useSelection(order, selection, onSelectionChange);
@@ -181,7 +194,6 @@ export function MeetingList({
   const ready = selectedMeetings.filter((meeting) =>
     canStartMeetingTranscription(meeting.status),
   );
-  const { recording, busy: recorderBusy } = recorder;
 
   return (
     <Page

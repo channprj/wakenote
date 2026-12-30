@@ -61,7 +61,7 @@ const MERGE_STAGE_LABEL: Record<AudioMergeStage, string> = {
 /** Everything that acts on transcripts, with what to show about each action. */
 export function useTranscriptActions(
   { refreshDay, refreshDays, removeEntries }: TranscriptDays,
-  onOpenReports?: (runId?: string) => void,
+  onOpenReports?: (runId: string) => void,
 ) {
   const { activeRun, runs } = useLlmReportRuns();
   const [exporting, setExporting] = useState<ExportState | null>(null);
@@ -383,7 +383,7 @@ function regenerationNotice(
 
 function reportNotice(
   run: LlmReportRunSnapshot,
-  onOpenReports: ((runId?: string) => void) | undefined,
+  onOpenReports: ((runId: string) => void) | undefined,
   onDismiss: () => void,
 ): TranscriptNotice {
   const active = isActiveLlmReportRun(run);
@@ -407,14 +407,10 @@ function reportNotice(
       : run.status === "failed"
         ? (run.error ?? run.message)
         : undefined,
-    action:
-      onOpenReports &&
-      (completed
-        ? {
-            label: run.kind === "summary" ? "Open summary" : "Open report",
-            onSelect: () => onOpenReports(run.run_id),
-          }
-        : { label: "Open Reports", onSelect: () => onOpenReports() }),
+    action: onOpenReports && {
+      label: run.kind === "summary" ? "Open summary" : "Open report",
+      onSelect: () => onOpenReports(run.run_id),
+    },
     onDismiss: active ? undefined : onDismiss,
   };
 }

@@ -308,31 +308,29 @@ describe("progress and results", () => {
   });
 
   it.each([
-    ["summary", "completed", "Open summary", ["run-1"]],
-    ["detailed_report", "completed", "Open report", ["run-1"]],
-    ["summary", "failed", "Open Reports", []],
-  ] as const)(
-    "leads from a %s that %s to %s",
-    async (kind, status, label, args) => {
-      const onOpenReports = vi.fn();
-      const run = {
-        run_id: "run-1",
-        kind,
-        status,
-        error: null,
-        message: "",
-      } as LlmReportRunSnapshot;
-      reportRuns.runs = [run];
-      api.startLlmReport.mockResolvedValueOnce(run);
-      const { user } = await openPanel({
-        onOpenReports,
-        reportBlockers: { summary: null, detailed_report: null },
-      });
-      await chooseFromDayMenu(user, "Summarize");
-      await user.click(await screen.findByRole("button", { name: label }));
-      expect(onOpenReports.mock.calls).toEqual([args]);
-    },
-  );
+    ["summary", "completed", "Open summary"],
+    ["detailed_report", "completed", "Open report"],
+    ["summary", "running", "Open summary"],
+    ["summary", "failed", "Open summary"],
+  ] as const)("leads from a %s that %s to %s", async (kind, status, label) => {
+    const onOpenReports = vi.fn();
+    const run = {
+      run_id: "run-1",
+      kind,
+      status,
+      error: null,
+      message: "",
+    } as LlmReportRunSnapshot;
+    reportRuns.runs = [run];
+    api.startLlmReport.mockResolvedValueOnce(run);
+    const { user } = await openPanel({
+      onOpenReports,
+      reportBlockers: { summary: null, detailed_report: null },
+    });
+    await chooseFromDayMenu(user, "Summarize");
+    await user.click(await screen.findByRole("button", { name: label }));
+    expect(onOpenReports.mock.calls).toEqual([["run-1"]]);
+  });
 
   it("says why translation cannot run and opens its settings", async () => {
     const onOpenSettings = vi.fn();
@@ -424,6 +422,22 @@ describe("coming back", () => {
     await openPanel();
     await screen.findByText("Line 55");
     expect(top("Line 55")).toBe(below);
+  }, 20_000);
+
+  it("starts with the newest one when hundreds came in the meantime", async () => {
+    installRowLayout();
+    today(60);
+    await openToday();
+    const { view } = await openPanel();
+    await screen.findByText("Line 50");
+    scrollPageTo(400);
+    view.unmount();
+
+    today(460);
+    await openPanel();
+    await screen.findByText("Line 460");
+    expect(pageBody().scrollTop).toBe(0);
+    expect(screen.queryByText("Line 50")).toBeNull();
   }, 20_000);
 
   it("starts at the top after a link, or when it was left there", async () => {

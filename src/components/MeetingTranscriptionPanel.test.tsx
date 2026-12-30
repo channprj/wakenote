@@ -778,6 +778,29 @@ describe("coming back to the page", () => {
     expect(screen.queryByText("Text.")).toBeNull();
   });
 
+  it("shows a recording, and why one ended, before the place it was left at", async () => {
+    for (const status of [
+      recording({ state: "recording" }),
+      recording({ generation: ++generation, stop_reason: "maximum_duration" }),
+    ]) {
+      backend.loadManualMeetingRecordingStatus.mockImplementation(async () =>
+        recording(),
+      );
+      const view = renderPanel();
+      await screen.findByRole("button", { name: "Sync 3" });
+      body().scrollTop = 300;
+      view.unmount();
+
+      backend.loadManualMeetingRecordingStatus.mockImplementation(
+        async () => status,
+      );
+      const again = renderPanel();
+      await screen.findByRole("button", { name: "Sync 3" });
+      await waitFor(() => expect(body().scrollTop).toBe(0));
+      again.unmount();
+    }
+  });
+
   it("shows what was added to a running meeting meanwhile", async () => {
     const running = meetingSummary({
       id: "3",
