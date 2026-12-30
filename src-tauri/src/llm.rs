@@ -60,10 +60,19 @@ impl ChatTarget {
     }
 }
 
+/// The meeting a report is about, when its transcripts come from one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportMeeting {
+    pub id: String,
+    pub title: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LlmGenerateRequest {
     pub kind: LlmReportKind,
     pub transcripts: Vec<RecentTranscript>,
+    #[serde(default)]
+    pub meeting: Option<ReportMeeting>,
     #[serde(default)]
     pub run_id: Option<String>,
 }
@@ -155,6 +164,8 @@ pub struct LlmReportHistoryItem {
     pub date_range: Option<String>,
     pub usage: Option<LlmUsageTotals>,
     #[serde(default)]
+    pub meeting: Option<ReportMeeting>,
+    #[serde(default)]
     pub legacy: bool,
 }
 
@@ -241,6 +252,7 @@ struct ReportMetadata {
     selected_count: usize,
     date_range: String,
     usage: LlmUsageTotals,
+    meeting: Option<ReportMeeting>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -653,6 +665,7 @@ where
                 selected_count: context.selected_count,
                 date_range: context.date_range,
                 usage: usage.clone(),
+                meeting: request.meeting,
             },
         )
         .map_err(LlmGenerateError::Failed)?;
@@ -837,6 +850,7 @@ fn persist_report(
         selected_count: Some(metadata.selected_count),
         date_range: Some(metadata.date_range),
         usage: Some(metadata.usage),
+        meeting: metadata.meeting,
         legacy: false,
     };
     let metadata_path = path.with_extension("json");
@@ -952,6 +966,7 @@ fn history_item_from_path(path: &Path, kind: LlmReportKind) -> LlmReportHistoryI
         selected_count: None,
         date_range: None,
         usage: None,
+        meeting: None,
         legacy: true,
     }
 }

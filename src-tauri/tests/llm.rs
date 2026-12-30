@@ -7,7 +7,7 @@ use tokio_util::sync::CancellationToken;
 use wakenote::commands::RecentTranscript;
 use wakenote::llm::{
     ChatClient, ChatTarget, LlmCompletionReason, LlmGenerateError, LlmGenerateRequest,
-    LlmProgressStage, LlmReportHistoryItem, LlmReportKind, build_chat_request_body,
+    LlmProgressStage, LlmReportHistoryItem, LlmReportKind, ReportMeeting, build_chat_request_body,
     export_llm_report, format_transcripts_for_llm,
     generate_transcript_report_with_client_and_progress,
     generate_transcript_report_with_client_progress_and_cancel, list_llm_report_history,
@@ -375,6 +375,7 @@ fn generation_request(kind: LlmReportKind) -> LlmGenerateRequest {
             "2026-07-13T10:00:00+09:00",
             "summarize me",
         )],
+        meeting: None,
         run_id: Some("report-run-1".to_string()),
     }
 }
@@ -579,7 +580,13 @@ async fn generated_report_is_persisted_and_available_as_history_detail() {
     let result = generate_transcript_report_with_client_and_progress(
         &settings,
         &ChatTarget::OpenRouter("sk-or-test".into()),
-        generation_request(LlmReportKind::DetailedReport),
+        LlmGenerateRequest {
+            meeting: Some(ReportMeeting {
+                id: "design-sync".into(),
+                title: "Design sync".into(),
+            }),
+            ..generation_request(LlmReportKind::DetailedReport)
+        },
         &client,
         |_| {},
     )
@@ -596,6 +603,7 @@ async fn generated_report_is_persisted_and_available_as_history_detail() {
     assert_eq!(history[0].report_id, result.report_id);
     assert_eq!(history[0].kind, LlmReportKind::DetailedReport);
     assert_eq!(history[0].selected_count, Some(1));
+    assert_eq!(history[0].meeting.as_ref().unwrap().id, "design-sync");
     assert_eq!(history[0].usage.as_ref().unwrap().total_tokens, Some(185));
     assert!(!history[0].legacy);
 
@@ -659,6 +667,7 @@ fn history_sorts_rfc3339_timestamps_by_instant_across_offsets() {
             selected_count: None,
             date_range: None,
             usage: None,
+            meeting: None,
             legacy: false,
         };
         std::fs::write(

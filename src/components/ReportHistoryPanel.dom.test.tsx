@@ -645,6 +645,29 @@ describe("reading a report", () => {
     ).toBeTruthy();
   });
 
+  it("leads from a report on a meeting to the meeting, not to its day", async () => {
+    const user = userEvent.setup();
+    reports = [
+      report("a", "# Standup notes", {
+        selected_count: 42,
+        meeting: { id: "standup", title: "Weekly standup" },
+      }),
+    ];
+    const onOpenMeeting = vi.fn();
+    await renderPanel({ onOpenSourceDay: vi.fn(), onOpenMeeting });
+    await user.click(
+      await screen.findByRole("button", { name: "Standup notes" }),
+    );
+    expect(screen.getByText(/· Weekly standup ·/)).toBeTruthy();
+    expect(screen.queryByText(/42 transcripts/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    expect(
+      screen.queryByRole("menuitem", { name: /Open transcripts/ }),
+    ).toBeNull();
+    await user.click(screen.getByRole("menuitem", { name: "Open meeting" }));
+    expect(onOpenMeeting).toHaveBeenCalledWith("standup");
+  });
+
   it("says when a report cannot be saved", async () => {
     reports = [report("a", "# Standup notes")];
     client.downloadLlmReport.mockRejectedValue(new Error("disk is full"));

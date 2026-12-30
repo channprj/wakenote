@@ -64,7 +64,14 @@ export function RunDetails({
           value={period ? formatPeriodExact(period) : range}
           wide
         />
-        <Fact label="Transcripts" value={formatNumber(source.selected_count)} />
+        {source.meeting ? (
+          <Fact label="Meeting" value={source.meeting.title} />
+        ) : (
+          <Fact
+            label="Transcripts"
+            value={formatNumber(source.selected_count)}
+          />
+        )}
         {usage ? (
           <>
             <Fact

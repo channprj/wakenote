@@ -61,10 +61,12 @@ export function reportEntrySearchText(entry: ReportListEntry): string {
     entry.report?.file_name,
     entry.report?.model,
     entry.report?.date_range,
+    entry.report?.meeting?.title,
     entry.run?.message,
     entry.run?.status,
     entry.run?.model,
     entry.run?.date_range,
+    entry.run?.meeting?.title,
   ];
   return parts.filter(Boolean).join(" ").toLowerCase();
 }

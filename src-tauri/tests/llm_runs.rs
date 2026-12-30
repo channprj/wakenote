@@ -1,7 +1,7 @@
 use wakenote::commands::RecentTranscript;
 use wakenote::llm::{
     LlmCompletionReason, LlmGenerateRequest, LlmGenerateResponse, LlmProgressEvent,
-    LlmProgressStage, LlmReportKind, LlmUsageTotals,
+    LlmProgressStage, LlmReportKind, LlmUsageTotals, ReportMeeting,
 };
 use wakenote::llm_runs::{LlmReportRunRecord, LlmReportRunStatus, LlmRunRuntime, LlmRunStore};
 use wakenote::recorder::ChunkSource;
@@ -20,6 +20,7 @@ fn request() -> LlmGenerateRequest {
             device_name: None,
             microphone_slot: None,
         }],
+        meeting: None,
         run_id: None,
     }
 }
@@ -299,10 +300,17 @@ fn retry_clones_exact_input_under_a_new_linked_run() {
     let temp = tempfile::tempdir().unwrap();
     let store = LlmRunStore::new(temp.path());
     let mut runtime = LlmRunRuntime::default();
+    let meeting = Some(ReportMeeting {
+        id: "design-sync".into(),
+        title: "Design sync".into(),
+    });
     let first = runtime
         .start(
             &store,
-            request(),
+            LlmGenerateRequest {
+                meeting: meeting.clone(),
+                ..request()
+            },
             None,
             "z-ai/glm-5.2",
             3,
@@ -331,6 +339,7 @@ fn retry_clones_exact_input_under_a_new_linked_run() {
 
     assert_ne!(retry.run_id, first.run_id);
     assert_eq!(retry.parent_run_id.as_deref(), Some(first.run_id.as_str()));
+    assert_eq!(retry.meeting, meeting);
     assert_eq!(
         retry_record.request.transcripts[0].text,
         "Exact retry evidence"

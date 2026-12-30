@@ -777,6 +777,7 @@ export default function App() {
         maxIterations={settings.llm_max_iterations}
         onOpenIntegrationSettings={() => openSettings("integrations")}
         onOpenSourceDay={(day) => openTranscripts({ source: "all", day })}
+        onOpenMeetings={() => navigate("meetings")}
       />
     ),
     activity: () => (

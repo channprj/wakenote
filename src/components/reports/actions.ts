@@ -14,6 +14,7 @@ export interface ReportActions {
   ) => Promise<boolean>;
   openIntegrations: () => void;
   openSourceDay?: (day: string) => void;
+  openMeeting?: (id: string) => void;
 }
 
 export interface RunBlocker {

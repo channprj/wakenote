@@ -22,7 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useKeptScroll } from "@/hooks/use-kept-scroll";
 import type { ReportListEntry } from "@/lib/llm-report-runs";
 import {
-  countTranscripts,
+  describeReportSource,
   describeReport,
   formatDayRange,
   formatTimeOfDay,
@@ -119,12 +119,7 @@ export function ReportReader({
       }
     >
       <p className="mb-5 text-sm text-muted-foreground tabular-nums">
-        {[
-          description,
-          report.selected_count == null
-            ? null
-            : countTranscripts(report.selected_count),
-        ]
+        {[description, describeReportSource(report)]
           .filter(Boolean)
           .join(" · ")}
         {" · Written "}

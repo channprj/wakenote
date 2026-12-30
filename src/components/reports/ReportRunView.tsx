@@ -8,7 +8,7 @@ import {
   type ReportListEntry,
 } from "@/lib/llm-report-runs";
 import {
-  countTranscripts,
+  describeReportSource,
   describeReport,
   explainReportFailure,
   localDay,
@@ -53,7 +53,7 @@ export function ReportRunView({
       parseReportPeriod(run.date_range),
       localDay(new Date()),
     ),
-    countTranscripts(run.selected_count),
+    describeReportSource(run),
   ].join(" · ");
 
   return (

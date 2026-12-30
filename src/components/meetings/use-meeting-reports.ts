@@ -65,9 +65,11 @@ export function useMeetingReports(access: MeetingReportAccess | undefined) {
       starting.current = true;
       try {
         // Read again, because the transcript is also a file people can edit.
-        const transcripts = meetingReportEntries(await meetingDetail(id));
+        const detail = await meetingDetail(id);
+        const transcripts = meetingReportEntries(detail);
         if (transcripts.length === 0) return;
-        const run = await startLlmReport({ kind, transcripts });
+        const meeting = { id, title: detail.record.title };
+        const run = await startLlmReport({ kind, transcripts, meeting });
         meetingReportRuns.set(id, run.run_id);
         runsChanged();
       } catch (cause) {

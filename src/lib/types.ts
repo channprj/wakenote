@@ -485,9 +485,16 @@ export type LlmProgressStage =
   | "failed"
   | "cancelled";
 
+/** The meeting a report is about, when its transcripts come from one. */
+export interface ReportMeeting {
+  id: string;
+  title: string;
+}
+
 export interface LlmGenerateRequest {
   kind: LlmReportKind;
   transcripts: RecentTranscript[];
+  meeting?: ReportMeeting | null;
   run_id?: string | null;
 }
 
@@ -529,6 +536,7 @@ export interface LlmReportRunSnapshot {
   success_criteria_met: boolean | null;
   quality_feedback: string | null;
   usage: LlmUsageTotals | null;
+  meeting?: ReportMeeting | null;
 }
 
 export interface LlmUsageTotals {
@@ -554,6 +562,7 @@ export interface LlmReportHistoryItem {
   selected_count: number | null;
   date_range: string | null;
   usage: LlmUsageTotals | null;
+  meeting?: ReportMeeting | null;
   legacy: boolean;
 }
 

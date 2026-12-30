@@ -76,6 +76,8 @@ export function ReportHistoryPanel({
   maxIterations,
   onOpenIntegrationSettings,
   onOpenSourceDay,
+  onOpenMeetings,
+  onOpenMeeting,
   initialRunId,
   initiallyComposing,
   listRequest,
@@ -85,6 +87,9 @@ export function ReportHistoryPanel({
   onOpenIntegrationSettings: () => void;
   /** Shows the transcripts a report was written from. */
   onOpenSourceDay?: (day: string) => void;
+  onOpenMeetings?: () => void;
+  /** Shows the meeting a report was written from. */
+  onOpenMeeting?: (id: string) => void;
   /** A run to open with: its report once it is written. */
   initialRunId?: string;
   initiallyComposing?: boolean;
@@ -233,11 +238,14 @@ export function ReportHistoryPanel({
   const { setTargetsHidden } = visibility;
   const openIntegrationsRef = useRef(onOpenIntegrationSettings);
   const openSourceDayRef = useRef(onOpenSourceDay);
+  const openMeetingRef = useRef(onOpenMeeting);
   useEffect(() => {
     openIntegrationsRef.current = onOpenIntegrationSettings;
     openSourceDayRef.current = onOpenSourceDay;
+    openMeetingRef.current = onOpenMeeting;
   });
   const canOpenSourceDay = onOpenSourceDay !== undefined;
+  const canOpenMeeting = onOpenMeeting !== undefined;
 
   const actions = useMemo<ReportActions>(() => {
     const withRun = async (
@@ -297,8 +305,11 @@ export function ReportHistoryPanel({
       openSourceDay: canOpenSourceDay
         ? (day) => openSourceDayRef.current?.(day)
         : undefined,
+      openMeeting: canOpenMeeting
+        ? (id) => openMeetingRef.current?.(id)
+        : undefined,
     };
-  }, [openStartedRun, setTargetsHidden, canOpenSourceDay]);
+  }, [openStartedRun, setTargetsHidden, canOpenSourceDay, canOpenMeeting]);
 
   const summaryBlocked = routes.summary.blockedReason;
   const detailedBlocked = routes.detailed_report.blockedReason;
@@ -362,6 +373,7 @@ export function ReportHistoryPanel({
         error={composer.error}
         onGenerate={(kind, days) => void composer.generate(kind, days)}
         onOpenIntegrationSettings={onOpenIntegrationSettings}
+        onOpenMeetings={onOpenMeetings}
       />
     </>
   );

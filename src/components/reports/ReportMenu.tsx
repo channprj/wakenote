@@ -4,6 +4,7 @@ import {
   EllipsisIcon,
   EyeIcon,
   EyeOffIcon,
+  MessagesSquareIcon,
   RotateCcwIcon,
   SearchIcon,
 } from "lucide-react";
@@ -47,7 +48,10 @@ export function ReportMenu({
   const period = parseReportPeriod(report?.date_range ?? run?.date_range);
   const blocked = blockers[entry.kind];
   const canRunAgain = sourceRun && !isActiveLlmReportRun(sourceRun);
-  const sourceDay = actions.openSourceDay && period?.startDay;
+  const meeting = (report ?? run)?.meeting;
+  // A day of transcripts does not hold what was said in a meeting.
+  const sourceDay = !meeting && actions.openSourceDay && period?.startDay;
+  const sourceMeeting = actions.openMeeting && meeting;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -102,7 +106,17 @@ export function ReportMenu({
             {formatDayRange(sourceDay, sourceDay, localDay(new Date()))}
           </DropdownMenuItem>
         ) : null}
-        {report || canRunAgain || sourceDay ? <DropdownMenuSeparator /> : null}
+        {sourceMeeting ? (
+          <DropdownMenuItem
+            onSelect={() => actions.openMeeting?.(sourceMeeting.id)}
+          >
+            <MessagesSquareIcon />
+            Open meeting
+          </DropdownMenuItem>
+        ) : null}
+        {report || canRunAgain || sourceDay || sourceMeeting ? (
+          <DropdownMenuSeparator />
+        ) : null}
         <DropdownMenuItem
           onSelect={() => void actions.setHidden([entry], !hidden)}
         >

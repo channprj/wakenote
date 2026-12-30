@@ -6,7 +6,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::llm::{
     LlmCompletionReason, LlmGenerateRequest, LlmGenerateResponse, LlmProgressEvent,
-    LlmProgressStage, LlmReportKind, LlmUsageTotals, format_transcripts_for_llm,
+    LlmProgressStage, LlmReportKind, LlmUsageTotals, ReportMeeting, format_transcripts_for_llm,
 };
 
 const INTERRUPTED_ERROR: &str = "WakeNote closed before this report finished";
@@ -56,6 +56,8 @@ pub struct LlmReportRunSnapshot {
     pub success_criteria_met: Option<bool>,
     pub quality_feedback: Option<String>,
     pub usage: Option<LlmUsageTotals>,
+    #[serde(default)]
+    pub meeting: Option<ReportMeeting>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -102,6 +104,7 @@ impl LlmReportRunRecord {
                 success_criteria_met: None,
                 quality_feedback: None,
                 usage: None,
+                meeting: request.meeting.clone(),
             },
             request,
         }

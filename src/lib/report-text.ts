@@ -1,5 +1,5 @@
 import { formatLocalTimestamp } from "./transcript-history";
-import type { LlmProgressStage, LlmReportKind } from "./types";
+import type { LlmProgressStage, LlmReportKind, ReportMeeting } from "./types";
 
 const DAY_MS = 86_400_000;
 
@@ -142,6 +142,17 @@ export function describeReport(
 
 export function countTranscripts(count: number): string {
   return `${count.toLocaleString("en-US")} transcript${count === 1 ? "" : "s"}`;
+}
+
+/** What a report was written from: `Weekly design sync` or `4 transcripts`. */
+export function describeReportSource(source: {
+  meeting?: ReportMeeting | null;
+  selected_count: number | null;
+}): string | null {
+  if (source.meeting) return source.meeting.title;
+  return source.selected_count === null
+    ? null
+    : countTranscripts(source.selected_count);
 }
 
 export function formatTimeOfDay(value: string): string {

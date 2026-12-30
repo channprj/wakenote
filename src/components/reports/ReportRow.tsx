@@ -16,7 +16,7 @@ import {
   type ReportListEntry,
 } from "@/lib/llm-report-runs";
 import {
-  countTranscripts,
+  describeReportSource,
   describeReport,
   explainReportFailure,
   formatDayRange,
@@ -70,13 +70,13 @@ export const ReportRow = memo(
     const period = parseReportPeriod((report ?? run)?.date_range);
     const description = describeReport(entry.kind, period, today);
     const title = active ? writingLabel(entry.kind) : (ownTitle ?? description);
-    const count = (report ?? run)?.selected_count;
+    const source = report ?? run;
     const facts = [
       !active && ownTitle ? description : null,
       active && period
         ? formatDayRange(period.startDay, period.endDay, today)
         : null,
-      count == null ? null : countTranscripts(count),
+      source && describeReportSource(source),
     ].filter(Boolean);
 
     return (
