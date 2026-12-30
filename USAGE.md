@@ -191,6 +191,8 @@ The status at the bottom of the sidebar shows the recording state on every scree
 
 **Density**, right below, switches between **Comfortable** and **Compact**. Compact takes space from the margins and gaps, so Capture, Transcripts, and the other lists show more rows at once. **Capture › Latest** then lists the newest 20 phrases instead of 5; **Command+K** finds it as **Use compact layout**.
 
+Every list with checkboxes has **Select all** above it: Transcripts, Meetings, Reports, Activity, Webhooks, and the days in **New report**. It takes every row that matches the current search and filters, on all pages. In Webhooks it takes the rows of the page that can be retried. A dash in its box means that only some rows are selected; one click completes the selection and the next clears it.
+
 ### Capture lifecycle
 
 The speech gate starts a chunk only after the input remains above Threshold for the Attack duration. It closes only after the input remains below Threshold for Release, while Pre-roll, Lead-in, and Post-roll protect the edges. **Max chunk** splits continuous audio into bounded recordings. These timing values are under **Settings › Audio › Recording timing**.
@@ -551,7 +553,7 @@ To select transcripts, click anywhere on a row, also on its text; click again to
 
 To search every day at once, press **Command+K** and type what was said. It lists the 5 newest meetings and the 12 newest transcripts, and **Show all** opens Meetings or Transcripts with the same words. A meeting shows the day and the words around the match, and opens at that place. Both search the transcripts that are on this Mac, without hidden ones. Transcripts that iCloud has removed from it are not downloaded for a search; when there are any, the result says how many were not searched.
 
-Activity's **Needs attention** tab, and **Warnings and errors** and **Resolved** under **Filters › Status**, review outcomes rather than one day's work, so they gather every match across all dates and hide the date picker. Canceled and skipped jobs do not count as needing attention. Rows keep a day heading. Once a row is selected, **Select all** takes every match across dates and pages, and **Move to Trash** acts on that whole selection.
+Activity's **Needs attention** tab, and **Warnings and errors** and **Resolved** under **Filters › Status**, review outcomes rather than one day's work, so they gather every match across all dates and hide the date picker. Canceled and skipped jobs do not count as needing attention. Rows keep a day heading. **Select all** above the list takes every match across dates and pages, and **Move to Trash** acts on that whole selection.
 
 Playing a recording in Transcripts, Activity, or Meetings opens a player at the bottom of the page. Click its waveform to seek, or use its buttons to skip 5 seconds back or forward, change the speed from 0.75× to 2×, and mute.
 
