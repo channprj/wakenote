@@ -392,6 +392,47 @@ describe("dictation history navigation", () => {
   });
 });
 
+describe("settings sections", () => {
+  async function openSettings() {
+    const user = userEvent.setup();
+    mocks.loadSnapshot.mockResolvedValue(nativeSnapshot(true, null));
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("tab", { name: "Audio" }));
+    return user;
+  }
+  const page = () => screen.getByRole("heading", { level: 1 }).textContent;
+
+  it("goes to a setting found with ⌘K, not back to the section clicked before", async () => {
+    const user = await openSettings();
+    await user.keyboard("{Meta>}k{/Meta}");
+    await user.type(
+      await screen.findByRole("combobox", { name: /Search and commands/ }),
+      "Output mode{Enter}",
+    );
+    await waitFor(() =>
+      expect(document.activeElement?.closest("[data-setting]")).toBeTruthy(),
+    );
+    expect(page()).toBe("Dictation");
+  });
+
+  it("keeps the section when focus comes back to another tab", async () => {
+    await openSettings();
+    act(() => screen.getByRole("tab", { name: "Audio" }).blur());
+    act(() => screen.getByRole("tab", { name: "General" }).focus());
+    expect(page()).toBe("Audio");
+    expect(document.activeElement).toBe(
+      screen.getByRole("tab", { name: "Audio" }),
+    );
+  });
+
+  it("changes the section with the arrow keys", async () => {
+    const user = await openSettings();
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => expect(page()).toBe("Transcription"));
+  });
+});
+
 describe("report source navigation", () => {
   it("opens the day a report was written from, with every source shown", async () => {
     const user = userEvent.setup();

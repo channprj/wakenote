@@ -146,7 +146,22 @@ export function SettingsSidebar({
           >
             <NavHighlight ref={pillRef} />
             {SETTINGS_SECTIONS.map((item) => (
-              <Tabs.Trigger key={item.id} value={item.id} asChild>
+              <Tabs.Trigger
+                key={item.id}
+                value={item.id}
+                asChild
+                // A tab opens its section on focus, for the arrow keys. Focus
+                // that comes back from a dialog or another window must not.
+                onFocus={(event) => {
+                  const list = listRef.current;
+                  if (list?.contains(event.relatedTarget)) return;
+                  event.preventDefault();
+                  if (section === item.id) return;
+                  list
+                    ?.querySelector<HTMLElement>('[data-active="true"]')
+                    ?.focus();
+                }}
+              >
                 <NavItem
                   icon={SECTION_ICONS[item.id]}
                   label={item.label}
