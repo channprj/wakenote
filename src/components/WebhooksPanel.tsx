@@ -379,12 +379,12 @@ const WebhooksScreen = memo(function WebhooksScreen({
               }
             />
           ) : (
-            <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-6 compact:gap-3">
               {groupByDay(entries).map((group) => {
                 const { title, detail } = dayLabel(group.day, today);
                 return (
                   <section key={group.day} aria-label={title}>
-                    <h2 className="mb-1 flex min-h-8 items-center gap-2 text-sm font-semibold">
+                    <h2 className="mb-1 flex min-h-8 items-center gap-2 text-sm font-semibold compact:mb-0.5 compact:min-h-6">
                       {title}
                       <span className="text-xs font-normal text-muted-foreground">
                         {detail}
@@ -412,7 +412,7 @@ const WebhooksScreen = memo(function WebhooksScreen({
             onPage={(next) => show(filter, next)}
           />
           {entries.length > 0 ? (
-            <p className="mt-6 text-xs text-muted-foreground">
+            <p className="mt-6 text-xs text-muted-foreground compact:mt-3">
               Deliveries are kept for 24 hours.
             </p>
           ) : null}
@@ -464,7 +464,7 @@ function Notice({
     <p
       role={alert ? "alert" : undefined}
       className={cn(
-        "mb-4 max-w-[68ch] text-sm prose-text",
+        "mb-4 max-w-[68ch] text-sm prose-text compact:mb-2",
         alert ? "text-destructive" : "text-muted-foreground",
       )}
     >

@@ -109,13 +109,15 @@ export const ActivityRow = memo(function ActivityRow(props: ActivityRowProps) {
         className={cn(
           "group/row relative flex items-center gap-3 rounded-lg px-3",
           !selected && "hover:bg-accent",
-          attention ? "min-h-14 py-2" : "min-h-10",
+          attention
+            ? "min-h-14 py-2 compact:min-h-7 compact:py-0.5"
+            : "min-h-10 compact:min-h-7",
         )}
       >
         <span
           className={cn(
             "grid size-4 shrink-0",
-            attention && "mt-0.5 self-start",
+            attention && "mt-0.5 self-start compact:mt-1",
           )}
         >
           <span
@@ -195,17 +197,18 @@ function AttentionText({ job, name, dayText, modelLabel }: ActivityRowProps) {
   const reason = activityReason(job);
   const { time } = recordingTime(job);
   return (
-    <>
+    // In compact, one line when both fit; the details wrap under otherwise.
+    <span className="contents compact:flex compact:flex-wrap compact:items-baseline compact:justify-between compact:gap-x-4 compact:py-0.5">
       <span className="line-clamp-2 text-sm">
         <span className="font-medium">{reason?.title}.</span>{" "}
         <span className="text-muted-foreground">{reason?.fix}</span>
       </span>
-      <span className="mt-0.5 block truncate text-xs text-muted-foreground tabular-nums">
+      <span className="mt-0.5 block truncate text-xs text-muted-foreground tabular-nums compact:mt-0">
         {[name, modelLabel, [dayText, time?.slice(0, 5)].join(" ").trim()].join(
           " · ",
         )}
       </span>
-    </>
+    </span>
   );
 }
 
@@ -312,6 +315,8 @@ function RowControls({
         "flex shrink-0 items-center justify-end gap-1",
         active && "w-24",
         quiet && "absolute inset-y-0 right-3",
+        // Wide enough for one-line problems, whose times then line up.
+        attention && "compact:min-[1200px]:w-56",
       )}
     >
       {canSkip(job) && skipVisible ? (
@@ -319,6 +324,7 @@ function RowControls({
           type="button"
           size="sm"
           variant="ghost"
+          className="compact:h-6"
           aria-label={`Skip ${file}`}
           onClick={once(() => actions.skip(job.id))}
         >
@@ -330,6 +336,7 @@ function RowControls({
           type="button"
           size="sm"
           variant="outline"
+          className="compact:h-6"
           aria-label={`${settingsFix.label} for ${file}`}
           onClick={() => actions.openSettings(settingsFix.section, setting)}
         >
@@ -341,6 +348,7 @@ function RowControls({
           type="button"
           size="sm"
           variant="outline"
+          className="compact:h-6"
           aria-label={`Retry ${file}`}
           onClick={once(() => actions.retry(job.id))}
         >
@@ -352,6 +360,7 @@ function RowControls({
           type="button"
           size="sm"
           variant="outline"
+          className="compact:h-6"
           aria-label={`Cancel ${file}`}
           onClick={() => actions.cancel(job.id)}
         >
@@ -365,7 +374,7 @@ function RowControls({
           side="top"
           onClick={() => actions.play(job.id)}
           className={cn(
-            "transition-opacity group-has-focus-visible/row:opacity-100 group-hover/row:opacity-100",
+            "transition-opacity group-has-focus-visible/row:opacity-100 group-hover/row:opacity-100 compact:size-6",
             playing ? "text-primary" : "opacity-0",
           )}
         >
@@ -380,7 +389,7 @@ function RowControls({
             variant="ghost"
             aria-label={`More actions for ${file}`}
             className={cn(
-              "transition-opacity group-has-focus-visible/row:opacity-100 group-hover/row:opacity-100 aria-expanded:opacity-100",
+              "transition-opacity group-has-focus-visible/row:opacity-100 group-hover/row:opacity-100 aria-expanded:opacity-100 compact:size-6",
               quiet && "opacity-0",
             )}
           >

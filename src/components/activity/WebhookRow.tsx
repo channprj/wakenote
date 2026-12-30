@@ -74,7 +74,7 @@ export const WebhookRow = memo(function WebhookRow({
     >
       <div
         className={cn(
-          "group/row flex min-h-10 items-center gap-3 rounded-lg px-3",
+          "group/row flex min-h-10 items-center gap-3 rounded-lg px-3 compact:min-h-7",
           !selected && "hover:bg-accent",
         )}
       >
@@ -152,6 +152,7 @@ export const WebhookRow = memo(function WebhookRow({
               type="button"
               size="sm"
               variant="outline"
+              className="compact:h-6"
               aria-label={`Retry ${described}`}
               disabled={busy}
               onClick={() => onRetry(id)}
