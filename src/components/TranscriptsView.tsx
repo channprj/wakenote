@@ -254,6 +254,16 @@ export function TranscriptsView({
   const wrongWord = useRef("");
   const selectionCopy = useCopy();
 
+  // At midnight the page moves on to the new day, but not under a reader who
+  // scrolled into the old one.
+  const [lastToday, setLastToday] = useState(todayDay);
+  if (lastToday !== todayDay) {
+    setLastToday(todayDay);
+    if (chosenDay === null && (bodyRef.current?.scrollTop ?? 0) > 0) {
+      setChosenDay(lastToday);
+    }
+  }
+
   const day = chosenDay ?? todayDay;
   const hiddenList = mode === "hidden";
   const byDay = hiddenList ? (hiddenByDay ?? new Map()) : visibleByDay;

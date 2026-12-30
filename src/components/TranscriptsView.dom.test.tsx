@@ -1162,6 +1162,19 @@ describe("playing", () => {
   });
 });
 
+it("moves to the new day at midnight, but not under a reader", () => {
+  const props = viewProps({ [DAY]: threeEntries });
+  const tomorrow = new Date(props.today!.getTime() + 24 * 60 * 60_000);
+  const reading = () => screen.queryByText("noon notes") !== null;
+  for (const scrollTop of [120, 0]) {
+    const view = render(<TranscriptsView {...props} />);
+    document.querySelector('[data-slot="page-body"]')!.scrollTop = scrollTop;
+    view.rerender(<TranscriptsView {...props} today={tomorrow} />);
+    expect(reading(), `scrolled by ${scrollTop}`).toBe(scrollTop > 0);
+    view.unmount();
+  }
+});
+
 it("does not touch window listeners when it renders again", () => {
   const props = viewProps({ [DAY]: threeEntries });
   const view = render(<TranscriptsView {...props} />);
