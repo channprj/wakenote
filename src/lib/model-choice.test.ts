@@ -157,12 +157,45 @@ describe("next action of a model", () => {
       text: "Download canceled.",
       failed: false,
     });
-    expect(problem("error", "Disk is full")).toEqual({
-      text: "Disk is full",
-      failed: true,
-    });
     expect(problem("error", null)?.failed).toBe(true);
     expect(problem("ready", null)).toBeNull();
+  });
+
+  const NEEDS_PYTHON =
+    "Qwen3-ASR setup requires uv or Python 3.10+. Install uv, or set WAKENOTE_QWEN3_ASR_PYTHON.";
+  it.each([
+    [
+      "not enough disk space for model download: need 1610612736 bytes, have 734003200 bytes",
+      "Not enough disk space. This model needs 1.5 GB, and 700 MB is free. Free up space, then retry.",
+    ],
+    [
+      // Sizes that differ never read the same.
+      "not enough disk space for model download: need 2190433320 bytes, have 2168958484 bytes",
+      "Not enough disk space. This model needs 2.1 GB, and 2.0 GB is free. Free up space, then retry.",
+    ],
+    [
+      "io error: No space left on device (os error 28)",
+      "The disk is full. Free up space, then retry.",
+    ],
+    [
+      "model checksum mismatch: expected 9f86d081, got e3b0c442",
+      "The downloaded file is damaged. Retry to download it again.",
+    ],
+    [
+      "extracted archive is missing expected model files",
+      "The downloaded file is damaged. Retry to download it again.",
+    ],
+    [
+      "https://models.example/whisper.bin: Dns Failed: resolve dns name 'models.example:443'",
+      "The download failed. Check the network, then retry.",
+    ],
+    [NEEDS_PYTHON, NEEDS_PYTHON],
+  ])("explains %j", (detail, text) => {
+    expect(
+      modelProblem(
+        model("whisper-small", { status: "error", download_error: detail }),
+      ),
+    ).toEqual({ text, failed: true, detail });
   });
 });
 
