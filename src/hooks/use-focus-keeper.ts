@@ -72,6 +72,24 @@ function successor({ path, position }: Place): HTMLElement | null {
 }
 
 /**
+ * Moves the keyboard into the page that a shortcut or ⌘K opened, so that Page
+ * Down scrolls it and Space does not press the old menu item. A row that the
+ * page focused itself, such as a found setting, keeps the focus.
+ */
+export function usePageFocus(visits: number) {
+  useEffect(() => {
+    if (visits === 0) return;
+    // A closing dialog hands focus back to its opener in a task of its own.
+    const timer = window.setTimeout(() => {
+      const page = document.querySelector<HTMLElement>(PAGE);
+      if (page?.contains(document.activeElement)) return;
+      if (!document.querySelector(LAYER)) page?.focus({ preventScroll: true });
+    });
+    return () => window.clearTimeout(timer);
+  }, [visits]);
+}
+
+/**
  * Keeps the keyboard's place in the app. When the focused control disappears,
  * such as a row that was hidden, or when a dialog closes, the browser drops
  * focus and Tab starts over. This moves it to what is there instead: the control

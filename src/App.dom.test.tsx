@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -477,6 +478,65 @@ describe("settings sections", () => {
     const user = await openSettings();
     await user.keyboard("{ArrowDown}");
     await waitFor(() => expect(page()).toBe("Transcription"));
+  });
+});
+
+describe("a page opened with the keyboard", () => {
+  const body = () => document.querySelector('[data-slot="page-body"]');
+  const heading = () =>
+    screen.getByRole("heading", { level: 1 }).textContent ?? "";
+  async function start() {
+    const user = userEvent.setup();
+    mocks.loadSnapshot.mockResolvedValue(nativeSnapshot(true, null));
+    render(<App />);
+    await screen.findByRole("button", { name: "Settings" });
+    return user;
+  }
+
+  it("has the focus after ⌘ and a digit, not the item chosen before", async () => {
+    const user = await start();
+    act(() => screen.getByRole("button", { name: "Webhooks" }).focus());
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Meta>}[Digit3]{/Meta}");
+    await waitFor(() => expect(document.activeElement).toBe(body()));
+    expect(heading()).toBe("Meetings");
+
+    act(() => screen.getByRole("button", { name: "Meetings" }).focus());
+    await user.keyboard("{Meta>}[Digit3]{/Meta}");
+    await waitFor(() => expect(document.activeElement).toBe(body()));
+  });
+
+  it("has the focus after ⌘K", async () => {
+    const user = await start();
+    act(() => screen.getByRole("button", { name: "Webhooks" }).focus());
+    await user.keyboard("{Meta>}k{/Meta}");
+    await user.type(
+      await screen.findByRole("combobox", { name: /Search and commands/ }),
+      "Reports{Enter}",
+    );
+    await waitFor(() => expect(document.activeElement).toBe(body()));
+    expect(heading()).toBe("Reports");
+  });
+
+  it("keeps the settings menu around Cloud usage", async () => {
+    const user = await start();
+    await user.keyboard("{Meta>}[Digit4]{/Meta}");
+    await user.keyboard("{Meta>}k{/Meta}");
+    await user.type(
+      await screen.findByRole("combobox", { name: /Search and commands/ }),
+      "Cloud usage{Enter}",
+    );
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Cloud usage" }),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "Transcription" }));
+    expect(heading()).toBe("Transcription");
+    await user.click(
+      within(screen.getByRole("complementary")).getByRole("button", {
+        name: "Settings",
+      }),
+    );
+    expect(heading()).toBe("Reports");
   });
 });
 

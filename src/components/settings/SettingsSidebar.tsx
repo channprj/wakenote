@@ -159,6 +159,21 @@ export function SettingsSidebar({
           <Tabs.List
             ref={listRef}
             aria-label="Settings sections"
+            // Radix would open the first or last section with these keys.
+            onKeyDownCapture={(event) => {
+              const page = document.querySelector('[data-slot="page-body"]');
+              const step = (page?.clientHeight ?? 0) * 0.9;
+              const top = {
+                PageDown: step,
+                PageUp: -step,
+                End: page?.scrollHeight,
+                Home: -(page?.scrollHeight ?? 0),
+              }[event.key];
+              if (top === undefined) return;
+              event.preventDefault();
+              event.stopPropagation();
+              page?.scrollBy({ top });
+            }}
             className="relative flex flex-col gap-0.5"
           >
             <NavHighlight ref={pillRef} />

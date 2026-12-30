@@ -60,8 +60,7 @@ export function AppSidebar({
   onOpenCommands: () => void;
   capsule?: ReactNode;
 }) {
-  const route = activeRoute === "costs" ? "settings" : activeRoute;
-  const { listRef, pillRef } = useNavHighlight<HTMLElement>(route);
+  const { listRef, pillRef } = useNavHighlight<HTMLElement>(activeRoute);
   return (
     <Sidebar
       label="Sidebar"
@@ -90,7 +89,7 @@ export function AppSidebar({
         <NavHighlight ref={pillRef} />
         {[...PRIMARY_NAV, { id: "settings", label: "Settings" } as const].map(
           (item, index) => {
-            const active = route === item.id;
+            const active = activeRoute === item.id;
             const settings = item.id === "settings";
             const attention = item.id === "activity" && queueAttentionCount > 0;
             return (

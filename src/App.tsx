@@ -51,7 +51,7 @@ import { useActivityAttention } from "./hooks/use-activity-attention";
 import { reportError, useAppSnapshot } from "./hooks/use-app-snapshot";
 import { useAppShortcuts } from "./hooks/use-app-shortcuts";
 import { useBackendEvents } from "./hooks/use-backend-events";
-import { LAYER, useFocusKeeper } from "./hooks/use-focus-keeper";
+import { LAYER, useFocusKeeper, usePageFocus } from "./hooks/use-focus-keeper";
 import { isCallSource, useSourceCapture } from "./hooks/use-source-capture";
 import { appearanceFromSettings, applyAppearance } from "./lib/appearance";
 import {
@@ -114,6 +114,9 @@ function transcriptEntriesFromRecent(
     error: null,
   }));
 }
+
+const inSettings = (route: PrimaryRoute) =>
+  route === "settings" || route === "costs";
 
 /**
  * Fields save what was typed when they lose focus. One that leaves together
@@ -192,11 +195,7 @@ export default function App() {
     setSettingsTarget(null);
     setListRequest((count) => count + 1);
     setRoute((current) => {
-      if (
-        next === "settings" &&
-        current !== "settings" &&
-        current !== "costs"
-      ) {
+      if (inSettings(next) && !inSettings(current)) {
         routeBeforeSettings.current = current;
       }
       return next;
@@ -249,8 +248,18 @@ export default function App() {
   useFocusKeeper();
   const fallbackNoticedAt = useRef(new Map<string, number>());
 
+  const [openedByKey, setOpenedByKey] = useState(0);
+  usePageFocus(openedByKey);
+  /** For what was chosen with the keyboard, which then belongs to the page. */
+  const byKey =
+    <Args extends unknown[]>(open: (...args: Args) => void) =>
+    (...args: Args) => {
+      open(...args);
+      setOpenedByKey((count) => count + 1);
+    };
+
   useAppShortcuts({
-    onNavigate: navigate,
+    onNavigate: byKey(navigate),
     onToggleCommands: () => setCommandsOpen((open) => !open),
   });
 
@@ -646,7 +655,7 @@ export default function App() {
       icon: UploadIcon,
       keywords: "transcribe file m4a wav 가져오기 파일",
       run: () => {
-        leadTo("activity");
+        byKey(leadTo)("activity");
         void runAction(backend.chooseAudioFiles);
       },
     },
@@ -846,19 +855,20 @@ export default function App() {
     <AppUpdates>
       <Tabs.Root
         orientation="vertical"
-        value={settingsSection}
+        // Cloud usage is a page inside Transcription. With no section chosen, a
+        // click on Transcription leads back to it.
+        value={route === "costs" ? "" : settingsSection}
         onValueChange={(value) => {
-          finishTyping();
-          setSettingsTarget(null);
+          navigate("settings");
           setSettingsSection(value as SettingsSection);
         }}
         className="contents"
       >
         <AppFrame
           sidebar={
-            route === "settings" ? (
+            inSettings(route) ? (
               <SettingsSidebar
-                section={settingsSection}
+                section={route === "costs" ? "models" : settingsSection}
                 onBack={() => navigate(routeBeforeSettings.current)}
                 onJump={openSetting}
                 capsule={capsule}
@@ -881,16 +891,16 @@ export default function App() {
           open={commandsOpen}
           onOpenChange={setCommandsOpen}
           actions={commandActions}
-          onNavigate={navigate}
-          onOpenSettings={openSettings}
-          onOpenTranscript={(entry, query) => {
+          onNavigate={byKey(navigate)}
+          onOpenSettings={byKey(openSettings)}
+          onOpenTranscript={byKey((entry, query) => {
             const [match] = findInText(entry.text, query);
             openTranscripts({
               source: "all",
               day: transcriptDay(entry),
               find: { query, path: entry.transcript_path, start: match.start },
             });
-          }}
+          })}
         />
         <Toaster />
       </Tabs.Root>

@@ -2,7 +2,7 @@
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/lib/app-state";
 import {
   installSettingsDom,
@@ -48,4 +48,30 @@ it("finds a setting from the keyboard", async () => {
   await userEvent.keyboard("launch");
   expect(screen.queryByText("⌘F")).toBeNull();
   expect(screen.getByRole("option", { name: /Launch at login/ })).toBeTruthy();
+});
+
+it("scrolls the page with Page Down and End instead of opening a section", async () => {
+  const onSectionChange = vi.fn();
+  render(
+    <SettingsHarness
+      section="audio"
+      snapshot={mockSnapshot()}
+      actions={makeActions()}
+      onSectionChange={onSectionChange}
+    />,
+  );
+  const page = document.querySelector('[data-slot="page-body"]')!;
+  Object.defineProperties(page, {
+    clientHeight: { value: 500 },
+    scrollHeight: { value: 2_000 },
+    scrollBy: { value: vi.fn() },
+  });
+  await userEvent.click(screen.getByRole("tab", { name: "Audio" }));
+  await userEvent.keyboard("{PageDown}{End}");
+  expect(page.scrollBy).toHaveBeenNthCalledWith(1, { top: 450 });
+  expect(page.scrollBy).toHaveBeenNthCalledWith(2, { top: 2_000 });
+  expect(onSectionChange).not.toHaveBeenCalled();
+
+  await userEvent.keyboard("{ArrowDown}");
+  expect(onSectionChange).toHaveBeenCalledExactlyOnceWith("models");
 });
