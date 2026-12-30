@@ -303,33 +303,43 @@ async fn every_mode_keeps_the_common_rules_and_asks_for_its_own_result() {
 }
 
 #[tokio::test]
-async fn text_without_korean_gets_no_korean_rules() {
-    let not_korean = "with no Korean words.";
-    let has_korean_rules =
-        |prompt: &str| prompt.contains("\n- Korean:") || prompt.contains("\n- Mixed Korean");
-    for mode in AppSettings::default().output_modes() {
-        if mode.id == AS_SPOKEN_MODE {
-            continue;
+async fn text_without_korean_names_the_language_to_keep() {
+    let mut settings = dictating_in("business");
+    for (text, language) in [
+        ("um, see you at the office tomorrow", Some("English")),
+        ("えっと、明日会いましょう", Some("Japanese")),
+        ("この PR を review して", Some("Japanese")),
+        ("请帮我 fix 一下 login 的 bug", Some("Chinese")),
+        ("請幫我把這份報告寄給經理", Some("Traditional Chinese")),
+        ("Ờ, mai gặp nhé, README sửa rồi", Some("Vietnamese")),
+        ("Dile a Lucía que no puedo ir a comer", Some("Spanish")),
+        // The modes are written for these two.
+        ("어 내일 봐요", None),
+        ("음 login bug 좀 fix 해 줘", None),
+        ("ok", None),
+    ] {
+        let prompt = system_prompt_for_text(&settings, text).await;
+        match language {
+            Some(language) => assert!(
+                prompt.contains(&format!(
+                    "is in {language}. Write the final text in {language}, and"
+                )),
+                "{text}: {prompt}"
+            ),
+            None => assert!(!prompt.contains("The text inside <text> is in"), "{text}"),
         }
-        let mut settings = dictating_in(&mode.id);
-        for text in ["えっと、明日会いましょう", "Ờ, mai gặp nhé", "um, see you"] {
-            let prompt = system_prompt_for_text(&settings, text).await;
-            assert!(prompt.ends_with(not_korean), "{}: {prompt}", mode.id);
-            assert!(!has_korean_rules(&prompt), "{}: {prompt}", mode.id);
-            assert!(prompt.contains(mode.prompt.lines().next().unwrap()));
-        }
-
-        settings.dictation_translation_enabled = true;
-        settings.dictation_translation_language = TranscriptionLanguage::Ko;
-        let into_korean = system_prompt_for_text(&settings, "um, see you").await;
-        assert!(into_korean.contains(&mode.prompt), "{}", mode.id);
-        assert!(!into_korean.contains(not_korean), "{}", mode.id);
-
-        settings.dictation_translation_enabled = false;
-        settings.apply_patch(edited_prompt(&mode.id, "- Korean: 존댓말로 써 줘"));
-        let edited = system_prompt_for_text(&settings, "um, see you").await;
-        assert!(edited.ends_with("\n\n- Korean: 존댓말로 써 줘"), "{edited}");
     }
+
+    settings.dictation_translation_enabled = true;
+    settings.dictation_translation_language = TranscriptionLanguage::Ko;
+    let translated = system_prompt_for_text(&settings, "see you tomorrow").await;
+    assert!(translated.contains("Write the final text in Korean"));
+    assert!(!translated.contains("The text inside <text> is in"));
+
+    settings.dictation_translation_enabled = false;
+    settings.apply_patch(edited_prompt("business", "Write in German"));
+    let edited = system_prompt_for_text(&settings, "see you tomorrow").await;
+    assert!(edited.ends_with("\n\nWrite in German"), "{edited}");
 }
 
 #[tokio::test]
