@@ -46,6 +46,9 @@ export interface DictationOverlayStyle {
   background_opacity: number;
 }
 
+/** `DICTATION_MAX_RECORDING_DURATION` in src-tauri/src/dictation.rs. */
+export const DICTATION_LIMIT_SECONDS = 600;
+
 const DICTATION_STATES = [
   "recording",
   "transcribing",

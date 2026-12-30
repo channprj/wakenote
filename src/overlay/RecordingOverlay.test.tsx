@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  OverlayCaptionSnapshot,
-  OverlayCaptionStyle,
+import {
+  DICTATION_LIMIT_SECONDS,
+  type OverlayCaptionSnapshot,
+  type OverlayCaptionStyle,
 } from "./overlay-state";
 
 const tauri = vi.hoisted(() => ({
@@ -15,6 +16,7 @@ const tauri = vi.hoisted(() => ({
 vi.mock("@tauri-apps/api/event", () => ({ listen: tauri.listen }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: tauri.invoke }));
 
+import backend from "../../src-tauri/src/dictation.rs?raw";
 import { RecordingOverlay } from "./RecordingOverlay";
 
 function listen(name: string, handler: (event: { payload: unknown }) => void) {
@@ -289,6 +291,34 @@ describe("dictation capsule", () => {
     expect(status()?.textContent).toContain("0:00");
   });
 
+  it("counts down the last minute before the limit, and says so once", async () => {
+    await open();
+    dictation("recording", "Listening · Business");
+    advance(9 * 60_000 - 1);
+    expect(screen.getByText("8:59")).toBeTruthy();
+    expect(screen.queryByText("1 minute left")).toBeNull();
+    advance(1);
+    expect(screen.getByText("1:00 left")).toBeTruthy();
+    expect(screen.getByText("Business")).toBeTruthy();
+    // A screen reader hears the warning, not every second.
+    expect(screen.getByText("1 minute left").closest("[aria-hidden]")).toBe(
+      null,
+    );
+    advance(1_000);
+    const time = screen.getByText("0:59 left");
+    expect(time.closest("[aria-hidden]")).toBeTruthy();
+    advance(62_000);
+    expect(screen.getByText("0:00 left")).toBeTruthy();
+  });
+
+  it("counts down to the limit at which the backend stops", () => {
+    const [, minutes] =
+      /DICTATION_MAX_RECORDING_DURATION: .*from_secs\((\d+) \* 60\)/.exec(
+        backend,
+      ) ?? [];
+    expect(Number(minutes) * 60).toBe(DICTATION_LIMIT_SECONDS);
+  });
+
   it("says that a slow microphone is still starting", async () => {
     await open();
     dictation("recording", "Starting…");
@@ -348,6 +378,11 @@ describe("dictation capsule", () => {
       "recording",
       "Listening · Secondary mic only, to English",
       ["Secondary only", "to English"],
+    ],
+    [
+      "recording",
+      "Listening · No sound from MacBook Pro Microphone",
+      ["No sound", "MacBook Pro"],
     ],
     ["transcribing", "Translating to English…", ["Translating", "to English…"]],
     [

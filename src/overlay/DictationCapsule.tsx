@@ -13,7 +13,7 @@ import {
   METER_WIDTH,
   type MeterMode,
 } from "./level-meter";
-import type { DictationView } from "./overlay-state";
+import { DICTATION_LIMIT_SECONDS, type DictationView } from "./overlay-state";
 
 /** A microphone usually opens sooner, so most recordings never say it. */
 const SLOW_START_MS = 400;
@@ -42,8 +42,17 @@ function Elapsed({
     tick();
     return () => window.clearTimeout(timer);
   }, [startedAt, running]);
+  const left = Math.max(0, DICTATION_LIMIT_SECONDS - seconds);
+  const lastMinute = left <= 60;
   return (
-    <span className="overlay-dictation__elapsed">{formatElapsed(seconds)}</span>
+    <>
+      {lastMinute ? (
+        <span className="overlay-sr-only">1 minute left</span>
+      ) : null}
+      <span className="overlay-dictation__elapsed" aria-hidden="true">
+        {lastMinute ? `${formatElapsed(left)} left` : formatElapsed(seconds)}
+      </span>
+    </>
   );
 }
 
@@ -87,7 +96,7 @@ function Lines({ text }: { text: string }) {
 function ModeLine({ text }: { text: string }) {
   const [, mode, language] = WITH_LANGUAGE.exec(text) ?? [null, text];
   return (
-    <span className="overlay-dictation__mode" aria-hidden="true">
+    <span className="overlay-dictation__second" aria-hidden="true">
       <span className="overlay-dictation__line">{mode}</span>
       {language ? <span>, {language}</span> : null}
     </span>
@@ -140,6 +149,8 @@ function labelFor(dictation: DictationView, slowStart: boolean): Label {
     };
   }
   const hint = recordingHint(message);
+  const [, silent] =
+    /^No sound from (.+?)(?: Microphone)?$/.exec(hint ?? "") ?? [];
   const [, microphone, mode] =
     /^((?:Primary|Secondary) only) · (.+)$/.exec(hint ?? "") ?? [];
   return {
@@ -149,13 +160,16 @@ function labelFor(dictation: DictationView, slowStart: boolean): Label {
         <span className="overlay-sr-only">{message ?? "Listening…"}</span>
         {hint ? (
           <span className="overlay-dictation__hint" aria-hidden="true">
-            <Lines text={microphone ?? hint} />
+            <Lines text={silent ? "No sound" : (microphone ?? hint)} />
           </span>
         ) : null}
-        <span aria-hidden="true">
-          <Elapsed startedAt={startedAt} running={current && !leaving} />
-        </span>
+        <Elapsed startedAt={startedAt} running={current && !leaving} />
         {mode ? <ModeLine text={mode} /> : null}
+        {silent ? (
+          <span className="overlay-dictation__second" aria-hidden="true">
+            <span className="overlay-dictation__line">{silent}</span>
+          </span>
+        ) : null}
       </>
     ),
   };

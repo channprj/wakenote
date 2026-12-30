@@ -8,10 +8,11 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use tauri_plugin_global_shortcut::Shortcut;
 
+use crate::audio::{MIC_NONZERO_DBFS, dbfs_from_samples};
 use crate::dictionary::DictionaryContext;
 use crate::live_capture::{AudioFrame, AudioInputBackend, AudioInputConfig};
 use crate::multi_capture::{MicrophoneMixMode, MicrophoneMixer, MultiCaptureRuntime};
-use crate::queue::QueueIssueCode;
+use crate::queue::{QueueIssueCode, QueueJobIssue};
 use crate::recorder::{ChunkSource, RecordedChunk, Recorder, RecordingRequest};
 use crate::settings::{
     AppSettings, CaptureMicrophoneEntry, MicrophoneSlot, SettingsPatch, TranscriptionLanguage,
@@ -26,6 +27,13 @@ use crate::voice_leveling::AudioFrameProcessor;
 
 pub const DICTATION_PRESS_DEBOUNCE: Duration = Duration::from_millis(300);
 pub const DICTATION_MAX_RECORDING_DURATION: Duration = Duration::from_secs(10 * 60);
+/// The length from which a canceled recording is more than a false start.
+const DICTATION_KEPT_WHEN_CANCELED: Duration = Duration::from_secs(30);
+/// Samples without any sound after which the bubble names the microphone.
+const DICTATION_SILENT_SAMPLES: usize = 3 * 16_000;
+/// How long after a recording that ended by itself the press that was meant to
+/// end it can still come.
+const DICTATION_LATE_PRESS: Duration = Duration::from_secs(5);
 /// How long the cancel key stays registered after a press when nothing reports
 /// that it was let go.
 const DICTATION_CANCEL_KEY_HOLD: Duration = Duration::from_secs(2);
@@ -52,27 +60,49 @@ pub struct DictationStatePayload {
 pub struct DictationFailure {
     /// The cause in the bubble, which has room for two short lines. Never the
     /// words of a provider.
-    pub bubble: &'static str,
+    pub bubble: String,
     pub error: String,
     /// What the app window says before and after the error, if anything.
     notice: Option<(&'static str, &'static str)>,
+    /// The failed job that Activity lists, where the recording can be retried.
+    issue: Option<QueueJobIssue>,
 }
 
 impl DictationFailure {
-    fn new(bubble: &'static str, error: String, before: &'static str, after: &'static str) -> Self {
+    fn new(bubble: &str, error: String, before: &'static str, after: &'static str) -> Self {
         Self {
-            bubble,
+            bubble: bubble.into(),
             error,
             notice: Some((before, after)),
+            issue: None,
         }
+    }
+
+    fn retryable(mut self, issue: QueueJobIssue) -> Self {
+        if let Some((_, after)) = &mut self.notice {
+            *after = " Retry it in Activity.";
+        }
+        self.issue = Some(issue);
+        self
     }
 
     pub fn no_speech() -> Self {
         Self {
-            bubble: "No speech detected",
+            bubble: "No speech detected".into(),
             error: "No speech detected".into(),
             notice: None,
+            issue: None,
         }
+    }
+
+    fn no_sound(microphone: &str) -> Self {
+        let error = format!("No sound from {microphone}");
+        Self::new(
+            &error.clone(),
+            error,
+            "",
+            " Check that it is not muted, or choose another microphone in Settings › Audio.",
+        )
     }
 
     pub fn microphone(error: String) -> Self {
@@ -101,12 +131,29 @@ impl DictationFailure {
     }
 
     pub fn transcription(error: String) -> Self {
+        let issue = QueueJobIssue::error(QueueIssueCode::Unknown, error.clone());
+        Self::not_transcribed(error).retryable(issue)
+    }
+
+    fn not_transcribed(error: String) -> Self {
         Self::new(
             "Transcription failed",
             error,
             "The dictation was not transcribed. ",
             " The recording is kept in your save folder.",
         )
+    }
+
+    /// The recording is saved, its text is not.
+    pub fn saving_text(error: String) -> Self {
+        let issue = QueueJobIssue::error(QueueIssueCode::LocalIo, error.clone());
+        Self::new(
+            "Could not save the text",
+            error,
+            "The text could not be saved, so nothing was typed. ",
+            "",
+        )
+        .retryable(issue)
     }
 
     pub fn typing(error: String) -> Self {
@@ -120,6 +167,15 @@ impl DictationFailure {
 
     pub fn accessibility(error: String) -> Self {
         Self::new("Text copied · Accessibility access is off", error, "", "")
+    }
+
+    /// What Activity says about a dictation that was canceled.
+    pub fn canceled() -> QueueJobIssue {
+        QueueJobIssue::warning(QueueIssueCode::Cancelled, "cancelled by user")
+    }
+
+    pub fn activity_issue(&self) -> Option<QueueJobIssue> {
+        self.issue.clone()
     }
 
     /// `None` when the bubble says enough.
@@ -139,8 +195,13 @@ impl From<String> for DictationFailure {
 
 impl From<&TranscriptionError> for DictationFailure {
     fn from(error: &TranscriptionError) -> Self {
-        let mut failure = Self::transcription(error.to_string());
-        failure.bubble = match error.queue_issue().code {
+        let mut failure = Self::not_transcribed(error.to_string());
+        let issue = error.queue_issue();
+        let code = issue.code;
+        if !issue.is_discardable_activity_outcome() {
+            failure = failure.retryable(issue);
+        }
+        let bubble = match code {
             QueueIssueCode::Authentication => "API key missing or rejected",
             QueueIssueCode::BillingLimit => "Provider spending limit reached",
             QueueIssueCode::RateLimit => "The provider is busy · try again",
@@ -150,8 +211,9 @@ impl From<&TranscriptionError> for DictationFailure {
             QueueIssueCode::Transport => "No connection to the provider",
             QueueIssueCode::EmptyTranscript => "The model returned no text",
             QueueIssueCode::Model => "Model not downloaded",
-            _ => failure.bubble,
+            _ => return failure,
         };
+        failure.bubble = bubble.into();
         failure
     }
 }
@@ -160,7 +222,6 @@ impl From<&TranscriptionError> for DictationFailure {
 pub enum DictationAction {
     StartRecording,
     StopAndTranscribe,
-    Cancel,
     PlayStopCue,
     Ignore,
 }
@@ -566,6 +627,42 @@ pub struct DictationRecording {
     pub microphone_inputs: Vec<DictationMicrophoneInput>,
 }
 
+impl DictationRecording {
+    /// Why there is nothing to type. A tap on the shortcut can end before the
+    /// microphone delivers anything, so only a longer recording blames it.
+    pub fn failure_without_speech(&self) -> DictationFailure {
+        let long_enough = self.ended_at - self.started_at >= chrono::Duration::seconds(1);
+        match microphone_names(&self.microphone_inputs) {
+            Some(names) if long_enough && is_silent(&self.samples) => {
+                DictationFailure::no_sound(&names)
+            }
+            _ => DictationFailure::no_speech(),
+        }
+    }
+
+    /// Whether canceling leaves this recording in Activity.
+    pub fn is_kept_when_canceled(&self, settings: &AppSettings) -> bool {
+        !settings.discard_transcript_audio
+            && self.samples.len() as u64
+                >= DICTATION_KEPT_WHEN_CANCELED.as_secs() * u64::from(self.sample_rate)
+            && !should_skip_low_signal_audio(&self.samples)
+    }
+}
+
+/// A working microphone picks up some noise even in a quiet room.
+fn is_silent(samples: &[f32]) -> bool {
+    dbfs_from_samples(samples) <= MIC_NONZERO_DBFS
+}
+
+fn microphone_names(inputs: &[DictationMicrophoneInput]) -> Option<String> {
+    let names = inputs
+        .iter()
+        .map(|input| input.device.label.as_str())
+        .filter(|label| !label.is_empty())
+        .collect::<Vec<_>>();
+    (!names.is_empty()).then(|| names.join(" + "))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DictationProcessOutcome {
     Typed(String),
@@ -580,6 +677,47 @@ pub struct DictationCaptureResult {
     pub failures: Vec<DictationSlotFailure>,
 }
 
+/// What a canceled dictation leaves to do.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CanceledDictation {
+    /// Nothing, or what the thread that archives the recording does when it
+    /// learns of the cancel.
+    Ended { kept: bool },
+    /// The recording has to be archived and listed in Activity.
+    Recorded(Box<DictationCaptureResult>),
+    /// The archive has to be listed in Activity, or removed.
+    Archived(Box<CanceledArchive>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CanceledArchive {
+    pub archive: RecordedChunk,
+    pub settings: AppSettings,
+    pub kept: bool,
+}
+
+impl CanceledDictation {
+    pub fn is_kept(&self) -> bool {
+        match self {
+            Self::Ended { kept } => *kept,
+            Self::Recorded(_) => true,
+            Self::Archived(canceled) => canceled.kept,
+        }
+    }
+}
+
+/// A recording that ended and is being transcribed.
+#[derive(Debug)]
+struct Processing {
+    operation_id: u64,
+    settings: AppSettings,
+    kept_when_canceled: bool,
+    archive: Option<RecordedChunk>,
+    /// The transcript or the failure is there, so a cancel only stops the
+    /// typing.
+    has_result: bool,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum DictationCaptureHealth {
     Healthy,
@@ -590,20 +728,42 @@ pub enum DictationCaptureHealth {
     Exhausted(Box<DictationCaptureResult>),
 }
 
+/// A toggle recording ended by itself, at the time limit or without a
+/// microphone, so the press that was meant to end it must not do anything else.
+#[derive(Debug, Clone, Copy)]
+enum LatePress {
+    WhileTranscribing,
+    Until(Instant),
+}
+
+/// Whether the microphone of this recording picks up anything.
+#[derive(Debug, Default)]
+struct Hearing {
+    checked_samples: usize,
+    heard: bool,
+    silent: bool,
+}
+
 pub struct DictationRuntime<B: AudioInputBackend + Default> {
     capture: MultiCaptureRuntime<B>,
     mix_session: Option<Arc<Mutex<DictationMixSession>>>,
     stage: DictationStage,
     last_press: Option<Instant>,
     samples: Arc<Mutex<Vec<f32>>>,
+    hearing: Hearing,
     settings_snapshot: Option<AppSettings>,
     started_at: Option<DateTime<Utc>>,
     next_recording_id: u64,
     active_recording_id: Option<u64>,
     capture_claimed: bool,
+    processing: Option<Processing>,
+    /// The dictation before the newest one, while its text is still worked on.
+    earlier: Option<Processing>,
+    postponed_message: Option<String>,
     stop_cue_armed: bool,
     hotkey_pressed: [bool; 3],
     active_hotkey: Option<DictationHotkeyMode>,
+    late_press: Option<LatePress>,
 }
 
 impl<B: AudioInputBackend + Default> Default for DictationRuntime<B> {
@@ -614,14 +774,19 @@ impl<B: AudioInputBackend + Default> Default for DictationRuntime<B> {
             stage: DictationStage::Idle,
             last_press: None,
             samples: Arc::new(Mutex::new(Vec::new())),
+            hearing: Hearing::default(),
             settings_snapshot: None,
             started_at: None,
             next_recording_id: 1,
             active_recording_id: None,
             capture_claimed: false,
+            processing: None,
+            earlier: None,
+            postponed_message: None,
             stop_cue_armed: false,
             hotkey_pressed: [false; 3],
             active_hotkey: None,
+            late_press: None,
         }
     }
 }
@@ -637,12 +802,31 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         event: DictationShortcutEvent,
         mode: DictationHotkeyMode,
     ) -> DictationAction {
+        self.handle_hotkey_event_at(event, mode, Instant::now())
+    }
+
+    pub fn handle_hotkey_event_at(
+        &mut self,
+        event: DictationShortcutEvent,
+        mode: DictationHotkeyMode,
+        now: Instant,
+    ) -> DictationAction {
         let pressed = event == DictationShortcutEvent::Pressed;
         let was_pressed = &mut self.hotkey_pressed[mode.index()];
         if *was_pressed == pressed {
             return DictationAction::Ignore;
         }
         *was_pressed = pressed;
+        if pressed {
+            let late = match self.late_press.take() {
+                Some(LatePress::WhileTranscribing) => true,
+                Some(LatePress::Until(end)) => now < end,
+                None => false,
+            };
+            if late && mode == DictationHotkeyMode::Toggle {
+                return DictationAction::Ignore;
+            }
+        }
 
         // Releasing a hold key must never stop a recording started by toggle,
         // and an unrelated hotkey must not take over an active recording.
@@ -653,17 +837,7 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
             if !pressed {
                 return DictationAction::Ignore;
             }
-            match self.stage {
-                DictationStage::Idle => {
-                    self.stage = DictationStage::Recording;
-                    DictationAction::StartRecording
-                }
-                DictationStage::Recording => {
-                    self.stage = DictationStage::Transcribing;
-                    DictationAction::StopAndTranscribe
-                }
-                DictationStage::Transcribing => DictationAction::Cancel,
-            }
+            self.toggle_recording()
         } else {
             self.handle_shortcut_event(event)
         };
@@ -683,23 +857,39 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         }
         self.last_press = Some(now);
 
-        match self.stage {
-            DictationStage::Idle => {
-                self.stage = DictationStage::Recording;
-                DictationAction::StartRecording
-            }
-            DictationStage::Recording => {
-                self.stage = DictationStage::Transcribing;
-                DictationAction::StopAndTranscribe
-            }
-            DictationStage::Transcribing => DictationAction::Cancel,
+        self.toggle_recording()
+    }
+
+    fn toggle_recording(&mut self) -> DictationAction {
+        if self.stage == DictationStage::Recording {
+            self.stage = DictationStage::Transcribing;
+            DictationAction::StopAndTranscribe
+        } else if self.make_room_for_recording() {
+            DictationAction::StartRecording
+        } else {
+            DictationAction::Ignore
         }
+    }
+
+    /// Goes to the recording stage. A dictation that is being transcribed goes
+    /// on beside it, but only one.
+    fn make_room_for_recording(&mut self) -> bool {
+        match self.stage {
+            DictationStage::Idle => {}
+            DictationStage::Transcribing if self.earlier.is_none() && self.processing.is_some() => {
+                let earlier = self.processing.take();
+                self.clear_capture_state();
+                self.earlier = earlier;
+            }
+            _ => return false,
+        }
+        self.stage = DictationStage::Recording;
+        true
     }
 
     pub fn handle_shortcut_event(&mut self, event: DictationShortcutEvent) -> DictationAction {
         match event {
-            DictationShortcutEvent::Pressed if self.stage == DictationStage::Idle => {
-                self.stage = DictationStage::Recording;
+            DictationShortcutEvent::Pressed if self.make_room_for_recording() => {
                 self.stop_cue_armed = true;
                 DictationAction::StartRecording
             }
@@ -712,15 +902,18 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
                     DictationAction::PlayStopCue
                 }
             }
-            DictationShortcutEvent::Pressed if self.stage == DictationStage::Transcribing => {
-                DictationAction::Cancel
-            }
             _ => DictationAction::Ignore,
         }
     }
 
     pub fn stage(&self) -> DictationStage {
         self.stage
+    }
+
+    /// Whether letting go of a key ends the recording. Typing resets what the
+    /// system knows about the keys, which would look like letting go.
+    pub fn is_held_open(&self) -> bool {
+        self.stage == DictationStage::Recording && self.held_hotkey().is_some()
     }
 
     /// The hotkey that started this dictation, while its keys are down.
@@ -830,6 +1023,7 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         self.started_at = Some(base_time);
         self.active_recording_id = Some(operation_id);
         self.capture_claimed = false;
+        self.hearing = Hearing::default();
         Ok(operation_id)
     }
 
@@ -1048,6 +1242,7 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         let failures = self.mix_session.as_ref()?.lock().ok()?.failures();
         if active_slots.is_empty() {
             self.stage = DictationStage::Transcribing;
+            self.expect_late_press();
             self.take_capture_result(operation_id, DictationStage::Transcribing)
                 .and_then(Result::ok)
                 .map(Box::new)
@@ -1058,6 +1253,22 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
                 failures,
             })
         }
+    }
+
+    /// Listens to what was recorded since the last call. Returns whether
+    /// `listening_message` changed: it names a silent microphone until the
+    /// first sound.
+    pub fn poll_silence(&mut self, operation_id: u64) -> bool {
+        if self.hearing.heard || !self.capture_is_open(operation_id) {
+            return false;
+        }
+        let Ok(samples) = self.samples.lock() else {
+            return false;
+        };
+        self.hearing.heard = !is_silent(&samples[self.hearing.checked_samples..]);
+        self.hearing.checked_samples = samples.len();
+        let silent = !self.hearing.heard && samples.len() >= DICTATION_SILENT_SAMPLES;
+        std::mem::replace(&mut self.hearing.silent, silent) != silent
     }
 
     pub fn stop_recording(&mut self) -> Result<DictationCaptureResult, String> {
@@ -1071,6 +1282,7 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
             .ok_or_else(|| "dictation capture was already finalized".to_string())?
     }
 
+    /// Ends a recording that nobody ended, as at the time limit.
     pub fn stop_if_recording(
         &mut self,
         operation_id: u64,
@@ -1083,7 +1295,14 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         }
         self.stop_cue_armed = false;
         self.stage = DictationStage::Transcribing;
+        self.expect_late_press();
         self.take_capture_result(operation_id, DictationStage::Transcribing)
+    }
+
+    fn expect_late_press(&mut self) {
+        if self.active_hotkey == Some(DictationHotkeyMode::Toggle) {
+            self.late_press = Some(LatePress::WhileTranscribing);
+        }
     }
 
     fn take_capture_result(
@@ -1138,16 +1357,24 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
             .settings_snapshot
             .clone()
             .ok_or_else(|| "dictation settings snapshot is unavailable".to_string())?;
+        let recording = DictationRecording {
+            samples,
+            sample_rate: 16_000,
+            started_at,
+            ended_at,
+            microphone_inputs,
+        };
+        self.processing = Some(Processing {
+            operation_id,
+            settings: settings.clone(),
+            kept_when_canceled: recording.is_kept_when_canceled(&settings),
+            archive: None,
+            has_result: false,
+        });
         Ok(DictationCaptureResult {
             operation_id,
             settings,
-            recording: DictationRecording {
-                samples,
-                sample_rate: 16_000,
-                started_at,
-                ended_at,
-                microphone_inputs,
-            },
+            recording,
             failures,
         })
     }
@@ -1166,13 +1393,48 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
             && !self.capture_claimed
     }
 
+    /// Ends the newest dictation. The one before it becomes the newest again.
     pub fn finish(&mut self) {
         self.capture.stop_all();
-        self.stage = DictationStage::Idle;
         self.stop_cue_armed = false;
+        if self.late_press.is_some() {
+            self.late_press = Some(LatePress::Until(Instant::now() + DICTATION_LATE_PRESS));
+        }
         self.clear_capture_state();
+        self.processing = self.earlier.take();
+        self.active_recording_id = self.processing.as_ref().map(|it| it.operation_id);
+        self.capture_claimed = self.processing.is_some();
+        self.stage = if self.processing.is_some() {
+            DictationStage::Transcribing
+        } else {
+            DictationStage::Idle
+        };
     }
 
+    /// Whether the texts of all earlier dictations are typed.
+    pub fn is_turn(&self, operation_id: u64) -> bool {
+        self.earlier
+            .as_ref()
+            .is_none_or(|earlier| earlier.operation_id == operation_id)
+    }
+
+    /// Keeps a message for later when the bubble belongs to a recording now.
+    pub fn postpone_message(&mut self, message: &str) -> bool {
+        let recording = self.stage == DictationStage::Recording;
+        if recording {
+            self.postponed_message = Some(message.into());
+        }
+        recording
+    }
+
+    pub fn take_postponed_message(&mut self) -> Option<String> {
+        (self.stage != DictationStage::Recording)
+            .then(|| self.postponed_message.take())
+            .flatten()
+    }
+
+    /// The newest dictation: the one that is recorded, or else the last one that
+    /// is transcribed. Only this one may use the bubble and the subtitles.
     pub fn current_operation_id(&self) -> Option<u64> {
         self.active_recording_id
     }
@@ -1225,6 +1487,14 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
     fn describe_recording(&self, as_spoken: Option<String>) -> Option<String> {
         let settings = self.settings_snapshot.as_ref()?;
         let session = self.mix_session.as_ref()?.lock().ok()?;
+        if self.hearing.silent && as_spoken.is_none() {
+            let active_slots = session.active_slots();
+            let mut inputs = session.started_inputs();
+            inputs.retain(|input| active_slots.contains(&input.slot));
+            if let Some(names) = microphone_names(&inputs) {
+                return Some(format!("Listening · No sound from {names}"));
+            }
+        }
         let microphone = match session.active_slots().as_slice() {
             _ if session.failures().is_empty() => None,
             [MicrophoneSlot::Primary] => Some("Primary mic only"),
@@ -1241,14 +1511,25 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
     }
 
     pub fn is_operation_active(&self, operation_id: u64) -> bool {
-        self.active_recording_id == Some(operation_id)
-            && matches!(
-                self.stage,
-                DictationStage::Recording | DictationStage::Transcribing
-            )
+        self.is_earlier(operation_id)
+            || self.active_recording_id == Some(operation_id) && self.stage != DictationStage::Idle
+    }
+
+    fn is_earlier(&self, operation_id: u64) -> bool {
+        self.earlier
+            .as_ref()
+            .is_some_and(|earlier| earlier.operation_id == operation_id)
+    }
+
+    /// Ends the dictation before the newest one, and nothing of the newest.
+    fn end_earlier(&mut self, operation_id: u64) -> bool {
+        self.is_earlier(operation_id) && self.earlier.take().is_some()
     }
 
     pub fn finish_if_active(&mut self, operation_id: u64) -> bool {
+        if self.end_earlier(operation_id) {
+            return true;
+        }
         if !self.is_operation_active(operation_id) {
             return false;
         }
@@ -1257,6 +1538,9 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
     }
 
     pub fn fail_if_active(&mut self, operation_id: u64) -> bool {
+        if self.end_earlier(operation_id) {
+            return true;
+        }
         if !self.is_operation_active(operation_id) {
             return false;
         }
@@ -1264,16 +1548,65 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         true
     }
 
+    /// Hands over the archive of a recording that is being transcribed. Returns
+    /// false when it was canceled meanwhile, and the caller takes care of it.
+    pub fn archived(&mut self, operation_id: u64, archive: RecordedChunk) -> bool {
+        self.processing_of(operation_id)
+            .map(|processing| processing.archive = Some(archive))
+            .is_some()
+    }
+
+    /// Returns false when the dictation was canceled, so that its result does
+    /// not count any more.
+    pub fn claim_result(&mut self, operation_id: u64) -> bool {
+        self.processing_of(operation_id)
+            .map(|processing| processing.has_result = true)
+            .is_some()
+    }
+
+    fn processing_of(&mut self, operation_id: u64) -> Option<&mut Processing> {
+        [&mut self.processing, &mut self.earlier]
+            .into_iter()
+            .flatten()
+            .find(|processing| processing.operation_id == operation_id)
+    }
+
     pub fn cancel_active(&mut self) -> bool {
-        if !matches!(
-            self.stage,
-            DictationStage::Recording | DictationStage::Transcribing
-        ) {
-            return false;
+        self.cancel().is_some()
+    }
+
+    /// Cancels the newest dictation. Returns `None` when there is none.
+    pub fn cancel(&mut self) -> Option<CanceledDictation> {
+        if self.stage == DictationStage::Idle {
+            return None;
         }
-        self.stop_cue_armed = false;
+        let recorded = self
+            .active_recording_id
+            .and_then(|id| self.take_capture_result(id, DictationStage::Transcribing))
+            .and_then(Result::ok);
+        let processing = self.processing.take();
+        self.late_press = None;
         self.finish();
-        true
+        let kept = processing
+            .as_ref()
+            .is_some_and(|processing| processing.kept_when_canceled && !processing.has_result);
+        Some(match (recorded, processing) {
+            (Some(recorded), _) if kept => CanceledDictation::Recorded(Box::new(recorded)),
+            (
+                None,
+                Some(Processing {
+                    archive: Some(archive),
+                    has_result: false,
+                    settings,
+                    ..
+                }),
+            ) => CanceledDictation::Archived(Box::new(CanceledArchive {
+                archive,
+                settings,
+                kept,
+            })),
+            _ => CanceledDictation::Ended { kept },
+        })
     }
 
     /// Ends like `finish`, but letting go of a hold shortcut still plays the stop
@@ -1291,6 +1624,7 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         self.started_at = None;
         self.active_recording_id = None;
         self.capture_claimed = false;
+        self.processing = None;
         if let Ok(mut samples) = self.samples.lock() {
             samples.clear();
         }

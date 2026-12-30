@@ -33,8 +33,8 @@ use crate::persistence::{
     AppPersistence, ListVisibilityState, PersistenceError, SetListVisibilityRequest,
 };
 use crate::queue::{
-    BacklogScan, COMPLETED_JOB_HISTORY_LIMIT, QueueActivityKind, QueueJob, QueueJobStatus,
-    QueueSnapshot, TranscriptionQueue, is_importable_audio_path,
+    BacklogScan, COMPLETED_JOB_HISTORY_LIMIT, QueueActivityKind, QueueJob, QueueJobIssue,
+    QueueJobStatus, QueueSnapshot, TranscriptionQueue, is_importable_audio_path,
 };
 use crate::recorder::{
     ChunkMetadata, ChunkSource, RecordedChunk, TranscriptionSidecar, TranscriptionStatus,
@@ -2563,6 +2563,17 @@ impl AppBackend {
         self.queue.snapshot()
     }
 
+    /// Lists a recording that was transcribed outside the queue and has no
+    /// transcript.
+    pub fn add_ended_recording(&mut self, audio_path: &Path, model_id: &str, issue: QueueJobIssue) {
+        if let Some(id) = self.queue.add_ended_file(audio_path, model_id, issue) {
+            let _ = self
+                .queue
+                .set_transcription_options(id, self.settings.transcription_options.clone());
+            self.persist_queue();
+        }
+    }
+
     pub fn enqueue_backlog(
         &mut self,
         save_root: impl AsRef<std::path::Path>,
@@ -4292,6 +4303,13 @@ pub fn recent_dictations_from_save_root(
         transcript,
     })
     .collect()
+}
+
+/// What the last dictation typed, or its transcript when nothing else was kept.
+pub fn last_dictation_text(root: &Path, hidden: &BTreeSet<String>) -> Option<String> {
+    recent_dictations_from_save_root(root, 1, hidden)
+        .pop()
+        .map(|last| last.typed.map_or(last.transcript.text, |typed| typed.text))
 }
 
 fn recent_transcripts_matching_from_save_root(
@@ -6115,6 +6133,15 @@ mod tests {
         assert_eq!(json[0]["text"], "um send it");
         assert_eq!(json[0]["typed"]["text"], "Bitte senden.");
         assert_eq!(json[1].get("typed"), None);
+
+        let hidden = BTreeSet::from([recent[0].transcript.transcript_path.clone()]);
+        for (root, hidden, copied) in [
+            (tmp.path(), &BTreeSet::new(), Some("Bitte senden.")),
+            (tmp.path(), &hidden, Some("um send it")),
+            (&day.join("none"), &hidden, None),
+        ] {
+            assert_eq!(last_dictation_text(root, hidden).as_deref(), copied);
+        }
 
         let transcripts = transcripts_for_day_from_save_root(tmp.path(), "20260527", false);
         assert!(transcripts.iter().all(|entry| entry.text == "um send it"));

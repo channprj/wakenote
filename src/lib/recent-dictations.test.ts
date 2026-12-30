@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { devFixtures } from "./dev-fixtures";
 import {
+  copyLastDictation,
   loadRecentDictations,
   seedBrowserFixtures,
   setListVisibility,
@@ -25,5 +26,15 @@ describe("recent dictations browser history", () => {
     const visible = await loadRecentDictations(1);
     expect(visible).toEqual([dictations[1]]);
     expect(await loadRecentDictations(0)).toEqual([]);
+
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    dictations[1].typed = { text: "What was typed." };
+    seedBrowserFixtures(fixture);
+    expect(await copyLastDictation()).toBe(true);
+    seedBrowserFixtures({ ...fixture, transcripts: [] });
+    expect(await copyLastDictation()).toBe(false);
+    expect(writeText.mock.calls).toEqual([["What was typed."]]);
+    vi.unstubAllGlobals();
   });
 });

@@ -1,29 +1,31 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use chrono::{TimeZone, Utc};
 use tauri_plugin_global_shortcut::Shortcut;
 use wakenote::cloud_transcription::{FailureCategory, TranscriptionFailure};
+use wakenote::commands::AppBackend;
 use wakenote::dictation::{
-    DictationAction, DictationCancelKeys, DictationCaptureHealth, DictationFailure,
-    DictationHotkeyMode, DictationMicrophoneInput, DictationMixSession, DictationModifierShortcuts,
-    DictationProcessOutcome, DictationRecording, DictationRuntime, DictationShortcutEvent,
-    DictationStage, ModifierShortcut, ModifierShortcutRuntime, ShortcutAction,
-    ShortcutRegistrationChange, active_dictation_shortcuts, archive_dictation_recording,
-    candidate_dictation_settings, dictation_cancel_shortcuts, modifier_shortcut,
-    prepare_dictation_audio, shortcut_registration_change, transcribe_and_type_dictation_recording,
-    transcribe_dictation_recording, transcribe_dictation_recording_execution,
-    validate_dictation_shortcut,
+    CanceledDictation, DictationAction, DictationCancelKeys, DictationCaptureHealth,
+    DictationFailure, DictationHotkeyMode, DictationMicrophoneInput, DictationMixSession,
+    DictationModifierShortcuts, DictationProcessOutcome, DictationRecording, DictationRuntime,
+    DictationShortcutEvent, DictationStage, ModifierShortcut, ModifierShortcutRuntime,
+    ShortcutAction, ShortcutRegistrationChange, active_dictation_shortcuts,
+    archive_dictation_recording, candidate_dictation_settings, dictation_cancel_shortcuts,
+    modifier_shortcut, prepare_dictation_audio, shortcut_registration_change,
+    transcribe_and_type_dictation_recording, transcribe_dictation_recording,
+    transcribe_dictation_recording_execution, validate_dictation_shortcut,
 };
 use wakenote::dictionary::DictionaryContext;
 use wakenote::live_capture::{
     AudioFrame, AudioInputBackend, AudioInputConfig, AudioStreamHandle, LiveCaptureError,
 };
-use wakenote::recorder::{ChunkMetadata, ChunkSource, TranscriptionStatus};
+use wakenote::queue::{QueueIssueCode, QueueJobStatus};
+use wakenote::recorder::{ChunkMetadata, ChunkSource, RecordedChunk, TranscriptionStatus};
 use wakenote::settings::{
     AppSettings, AudioFormat, CaptureMicrophoneEntry, DictionaryEntry, MicrophoneSlot,
     SettingsPatch, TranscriptionLanguage,
@@ -32,7 +34,9 @@ use wakenote::transcription::{
     Transcriber, TranscriptionError, TranscriptionExecution, TranscriptionRequest,
     TranscriptionUsage,
 };
-use wakenote::voice_leveling::AudioFrameProcessor;
+use wakenote::voice_leveling::{
+    AudioFrameProcessor, VoiceAwareMicrophoneProcessor, VoiceLevelingPolicy,
+};
 
 struct ScalingProcessor(f32);
 
@@ -53,12 +57,88 @@ fn toggle_hotkey_records_until_the_next_distinct_press() {
     assert_eq!(runtime.handle_hotkey_event(Pressed, Toggle), Ignore);
     assert_eq!(runtime.handle_hotkey_event(Released, Toggle), Ignore);
     assert_eq!(runtime.stage(), DictationStage::Transcribing);
-    assert_eq!(runtime.handle_hotkey_event(Pressed, Toggle), Cancel);
+    // The microphone is still being closed.
+    assert_eq!(runtime.handle_hotkey_event(Pressed, Toggle), Ignore);
     runtime.finish();
     // Key repeat after completion must not start a fresh recording.
     assert_eq!(runtime.handle_hotkey_event(Pressed, Toggle), Ignore);
     assert_eq!(runtime.handle_hotkey_event(Released, Toggle), Ignore);
     assert_eq!(runtime.handle_hotkey_event(Pressed, Toggle), StartRecording);
+}
+
+/// Records until the capture ends on its own, as at the time limit.
+fn record_until_the_limit(
+    runtime: &mut DictationRuntime<ScriptedDictationInput>,
+    mode: DictationHotkeyMode,
+) -> u64 {
+    assert_eq!(
+        runtime.handle_hotkey_event(DictationShortcutEvent::Pressed, mode),
+        DictationAction::StartRecording
+    );
+    if mode == DictationHotkeyMode::Toggle {
+        runtime.handle_hotkey_event(DictationShortcutEvent::Released, mode);
+    }
+    let id = runtime
+        .begin_recording(
+            AppSettings::default(),
+            Utc::now(),
+            [MicrophoneSlot::Primary],
+        )
+        .unwrap();
+    runtime.stop_if_recording(id).unwrap().unwrap();
+    id
+}
+
+#[test]
+fn the_press_that_was_meant_to_end_a_recording_after_the_limit_does_nothing() {
+    use DictationAction::*;
+    use DictationHotkeyMode::{Hold, Toggle};
+    use DictationShortcutEvent::*;
+    let later = |seconds| Instant::now() + Duration::from_secs(seconds);
+
+    // While the text is worked on, however long that takes.
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    let id = record_until_the_limit(&mut runtime, Toggle);
+    assert_eq!(
+        runtime.handle_hotkey_event_at(Pressed, Toggle, later(90)),
+        Ignore
+    );
+    assert!(runtime.is_operation_active(id));
+    assert_eq!(runtime.handle_hotkey_event(Released, Toggle), Ignore);
+
+    // Right after the text was typed, but only once.
+    let id = {
+        runtime.finish();
+        record_until_the_limit(&mut runtime, Toggle)
+    };
+    assert!(runtime.finish_if_active(id));
+    assert_eq!(runtime.handle_hotkey_event(Pressed, Toggle), Ignore);
+    assert_eq!(runtime.stage(), DictationStage::Idle);
+    runtime.handle_hotkey_event(Released, Toggle);
+    assert_eq!(runtime.handle_hotkey_event(Pressed, Toggle), StartRecording);
+    runtime.finish();
+    runtime.handle_hotkey_event(Released, Toggle);
+
+    // Not long after it, and not when the user has done something else since.
+    let id = record_until_the_limit(&mut runtime, Toggle);
+    assert!(runtime.finish_if_active(id));
+    assert_eq!(
+        runtime.handle_hotkey_event_at(Pressed, Toggle, later(30)),
+        StartRecording
+    );
+    runtime.finish();
+    runtime.handle_hotkey_event(Released, Toggle);
+    record_until_the_limit(&mut runtime, Toggle);
+    assert!(runtime.cancel_active());
+    assert_eq!(runtime.handle_hotkey_event(Pressed, Toggle), StartRecording);
+    runtime.finish();
+    runtime.handle_hotkey_event(Released, Toggle);
+
+    // A hold shortcut ends with its release, so its next press is a new one.
+    let id = record_until_the_limit(&mut runtime, Hold);
+    assert_eq!(runtime.handle_hotkey_event(Released, Hold), Ignore);
+    assert!(runtime.finish_if_active(id));
+    assert_eq!(runtime.handle_hotkey_event(Pressed, Hold), StartRecording);
 }
 
 #[test]
@@ -642,6 +722,133 @@ fn the_next_dictation_can_start_right_after_a_failure() {
     }
 }
 
+/// -90 dBFS, the noise of a microphone in a quiet room.
+const QUIET_ROOM: f32 = 0.000_03;
+
+fn start_scripted_recording(
+    runtime: &mut DictationRuntime<ScriptedDictationInput>,
+    prefix: &str,
+) -> (u64, String, InputControl) {
+    let leveling = VoiceAwareMicrophoneProcessor::new(16_000, VoiceLevelingPolicy::new(true));
+    start_scripted_recording_with(runtime, prefix, AppSettings::default(), leveling)
+}
+
+fn start_scripted_recording_with(
+    runtime: &mut DictationRuntime<ScriptedDictationInput>,
+    prefix: &str,
+    settings: AppSettings,
+    processor: impl AudioFrameProcessor + 'static,
+) -> (u64, String, InputControl) {
+    let name = unique_input_id(prefix);
+    let control = register_input_script(&name, Vec::new(), None);
+    let recorded = control.recorded.clone();
+    let id = runtime
+        .start_recording_with_processor(
+            settings,
+            dictation_input(MicrophoneSlot::Primary, &name, &name),
+            config(&name, 16_000),
+            processor,
+            move |frame| {
+                recorded.fetch_add(frame.samples.len(), Ordering::SeqCst);
+            },
+        )
+        .unwrap();
+    (id, name, control)
+}
+
+#[test]
+fn a_microphone_without_any_sound_is_named_until_the_first_sound() {
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    runtime.handle_shortcut_event(DictationShortcutEvent::Pressed);
+    let (id, name, microphone) = start_scripted_recording(&mut runtime, "Muted headset");
+    let listening = Some("Listening…".to_string());
+    let no_sound = Some(format!("Listening · No sound from {name}"));
+
+    microphone.hear(0.0, 2);
+    assert!(!runtime.poll_silence(id));
+    assert_eq!(runtime.listening_message(), listening);
+    microphone.hear(0.0, 1);
+    assert!(runtime.poll_silence(id));
+    assert_eq!(runtime.listening_message(), no_sound);
+    // A mode that is chosen meanwhile is confirmed all the same.
+    assert_eq!(
+        runtime.chosen_mode_message().as_deref(),
+        Some("Listening · As spoken")
+    );
+    microphone.hear(0.0, 1);
+    assert!(!runtime.poll_silence(id));
+    assert!(!runtime.poll_silence(id + 1));
+
+    microphone.hear(QUIET_ROOM, 1);
+    assert!(runtime.poll_silence(id));
+    assert_eq!(runtime.listening_message(), listening);
+    // The microphone works, so a later silence is the user's own.
+    microphone.hear(0.0, 10);
+    assert!(!runtime.poll_silence(id));
+    assert_eq!(runtime.listening_message(), listening);
+
+    // The next recording is judged on its own.
+    runtime.cancel_active();
+    runtime.handle_shortcut_event(DictationShortcutEvent::Pressed);
+    let (id, _, microphone) = start_scripted_recording(&mut runtime, "Muted headset");
+    microphone.hear(0.0, 3);
+    assert!(runtime.poll_silence(id));
+}
+
+#[test]
+fn a_quiet_room_is_not_a_silent_microphone() {
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    runtime.handle_shortcut_event(DictationShortcutEvent::Pressed);
+    let (id, _, microphone) = start_scripted_recording(&mut runtime, "Desk microphone");
+    for _ in 0..10 {
+        microphone.hear(QUIET_ROOM, 1);
+        assert!(!runtime.poll_silence(id));
+    }
+    runtime.handle_shortcut_event(DictationShortcutEvent::Released);
+    let recording = runtime.stop_recording().unwrap().recording;
+    assert_eq!(
+        recording.failure_without_speech().bubble,
+        "No speech detected"
+    );
+}
+
+#[test]
+fn a_recording_without_any_sound_blames_the_microphone() {
+    let recording = |level: f32, seconds: i64, labels: &[&str]| DictationRecording {
+        samples: vec![level; seconds as usize * 16_000],
+        sample_rate: 16_000,
+        started_at: chrono::DateTime::UNIX_EPOCH,
+        ended_at: chrono::DateTime::UNIX_EPOCH + chrono::Duration::seconds(seconds),
+        microphone_inputs: labels
+            .iter()
+            .map(|label| dictation_input(MicrophoneSlot::Primary, "id", label))
+            .collect(),
+    };
+    let silent = recording(0.0, 2, &["AirPods Pro"]).failure_without_speech();
+    assert_eq!(silent.bubble, "No sound from AirPods Pro");
+    assert_eq!(
+        silent.window_notice().as_deref(),
+        Some(
+            "No sound from AirPods Pro. Check that it is not muted, or choose another microphone in Settings › Audio."
+        )
+    );
+    assert_eq!(
+        recording(0.0, 2, &["Desk", "Lapel"])
+            .failure_without_speech()
+            .bubble,
+        "No sound from Desk + Lapel"
+    );
+    // A tap on the shortcut can end before a microphone delivers anything.
+    for (level, seconds, labels) in [
+        (0.0, 0, &["AirPods Pro"][..]),
+        (QUIET_ROOM, 2, &["AirPods Pro"]),
+        (0.0, 2, &[]),
+    ] {
+        let failure = recording(level, seconds, labels).failure_without_speech();
+        assert_eq!(failure, DictationFailure::no_speech());
+    }
+}
+
 fn dictation_input(slot: MicrophoneSlot, id: &str, label: &str) -> DictationMicrophoneInput {
     DictationMicrophoneInput {
         slot,
@@ -872,10 +1079,13 @@ impl AudioFrameProcessor for ScalingProcessor {
 #[derive(Default)]
 struct ScriptedDictationInput;
 
+type FrameHandler = Arc<dyn Fn(AudioFrame) + Send + Sync>;
+
 struct InputScript {
     frames: Vec<AudioFrame>,
     start_error: Option<String>,
     runtime_error: Arc<Mutex<Option<String>>>,
+    on_frame: Arc<Mutex<Option<FrameHandler>>>,
 }
 
 static INPUT_SCRIPTS: OnceLock<Mutex<HashMap<String, InputScript>>> = OnceLock::new();
@@ -884,9 +1094,28 @@ static NEXT_INPUT_ID: AtomicU64 = AtomicU64::new(1);
 #[derive(Clone)]
 struct InputControl {
     runtime_error: Arc<Mutex<Option<String>>>,
+    on_frame: Arc<Mutex<Option<FrameHandler>>>,
+    heard_ms: Arc<AtomicI64>,
+    recorded: Arc<AtomicUsize>,
 }
 
 impl InputControl {
+    fn hear(&self, level: f32, seconds: i64) {
+        let on_frame = self.on_frame.lock().unwrap().clone().expect("started");
+        for _ in 0..seconds {
+            let end = self.heard_ms.fetch_add(1_000, Ordering::Relaxed) + 1_000;
+            let samples = (0..16_000).map(|n| if n % 2 == 0 { level } else { -level });
+            let recorded = self.recorded.load(Ordering::SeqCst);
+            on_frame(frame(samples.collect(), 1_000, end));
+            // A worker thread levels the voice.
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while self.recorded.load(Ordering::SeqCst) < recorded + 16_000 {
+                assert!(Instant::now() < deadline, "the frame was not recorded");
+                std::thread::yield_now();
+            }
+        }
+    }
+
     fn fail(&self, error: &str) {
         *self.runtime_error.lock().expect("runtime error") = Some(error.to_string());
     }
@@ -921,6 +1150,7 @@ fn register_input_script(
     start_error: Option<&str>,
 ) -> InputControl {
     let runtime_error = Arc::new(Mutex::new(None));
+    let on_frame = Arc::new(Mutex::new(None));
     INPUT_SCRIPTS
         .get_or_init(|| Mutex::new(HashMap::new()))
         .lock()
@@ -931,9 +1161,15 @@ fn register_input_script(
                 frames,
                 start_error: start_error.map(str::to_string),
                 runtime_error: runtime_error.clone(),
+                on_frame: on_frame.clone(),
             },
         );
-    InputControl { runtime_error }
+    InputControl {
+        runtime_error,
+        on_frame,
+        heard_ms: Arc::new(AtomicI64::new(Utc::now().timestamp_millis())),
+        recorded: Arc::default(),
+    }
 }
 
 #[derive(Clone)]
@@ -1004,7 +1240,7 @@ impl AudioInputBackend for ScriptedDictationInput {
     fn start(
         &mut self,
         config: AudioInputConfig,
-        on_frame: Arc<dyn Fn(AudioFrame) + Send + Sync>,
+        on_frame: FrameHandler,
     ) -> Result<Box<dyn AudioStreamHandle>, LiveCaptureError> {
         let mut script = INPUT_SCRIPTS
             .get_or_init(|| Mutex::new(HashMap::new()))
@@ -1023,6 +1259,7 @@ impl AudioInputBackend for ScriptedDictationInput {
         for frame in script.frames.drain(..) {
             on_frame(frame);
         }
+        *script.on_frame.lock().unwrap() = Some(on_frame);
         Ok(Box::new(ScriptedStream {
             runtime_error: script.runtime_error,
         }))
@@ -1267,7 +1504,8 @@ fn hold_to_talk_stops_only_on_release() {
     );
     assert_eq!(
         runtime.handle_shortcut_event(DictationShortcutEvent::Pressed),
-        DictationAction::Cancel
+        DictationAction::Ignore,
+        "the microphone is still being closed"
     );
 
     runtime.finish();
@@ -1363,6 +1601,406 @@ fn cancelling_transcription_invalidates_late_completion() {
     assert!(runtime.cancel_active());
     assert!(!runtime.finish_if_active(operation_id));
     assert_eq!(runtime.stage(), DictationStage::Idle);
+}
+
+const SPEECH: f32 = 0.2;
+
+/// Holds the shortcut while the microphone hears `level`.
+fn hold_and_hear(
+    runtime: &mut DictationRuntime<ScriptedDictationInput>,
+    settings: AppSettings,
+    level: f32,
+    seconds: i64,
+) -> u64 {
+    assert_eq!(
+        runtime.handle_shortcut_event(DictationShortcutEvent::Pressed),
+        DictationAction::StartRecording
+    );
+    let (id, _, microphone) =
+        start_scripted_recording_with(runtime, "hold-and-hear", settings, ScalingProcessor(1.0));
+    microphone.hear(level, seconds);
+    id
+}
+
+fn let_go(runtime: &mut DictationRuntime<ScriptedDictationInput>) {
+    assert_eq!(
+        runtime.handle_shortcut_event(DictationShortcutEvent::Released),
+        DictationAction::StopAndTranscribe
+    );
+    runtime.stop_recording().expect("capture stops");
+}
+
+#[test]
+fn only_a_long_recording_with_speech_is_kept_when_canceled() {
+    let discarding = AppSettings {
+        discard_transcript_audio: true,
+        ..AppSettings::default()
+    };
+    let recording = |level: f32, seconds: usize| DictationRecording {
+        samples: vec![level; seconds * 16_000],
+        sample_rate: 16_000,
+        started_at: chrono::DateTime::UNIX_EPOCH,
+        ended_at: chrono::DateTime::UNIX_EPOCH,
+        microphone_inputs: Vec::new(),
+    };
+    let settings = AppSettings::default();
+    assert!(recording(SPEECH, 30).is_kept_when_canceled(&settings));
+    assert!(!recording(SPEECH, 29).is_kept_when_canceled(&settings));
+    assert!(!recording(0.0, 60).is_kept_when_canceled(&settings));
+    assert!(!recording(SPEECH, 60).is_kept_when_canceled(&discarding));
+}
+
+#[test]
+fn cancelling_hands_over_a_recording_that_is_kept() {
+    let settings = AppSettings::default();
+    for (seconds, kept) in [(31, true), (1, false)] {
+        let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+        hold_and_hear(&mut runtime, settings.clone(), SPEECH, seconds);
+        let canceled = runtime.cancel().expect("a recording to cancel");
+        assert_eq!(canceled.is_kept(), kept, "{seconds} s");
+        match canceled {
+            CanceledDictation::Recorded(result) if kept => {
+                assert!(result.recording.samples.len() >= 30 * 16_000);
+            }
+            CanceledDictation::Ended { .. } if !kept => {}
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(runtime.stage(), DictationStage::Idle);
+        assert_eq!(runtime.cancel(), None);
+
+        // The same while it is transcribed: the worker still archives it.
+        let id = hold_and_hear(&mut runtime, settings.clone(), SPEECH, seconds);
+        let_go(&mut runtime);
+        assert_eq!(runtime.cancel(), Some(CanceledDictation::Ended { kept }));
+        let archive = RecordedChunk::from_audio_path("/recordings/late.wav");
+        assert!(
+            !runtime.archived(id, archive),
+            "the worker takes care of it"
+        );
+        assert!(!runtime.claim_result(id));
+    }
+}
+
+#[test]
+fn cancelling_a_transcription_hands_over_its_archive_until_the_text_is_there() {
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    let archive = RecordedChunk::from_audio_path("/recordings/dictation.wav");
+    let id = hold_and_hear(&mut runtime, AppSettings::default(), SPEECH, 31);
+    let_go(&mut runtime);
+    assert!(runtime.archived(id, archive.clone()));
+    let Some(CanceledDictation::Archived(canceled)) = runtime.cancel() else {
+        panic!("the archive is ready");
+    };
+    assert!(canceled.kept);
+    assert_eq!(canceled.archive, archive);
+
+    // From here on the recording has its transcript, or its failed job.
+    let id = hold_and_hear(&mut runtime, AppSettings::default(), SPEECH, 31);
+    let_go(&mut runtime);
+    assert!(runtime.archived(id, archive));
+    assert!(runtime.claim_result(id));
+    assert_eq!(
+        runtime.cancel(),
+        Some(CanceledDictation::Ended { kept: false })
+    );
+}
+
+/// Presses the shortcut and opens the microphone.
+fn begin(runtime: &mut DictationRuntime<ScriptedDictationInput>, mode: DictationHotkeyMode) -> u64 {
+    assert_eq!(
+        runtime.handle_hotkey_event(DictationShortcutEvent::Pressed, mode),
+        DictationAction::StartRecording
+    );
+    if mode == DictationHotkeyMode::Toggle {
+        runtime.handle_hotkey_event(DictationShortcutEvent::Released, mode);
+    }
+    let settings = AppSettings::default();
+    start_scripted_recording_with(runtime, "speak-again", settings, ScalingProcessor(1.0)).0
+}
+
+/// Ends the recording with the shortcut that began it.
+fn end(runtime: &mut DictationRuntime<ScriptedDictationInput>, mode: DictationHotkeyMode) {
+    let event = if mode == DictationHotkeyMode::Toggle {
+        DictationShortcutEvent::Pressed
+    } else {
+        DictationShortcutEvent::Released
+    };
+    assert_eq!(
+        runtime.handle_hotkey_event(event, mode),
+        DictationAction::StopAndTranscribe
+    );
+    if mode == DictationHotkeyMode::Toggle {
+        runtime.handle_hotkey_event(DictationShortcutEvent::Released, mode);
+    }
+    runtime.stop_recording().expect("capture stops");
+}
+
+#[test]
+fn the_next_dictation_starts_while_the_last_one_is_transcribed() {
+    use DictationHotkeyMode::*;
+    use DictationShortcutEvent::*;
+    for (first_mode, second_mode) in [
+        (Hold, Hold),
+        (Toggle, Toggle),
+        (Enhanced, Hold),
+        (Hold, Toggle),
+        (Toggle, Enhanced),
+    ] {
+        // The first text is typed while the second is still being spoken.
+        let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+        let first = begin(&mut runtime, first_mode);
+        end(&mut runtime, first_mode);
+        assert!(runtime.is_turn(first));
+        let second = begin(&mut runtime, second_mode);
+        assert_eq!(runtime.current_operation_id(), Some(second));
+        assert!(runtime.is_operation_active(first));
+        assert!(runtime.claim_result(first));
+        assert!(runtime.finish_if_active(first));
+        assert_eq!(runtime.stage(), DictationStage::Recording);
+        assert_eq!(runtime.current_operation_id(), Some(second));
+        assert!(runtime.listening_message().is_some());
+        end(&mut runtime, second_mode);
+        assert!(runtime.is_turn(second));
+        assert!(runtime.finish_if_active(second));
+        assert_eq!(runtime.stage(), DictationStage::Idle);
+
+        // The second is spoken before the first text is there.
+        let first = begin(&mut runtime, first_mode);
+        end(&mut runtime, first_mode);
+        let second = begin(&mut runtime, second_mode);
+        end(&mut runtime, second_mode);
+        assert!(!runtime.is_turn(second), "texts come in spoken order");
+        assert!(runtime.is_turn(first));
+        // With two open, there is no third.
+        for mode in [Hold, Toggle, Enhanced] {
+            for event in [Pressed, Released] {
+                assert_eq!(
+                    runtime.handle_hotkey_event(event, mode),
+                    DictationAction::Ignore
+                );
+            }
+        }
+        assert!(runtime.finish_if_active(first));
+        assert_eq!(runtime.stage(), DictationStage::Transcribing);
+        assert!(runtime.is_turn(second));
+        // With one open, there is again.
+        let third = begin(&mut runtime, first_mode);
+        assert!(runtime.is_operation_active(second));
+        assert!(runtime.finish_if_active(second));
+        assert!(runtime.finish_if_active(third));
+        assert_eq!(runtime.stage(), DictationStage::Idle);
+        assert!(!runtime.finish_if_active(first));
+    }
+}
+
+#[test]
+fn a_failure_ends_only_its_own_dictation() {
+    use DictationHotkeyMode::Hold;
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    let first = begin(&mut runtime, Hold);
+    end(&mut runtime, Hold);
+    let second = begin(&mut runtime, Hold);
+    assert!(runtime.fail_if_active(first));
+    assert_eq!(runtime.stage(), DictationStage::Recording);
+    end(&mut runtime, Hold);
+    assert!(runtime.finish_if_active(second));
+
+    // The microphone of the second does not start, so the first goes on.
+    let first = begin(&mut runtime, Hold);
+    end(&mut runtime, Hold);
+    assert_eq!(
+        runtime.handle_hotkey_event(DictationShortcutEvent::Pressed, Hold),
+        DictationAction::StartRecording
+    );
+    runtime.fail();
+    assert_eq!(runtime.stage(), DictationStage::Transcribing);
+    assert_eq!(runtime.current_operation_id(), Some(first));
+    assert_eq!(
+        runtime.handle_hotkey_event(DictationShortcutEvent::Released, Hold),
+        DictationAction::PlayStopCue
+    );
+    assert!(runtime.claim_result(first));
+    assert!(runtime.finish_if_active(first));
+    assert_eq!(runtime.stage(), DictationStage::Idle);
+}
+
+#[test]
+fn a_message_about_the_last_dictation_waits_until_the_next_was_spoken() {
+    use DictationHotkeyMode::Hold;
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    let first = begin(&mut runtime, Hold);
+    end(&mut runtime, Hold);
+    assert!(!runtime.postpone_message("shown at once"));
+    begin(&mut runtime, Hold);
+    assert!(runtime.fail_if_active(first));
+    assert!(runtime.postpone_message("The first failed"));
+    assert_eq!(runtime.take_postponed_message(), None);
+    end(&mut runtime, Hold);
+    assert_eq!(
+        runtime.take_postponed_message().as_deref(),
+        Some("The first failed")
+    );
+    assert_eq!(runtime.take_postponed_message(), None);
+}
+
+#[test]
+fn cancelling_ends_only_the_newest_dictation() {
+    use DictationHotkeyMode::{Hold, Toggle};
+    let dropped = Some(CanceledDictation::Ended { kept: false });
+    for spoken in [false, true] {
+        let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+        let first = begin(&mut runtime, Hold);
+        end(&mut runtime, Hold);
+        assert!(runtime.archived(first, RecordedChunk::from_audio_path("/recordings/1.wav")));
+        let second = begin(&mut runtime, Toggle);
+        if spoken {
+            end(&mut runtime, Toggle);
+        }
+        assert_eq!(runtime.cancel(), dropped);
+        assert!(!runtime.is_operation_active(second));
+        assert!(!runtime.claim_result(second));
+        assert!(runtime.is_operation_active(first));
+        assert!(runtime.is_turn(first));
+        assert_eq!(runtime.stage(), DictationStage::Transcribing);
+
+        // The next press starts again, and the next cancel is for that one.
+        let third = begin(&mut runtime, Toggle);
+        assert_eq!(runtime.cancel(), dropped);
+        assert!(!runtime.is_operation_active(third));
+        assert!(matches!(
+            runtime.cancel(),
+            Some(CanceledDictation::Archived(_))
+        ));
+        assert_eq!(runtime.stage(), DictationStage::Idle);
+        assert_eq!(runtime.cancel(), None);
+    }
+}
+
+#[test]
+fn quitting_saves_the_dictation_that_is_spoken_while_another_is_transcribed() {
+    use DictationHotkeyMode::Hold;
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    let first = begin(&mut runtime, Hold);
+    end(&mut runtime, Hold);
+    let second = begin(&mut runtime, Hold);
+    let newest = runtime.current_operation_id().unwrap();
+    let recording = runtime.stop_if_recording(newest).unwrap().unwrap();
+    assert_eq!(recording.operation_id, second);
+    assert!(runtime.is_operation_active(first));
+}
+
+#[test]
+fn text_waits_while_the_keys_of_the_next_recording_are_down() {
+    use DictationHotkeyMode::{Hold, Toggle};
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    begin(&mut runtime, Hold);
+    assert!(runtime.is_held_open());
+    end(&mut runtime, Hold);
+    assert!(!runtime.is_held_open());
+    begin(&mut runtime, Toggle);
+    assert!(!runtime.is_held_open(), "a toggle recording does not wait");
+    runtime.cancel();
+    assert!(!runtime.is_held_open());
+}
+
+#[test]
+fn a_failed_dictation_can_be_retried_in_activity() {
+    let failure = DictationFailure::from(&TranscriptionError::Engine("boom".into()));
+    let issue = failure.activity_issue().expect("a failed job");
+    assert_eq!(issue.message, "boom");
+    let notice = failure.window_notice().unwrap();
+    assert!(notice.ends_with(" Retry it in Activity."), "{notice}");
+    assert_eq!(
+        DictationFailure::saving_text("disk full".into())
+            .activity_issue()
+            .map(|issue| issue.code),
+        Some(QueueIssueCode::LocalIo)
+    );
+
+    let nothing_heard =
+        DictationFailure::from(&TranscriptionError::Failure(TranscriptionFailure {
+            provider: None,
+            http_status: None,
+            provider_code: None,
+            safe_message: "OpenAI returned no text".into(),
+            category: FailureCategory::EmptyTranscript,
+        }));
+    for failure in [
+        nothing_heard,
+        DictationFailure::no_speech(),
+        DictationFailure::microphone("busy".into()),
+        // Without a file there is nothing to retry, and with a transcript
+        // nothing is missing.
+        DictationFailure::saving("disk full".into()),
+        DictationFailure::typing("busy".into()),
+    ] {
+        assert_eq!(failure.activity_issue(), None, "{}", failure.bubble);
+        let notice = failure.window_notice().unwrap_or_default();
+        assert!(!notice.contains("Activity"), "{notice}");
+    }
+}
+
+#[test]
+fn ended_dictations_wait_in_activity_until_they_are_retried() {
+    for audio_format in [AudioFormat::Wav, AudioFormat::Mp3] {
+        let tmp = tempfile::tempdir().unwrap();
+        let settings = AppSettings {
+            save_root: tmp.path().to_string_lossy().into_owned(),
+            audio_format,
+            ..AppSettings::default()
+        };
+        let archive = |minute: i64| {
+            let started_at = Utc::now() + chrono::Duration::minutes(minute);
+            let recording = DictationRecording {
+                samples: vec![0.1; 16_000],
+                sample_rate: 16_000,
+                started_at,
+                ended_at: started_at + chrono::Duration::seconds(1),
+                microphone_inputs: vec![dictation_input(MicrophoneSlot::Primary, "id", "Mic")],
+            };
+            archive_dictation_recording(&recording, &settings, "1").unwrap()
+        };
+        let data = tmp.path().join("data");
+        let mut backend = AppBackend::load_from_dir(&data).unwrap();
+        let failure = DictationFailure::from(&TranscriptionError::Engine("boom".into()));
+        let failed = archive(0);
+        let canceled = archive(1);
+        for _ in 0..2 {
+            backend.add_ended_recording(
+                &failed.audio_path,
+                "whisper-small",
+                failure.activity_issue().unwrap(),
+            );
+            backend.add_ended_recording(
+                &canceled.audio_path,
+                "whisper-small",
+                DictationFailure::canceled(),
+            );
+        }
+
+        let mut restored = AppBackend::load_from_dir(&data).unwrap();
+        let jobs = restored.queue_snapshot().jobs;
+        assert_eq!(
+            jobs.iter()
+                .map(|job| (&job.audio_path, job.status, job.is_read))
+                .collect::<Vec<_>>(),
+            [
+                (&failed.audio_path, QueueJobStatus::Failed, false),
+                (&canceled.audio_path, QueueJobStatus::Cancelled, true),
+            ]
+        );
+        for job in jobs {
+            assert_eq!(
+                job.activity_kind,
+                wakenote::queue::QueueActivityKind::Dictation
+            );
+            assert_eq!(job.model_id, "whisper-small");
+            assert!(job.issue.unwrap().occurred_at.is_some());
+            let jobs = restored.retry_job(job.id).unwrap().jobs;
+            let retried = jobs.iter().find(|other| other.id == job.id).unwrap();
+            assert_eq!(retried.status, QueueJobStatus::Pending);
+        }
+    }
 }
 
 #[test]

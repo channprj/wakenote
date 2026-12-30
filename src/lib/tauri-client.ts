@@ -683,6 +683,14 @@ export async function loadRecentDictations(
   return invoke<RecentTranscript[]>("recent_dictations", { limit });
 }
 
+/** Resolves to whether there was a dictation to copy. */
+export async function copyLastDictation(): Promise<boolean> {
+  if (isTauriRuntime()) return invoke<boolean>("copy_last_dictation");
+  const [last] = await loadRecentDictations(1);
+  if (last) await navigator.clipboard.writeText(last.typed?.text ?? last.text);
+  return Boolean(last);
+}
+
 function transcriptDayFromBrowser(transcript: RecentTranscript): string {
   return formatLocalTimestamp(transcript.recorded_at).slice(0, 10);
 }

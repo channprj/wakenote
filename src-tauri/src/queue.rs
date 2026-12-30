@@ -237,6 +237,29 @@ impl TranscriptionQueue {
         (id, true)
     }
 
+    /// Adds a recording that ended without a transcript outside the queue, so
+    /// that it can be retried. Only a failure is news to the user.
+    pub fn add_ended_file(
+        &mut self,
+        audio_path: impl Into<PathBuf>,
+        model_id: impl Into<String>,
+        mut issue: QueueJobIssue,
+    ) -> Option<u64> {
+        let (id, inserted) = self.enqueue_file_if_new(audio_path, model_id);
+        let job = self.job_mut(id).filter(|_| inserted)?;
+        let canceled = issue.code == QueueIssueCode::Cancelled;
+        issue.stamp_if_missing();
+        job.status = if canceled {
+            QueueJobStatus::Cancelled
+        } else {
+            QueueJobStatus::Failed
+        };
+        job.error = Some(issue.message.clone());
+        job.issue = Some(issue);
+        job.is_read = canceled;
+        Some(id)
+    }
+
     pub fn set_transcription_options(
         &mut self,
         id: u64,

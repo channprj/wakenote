@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   loadLiveStatus: vi.fn<() => Promise<AppStatus>>(),
   loadRecentTranscripts: vi.fn().mockResolvedValue([]),
   loadRecentDictations: vi.fn().mockResolvedValue([]),
+  copyLastDictation: vi.fn<() => Promise<boolean>>(),
   loadTranscriptDays: vi.fn().mockResolvedValue([]),
   loadTranscriptsForDay: vi.fn().mockResolvedValue([]),
   loadListVisibility: vi.fn().mockResolvedValue({
@@ -50,6 +51,7 @@ vi.mock("./lib/tauri-client", async (importOriginal) => {
     loadLiveStatus: mocks.loadLiveStatus,
     loadRecentTranscripts: mocks.loadRecentTranscripts,
     loadRecentDictations: mocks.loadRecentDictations,
+    copyLastDictation: mocks.copyLastDictation,
     loadTranscriptDays: mocks.loadTranscriptDays,
     loadTranscriptsForDay: mocks.loadTranscriptsForDay,
     loadListVisibility: mocks.loadListVisibility,
@@ -532,6 +534,22 @@ describe("a page opened with the keyboard", () => {
     );
     await waitFor(() => expect(document.activeElement).toBe(body()));
     expect(heading()).toBe("Reports");
+  });
+
+  it("copies the last dictation from the command menu", async () => {
+    const user = await start();
+    for (const [copied, message] of [
+      [true, "Copied the last dictation"],
+      [false, "No dictation yet"],
+    ] as const) {
+      mocks.copyLastDictation.mockResolvedValueOnce(copied);
+      await user.keyboard("{Meta>}k{/Meta}");
+      await user.type(
+        await screen.findByRole("combobox", { name: /Search and commands/ }),
+        "Copy last dictation{Enter}",
+      );
+      expect(await screen.findByText(message)).toBeTruthy();
+    }
   });
 
   it("is in front after ⌘ and a digit in the command menu", async () => {
