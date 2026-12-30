@@ -133,6 +133,7 @@ export function MeetingReader({
   /** What was selected in the text when the menu opened. */
   const wrongWord = useRef("");
   const canReport = record.status === "completed" && lines.length > 0;
+  const summary = reports?.reportsOf(record.id).summary.finished;
 
   const body = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
@@ -234,7 +235,15 @@ export function MeetingReader({
                 label="Copy transcript"
               />
             ) : null}
-            {reports && canReport ? (
+            {!reports || !canReport ? null : summary ? (
+              <Button
+                type="button"
+                onClick={() => reports.onOpen(summary.run_id)}
+              >
+                <FileTextIcon data-icon="inline-start" />
+                Open summary
+              </Button>
+            ) : (
               <Button
                 type="button"
                 // It keeps the focus while the report is written.
@@ -246,7 +255,7 @@ export function MeetingReader({
                 <FileTextIcon data-icon="inline-start" />
                 Summarize
               </Button>
-            ) : null}
+            )}
             <DropdownMenu
               onOpenChange={(open) => {
                 if (open && body.current) {
@@ -267,9 +276,11 @@ export function MeetingReader({
                   if (find.isOpen()) event.preventDefault();
                 }}
               >
-                {canReport ? (
-                  <MeetingReportItems id={record.id} status={record.status} />
-                ) : null}
+                <MeetingReportItems
+                  id={record.id}
+                  canReport={canReport}
+                  underButton={canReport}
+                />
                 {lines.length > 0 ? (
                   <DropdownMenuItem onSelect={find.show}>
                     <SearchIcon />

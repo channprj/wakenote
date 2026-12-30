@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import {
   type RefObject,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -58,6 +59,7 @@ import {
 import { localDateKey } from "@/lib/transcription-costs";
 import type { MeetingSummary, ModelDescriptor } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { MeetingReportContext } from "./MeetingReportMenu";
 import {
   ActiveMeetingRow,
   type MeetingActions,
@@ -66,6 +68,7 @@ import {
 import { startInView } from "./passage";
 import { RecordingNoticeBar, RecordingPanel } from "./RecordingPanel";
 import type { useManualRecording } from "./use-manual-recording";
+import type { MeetingReportRuns } from "./use-meeting-reports";
 import { useMeetingSearch } from "./use-meeting-search";
 import type { LiveMeeting } from "./use-meetings";
 
@@ -220,6 +223,7 @@ export function MeetingList({
   const ready = selectedMeetings.filter((meeting) =>
     canStartMeetingTranscription(meeting.status),
   );
+  const reports = useContext(MeetingReportContext);
 
   return (
     <Page
@@ -492,6 +496,7 @@ export function MeetingList({
                   key={meeting.id}
                   meeting={meeting}
                   modelLabel={formatModelLabel(meeting.model_id, models)}
+                  summary={summaryLabel(reports?.reportsOf(meeting.id).summary)}
                   passage={passages.get(meeting.id)}
                   words={passages.has(meeting.id) ? words : undefined}
                   hidden={hidden}
@@ -507,6 +512,11 @@ export function MeetingList({
       )}
     </Page>
   );
+}
+
+function summaryLabel(summary: MeetingReportRuns | undefined): string | null {
+  if (summary?.unfinished) return "Writing summary";
+  return summary?.finished ? "Summary" : null;
 }
 
 /** Toggles one row, or everything between it and the last one with Shift. */

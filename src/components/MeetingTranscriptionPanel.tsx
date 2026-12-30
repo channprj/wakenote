@@ -425,16 +425,20 @@ export function MeetingTranscriptionPanel({
     close();
   };
 
-  const { offered, blockers, onReport, reportState } =
+  const { offered, blockers, reportsOf, onReport, reportState } =
     useMeetingReports(reports);
   // The open meeting shows how its report is doing, so a row opens it.
   const report = useStable((id: string, kind: LlmReportKind) => {
     if (detail?.record.id !== id) openMeeting(id);
     void onReport(id, kind);
   });
+  const openReport = useStable((runId: string) => reports?.onOpen(runId));
   const reportCommands = useMemo(
-    () => (offered ? { blockers, onReport: report } : null),
-    [blockers, offered, report],
+    () =>
+      offered
+        ? { blockers, reportsOf, onReport: report, onOpen: openReport }
+        : null,
+    [blockers, offered, openReport, report, reportsOf],
   );
   // A meeting that finished, or started again, is no longer being canceled.
   const cancelingNow = useMemo(
