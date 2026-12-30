@@ -21,6 +21,7 @@ import {
   useState,
 } from "react";
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
+import { useEscape } from "@/components/reports/use-escape";
 import { Page } from "@/components/shell/Page";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -130,6 +131,7 @@ export function MeetingReader({
     if (step) setFollowing(false);
     reveal("[data-current-match]");
   });
+  useEscape(true, find.open ? find.close : onBack);
 
   return (
     <Page
@@ -148,7 +150,13 @@ export function MeetingReader({
           Meetings
         </Button>
       }
-      title={<span title={record.title}>{record.title}</span>}
+      // The page opens with the whole title, so the bar names the meeting only
+      // once that has scrolled away.
+      title={
+        <span className="block truncate opacity-0 transition-opacity duration-180 group-data-[scrolled=true]/page:opacity-100">
+          {record.title}
+        </span>
+      }
       actions={
         find.open ? (
           <FindBar
@@ -233,7 +241,14 @@ export function MeetingReader({
         </div>
       }
     >
-      <div ref={head} tabIndex={-1} className="pb-3 outline-none">
+      <div ref={head} tabIndex={-1} className="pt-4 pb-3 outline-none">
+        {/* Screen readers get the title from the heading in the bar. */}
+        <p
+          aria-hidden="true"
+          className="mb-1.5 max-w-[68ch] text-2xl font-semibold tracking-[-0.014em] text-balance prose-text"
+        >
+          {record.title}
+        </p>
         <p className="text-sm text-muted-foreground tabular-nums">
           {meetingFacts(record, models)}
         </p>

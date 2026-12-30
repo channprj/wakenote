@@ -213,7 +213,7 @@ function TranscriptionForm({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="auto">Detect automatically</SelectItem>
+                    <SelectItem value="auto">Auto-detect</SelectItem>
                     {TRANSCRIPTION_LANGUAGE_OPTIONS.map((option) => (
                       <SelectItem key={option.value} value={option.value}>
                         {option.label}
@@ -365,9 +365,7 @@ function ExpectedLanguages({
           disabled={disabled}
           className="w-full min-w-0 justify-between font-normal"
         >
-          <span className="truncate">
-            {names.join(", ") || "Detect automatically"}
-          </span>
+          <span className="truncate">{names.join(", ") || "Auto-detect"}</span>
           <ChevronDownIcon className="text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
@@ -390,7 +388,7 @@ function ExpectedLanguages({
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => onChange([])}>
-          Detect automatically
+          Auto-detect
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

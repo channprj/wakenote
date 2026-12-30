@@ -350,12 +350,24 @@ export function MeetingList({
             title="No hidden meetings"
             description="Meetings you hide from the list appear here. Their files stay on disk."
           />
+        ) : hiddenCount > 0 ? (
+          <EmptyState
+            icon={EyeOffIcon}
+            title="Every meeting is hidden"
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onModeChange("hidden")}
+              >
+                Show {hiddenCount} hidden
+              </Button>
+            }
+          />
         ) : (
           <EmptyState
             icon={MessagesSquareIcon}
-            title={
-              hiddenCount > 0 ? "Every meeting is hidden" : "No meetings yet"
-            }
+            title="No meetings yet"
             description="Record the microphone and system audio together, or import a recording you already have. Meetings and their transcripts appear here."
           />
         )
