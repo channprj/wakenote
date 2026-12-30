@@ -63,9 +63,16 @@ describe("captureNotices", () => {
     const cloud = models.find((model) =>
       model.provider_runtime.startsWith("soniox"),
     )!;
-    const choose = (soniox_key_configured: boolean) => {
+    const choose = (
+      soniox_key_configured: boolean,
+      fallback_model_id: string | null = null,
+    ) => {
       const value = snapshot({
-        settings: { ...settings, selected_model: cloud.id },
+        settings: {
+          ...settings,
+          selected_model: cloud.id,
+          transcription_options: { streaming_enabled: false, fallback_model_id },
+        },
         soniox_key_configured,
       });
       return captureNotices(
@@ -87,6 +94,32 @@ describe("captureNotices", () => {
         target: "integrations",
       },
     ]);
+    expect(choose(false, "tiny-asr")).toMatchObject([
+      {
+        tone: "neutral",
+        detail: "Tiny ASR transcribes until you set up a Soniox API key.",
+        target: "integrations",
+      },
+    ]);
+  });
+
+  it("says that recordings wait only when nothing takes over", () => {
+    const detail = (status: "missing" | "downloading") =>
+      captureNotices(
+        snapshot({
+          settings: { ...settings, selected_model: "whisper-medium" },
+          models: mockModels().map((model) =>
+            model.id === "whisper-medium" ? { ...model, status } : model,
+          ),
+        }),
+        null,
+      )[0].detail;
+    expect(detail("missing")).toBe(
+      "Tiny ASR transcribes until the selected model is ready.",
+    );
+    expect(detail("downloading")).toBe(
+      "Recordings wait as audio until the selected model is ready.",
+    );
   });
 
   it("requires the chosen primary microphone, not any available one", () => {

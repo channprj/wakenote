@@ -31,6 +31,7 @@ import {
   SPEECH_SERVER,
   speedWord,
 } from "@/lib/model-choice";
+import { fallbackFor } from "@/lib/models";
 import type { AppSettings, ModelDescriptor } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Segmented } from "./Segmented";
@@ -84,7 +85,10 @@ export function ModelManager({
   models: ModelDescriptor[];
   settings: Pick<
     AppSettings,
-    "selected_model" | "dictation_model" | "meeting_model"
+    | "selected_model"
+    | "dictation_model"
+    | "meeting_model"
+    | "transcription_options"
   >;
   credentials: ProviderCredentials;
   /** Keep the object stable: rows render again when it changes. */
@@ -112,6 +116,11 @@ export function ModelManager({
           model={selected}
           modelId={settings.selected_model}
           connected={selected ? isConnected(selected) : true}
+          fallback={fallbackFor(
+            settings.selected_model,
+            models,
+            settings.transcription_options,
+          )}
           actions={actions}
         />
         {children}
@@ -171,18 +180,22 @@ function ModelInUse({
   model,
   modelId,
   connected,
+  fallback,
   actions,
 }: {
   model: ModelDescriptor | undefined;
   modelId: string;
   connected: boolean;
+  fallback: ModelDescriptor | undefined;
   actions: ModelActions;
 }) {
   if (!model) {
     return (
       <SettingNotice>
         {modelId ? `${modelId} is not available.` : "No model is chosen."}{" "}
-        Choose one below to transcribe.
+        {fallback
+          ? `Until you choose one below, ${fallback.display_name} transcribes.`
+          : "Choose one below to transcribe."}
       </SettingNotice>
     );
   }
@@ -234,13 +247,17 @@ function ModelInUse({
           }
         >
           {action === "connect"
-            ? `Transcription needs ${provider?.needs} to run.`
+            ? fallback
+              ? `Until you set up ${provider?.needs}, ${fallback.display_name} transcribes.`
+              : `Transcription needs ${provider?.needs} to run.`
             : action === "cancel"
               ? `${modelProgressLabel(model)}. Transcription waits until it is ready.`
               : (modelProblem(model)?.text ??
                 (isBuiltInModel(model)
                   ? BUILT_IN_MISSING
-                  : "This model is not downloaded, so transcription cannot run."))}
+                  : fallback
+                    ? `Until this model is downloaded, ${fallback.display_name} transcribes.`
+                    : "This model is not downloaded, so transcription cannot run."))}
         </SettingNotice>
       )}
     </>

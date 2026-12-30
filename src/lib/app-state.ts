@@ -126,10 +126,7 @@ export function pollPlan(
     );
 
   if (options.hidden) {
-    return {
-      liveMs: capturing || working ? HIDDEN_POLL_MS : null,
-      snapshotMs: null,
-    };
+    return { liveMs: capturing || working ? HIDDEN_POLL_MS : null, snapshotMs: null };
   }
   return {
     liveMs: capturing ? LEVEL_POLL_MS : null,
@@ -157,9 +154,7 @@ export function settleStatus(current: AppStatus, next: AppStatus): AppStatus {
  * follow-up run, so a slow backend cannot stack polls and a refresh requested
  * mid-load still sees the newer state.
  */
-export function coalescedRunner(
-  load: () => Promise<void>,
-): () => Promise<void> {
+export function coalescedRunner(load: () => Promise<void>): () => Promise<void> {
   let running = false;
   let again = false;
   return async () => {

@@ -17,6 +17,8 @@ const CONNECTED = {
   custom_endpoint: null,
 };
 
+const NO_FALLBACK = { streaming_enabled: false, fallback_model_id: null };
+
 function renderManager({
   changes = {},
   settings = {},
@@ -153,7 +155,10 @@ describe("ModelManager", () => {
 
   it("says why the model in use cannot run", async () => {
     const { actions, user } = renderManager({
-      settings: { selected_model: "openai-gpt-transcribe" },
+      settings: {
+        selected_model: "openai-gpt-transcribe",
+        transcription_options: NO_FALLBACK,
+      },
       credentials: { openai_key_configured: false },
     });
     const inUse = within(screen.getByRole("region", { name: "Model in use" }));
@@ -162,6 +167,27 @@ describe("ModelManager", () => {
     );
     await user.click(inUse.getByRole("button", { name: /Set up key/ }));
     expect(actions.onConnect).toHaveBeenCalledWith("OpenAI");
+  });
+
+  it.each([
+    [
+      "openai-gpt-transcribe",
+      "Until you set up an OpenAI API key, Tiny ASR transcribes.",
+    ],
+    [
+      "whisper-large",
+      "Until this model is downloaded, Tiny ASR transcribes.",
+    ],
+    [
+      "retired-model",
+      "Until you choose one below, Tiny ASR transcribes.",
+    ],
+  ])("says who transcribes while %s cannot", (selected_model, text) => {
+    renderManager({
+      settings: { selected_model },
+      credentials: { openai_key_configured: false },
+    });
+    expect(screen.getByRole("alert").textContent).toContain(text);
   });
 
   it("keeps an unknown selection visible", () => {

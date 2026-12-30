@@ -1,7 +1,7 @@
 import type { ActivityAttention } from "./activity-attention";
 import { inputAvailability } from "./capture-controls";
-import { modelProvider } from "./model-choice";
-import { isUsableModel } from "./models";
+import { isModelBusy, modelProvider } from "./model-choice";
+import { fallbackFor, isUsableModel } from "./models";
 import { captureWarning } from "./status-summary";
 import type { AppSnapshot } from "./types";
 
@@ -52,20 +52,31 @@ export function captureNotices(
   }
   const model = models.find((entry) => entry.id === settings.selected_model);
   const provider = model && modelProvider(model);
+  const fallback = fallbackFor(
+    settings.selected_model,
+    models,
+    settings.transcription_options,
+  );
   if (provider && !isUsableModel(model)) {
     notices.push({
       key: "setup:model",
-      tone: "warning",
+      tone: fallback ? "neutral" : "warning",
       title: `${model.display_name} is not connected`,
-      detail: `Transcription needs ${provider.needs}. Audio is still saved.`,
+      detail: fallback
+        ? `${fallback.display_name} transcribes until you set up ${provider.needs}.`
+        : `Transcription needs ${provider.needs}. Audio is still saved.`,
       target: "integrations",
     });
   } else if (!model || !isUsableModel(model)) {
+    const isInstalling = model !== undefined && isModelBusy(model.status);
     notices.push({
       key: "setup:model",
       tone: "neutral",
       title: "Install a transcription model",
-      detail: "Recordings wait as audio until the selected model is ready.",
+      detail:
+        fallback && !isInstalling
+          ? `${fallback.display_name} transcribes until the selected model is ready.`
+          : "Recordings wait as audio until the selected model is ready.",
       target: "models",
     });
   }

@@ -122,6 +122,18 @@ export function canTakeOver(
   );
 }
 
+/** The model that takes over when `modelId` cannot transcribe. */
+export function fallbackFor(
+  modelId: string,
+  models: ModelDescriptor[],
+  { fallback_model_id }: Pick<TranscriptionOptions, "fallback_model_id">,
+): ModelDescriptor | undefined {
+  const primary = models.find((model) => model.id === modelId);
+  return models.find(
+    (model) => model.id === fallback_model_id && canTakeOver(primary, model),
+  );
+}
+
 export function normalizeTranscriptionOptions(
   model: ModelDescriptor | undefined,
   models: ModelDescriptor[],
