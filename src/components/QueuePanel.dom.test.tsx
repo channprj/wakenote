@@ -469,6 +469,37 @@ describe("history", () => {
     await waitFor(() => expect(row.queryByLabelText("Transcript")).toBeNull());
   });
 
+  it("follows a row that someone opens, not one that was open before", async () => {
+    const observe = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe = observe;
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const followed = () =>
+      observe.mock.calls.filter(([element]) => element.matches("li")).length;
+    const first = mount([job(1), job(2), job(3)]);
+    await first.user.click(rowToggle(3));
+    expect(followed()).toBe(1);
+    await first.user.click(rowToggle(3));
+    expect(followed()).toBe(1);
+    await first.user.keyboard("{Enter}");
+    expect(followed()).toBe(2);
+    first.unmount();
+    mount([job(1), job(2), job(3)]);
+    expect(rowToggle(3).getAttribute("aria-expanded")).toBe("true");
+    expect(followed()).toBe(2);
+  });
+
+  it("keeps a row open under the second click of a double click", async () => {
+    const { user } = mount([job(1), job(2), job(3)]);
+    await user.dblClick(rowToggle(3));
+    expect(rowToggle(3).getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("shows the provider's own words and the error file of a failure", async () => {
     const { user } = mount([
       job(1, "failed", {

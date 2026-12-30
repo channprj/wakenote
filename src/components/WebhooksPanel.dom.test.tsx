@@ -256,6 +256,27 @@ describe("rows", () => {
     expect(api.detail).toHaveBeenCalledExactlyOnceWith("one");
   });
 
+  it("follows a row while it opens, and ignores the second click of a double click", async () => {
+    const observe = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe = observe;
+        disconnect() {}
+      },
+    );
+    api.list.mockResolvedValue(page([delivered("one")]));
+    api.detail.mockResolvedValue(detail("one"));
+    mount();
+    await shown("one");
+    const button = row("one")!.querySelector("button[aria-expanded]")!;
+    fireEvent.click(button, { detail: 1 });
+    expect(observe).toHaveBeenCalledWith(row("one"));
+    fireEvent.click(button, { detail: 2 });
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    vi.unstubAllGlobals();
+  });
+
   it("explains why a failed request cannot be sent again", async () => {
     api.list.mockResolvedValue(
       page([
