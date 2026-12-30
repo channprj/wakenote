@@ -66,8 +66,8 @@ use wakenote::live_transcription::{
 };
 use wakenote::live_webhook::history::{HistoryDetail, HistoryFilter, HistoryPage, RetryResult};
 use wakenote::live_webhook::{LiveWebhookTranscript, WebhookService, WebhookStats};
-use wakenote::llm::{ChatTarget, ReqwestChatClient};
-use wakenote::llm_runs::{LlmReportRunSnapshot, LlmRunRuntime, LlmRunStore};
+use wakenote::llm::ReqwestChatClient;
+use wakenote::llm_runs::{LlmReportRunSnapshot, LlmRunRuntime, LlmRunStore, llm_now};
 use wakenote::manual_meeting_capture::{
     MANUAL_MEETING_SAMPLE_RATE, ManualMeetingSource, ManualMeetingWriter,
 };
@@ -4962,126 +4962,25 @@ async fn rebuild_transcript_day_index(
     .map_err(|error| error.to_string())?
 }
 
-fn llm_now() -> String {
-    chrono::Utc::now().to_rfc3339()
-}
-
 fn emit_llm_run_update(app: &AppHandle, snapshot: &LlmReportRunSnapshot) {
     let _ = app.emit(EVENT_LLM_REPORT_RUN_UPDATED, snapshot.clone());
 }
 
-fn emit_terminal_run_result(
-    app: &AppHandle,
-    result: Result<Option<LlmReportRunSnapshot>, String>,
-    context: &str,
-) {
-    match result {
-        Ok(Some(snapshot)) => emit_llm_run_update(app, &snapshot),
-        Ok(None) => {}
-        Err(error) => log_error!("[llm-report] {context}: {error}"),
-    }
-}
-
-fn spawn_registered_llm_report_run(
-    app: AppHandle,
-    run_state: LlmRunState,
-    settings: AppSettings,
-    target: ChatTarget,
-    snapshot: LlmReportRunSnapshot,
-    request: wakenote::llm::LlmGenerateRequest,
-    cancellation: tokio_util::sync::CancellationToken,
-) {
-    let store = LlmRunStore::new(expand_user_path(&settings.save_root));
+/// Works through the accepted reports. Harmless while a worker is at it.
+fn spawn_llm_report_worker(app: AppHandle, backend_state: BackendState, run_state: LlmRunState) {
     tauri::async_runtime::spawn(async move {
-        let progress_app = app.clone();
-        let progress_state = run_state.clone();
-        let progress_store = store.clone();
-        let result = wakenote::llm::generate_transcript_report_with_client_progress_and_cancel(
-            &settings,
-            &target,
-            request,
+        wakenote::llm_runs::run_llm_reports(
+            &run_state,
             &ReqwestChatClient::default(),
-            &cancellation,
-            move |event| {
-                let update = progress_state
-                    .lock()
-                    .map_err(|error| error.to_string())?
-                    .progress(&progress_store, event, &llm_now())?;
-                if let Some(update) = update {
-                    emit_llm_run_update(&progress_app, &update);
-                }
-                Ok(())
+            |kind| {
+                let backend = backend_state.lock().map_err(|error| error.to_string())?;
+                let settings = backend.settings();
+                let target = backend.chat_target(kind.provider(&settings))?;
+                Ok((settings, target))
             },
+            |snapshot| emit_llm_run_update(&app, snapshot),
         )
         .await;
-
-        if cancellation.is_cancelled() {
-            if let Ok(response) = &result
-                && let Some(report_path) = &response.report_path
-            {
-                wakenote::llm::remove_persisted_report(report_path);
-            }
-            let cancelled = run_state
-                .lock()
-                .map_err(|error| error.to_string())
-                .and_then(|mut runtime| {
-                    runtime.finish_cancelled(&store, &snapshot.run_id, &llm_now())
-                });
-            emit_terminal_run_result(&app, cancelled, "could not persist cancellation");
-            return;
-        }
-
-        match result {
-            Ok(response) => {
-                let report_path = response.report_path.clone();
-                let completion = run_state
-                    .lock()
-                    .map_err(|error| error.to_string())
-                    .and_then(|mut runtime| {
-                        runtime.complete(&store, &snapshot.run_id, &response, &llm_now())
-                    });
-                match completion {
-                    Ok(Some(completed)) => {
-                        emit_llm_run_update(&app, &completed);
-                    }
-                    Ok(None) => {
-                        if let Some(report_path) = report_path {
-                            wakenote::llm::remove_persisted_report(&report_path);
-                        }
-                    }
-                    Err(error) => {
-                        if let Some(report_path) = report_path {
-                            wakenote::llm::remove_persisted_report(&report_path);
-                        }
-                        let failed = run_state
-                            .lock()
-                            .map_err(|lock_error| lock_error.to_string())
-                            .and_then(|mut runtime| {
-                                runtime.fail(&store, &snapshot.run_id, &error, &llm_now())
-                            });
-                        emit_terminal_run_result(&app, failed, "completion persistence failed");
-                    }
-                }
-            }
-            Err(wakenote::llm::LlmGenerateError::Cancelled) => {
-                let cancelled = run_state
-                    .lock()
-                    .map_err(|error| error.to_string())
-                    .and_then(|mut runtime| {
-                        runtime.finish_cancelled(&store, &snapshot.run_id, &llm_now())
-                    });
-                emit_terminal_run_result(&app, cancelled, "could not persist cancellation");
-            }
-            Err(wakenote::llm::LlmGenerateError::Failed(error)) => {
-                let failed = run_state
-                    .lock()
-                    .map_err(|lock_error| lock_error.to_string())
-                    .and_then(|mut runtime| {
-                        runtime.fail(&store, &snapshot.run_id, &error, &llm_now())
-                    });
-                emit_terminal_run_result(&app, failed, "could not persist failure");
-            }
-        }
     });
 }
 
@@ -5101,33 +5000,19 @@ async fn start_llm_report(
     };
     let store = LlmRunStore::new(expand_user_path(&settings.save_root));
     let max_iterations = clamp_llm_max_iterations(settings.llm_max_iterations);
-    let (snapshot, private_request, cancellation) = {
-        let mut runtime = run_state.lock().map_err(|error| error.to_string())?;
-        let snapshot = runtime.start(
-            &store,
-            request,
-            None,
-            target.model(&settings.openrouter_model),
-            max_iterations,
-            &llm_now(),
-        )?;
-        let private_request = store.load(&snapshot.run_id)?.request;
-        let cancellation = runtime
-            .active()
-            .filter(|active| active.run_id == snapshot.run_id)
-            .ok_or_else(|| "Report run did not become active".to_string())?
-            .cancellation;
-        (snapshot, private_request, cancellation)
-    };
+    let snapshot = run_state.lock().map_err(|error| error.to_string())?.start(
+        &store,
+        request,
+        None,
+        target.model(&settings.openrouter_model),
+        max_iterations,
+        &llm_now(),
+    )?;
     emit_llm_run_update(&app, &snapshot);
-    spawn_registered_llm_report_run(
+    spawn_llm_report_worker(
         app,
+        backend_state.inner().clone(),
         run_state.inner().clone(),
-        settings,
-        target,
-        snapshot.clone(),
-        private_request,
-        cancellation,
     );
     Ok(snapshot)
 }
@@ -5186,32 +5071,18 @@ async fn retry_llm_report(
         .map_err(|error| error.to_string())?
         .chat_target(source.request.kind.provider(&settings))?;
     let max_iterations = clamp_llm_max_iterations(settings.llm_max_iterations);
-    let (snapshot, private_request, cancellation) = {
-        let mut runtime = run_state.lock().map_err(|error| error.to_string())?;
-        let snapshot = runtime.retry(
-            &store,
-            source,
-            target.model(&settings.openrouter_model),
-            max_iterations,
-            &llm_now(),
-        )?;
-        let private_request = store.load(&snapshot.run_id)?.request;
-        let cancellation = runtime
-            .active()
-            .filter(|active| active.run_id == snapshot.run_id)
-            .ok_or_else(|| "Report run did not become active".to_string())?
-            .cancellation;
-        (snapshot, private_request, cancellation)
-    };
+    let snapshot = run_state.lock().map_err(|error| error.to_string())?.retry(
+        &store,
+        source,
+        target.model(&settings.openrouter_model),
+        max_iterations,
+        &llm_now(),
+    )?;
     emit_llm_run_update(&app, &snapshot);
-    spawn_registered_llm_report_run(
+    spawn_llm_report_worker(
         app,
+        backend_state.inner().clone(),
         run_state.inner().clone(),
-        settings,
-        target,
-        snapshot.clone(),
-        private_request,
-        cancellation,
     );
     Ok(snapshot)
 }

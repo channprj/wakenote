@@ -1,10 +1,21 @@
+use async_trait::async_trait;
+use std::future::Future;
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::sync::Semaphore;
 use wakenote::commands::RecentTranscript;
 use wakenote::llm::{
-    LlmCompletionReason, LlmGenerateRequest, LlmGenerateResponse, LlmProgressEvent,
-    LlmProgressStage, LlmReportKind, LlmUsageTotals, ReportMeeting,
+    ChatClient, ChatTarget, LlmCompletionReason, LlmGenerateRequest, LlmGenerateResponse,
+    LlmProgressEvent, LlmProgressStage, LlmReportKind, LlmUsageTotals, ReportMeeting,
 };
-use wakenote::llm_runs::{LlmReportRunRecord, LlmReportRunStatus, LlmRunRuntime, LlmRunStore};
+use wakenote::llm_runs::{
+    LlmReportRunRecord, LlmReportRunSnapshot, LlmReportRunStatus, LlmRunRuntime, LlmRunStore,
+    llm_now, run_llm_reports,
+};
 use wakenote::recorder::ChunkSource;
+use wakenote::settings::AppSettings;
 
 fn request() -> LlmGenerateRequest {
     LlmGenerateRequest {
@@ -266,36 +277,6 @@ fn accepted_progress_is_persisted_in_arrival_order() {
 }
 
 #[test]
-fn runtime_rejects_a_second_active_run() {
-    let temp = tempfile::tempdir().unwrap();
-    let store = LlmRunStore::new(temp.path());
-    let mut runtime = LlmRunRuntime::default();
-    let first = runtime
-        .start(
-            &store,
-            request(),
-            None,
-            "z-ai/glm-5.2",
-            3,
-            "2026-07-18T00:00:00Z",
-        )
-        .unwrap();
-
-    let error = runtime
-        .start(
-            &store,
-            request(),
-            None,
-            "z-ai/glm-5.2",
-            3,
-            "2026-07-18T00:00:01Z",
-        )
-        .unwrap_err();
-
-    assert!(error.contains(&first.run_id));
-}
-
-#[test]
 fn retry_clones_exact_input_under_a_new_linked_run() {
     let temp = tempfile::tempdir().unwrap();
     let store = LlmRunStore::new(temp.path());
@@ -459,4 +440,394 @@ fn completed_run_rejects_late_cancellation() {
         store.load(&started.run_id).unwrap().snapshot.status,
         LlmReportRunStatus::Completed
     );
+}
+
+/// Stands in for the AI server: each request waits for one `answer`.
+#[derive(Clone)]
+struct GatedClient {
+    answers: Arc<Semaphore>,
+    calls: Arc<AtomicUsize>,
+}
+
+#[async_trait]
+impl ChatClient for GatedClient {
+    async fn chat(&self, target: &ChatTarget, body: serde_json::Value) -> Result<String, String> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.answers.acquire().await.unwrap().forget();
+        if matches!(target, ChatTarget::OpenRouter(key) if key == "rejected") {
+            return Err("OpenRouter API returned HTTP 401".into());
+        }
+        let content = if body.to_string().contains("success") {
+            r#"{"success":true,"feedback":"Complete."}"#
+        } else {
+            "# Notes"
+        };
+        Ok(serde_json::json!({ "choices": [{ "message": { "content": content } }] }).to_string())
+    }
+}
+
+/// The app around the reports: settings, a server, and what the window hears.
+struct Desk {
+    temp: tempfile::TempDir,
+    runtime: Arc<Mutex<LlmRunRuntime>>,
+    settings: Arc<Mutex<(AppSettings, Option<String>)>>,
+    client: GatedClient,
+    events: Arc<Mutex<Vec<(String, LlmReportRunStatus)>>>,
+}
+
+impl Desk {
+    fn new() -> Self {
+        let settings = AppSettings {
+            llm_max_iterations: 1,
+            ..Default::default()
+        };
+        Self {
+            temp: tempfile::tempdir().unwrap(),
+            runtime: Arc::default(),
+            settings: Arc::new(Mutex::new((settings, Some("key".into())))),
+            client: GatedClient {
+                answers: Arc::new(Semaphore::new(0)),
+                calls: Arc::default(),
+            },
+            events: Arc::default(),
+        }
+    }
+
+    fn root(&self) -> &Path {
+        self.temp.path()
+    }
+
+    fn store(&self) -> LlmRunStore {
+        LlmRunStore::new(self.root())
+    }
+
+    /// As the command does: accept the run, then see to it that someone works.
+    fn ask(&self, request: LlmGenerateRequest) -> LlmReportRunSnapshot {
+        let asked = self
+            .runtime
+            .lock()
+            .unwrap()
+            .start(&self.store(), request, None, "asked/model", 3, &llm_now())
+            .unwrap();
+        tokio::spawn(self.worker());
+        asked
+    }
+
+    fn worker(&self) -> impl Future<Output = ()> + Send + 'static {
+        let (runtime, settings) = (self.runtime.clone(), self.settings.clone());
+        let (client, events) = (self.client.clone(), self.events.clone());
+        async move {
+            run_llm_reports(
+                &runtime,
+                &client,
+                |_| {
+                    let (settings, key) = settings.lock().unwrap().clone();
+                    let key = key.ok_or("Add an OpenRouter API key in Settings → Integrations")?;
+                    Ok((settings, ChatTarget::OpenRouter(key)))
+                },
+                |run| {
+                    let mut events = events.lock().unwrap();
+                    let event = (run.run_id.clone(), run.status);
+                    if events.last() != Some(&event) {
+                        events.push(event);
+                    }
+                },
+            )
+            .await;
+        }
+    }
+
+    fn cancel(&self, run: &LlmReportRunSnapshot) -> LlmReportRunSnapshot {
+        self.runtime
+            .lock()
+            .unwrap()
+            .request_cancel(&self.store(), &run.run_id, &llm_now())
+            .unwrap()
+    }
+
+    fn saved(&self, run: &LlmReportRunSnapshot) -> LlmReportRunSnapshot {
+        self.store().load(&run.run_id).unwrap().snapshot
+    }
+
+    fn answer_all(&self) {
+        self.client.answers.add_permits(100);
+    }
+
+    async fn until(&self, what: &str, done: impl Fn() -> bool) {
+        for _ in 0..400 {
+            if done() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!(
+            "never came: {what}; events {:?}",
+            self.events.lock().unwrap()
+        );
+    }
+
+    async fn until_status(&self, run: &LlmReportRunSnapshot, status: LlmReportRunStatus) {
+        self.until(&format!("{status:?}"), || self.saved(run).status == status)
+            .await;
+    }
+
+    async fn until_idle(&self) {
+        self.until("idle", || self.runtime.lock().unwrap().active().is_none())
+            .await;
+    }
+}
+
+#[tokio::test]
+async fn a_second_report_waits_and_starts_when_the_first_ends() {
+    let desk = Desk::new();
+    let first = desk.ask(request());
+    let second = desk.ask(request());
+    let third = desk.ask(request());
+
+    assert_eq!(first.status, LlmReportRunStatus::Running);
+    assert_eq!(second.status, LlmReportRunStatus::Queued);
+    assert_eq!(third.status, LlmReportRunStatus::Queued);
+    desk.until("the first request", || {
+        desk.client.calls.load(Ordering::SeqCst) == 1
+    })
+    .await;
+    assert_eq!(desk.saved(&second).status, LlmReportRunStatus::Queued);
+
+    desk.answer_all();
+    desk.until_status(&third, LlmReportRunStatus::Completed)
+        .await;
+    desk.until_idle().await;
+
+    use LlmReportRunStatus::{Completed, Running};
+    let order: Vec<_> = [&first, &second, &third]
+        .iter()
+        .flat_map(|run| [Running, Completed].map(|status| (run.run_id.clone(), status)))
+        .collect();
+    assert_eq!(*desk.events.lock().unwrap(), order);
+    // Two requests each, so no report was written twice.
+    assert_eq!(desk.client.calls.load(Ordering::SeqCst), 6);
+}
+
+#[tokio::test]
+async fn cancelling_a_waiting_report_ends_it_at_once() {
+    let desk = Desk::new();
+    let first = desk.ask(request());
+    let second = desk.ask(request());
+    let third = desk.ask(request());
+
+    assert_eq!(desk.cancel(&second).status, LlmReportRunStatus::Cancelled);
+    assert_eq!(desk.cancel(&second).status, LlmReportRunStatus::Cancelled);
+    desk.answer_all();
+    desk.until_status(&third, LlmReportRunStatus::Completed)
+        .await;
+
+    assert_eq!(desk.saved(&first).status, LlmReportRunStatus::Completed);
+    assert_eq!(desk.saved(&second).status, LlmReportRunStatus::Cancelled);
+    assert!(desk.saved(&second).started_at.is_none());
+}
+
+#[tokio::test]
+async fn cancelling_the_running_report_starts_the_next() {
+    let desk = Desk::new();
+    let first = desk.ask(request());
+    let second = desk.ask(request());
+    desk.until("the first request", || {
+        desk.client.calls.load(Ordering::SeqCst) == 1
+    })
+    .await;
+
+    assert_eq!(desk.cancel(&first).status, LlmReportRunStatus::Stopping);
+    desk.until_status(&first, LlmReportRunStatus::Cancelled)
+        .await;
+    desk.until_status(&second, LlmReportRunStatus::Running)
+        .await;
+    desk.answer_all();
+    desk.until_status(&second, LlmReportRunStatus::Completed)
+        .await;
+    assert!(desk.saved(&first).report_id.is_none());
+}
+
+#[tokio::test]
+async fn a_failed_report_does_not_hold_up_the_next() {
+    let desk = Desk::new();
+    desk.settings.lock().unwrap().1 = Some("rejected".into());
+    let first = desk.ask(request());
+    let second = desk.ask(request());
+    desk.until("the first request", || {
+        desk.client.calls.load(Ordering::SeqCst) == 1
+    })
+    .await;
+    desk.settings.lock().unwrap().1 = Some("key".into());
+    desk.answer_all();
+
+    desk.until_status(&second, LlmReportRunStatus::Completed)
+        .await;
+    let failed = desk.saved(&first);
+    assert_eq!(failed.status, LlmReportRunStatus::Failed);
+    assert!(failed.error.unwrap().contains("HTTP 401"));
+}
+
+#[tokio::test]
+async fn a_waiting_report_uses_the_settings_of_its_turn() {
+    let desk = Desk::new();
+    let first = desk.ask(request());
+    let keyless = desk.ask(request());
+    let last = desk.ask(request());
+    desk.until("the first request", || {
+        desk.client.calls.load(Ordering::SeqCst) == 1
+    })
+    .await;
+
+    desk.settings.lock().unwrap().1 = None;
+    desk.client.answers.add_permits(2);
+    desk.until_status(&first, LlmReportRunStatus::Completed)
+        .await;
+    desk.until_status(&keyless, LlmReportRunStatus::Failed)
+        .await;
+    desk.until_status(&last, LlmReportRunStatus::Failed).await;
+    assert_eq!(
+        desk.saved(&keyless).error.as_deref(),
+        Some("Add an OpenRouter API key in Settings → Integrations")
+    );
+    assert_eq!(desk.client.calls.load(Ordering::SeqCst), 2);
+
+    let blocking = desk.ask(request());
+    let waiting = desk.ask(request());
+    {
+        let mut settings = desk.settings.lock().unwrap();
+        settings.0.openrouter_model = "later/model".into();
+        settings.0.llm_max_iterations = 5;
+        settings.1 = Some("key".into());
+    }
+    desk.until_status(&blocking, LlmReportRunStatus::Running)
+        .await;
+    assert_eq!(desk.saved(&waiting).model, "asked/model");
+    desk.answer_all();
+    desk.until_status(&waiting, LlmReportRunStatus::Completed)
+        .await;
+    let done = desk.saved(&waiting);
+    assert_eq!(
+        (done.model.as_str(), done.max_iterations),
+        ("later/model", 5)
+    );
+}
+
+#[tokio::test]
+async fn a_report_whose_meeting_was_deleted_meanwhile_fails() {
+    let desk = Desk::new();
+    let about = |id: &str| LlmGenerateRequest {
+        meeting: Some(ReportMeeting {
+            id: id.into(),
+            title: "Design sync".into(),
+        }),
+        ..request()
+    };
+    let folder = desk.root().join("meetings").join("deleted");
+    std::fs::create_dir_all(&folder).unwrap();
+    desk.ask(request());
+    let deleted = desk.ask(about("deleted"));
+    // Run again, for a meeting that was gone already.
+    let long_gone = desk.ask(about("long-gone"));
+    std::fs::remove_dir(&folder).unwrap();
+    desk.answer_all();
+
+    desk.until_status(&long_gone, LlmReportRunStatus::Completed)
+        .await;
+    let failed = desk.saved(&deleted);
+    assert_eq!(failed.status, LlmReportRunStatus::Failed);
+    assert_eq!(
+        failed.error.as_deref(),
+        Some("The meeting was deleted before this report started")
+    );
+}
+
+#[tokio::test]
+async fn a_report_stays_in_the_folder_it_was_asked_for_in() {
+    let desk = Desk::new();
+    desk.ask(request());
+    let second = desk.ask(request());
+    let third = desk.ask(request());
+    let elsewhere = tempfile::tempdir().unwrap();
+    desk.settings.lock().unwrap().0.save_root = elsewhere.path().to_string_lossy().into();
+
+    let cancelled = desk
+        .runtime
+        .lock()
+        .unwrap()
+        .request_cancel(
+            &LlmRunStore::new(elsewhere.path()),
+            &third.run_id,
+            &llm_now(),
+        )
+        .unwrap();
+    assert_eq!(cancelled.status, LlmReportRunStatus::Cancelled);
+    desk.answer_all();
+    desk.until_status(&second, LlmReportRunStatus::Completed)
+        .await;
+    let report = desk.saved(&second).report_path.unwrap();
+    assert!(Path::new(&report).starts_with(desk.root()), "{report}");
+}
+
+#[tokio::test]
+async fn a_run_that_cannot_be_saved_does_not_hold_up_the_next() {
+    let desk = Desk::new();
+    let first = desk.ask(request());
+    let second = desk.ask(request());
+    desk.until("the first request", || {
+        desk.client.calls.load(Ordering::SeqCst) == 1
+    })
+    .await;
+    let record = desk
+        .root()
+        .join(format!("reports/.runs/{}.json", first.run_id));
+    std::fs::remove_file(record).unwrap();
+    desk.answer_all();
+    desk.until_status(&second, LlmReportRunStatus::Completed)
+        .await;
+}
+
+#[tokio::test]
+async fn waiting_reports_end_as_interrupted_after_a_quit() {
+    let desk = Desk::new();
+    let first = desk.ask(request());
+    let second = desk.ask(request());
+
+    let after = LlmRunStore::new(desk.root());
+    let recovered = after
+        .recover_interrupted_before(&llm_now(), &llm_now())
+        .unwrap();
+    assert_eq!(recovered.len(), 2);
+    for run in [&first, &second] {
+        let saved = desk.saved(run);
+        assert_eq!(saved.status, LlmReportRunStatus::Failed);
+        assert_eq!(
+            saved.error.as_deref(),
+            Some("WakeNote closed before this report finished")
+        );
+    }
+    // Nobody works on it any more, and it can run again.
+    let mut runtime = LlmRunRuntime::default();
+    let again = runtime
+        .retry(
+            &after,
+            after.load(&second.run_id).unwrap(),
+            "m",
+            1,
+            &llm_now(),
+        )
+        .unwrap();
+    assert_eq!(again.status, LlmReportRunStatus::Running);
+}
+
+#[test]
+fn a_run_that_nobody_works_on_can_be_cancelled() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = LlmRunStore::new(temp.path());
+    let orphan = LlmRunRuntime::default()
+        .start(&store, request(), None, "m", 1, &llm_now())
+        .unwrap();
+    let cancelled = LlmRunRuntime::default()
+        .request_cancel(&store, &orphan.run_id, &llm_now())
+        .unwrap();
+    assert_eq!(cancelled.status, LlmReportRunStatus::Cancelled);
 }
