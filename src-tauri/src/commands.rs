@@ -2641,7 +2641,7 @@ impl AppBackend {
     ) -> Result<QueueSnapshot, String> {
         let audio_path = audio_path.into();
         if !is_importable_audio_path(&audio_path) {
-            return Err("only existing m4a and wav audio files can be regenerated".to_string());
+            return Err("only existing m4a, mp3, and wav audio files can be regenerated".to_string());
         }
         let model_id = match model_id {
             Some(model_id) => {
@@ -2698,7 +2698,7 @@ impl AppBackend {
                 ));
             }
             if !is_importable_audio_path(&job.audio_path) {
-                return Err(format!("job {id} audio is not an existing m4a or wav file"));
+                return Err(format!("job {id} audio is not an existing m4a, mp3, or wav file"));
             }
             audio_paths.push(job.audio_path.clone());
         }
@@ -2768,7 +2768,7 @@ impl AppBackend {
                     failures.push(TrashActivityJobFailure {
                         id: job.id,
                         audio_path: job.audio_path,
-                        error: "only m4a and wav audio files can be moved to Trash".to_string(),
+                        error: "only m4a, mp3, and wav audio files can be moved to Trash".to_string(),
                     });
                 }
                 Ok(true) => match move_to_trash(&job.audio_path) {

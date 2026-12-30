@@ -1433,9 +1433,9 @@ fn backend_regenerate_transcript_accepts_an_explicit_ready_model() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let model_dir = tmp.path().join("models");
     write_ready_local_models(&model_dir, &["whisper-medium", "whisper-small"]);
-    let audio_path = tmp.path().join("20260611").join("024305-youtube.wav");
+    let audio_path = tmp.path().join("20260611").join("024305-youtube.mp3");
     std::fs::create_dir_all(audio_path.parent().expect("audio parent")).expect("audio dir");
-    std::fs::write(&audio_path, b"wav bytes").expect("audio");
+    std::fs::write(&audio_path, b"mp3 bytes").expect("audio");
     let mut backend = AppBackend::default();
     backend.update_settings(SettingsPatch {
         model_directory: Some(model_dir.to_string_lossy().to_string()),

@@ -741,7 +741,11 @@ fn collect_pending_audio(root: &Path, pending_audio: &mut Vec<PathBuf>) -> std::
         let file_type = entry.file_type()?;
 
         if file_type.is_dir() {
-            collect_pending_audio(&path, pending_audio)?;
+            // A meeting keeps its transcript in a file of another name, and
+            // Meetings shows which ones still need one.
+            if !path.join("meeting.json").exists() {
+                collect_pending_audio(&path, pending_audio)?;
+            }
             continue;
         }
 
@@ -762,7 +766,7 @@ pub fn is_importable_audio_path(path: &Path) -> bool {
 fn is_audio_path(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
-        .map(|extension| matches!(extension.to_ascii_lowercase().as_str(), "m4a" | "wav"))
+        .map(|extension| matches!(extension.to_ascii_lowercase().as_str(), "m4a" | "mp3" | "wav"))
         .unwrap_or(false)
 }
 

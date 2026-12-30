@@ -495,17 +495,23 @@ fn backlog_scan_enqueues_audio_without_txt_or_error_sidecar() {
     std::fs::write(day.join("230810.txt"), b"text").expect("transcript");
     std::fs::write(day.join("230911.m4a"), b"audio").expect("failed audio");
     std::fs::write(day.join("230911.error.txt"), b"error").expect("error sidecar");
+    std::fs::write(day.join("231012.mp3"), b"audio").expect("untranscribed mp3");
     std::fs::write(day.join("notes.txt"), b"ignore").expect("notes");
+    let meeting = tmp.path().join("meetings").join("weekly");
+    std::fs::create_dir_all(&meeting).expect("meeting dir");
+    std::fs::write(meeting.join("audio.m4a"), b"audio").expect("meeting audio");
+    std::fs::write(meeting.join("meeting.json"), b"{}").expect("meeting record");
 
     let scan = BacklogScan::scan(tmp.path()).expect("scan");
-    assert_eq!(scan.pending_audio.len(), 1);
+    assert_eq!(scan.pending_audio.len(), 2);
     assert!(scan.pending_audio[0].ends_with("20260506/230709.m4a"));
+    assert!(scan.pending_audio[1].ends_with("20260506/231012.mp3"));
 
     let mut queue = TranscriptionQueue::new();
     let added = queue.enqueue_backlog(scan, "whisper-medium");
 
-    assert_eq!(added.len(), 1);
-    assert_eq!(queue.snapshot().pending_count, 1);
+    assert_eq!(added.len(), 2);
+    assert_eq!(queue.snapshot().pending_count, 2);
     assert!(
         queue
             .job(added[0])

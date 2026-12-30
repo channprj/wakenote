@@ -1802,7 +1802,7 @@ export async function chooseAudioFiles(): Promise<AppSnapshot> {
     filters: [
       {
         name: "Audio",
-        extensions: ["m4a", "wav"],
+        extensions: ["m4a", "mp3", "wav"],
       },
     ],
   });
