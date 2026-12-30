@@ -48,7 +48,7 @@ export function SpeakerNameButton({
           type="button"
           title="Name this speaker"
           className={cn(
-            "-ml-1.5 block max-w-full rounded-md px-1.5 text-left transition-colors outline-none hover:bg-foreground/6 focus-visible:ring-3 focus-visible:ring-focus data-[state=open]:bg-foreground/6",
+            "-ml-1.5 block max-w-full rounded-md px-1.5 text-left overflow-wrap-anywhere transition-colors outline-none hover:bg-foreground/6 focus-visible:ring-3 focus-visible:ring-focus data-[state=open]:bg-foreground/6",
             className,
           )}
           {...props}
