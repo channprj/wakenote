@@ -30,7 +30,9 @@ const { toast } = vi.hoisted(() => ({
 vi.mock("sonner", () => ({ toast }));
 vi.mock("@/lib/tauri-client", async (original) => ({
   ...(await original<typeof client>()),
-  searchTranscripts: vi.fn().mockResolvedValue([]),
+  searchTranscripts: vi
+    .fn()
+    .mockResolvedValue({ transcripts: [], total: 0, days: [], in_icloud: 0 }),
 }));
 const searchTranscripts = vi.mocked(client.searchTranscripts);
 
@@ -302,7 +304,12 @@ describe("find on other days", () => {
 
   it("leads from a day without the words to one that has them", async () => {
     const user = userEvent.setup();
-    searchTranscripts.mockResolvedValue([yesterday]);
+    searchTranscripts.mockResolvedValue({
+      transcripts: [],
+      total: 1,
+      days: [{ day: "2026-05-09", count: 1 }],
+      in_icloud: 0,
+    });
     render(
       <TranscriptsView
         {...viewProps({ [DAY]: threeEntries, "2026-05-09": [yesterday] })}
