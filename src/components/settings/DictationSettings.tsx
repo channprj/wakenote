@@ -120,10 +120,15 @@ export function DictationSettings({ snapshot, actions }: SectionProps) {
         models={snapshot.models}
         onPatch={actions.onPatch}
       />
-      <RecentDictations
-        snapshot={snapshot}
-        onOpenHistory={actions.onOpenDictationHistory}
-      />
+      <div
+        data-setting={settingId("Recent dictations")}
+        className="rounded-xl data-[flash=true]:animate-flash"
+      >
+        <RecentDictations
+          snapshot={snapshot}
+          onOpenHistory={actions.onOpenDictationHistory}
+        />
+      </div>
       <ModeEditor
         target={editing}
         settings={settings}

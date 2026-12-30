@@ -111,4 +111,8 @@ export const dictationEntries: readonly SettingEntry[] = [
     label: "Add trailing space after auto-type",
     keywords: "공백",
   },
+  {
+    label: "Recent dictations",
+    keywords: "history last copy 받아쓰기 기록 최근 내역",
+  },
 ];
