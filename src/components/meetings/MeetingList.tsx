@@ -38,6 +38,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
+import { SelectAll } from "@/components/ui/select-all";
 import { SelectionBar } from "@/components/ui/selection-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -220,6 +221,7 @@ export function MeetingList({
   const ready = selectedMeetings.filter((meeting) =>
     canStartMeetingTranscription(meeting.status),
   );
+  const selectAll = () => onSelectionChange(new Set(order.map(({ id }) => id)));
 
   return (
     <Page
@@ -280,42 +282,50 @@ export function MeetingList({
       }
       toolbar={
         searchable ? (
-          <div className="relative">
-            <SearchIcon
-              aria-hidden="true"
-              className="absolute top-2 left-2.5 size-4 text-muted-foreground"
-            />
-            <Input
-              ref={searchRef}
-              type="search"
-              aria-label="Search meetings"
-              placeholder="Search titles and what was said"
-              value={query}
-              className="pl-8"
-              onChange={(event) => onQueryChange(event.target.value)}
-              onKeyDown={(event) => {
-                if (isComposingKey(event.nativeEvent)) return;
-                if (event.key !== "Escape" || !query) return;
-                event.preventDefault();
-                onQueryChange("");
-              }}
-            />
-            {search.searching ? (
-              // The delay starts over with each key, so only a slow search
-              // shows it.
-              <span
-                key={query}
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <SearchIcon
                 aria-hidden="true"
-                className="absolute top-2 right-9 animate-in text-muted-foreground delay-500 fill-mode-backwards fade-in"
-              >
-                <Spinner />
-              </span>
-            ) : null}
-            {query === "" ? (
-              <Kbd className="pointer-events-none absolute top-1.5 right-2">
-                ⌘F
-              </Kbd>
-            ) : null}
+                className="absolute top-2 left-2.5 size-4 text-muted-foreground"
+              />
+              <Input
+                ref={searchRef}
+                type="search"
+                aria-label="Search meetings"
+                placeholder="Search titles and what was said"
+                value={query}
+                className="pl-8"
+                onChange={(event) => onQueryChange(event.target.value)}
+                onKeyDown={(event) => {
+                  if (isComposingKey(event.nativeEvent)) return;
+                  if (event.key !== "Escape" || !query) return;
+                  event.preventDefault();
+                  onQueryChange("");
+                }}
+              />
+              {search.searching ? (
+                // The delay starts over with each key, so only a slow search
+                // shows it.
+                <span
+                  key={query}
+                  aria-hidden="true"
+                  className="absolute top-2 right-9 animate-in text-muted-foreground delay-500 fill-mode-backwards fade-in"
+                >
+                  <Spinner />
+                </span>
+              ) : null}
+              {query === "" ? (
+                <Kbd className="pointer-events-none absolute top-1.5 right-2">
+                  ⌘F
+                </Kbd>
+              ) : null}
+            </div>
+            <SelectAll
+              total={order.length}
+              selected={selectedMeetings.length}
+              onSelectAll={selectAll}
+              onClear={() => onSelectionChange(new Set())}
+            />
           </div>
         ) : undefined
       }
@@ -330,9 +340,7 @@ export function MeetingList({
                 type="button"
                 size="sm"
                 variant="ghost"
-                onClick={() =>
-                  onSelectionChange(new Set(order.map(({ id }) => id)))
-                }
+                onClick={selectAll}
               >
                 Select all
               </Button>
@@ -461,7 +469,7 @@ export function MeetingList({
           }
         />
       ) : (
-        <div className="flex flex-col gap-7">
+        <div className="flex flex-col gap-7 compact:gap-3">
           {active.length > 0 ? (
             <Section title="In progress">
               {active.map((meeting) => (
@@ -553,7 +561,10 @@ function Section({
   const headingId = useId();
   return (
     <section aria-labelledby={headingId}>
-      <h2 id={headingId} className="mb-1.5 text-sm font-semibold">
+      <h2
+        id={headingId}
+        className="mb-1.5 text-sm font-semibold compact:mb-0.5 compact:text-xs"
+      >
         {title}
         {detail ? (
           <span className="ml-2 font-normal text-muted-foreground">
@@ -571,11 +582,11 @@ function LoadingRows() {
     <div role="status" aria-label="Loading meetings">
       <Skeleton className="mb-3 h-5 w-32" />
       {["w-64", "w-48", "w-72"].map((width) => (
-        <div key={width} className="flex h-14 items-center gap-3">
+        <div key={width} className="flex h-14 items-center gap-3 compact:h-8.5">
           <Skeleton className="size-4" />
           <div className="flex flex-col gap-1.5">
             <Skeleton className={`h-3.5 ${width}`} />
-            <Skeleton className="h-3 w-40" />
+            <Skeleton className="h-3 w-40 compact:hidden" />
           </div>
         </div>
       ))}

@@ -21,6 +21,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
+import { SelectAll } from "@/components/ui/select-all";
 import { SelectionBar } from "@/components/ui/selection-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -165,6 +166,8 @@ export function ReportHistoryView({
     [onStateChange],
   );
   const clearSelection = () => patch({ selectedKeys: new Set() });
+  const selectAll = () =>
+    patch({ selectedKeys: new Set(shown.map((entry) => entry.key)) });
   useEscape(selected.length > 0, clearSelection);
 
   const orderRef = useRef<string[]>([]);
@@ -285,6 +288,12 @@ export function ReportHistoryView({
                   </Kbd>
                 ) : null}
               </div>
+              <SelectAll
+                total={shown.length}
+                selected={selected.length}
+                onSelectAll={selectAll}
+                onClear={clearSelection}
+              />
             </div>
           </div>
         )
@@ -297,11 +306,7 @@ export function ReportHistoryView({
                 type="button"
                 size="sm"
                 variant="ghost"
-                onClick={() =>
-                  patch({
-                    selectedKeys: new Set(shown.map((entry) => entry.key)),
-                  })
-                }
+                onClick={selectAll}
               >
                 Select all
               </Button>
@@ -364,7 +369,7 @@ export function ReportHistoryView({
             />
           )
         ) : (
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-6 compact:gap-3">
             {active.length > 0 ? (
               <ReportGroup title={ACTIVE_GROUP} detail={null}>
                 {active.map((entry) => (
@@ -424,7 +429,7 @@ function ReportGroup({
 }) {
   return (
     <section aria-label={title}>
-      <h2 className="mb-1 flex items-baseline gap-2 text-sm font-semibold">
+      <h2 className="mb-1 flex items-baseline gap-2 text-sm font-semibold compact:mb-0.5 compact:text-xs">
         {title}
         {detail ? (
           <span className="text-xs font-normal text-muted-foreground">
@@ -517,11 +522,15 @@ function EmptyList({
 
 function ListSkeleton() {
   return (
-    <div role="status" aria-label="Loading reports" className="grid gap-5 pt-1">
+    <div
+      role="status"
+      aria-label="Loading reports"
+      className="grid gap-5 pt-1 compact:gap-4"
+    >
       {[0, 1, 2, 3].map((row) => (
         <div key={row} className="grid gap-2">
           <Skeleton className="h-3.5 w-2/5" />
-          <Skeleton className="h-3 w-1/4" />
+          <Skeleton className="h-3 w-1/4 compact:hidden" />
         </div>
       ))}
     </div>
