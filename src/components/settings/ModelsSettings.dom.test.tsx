@@ -117,10 +117,12 @@ describe("Transcription settings", () => {
     });
   });
 
-  it("toggles Auto-process transcriptions without touching the saved style", async () => {
+  it("chooses the transcript mode without touching dictation", async () => {
     const snapshot = mockSnapshot();
     snapshot.openrouter_key_configured = false;
-    snapshot.settings.dictation_style = "formal";
+    snapshot.settings.custom_modes = [
+      { id: "haiku", name: "Haiku", prompt: "Write it as a haiku." },
+    ];
     const actions = makeActions();
     const page = () => (
       <SettingsPage
@@ -130,26 +132,30 @@ describe("Transcription settings", () => {
       />
     );
     const { rerender } = render(page());
-    const toggle = () =>
-      screen.getByRole("switch", { name: "Auto-process transcriptions" });
-    expect(toggle().getAttribute("aria-checked")).toBe("false");
-    expect(screen.queryByText(/Automatic editing is on/)).toBeNull();
+    const select = () =>
+      screen.getByRole("combobox", { name: "Transcript mode" });
+    expect(select().textContent).toBe("Keep as transcribed");
+    expect(screen.queryByText(/mode is on but cannot run/)).toBeNull();
 
-    await userEvent.click(toggle());
+    await userEvent.click(select());
+    expect(screen.queryByRole("option", { name: "As spoken" })).toBeNull();
+    await userEvent.click(screen.getByRole("option", { name: "Haiku" }));
     expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith({
-      transcription_post_processing_enabled: true,
+      transcription_mode: "haiku",
     });
 
-    snapshot.settings.transcription_post_processing_enabled = true;
+    snapshot.settings.transcription_mode = "haiku";
     rerender(page());
-    expect(toggle().getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByText(/Automatic editing is on/)).toBeTruthy();
+    expect(select().textContent).toBe("Haiku");
+    expect(screen.getByText(/Haiku mode is on/)).toBeTruthy();
 
-    await userEvent.click(toggle());
+    await userEvent.click(select());
+    await userEvent.click(
+      screen.getByRole("option", { name: "Keep as transcribed" }),
+    );
     expect(actions.onPatch).toHaveBeenLastCalledWith({
-      transcription_post_processing_enabled: false,
+      transcription_mode: "standard",
     });
-    expect(snapshot.settings.dictation_style).toBe("formal");
   });
 
   it("goes to the provider in Integrations when a model needs a key", async () => {

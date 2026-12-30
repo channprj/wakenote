@@ -1,27 +1,40 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { cancelTextTransform, transformText } from "@/lib/tauri-client";
+import {
+  AS_SPOKEN_MODE,
+  effectivePrompt,
+  findMode,
+  outputModes,
+} from "@/lib/output-modes";
 import { textRoute } from "@/lib/text-route";
 import type { AppSnapshot } from "@/lib/types";
 import { SettingsDisclosure } from "./settings-controls";
 
-/** Runs the saved writing style on a sample, without recording or typing. */
-export function WritingStylePreview({ snapshot }: { snapshot: AppSnapshot }) {
+/** Runs one mode on a sample, without recording or typing. */
+export function OutputModePreview({ snapshot }: { snapshot: AppSnapshot }) {
   const id = useId();
   const { settings } = snapshot;
   const route = textRoute(snapshot, "text_transform");
   const translating =
     settings.dictation_translation_enabled &&
     settings.dictation_translation_language !== "auto";
-  const active =
-    settings.dictation_style !== "off" ||
-    settings.dictation_natural_wording ||
-    settings.transcription_post_processing_enabled ||
-    settings.dictation_post_processing_enabled ||
-    translating;
+  // Follows the selected mode until another one is picked here.
+  const [picked, setPicked] = useState<string | null>(null);
+  const modes = outputModes(settings);
+  const selected = findMode(settings, settings.dictation_mode);
+  const mode = modes.find((other) => other.id === picked) ?? selected;
+  const instructions = effectivePrompt(mode);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState("");
@@ -37,16 +50,13 @@ export function WritingStylePreview({ snapshot }: { snapshot: AppSnapshot }) {
     setError("");
   }
 
-  // Everything saved that changes the output; a polled snapshot alone does not.
+  // Everything that changes the output; a polled snapshot alone does not.
   const saved = JSON.stringify([
-    settings.dictation_style,
+    mode.id,
+    instructions,
     settings.dictation_natural_wording,
-    settings.transcription_post_processing_enabled,
-    settings.dictation_post_processing_enabled,
     settings.dictation_translation_enabled,
     settings.dictation_translation_language,
-    settings.dictation_custom_instructions,
-    settings.enhance_prompt_system_prompt,
     settings.dictionary_enabled && settings.dictionary,
     route,
     snapshot.chat_endpoint?.base_url,
@@ -63,6 +73,7 @@ export function WritingStylePreview({ snapshot }: { snapshot: AppSnapshot }) {
         kind: "dictation",
         text,
         target_language: null,
+        mode: mode.id,
       });
       if (requestRef.current === requestId) setResult(response.text);
     } catch (caught) {
@@ -76,16 +87,40 @@ export function WritingStylePreview({ snapshot }: { snapshot: AppSnapshot }) {
     }
   }
 
-  const blocked = !active
-    ? "Turn on Auto-process dictation, Natural wording, or Translate dictation, or choose a writing style first."
-    : route.blockedReason && `${route.blockedReason}.`;
+  const blocked =
+    mode.id === AS_SPOKEN_MODE && !translating
+      ? "As spoken types your words without AI, so there is nothing to try. Pick another mode, or turn on Translate dictation."
+      : mode.id !== AS_SPOKEN_MODE && !instructions
+        ? "This mode has no instructions yet. Add them with Edit in its menu."
+        : route.blockedReason && `${route.blockedReason}.`;
 
   return (
     <SettingsDisclosure
-      title="Try writing style"
-      description="Edits a sample with your saved settings. Nothing is typed or saved."
+      title="Try a mode"
+      description="Rewrites a sample in the mode you pick. Nothing is typed or saved."
     >
       <div className="flex flex-col gap-2.5 px-4 py-3">
+        <div className="flex items-center gap-3">
+          <Label htmlFor={`${id}-mode`}>Mode</Label>
+          <Select
+            value={mode.id}
+            onValueChange={(next) => {
+              reset();
+              setPicked(next);
+            }}
+          >
+            <SelectTrigger id={`${id}-mode`} className="max-w-full min-w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="max-w-96">
+              {modes.map((option) => (
+                <SelectItem key={option.id} value={option.id}>
+                  <span className="truncate">{option.name}</span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <Label htmlFor={id}>Sample text</Label>
         <Textarea
           id={id}
@@ -122,10 +157,9 @@ export function WritingStylePreview({ snapshot }: { snapshot: AppSnapshot }) {
             Run preview
           </Button>
         </div>
-        {active && !settings.dictation_post_processing_enabled ? (
+        {mode.id !== selected.id ? (
           <p className="text-xs text-muted-foreground prose-text">
-            Auto-process dictation is off, so dictation is typed{" "}
-            {translating ? "translated but without" : "without"} this editing.
+            Dictation uses {selected.name}, not this mode.
           </p>
         ) : null}
         {error ? (

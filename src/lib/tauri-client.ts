@@ -3,10 +3,11 @@ import { webhookUrlError } from "./live-webhook";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   normalizeDictationShortcut,
-  normalizeEnhancedPromptShortcut,
+  normalizeMainKeyShortcut,
   validateDictationHotkeys,
 } from "./dictation-shortcut";
 import { modelSupportsReprocessing } from "./models";
+import { normalizeModes } from "./output-modes";
 import {
   activityIssue,
   isActivityAttentionOutcome,
@@ -163,12 +164,14 @@ export async function transformText(
     kind: TextTransformResult["kind"];
     text: string;
     target_language: AppSettings["transcription_language"] | null;
+    /** The mode a dictation preview tries; the selected one when absent. */
+    mode?: string;
   },
 ): Promise<TextTransformResult> {
   if (!isTauriRuntime()) {
     throw new Error(
       request.kind === "dictation"
-        ? "The writing style preview requires the WakeNote desktop app."
+        ? "The mode preview requires the WakeNote desktop app."
         : "Translation and Enhanced Prompt require the WakeNote desktop app.",
     );
   }
@@ -867,8 +870,24 @@ export async function saveSettingsPatch(
           : "";
     }
     if (typeof safePatch.enhance_prompt_shortcut === "string") {
-      safePatch.enhance_prompt_shortcut = normalizeEnhancedPromptShortcut(
+      safePatch.enhance_prompt_shortcut = normalizeMainKeyShortcut(
         safePatch.enhance_prompt_shortcut,
+        "Enhanced Prompt",
+      );
+    }
+    if (typeof safePatch.mode_cycle_shortcut === "string") {
+      safePatch.mode_cycle_shortcut = safePatch.mode_cycle_shortcut.trim()
+        ? normalizeMainKeyShortcut(safePatch.mode_cycle_shortcut, "Next mode")
+        : "";
+    }
+    if (safePatch.mode_shortcuts) {
+      safePatch.mode_shortcuts = Object.fromEntries(
+        Object.entries(safePatch.mode_shortcuts)
+          .filter(([, shortcut]) => shortcut.trim())
+          .map(([id, shortcut]) => [
+            id,
+            normalizeMainKeyShortcut(shortcut, "A mode"),
+          ]),
       );
     }
     let queue = browserSnapshot.queue ?? emptyQueue();
@@ -884,7 +903,7 @@ export async function saveSettingsPatch(
       );
     }
 
-    const settings = { ...previousSettings, ...safePatch };
+    const settings = normalizeModes({ ...previousSettings, ...safePatch });
     if (safePatch.live_transcription_webhook) {
       settings.live_transcription_webhook = {
         ...safePatch.live_transcription_webhook,

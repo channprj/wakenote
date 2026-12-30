@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   type HotkeyRecorder,
@@ -10,16 +11,18 @@ import {
   modelSupportsContext,
   modelSupportsMultipleLanguageHints,
 } from "@/lib/models";
+import { PROMPT_MODE } from "@/lib/output-modes";
 import { textRoute } from "@/lib/text-route";
 import type {
   AppSettings,
   AppSnapshot,
   TranscriptionLanguage,
 } from "@/lib/types";
-import { AutomaticEditing } from "./AutomaticEditing";
 import { DictationBubble, DictationSounds } from "./DictationFeedback";
 import { HotkeyRow } from "./DictationHotkeys";
 import { LanguageHintsRow } from "./LanguageHintsRow";
+import { ModeEditor, type ModeEditorTarget } from "./ModeEditor";
+import { OutputModeSettings } from "./OutputModeSettings";
 import { DictionarySettingsCard } from "./DictionarySettingsCard";
 import { RecentDictations } from "./RecentDictations";
 import { settingId } from "./setting-id";
@@ -31,13 +34,11 @@ import {
 import {
   type SelectOption,
   SettingRow,
-  SettingsDisclosure,
   SettingSelect,
   SettingsGroup,
   SettingsStack,
   SettingSwitch,
 } from "./settings-controls";
-import { SettingsTextEditor } from "./SettingsTextEditor";
 import { TextOutputSettings } from "./TextOutputSettings";
 import { TranslationControls } from "./TranslationControls";
 import type { SettingsActions } from "./types";
@@ -81,7 +82,9 @@ export function DictationSettings({ snapshot, actions }: SectionProps) {
     suspend: actions.onSuspendDictationShortcut,
     resume: actions.onResumeDictationShortcut,
     pressedModifiers: actions.onPressedModifierShortcut,
+    modeShortcuts: settings.mode_shortcuts,
   });
+  const [editing, setEditing] = useState<ModeEditorTarget | null>(null);
 
   return (
     <SettingsStack>
@@ -91,7 +94,12 @@ export function DictationSettings({ snapshot, actions }: SectionProps) {
         recorder={recorder}
       />
       <TypedText snapshot={snapshot} actions={actions} />
-      <AutomaticEditing snapshot={snapshot} actions={actions} />
+      <OutputModeSettings
+        snapshot={snapshot}
+        actions={actions}
+        recorder={recorder}
+        onEdit={setEditing}
+      />
       <SettingsGroup title="Translate">
         <TranslationControls
           scope="dictation"
@@ -104,6 +112,7 @@ export function DictationSettings({ snapshot, actions }: SectionProps) {
         snapshot={snapshot}
         actions={actions}
         recorder={recorder}
+        onEdit={setEditing}
       />
       <DictionarySettingsCard
         settings={settings}
@@ -122,6 +131,16 @@ export function DictationSettings({ snapshot, actions }: SectionProps) {
         settings={settings}
         models={snapshot.models}
         onPatch={actions.onPatch}
+      />
+      <ModeEditor
+        target={editing}
+        settings={settings}
+        recorder={recorder}
+        onSave={savePatch}
+        onClose={() => {
+          void recorder.cancel();
+          setEditing(null);
+        }}
       />
     </SettingsStack>
   );
@@ -306,7 +325,11 @@ function EnhancedPrompt({
   snapshot,
   actions,
   recorder,
-}: SectionProps & { recorder: HotkeyRecorder }) {
+  onEdit,
+}: SectionProps & {
+  recorder: HotkeyRecorder;
+  onEdit: (target: ModeEditorTarget) => void;
+}) {
   const { settings } = snapshot;
   const { blockedReason } = textRoute(snapshot, "text_transform");
   const disabled = !settings.dictation_enabled;
@@ -336,26 +359,20 @@ function EnhancedPrompt({
         recorder={recorder}
         disabled={disabled}
       />
-      <SettingsDisclosure
-        title="Prompt instructions"
-        description="How your words are rewritten. The AI prompt writing style uses them too."
+      <SettingRow
+        label="Prompt mode instructions"
+        description="Enhanced Prompt rewrites your words with the Prompt mode's instructions."
       >
-        <div
-          data-setting={settingId("Enhanced Prompt system prompt")}
-          className="data-[flash=true]:animate-flash"
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={(event) =>
+            onEdit({ id: PROMPT_MODE, opener: event.currentTarget })
+          }
         >
-          <SettingsTextEditor
-            label="Enhanced Prompt system prompt"
-            value={settings.enhance_prompt_system_prompt}
-            defaultValue={defaultSettings().enhance_prompt_system_prompt}
-            onSave={(enhance_prompt_system_prompt) =>
-              (actions.onSavePatch ?? actions.onPatch)({
-                enhance_prompt_system_prompt,
-              })
-            }
-          />
-        </div>
-      </SettingsDisclosure>
+          Edit instructions
+        </Button>
+      </SettingRow>
     </SettingsGroup>
   );
 }
