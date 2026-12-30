@@ -1026,14 +1026,13 @@ describe("menus", () => {
     expect(report.textContent).toContain("Add a chat server");
   });
 
-  it("says why an export or a second report must wait", async () => {
+  it("says why an export must wait", async () => {
     const user = userEvent.setup();
     render(
       <TranscriptsView
         {...viewProps({ [DAY]: threeEntries })}
         reportBlockers={{ summary: null, detailed_report: null }}
         exportRunning
-        reportRunning
         reloadingDay={DAY}
       />,
     );
@@ -1043,7 +1042,7 @@ describe("menus", () => {
     expect(reason(/^Export day/)).toContain("Another export is running");
     expect(reason(/^Export all/)).toContain("Another export is running");
     expect(reason(/^Reload/)).toContain("Reloading now");
-    expect(reason(/^Summarize/)).toContain("A report is already running");
+    expect(reason(/^Summarize/)).toBe("Summarize");
   });
 
   it("copies the shown transcripts of the day from the header", async () => {

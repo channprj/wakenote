@@ -156,7 +156,6 @@ export interface TranscriptsViewProps {
   autoPlayNext?: boolean;
   /** Why each report kind cannot run, or null when its provider is ready. */
   reportBlockers?: Readonly<Record<LlmReportKind, string | null>>;
-  reportRunning?: boolean;
   exportRunning?: boolean;
   mergeRunning?: boolean;
   trashRunning?: boolean;
@@ -194,7 +193,6 @@ export function TranscriptsView({
   selectedModelId = "",
   autoPlayNext = false,
   reportBlockers,
-  reportRunning = false,
   exportRunning = false,
   mergeRunning = false,
   trashRunning = false,
@@ -567,10 +565,9 @@ export function TranscriptsView({
     hiddenList,
     models: usableModels,
     reportBlocker: (kind) =>
-      (reportBlockers
+      reportBlockers
         ? reportBlockers[kind]
-        : "Set up a report provider in Settings › Integrations") ??
-      (reportRunning ? "A report is already running" : null),
+        : "Set up a report provider in Settings › Integrations",
     mergeBlocker: mergeRunning ? "Another merge is running" : null,
     trashBlocker: trashRunning ? "Moving other transcripts" : null,
     visibilityBlocker: visibilityBusy ? "The list is being updated" : null,

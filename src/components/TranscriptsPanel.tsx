@@ -200,7 +200,6 @@ export function TranscriptsPanel({
       selectedModelId={selectedModelId}
       autoPlayNext={autoPlayNext}
       reportBlockers={reportBlockers}
-      reportRunning={actions.reportRunning}
       exportRunning={actions.exportRunning}
       mergeRunning={actions.mergeRunning}
       trashRunning={actions.trashRunning}

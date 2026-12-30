@@ -197,8 +197,9 @@ export function useTranscriptActions(
     [],
   );
 
+  // The report asked for here can wait behind another one.
   const shownRun =
-    activeRun ?? runs.find((run) => run.run_id === startedRunId) ?? null;
+    runs.find((run) => run.run_id === startedRunId) ?? activeRun ?? null;
 
   const notices: TranscriptNotice[] = [];
   if (exporting) {
@@ -233,7 +234,6 @@ export function useTranscriptActions(
     exportRunning: exporting?.status === "running",
     mergeRunning: merge.status === "running",
     trashRunning: trash?.status === "running",
-    reportRunning: activeRun !== null && activeRun !== undefined,
     openFolder,
     exportDays,
     mergeAudio,
@@ -388,26 +388,31 @@ export function reportNotice(
   onDismiss: () => void,
 ): TranscriptNotice {
   const active = isActiveLlmReportRun(run);
+  const waiting = run.status === "queued";
   const completed = run.status === "completed";
   const label = REPORT_LABEL[run.kind];
   return {
     id: "report",
     tone: active ? "progress" : completed ? "success" : "error",
-    title: active
-      ? `${label} in progress`
-      : completed
-        ? `${label} is ready`
-        : `${label} ${run.status === "cancelled" ? "was canceled" : "failed"}`,
-    detail: active
-      ? [
-          run.iteration > 0
-            ? `Pass ${run.iteration} of ${run.max_iterations}`
-            : "Preparing",
-          run.message,
-        ].join(" · ")
-      : run.status === "failed"
-        ? (run.error ?? run.message)
-        : undefined,
+    title: waiting
+      ? `${label} is waiting`
+      : active
+        ? `${label} in progress`
+        : completed
+          ? `${label} is ready`
+          : `${label} ${run.status === "cancelled" ? "was canceled" : "failed"}`,
+    detail: waiting
+      ? "It starts when the report before it is done."
+      : active
+        ? [
+            run.iteration > 0
+              ? `Pass ${run.iteration} of ${run.max_iterations}`
+              : "Preparing",
+            run.message,
+          ].join(" · ")
+        : run.status === "failed"
+          ? (run.error ?? run.message)
+          : undefined,
     action: onOpenReports && {
       label: run.kind === "summary" ? "Open summary" : "Open report",
       onSelect: () => onOpenReports(run.run_id),

@@ -99,7 +99,6 @@ export function ReportComposer({
   const route = routes[kind];
   const blockedReason = reportComposerBlockedReason({
     providerBlockedReason: route.blockedReason,
-    hasActiveRun: false,
     selectedTranscriptCount: selectedTranscriptCount(days, selectedDays),
   });
   const noDays = !daysLoading && !daysError && orderedDays.length === 0;

@@ -107,12 +107,8 @@ export function periodPresets(
 export interface ReportComposerGate {
   /** Set while the selected report kind's provider cannot run. */
   providerBlockedReason: string | null;
-  hasActiveRun: boolean;
   selectedTranscriptCount: number;
 }
-
-export const ACTIVE_RUN_REASON =
-  "Another report is being written. Wait for it to finish, or cancel it.";
 
 /**
  * Why generation is blocked, or null when it can proceed. Order matters: the
@@ -123,9 +119,6 @@ export function reportComposerBlockedReason(
 ): string | null {
   if (gate.providerBlockedReason) {
     return `${gate.providerBlockedReason}.`;
-  }
-  if (gate.hasActiveRun) {
-    return ACTIVE_RUN_REASON;
   }
   if (gate.selectedTranscriptCount === 0) {
     return "Choose at least one day.";

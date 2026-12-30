@@ -22,7 +22,6 @@ function gate(
 ): Parameters<typeof reportComposerBlockedReason>[0] {
   return {
     providerBlockedReason: null,
-    hasActiveRun: false,
     selectedTranscriptCount: 4,
     ...overrides,
   };
@@ -159,15 +158,9 @@ describe("reportComposerBlockedReason", () => {
         overrides: {
           providerBlockedReason:
             "Add an OpenRouter API key in Settings › Integrations",
-          hasActiveRun: true,
           selectedTranscriptCount: 0,
         },
         reason: /OpenRouter API key/,
-      },
-      {
-        label: "another run active",
-        overrides: { hasActiveRun: true },
-        reason: /being written/,
       },
       {
         label: "empty selection",

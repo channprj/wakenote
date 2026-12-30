@@ -231,6 +231,19 @@ export function explainReportFailure(error: string | null): ReportFailure {
       advice: "Check your connection, then run the report again.",
     };
   }
+  if (error && /in Settings → Integrations/.test(error)) {
+    return {
+      reason: "No provider was set up when its turn came",
+      advice: "Set one up in Integrations, then run the report again.",
+      setup: true,
+    };
+  }
+  if (error && /meeting was deleted/i.test(error)) {
+    return {
+      reason: "The meeting was deleted before its turn came",
+      advice: "Run the report again to write it anyway.",
+    };
+  }
   if (error && /incomplete or filtered/i.test(error)) {
     return {
       reason: `${provider} stopped before the report was complete`,

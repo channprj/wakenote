@@ -113,6 +113,16 @@ describe("explainReportFailure", () => {
         true,
       ],
       [
+        "Add an OpenRouter API key in Settings → Integrations",
+        "No provider was set up when its turn came",
+        true,
+      ],
+      [
+        "The meeting was deleted before this report started",
+        "The meeting was deleted before its turn came",
+        false,
+      ],
+      [
         "OpenRouter request failed with HTTP 402",
         "The OpenRouter account is out of credits",
         false,
