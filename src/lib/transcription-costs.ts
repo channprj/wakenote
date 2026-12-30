@@ -231,6 +231,33 @@ export function aggregateCosts(
   };
 }
 
+/** Totals for today, this week, and this month, up to now. */
+export interface CostSummary {
+  today: CostTotals;
+  week: CostTotals;
+  month: CostTotals;
+  entry_count: number;
+}
+
+/** Uses the filters of the usage page, so both show the same amounts. */
+export function summarizeCosts(
+  entries: TranscriptionCostEntry[],
+  now = new Date(),
+): CostSummary {
+  const since = (granularity: CostGranularity) =>
+    aggregateCosts(entries, {
+      ...defaultCostFilters(now),
+      start: bucketDate(now, granularity),
+      granularity,
+    }).total;
+  return {
+    today: since("day"),
+    week: since("week"),
+    month: since("month"),
+    entry_count: entries.length,
+  };
+}
+
 const dollars = (fractionDigits: number) =>
   new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -278,6 +305,16 @@ export function formatCostDuration(milliseconds: number): string {
 /** "1 request", "1,240 requests" */
 export function plural(count: number, noun: string): string {
   return `${count.toLocaleString("en-US")} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/** Names the part of a total that no provider reported. */
+export function referenceNote(
+  total: CostTotals,
+  period?: string,
+): string | null {
+  return total.referenceRequests > 0
+    ? `${period ? `${period} includes` : "Includes"} ${formatCost(total.referenceCost)} for ${plural(total.referenceRequests, "Soniox request")}, estimated from audio length.`
+    : null;
 }
 
 const shortDate = new Intl.DateTimeFormat("en-US", {

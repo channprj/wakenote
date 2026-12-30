@@ -620,15 +620,33 @@ describe("tauri runtime client snapshots", () => {
     );
   });
 
-  it("loads the local transcription cost dashboard snapshot", async () => {
+  it("adds up the cost summary from the same records as the usage page", async () => {
     (globalThis as { window?: unknown }).window = { __TAURI_INTERNALS__: {} };
-    mocks.invoke.mockImplementation(mockInvoke);
+    mocks.invoke.mockResolvedValue({
+      currency: "USD",
+      generated_at: new Date().toISOString(),
+      entries: [
+        {
+          source_id: "recording:1",
+          recorded_at: new Date().toISOString(),
+          provider: "Soniox",
+          model_id: "soniox-async-v5",
+          audio_duration_ms: 3_600_000,
+          estimated_cost_usd: null,
+          request_count: 1,
+          unpriced_request_count: 1,
+        },
+      ],
+      entry_limit: 10_000,
+    });
     const { loadTranscriptionCostSnapshot } = await import("./tauri-client");
 
-    const snapshot = await loadTranscriptionCostSnapshot();
+    const { today } = await loadTranscriptionCostSnapshot();
 
-    expect(snapshot.today.estimated_cost_usd).toBe(0.006);
-    expect(mocks.invoke).toHaveBeenCalledWith("transcription_cost_snapshot");
+    expect(today).toMatchObject({ cost: 0.1, requests: 1, unpriced: 0 });
+    expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith(
+      "transcription_cost_details",
+    );
   });
 
   it("loads detailed cost history through a separate bounded command", async () => {

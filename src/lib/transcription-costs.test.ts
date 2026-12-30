@@ -18,6 +18,8 @@ import {
   formatCostRange,
   formatCostTick,
   plural,
+  referenceNote,
+  summarizeCosts,
   type CostFilters,
 } from "./transcription-costs";
 import type { TranscriptionCostEntry } from "./types";
@@ -315,5 +317,53 @@ describe("transcription cost analytics", () => {
       expect(
         aggregateCosts(entries, { ...filters, granularity }).total,
       ).toEqual(daily.total);
+  });
+  it("gives the summary periods the totals of the same range on the usage page", () => {
+    const soniox = {
+      provider: "Soniox",
+      model_id: "soniox-async-v5",
+      estimated_cost_usd: null,
+      audio_duration_ms: 3_600_000,
+      unpriced_request_count: 1,
+    };
+    // Friday, October 2: the week starts in September.
+    const now = new Date(2026, 9, 2, 15);
+    const entries = [
+      entry("2026-10-02", soniox),
+      entry("2026-10-01"),
+      entry("2026-09-28", { model_id: "future", estimated_cost_usd: null }),
+      entry("2026-09-27"),
+    ];
+    const summary = summarizeCosts(entries, now);
+    const page = (start: string) =>
+      aggregateCosts(entries, {
+        ...defaultCostFilters(now),
+        start,
+        end: "2026-10-02",
+      }).total;
+    expect(summary.today).toEqual(page("2026-10-02"));
+    expect(summary.week).toEqual(page("2026-09-28"));
+    expect(summary.month).toEqual(page("2026-10-01"));
+    expect(summary.month).toMatchObject({
+      cost: expect.closeTo(0.106),
+      requests: 2,
+      unpriced: 0,
+    });
+    expect(summary.week).toMatchObject({ requests: 3, unpriced: 1 });
+  });
+  it("says how much of a total is estimated from audio length", () => {
+    const total = entryTotals(
+      entry("2026-09-01", {
+        provider: "Soniox",
+        model_id: "soniox-async-v5",
+        estimated_cost_usd: null,
+        audio_duration_ms: 3_600_000,
+      }),
+      true,
+    );
+    expect(referenceNote(total)).toBe(
+      "Includes $0.1000 for 1 Soniox request, estimated from audio length.",
+    );
+    expect(referenceNote(entryTotals(entry("2026-09-01"), true))).toBeNull();
   });
 });

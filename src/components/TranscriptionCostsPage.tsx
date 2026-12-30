@@ -22,11 +22,11 @@ import {
   type CostTotals,
   defaultCostQuery,
   displayedCost,
-  formatCost,
   formatCostDuration,
   formatCostRange,
   localDateKey,
   plural,
+  referenceNote,
 } from "@/lib/transcription-costs";
 import type { ModelDescriptor, TranscriptionCostDetails } from "@/lib/types";
 import { TranscriptionCostCharts } from "./TranscriptionCostCharts";
@@ -272,6 +272,7 @@ function Overview({
   missingBefore: string | null;
   entryLimit: number;
 }) {
+  const estimated = referenceNote(total);
   const priced = total.requests
     ? Math.round(((total.requests - total.unpriced) / total.requests) * 100)
     : 0;
@@ -290,13 +291,7 @@ function Overview({
         <Stat label="With a price" value={`${priced}%`} />
       </div>
       <ul className="mt-3 flex flex-col gap-1 text-xs text-muted-foreground empty:hidden">
-        {total.referenceRequests > 0 ? (
-          <li className="prose-text">
-            Includes {formatCost(total.referenceCost)} for{" "}
-            {plural(total.referenceRequests, "Soniox request")}, estimated from
-            audio length.
-          </li>
-        ) : null}
+        {estimated ? <li className="prose-text">{estimated}</li> : null}
         {total.unpriced > 0 ? (
           <Warning>
             {plural(total.unpriced, "request")} came without a price, so the
