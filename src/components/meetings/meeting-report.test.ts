@@ -19,9 +19,9 @@ describe("meetingReportEntries", () => {
     );
     expect(entries).toEqual(
       [
-        ["2026-08-12T10:00:00+09:00", "Hello.", "Design sync"],
+        ["2026-08-12T10:00:00+09:00", "[0:00] Hello.", "Design sync"],
         // Repeated with every passage, it would double a long meeting.
-        ["2026-08-12T10:01:00+09:00", "Second minute.", null],
+        ["2026-08-12T10:01:00+09:00", "[1:00] Second minute.", null],
       ].map(([recorded_at, text, source_label]) => ({
         transcript_path: "",
         audio_path: null,
@@ -70,10 +70,10 @@ describe("meetingReportEntries", () => {
     });
     detail.transcript = "At 0.\nAt 2000.\nAt 4000.\nAt 60000.";
     expect(meetingReportEntries(detail).map((entry) => entry.text)).toEqual([
-      "Part 1 · Speaker A: At 0. At 2000.",
-      "Part 1 · Speaker 1: At 4000.",
+      "[0:00] Part 1 · Speaker A: At 0. At 2000.",
+      "[0:04] Part 1 · Speaker 1: At 4000.",
       // Nothing was said in part 2, and the saved transcript counts it too.
-      "Part 3 · Speaker A: At 60000.",
+      "[1:00] Part 3 · Speaker A: At 60000.",
     ]);
   });
 
@@ -90,8 +90,8 @@ describe("meetingReportEntries", () => {
     });
     detail.transcript = "";
     expect(meetingReportEntries(detail).map((entry) => entry.text)).toEqual([
-      "Minji: By A.",
-      "Speaker B: By B.",
+      "[0:00] Minji: By A.",
+      "[0:01] Speaker B: By B.",
     ]);
   });
 

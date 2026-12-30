@@ -31,6 +31,7 @@ const client = vi.hoisted(() => ({
   listLlmReportHistory: vi.fn(),
   listLlmReportRuns: vi.fn(),
   loadListVisibility: vi.fn(),
+  meetingDetail: vi.fn(async () => Promise.reject(new Error("gone"))),
   loadLlmReportHistoryDetail: vi.fn(),
   loadTranscriptDays: vi.fn(),
   loadTranscriptsForDay: vi.fn(),

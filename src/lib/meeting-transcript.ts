@@ -148,6 +148,20 @@ export function transcriptText(
     .join("\n\n");
 }
 
+/** When each passage starts, by the time that the page shows beside it. */
+export function passageTimes(
+  blocks: readonly TranscriptBlock[],
+): Map<string, number> {
+  const times = new Map<string, number>();
+  for (const { lines } of blocks) {
+    const [{ startMs }] = lines;
+    if (startMs === null) continue;
+    const time = formatClock(startMs);
+    if (!times.has(time)) times.set(time, startMs);
+  }
+  return times;
+}
+
 /** Speech is uneven, so a guess that is a little early still has the words. */
 const LEAD_IN_MS = 3_000;
 

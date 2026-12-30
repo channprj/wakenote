@@ -35,6 +35,7 @@ import {
 } from "./components/MeetingTranscriptionPanel";
 import { forgetActivityPlace, QueuePanel } from "./components/QueuePanel";
 import { ReportHistoryPanel } from "./components/ReportHistoryPanel";
+import { OpenPassageContext } from "./components/reports/PassageTime";
 import type { SettingsSearchEntry } from "./components/settings/search";
 import {
   SettingsPage,
@@ -269,9 +270,12 @@ export default function App() {
       setOpenedByKey((count) => count + 1);
     };
 
-  /** One meeting, where `words` were said, or the list of those that have them. */
-  const openMeetings = (id: string | null, words = "") =>
-    void leadToMeetings(id, words).then(
+  /**
+   * One meeting, where `words` were said or at the passage that starts at `ms`,
+   * or the list of those that have the words.
+   */
+  const openMeetings = (id: string | null, words = "", ms?: number) =>
+    void leadToMeetings(id, words, ms).then(
       byKey(() => {
         setMeetingsVisit((count) => count + 1);
         navigate("meetings");
@@ -756,6 +760,7 @@ export default function App() {
       <MeetingTranscriptionPanel
         key={meetingsVisit}
         listRequest={listRequest}
+        onBackToReport={() => navigate("reports")}
         onPermissionRequired={ensurePermission}
         models={models}
         meetingModelId={settings.meeting_model}
@@ -932,7 +937,9 @@ export default function App() {
           }
         >
           <CorrectWordContext value={setWrongWord}>
-            <AppPageRouter route={route} pages={pages} />
+            <OpenPassageContext value={(id, ms) => openMeetings(id, "", ms)}>
+              <AppPageRouter route={route} pages={pages} />
+            </OpenPassageContext>
           </CorrectWordContext>
         </AppFrame>
         <CommandPalette

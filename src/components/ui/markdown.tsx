@@ -1,6 +1,6 @@
 import { CheckIcon } from "lucide-react";
 import { memo } from "react";
-import Markdown, { type Components } from "react-markdown";
+import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 
@@ -77,6 +77,36 @@ const COMPONENTS: Components = {
   ),
 };
 
+type HtmlElement = NonNullable<ExtraProps["node"]>;
+
+const TIME = /(\[\d+:\d{2}(?::\d{2})?\])/;
+
+/** Puts each `[4:16]` in a `time` element. Code and links stay as they are. */
+function wrapTimes(parent: Pick<HtmlElement, "children">) {
+  parent.children = parent.children.flatMap(
+    (child): HtmlElement["children"] => {
+      if (child.type === "text") {
+        return child.value.split(TIME).map((value, index) => {
+          const text = { type: "text", value } as const;
+          return index % 2 === 0
+            ? text
+            : {
+                type: "element",
+                tagName: "time",
+                properties: {},
+                children: [text],
+              };
+        });
+      }
+      if (child.type === "element" && !/^(?:a|code)$/.test(child.tagName)) {
+        wrapTimes(child);
+      }
+      return [child];
+    },
+  );
+}
+const TIMES = [() => wrapTimes];
+
 /**
  * Renders a generated report body as a document at the reading size.
  *
@@ -86,16 +116,25 @@ const COMPONENTS: Components = {
  */
 export const MarkdownDocument = memo(function MarkdownDocument({
   content,
+  time,
   className,
   ...props
-}: { content: string } & Omit<React.ComponentProps<"div">, "children">) {
+}: {
+  content: string;
+  /** Shows each `[4:16]` in the text. */
+  time?: Components["time"];
+} & Omit<React.ComponentProps<"div">, "children">) {
   return (
     <div
       data-slot="markdown-document"
       className={cn(TYPOGRAPHY, className)}
       {...props}
     >
-      <Markdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
+      <Markdown
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={time && TIMES}
+        components={{ ...COMPONENTS, time }}
+      >
         {content}
       </Markdown>
     </div>

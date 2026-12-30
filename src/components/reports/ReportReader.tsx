@@ -33,6 +33,11 @@ import {
 import { loadLlmReportHistoryDetail } from "@/lib/tauri-client";
 import { formatLocalTimestamp } from "@/lib/transcript-history";
 import type { ReportActions, RunBlockers } from "./actions";
+import {
+  PassageTime,
+  ReportPassagesContext,
+  useReportPassages,
+} from "./PassageTime";
 import { ReportMenu } from "./ReportMenu";
 import { RunDetails } from "./RunDetails";
 import { useEscape } from "./use-escape";
@@ -63,7 +68,13 @@ export function ReportReader({
   useLayoutEffect(() => {
     if (loaded && body.current) startInView(body.current, BLOCK);
   }, [loaded]);
-  const find = useReportFind(text, body, content);
+  const passages = useReportPassages(report.meeting?.id);
+  // Find reads the text again once its times have become buttons.
+  const find = useReportFind(
+    text,
+    body,
+    content && passages ? `${content}\n` : content,
+  );
   const today = localDay(new Date());
   const description = describeReport(
     entry.kind,
@@ -156,11 +167,14 @@ export function ReportReader({
       ) : content === null ? (
         <ReportSkeleton />
       ) : (
-        <MarkdownDocument
-          ref={text}
-          className={REPORT_MATCHES}
-          content={content}
-        />
+        <ReportPassagesContext value={passages}>
+          <MarkdownDocument
+            ref={text}
+            className={REPORT_MATCHES}
+            content={content}
+            time={report.meeting ? PassageTime : undefined}
+          />
+        </ReportPassagesContext>
       )}
 
       {content === null ? null : (

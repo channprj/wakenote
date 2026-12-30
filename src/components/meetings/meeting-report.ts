@@ -1,5 +1,6 @@
 /** Turns a meeting into what the report writer takes: dated transcripts. */
 
+import { formatClock } from "@/lib/meeting-progress";
 import { meetingTranscriptBlocks } from "@/lib/meeting-transcript";
 import type { MeetingDetail, RecentTranscript } from "@/lib/types";
 
@@ -35,7 +36,12 @@ export function meetingReportEntries(
     blocks.map(({ name, part, lines }) => {
       const text = lines.map((line) => line.text).join(" ");
       const speaker = lettersRestart ? `Part ${part} · ${name}` : name;
-      return entry(name ? `${speaker}: ${text}` : text, lines[0].startMs ?? 0);
+      const start = lines[0].startMs ?? 0;
+      return entry(
+        // The time that the page shows, which the report can lead back to.
+        `[${formatClock(start)}] ${name ? `${speaker}: ${text}` : text}`,
+        start,
+      );
     }),
   );
 }

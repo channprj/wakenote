@@ -1887,8 +1887,8 @@ describe("reports on meetings", () => {
         entry.text,
       ]),
     ).toEqual([
-      ["Design sync", "We ship on Monday."],
-      [null, "Agreed."],
+      ["Design sync", "[0:00] We ship on Monday."],
+      [null, "[1:00] Agreed."],
     ]);
     expect(screen.getByText("Summary in progress")).toBeTruthy();
     // A second press while it runs starts nothing, and keeps the focus.

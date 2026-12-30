@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { devFixtures } from "./dev-fixtures";
+import { meetingTranscriptBlocks, passageTimes } from "./meeting-transcript";
 import { isActiveLlmReportRun } from "./llm-report-runs";
 import {
   listLlmReportHistory,
@@ -77,6 +78,21 @@ describe("dev fixtures", () => {
       expect(report.content).toContain(
         `**대상 기간** ${report.item.date_range}`,
       );
+    }
+  });
+
+  it("leads from every time in the report of a meeting to its passage", () => {
+    const { meetings, reports } = devFixtures(now);
+    const summaries = reports.filter(({ item }) => item.meeting);
+    expect(summaries).toHaveLength(1);
+    for (const { item, content } of summaries) {
+      const meeting = meetings.find(
+        ({ record }) => record.id === item.meeting?.id,
+      )!;
+      const times = passageTimes(meetingTranscriptBlocks(meeting));
+      const cited = [...content.matchAll(/\[(\d+:\d{2})\]/g)];
+      expect(cited.length).toBeGreaterThan(5);
+      for (const [, time] of cited) expect([...times.keys()]).toContain(time);
     }
   });
 

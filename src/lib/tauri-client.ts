@@ -1285,7 +1285,13 @@ function completeBrowserLlmReportRun(record: BrowserLlmReportRunRecord) {
   const settings = browserSnapshot.settings ?? defaultSettings();
   const label =
     record.request.kind === "summary" ? "Summary" : "Detailed report";
-  const content = `# ${label}\n\nGenerated from ${record.request.transcripts.length} transcript${record.request.transcripts.length === 1 ? "" : "s"}.`;
+  // Ends each point with the time of its passage, as the app asks a model to.
+  const points = record.request.meeting
+    ? record.request.transcripts
+        .slice(0, 3)
+        .map(({ text }) => text.replace(/^(\[[\d:]+\]) (.*)$/s, "\n- $2 $1"))
+    : [];
+  const content = `# ${label}\n\nGenerated from ${record.request.transcripts.length} transcript${record.request.transcripts.length === 1 ? "" : "s"}.\n${points.join("")}`;
   const promptTokens = Math.max(
     1,
     Math.round(

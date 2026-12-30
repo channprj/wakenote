@@ -24,8 +24,9 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const panel = () => (
+const panel = (onBackToReport?: () => void) => (
   <MeetingTranscriptionPanel
+    onBackToReport={onBackToReport}
     onPermissionRequired={async () => true}
     models={mockModels()}
     meetingModelId=""
@@ -50,5 +51,42 @@ describe("a meeting with speakers", () => {
     await leadToMeetings(PILOT, "");
     render(panel());
     expect(named("Minji")).toHaveLength(3);
+  });
+});
+
+describe("a passage that a report leads to", () => {
+  it("is marked, has the keyboard, and leads back to the report", async () => {
+    await leadToMeetings(PILOT, "", 256_000);
+    const back = vi.fn();
+    const view = render(panel(back));
+    const passage = document.activeElement as HTMLElement;
+    expect(passage.textContent).toContain("I will be the one who collects");
+    expect(passage.dataset.flash).toBe("true");
+    await userEvent.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Play from 4:16" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Report" }));
+    await userEvent.keyboard("{Escape}");
+    expect(back).toHaveBeenCalledTimes(2);
+    view.unmount();
+
+    // Coming back later is an ordinary visit.
+    render(panel(back));
+    expect(document.querySelector("[data-flash]")).toBeNull();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Meetings" }),
+    );
+    expect(back).toHaveBeenCalledTimes(2);
+    expect(
+      await screen.findByRole("button", { name: /^Pilot call/ }),
+    ).toBeTruthy();
+  });
+
+  it("opens the meeting as usual when the passage is gone", async () => {
+    await leadToMeetings(PILOT, "", 255_000);
+    render(panel());
+    expect(screen.getAllByText(/^Speaker/).length).toBeGreaterThan(0);
+    expect(document.querySelector("[data-flash]")).toBeNull();
   });
 });

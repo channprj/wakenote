@@ -16,7 +16,11 @@ const SCROLL_KEYS = new Set([
 ]);
 
 /** Brings text to the upper part of the page, where people read. */
-export function scrollToRead(scroller: HTMLElement, target: Element | Range) {
+export function scrollToRead(
+  scroller: HTMLElement,
+  target: Element | Range,
+  behavior: ScrollBehavior = "smooth",
+) {
   const top =
     target.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
   const height = scroller.clientHeight;
@@ -30,7 +34,7 @@ export function scrollToRead(scroller: HTMLElement, target: Element | Range) {
   ).matches;
   scroller.scrollTo?.({
     top: scroller.scrollTop + top - height * 0.25,
-    behavior: reducedMotion ? "auto" : "smooth",
+    behavior: reducedMotion ? "auto" : behavior,
   });
 }
 

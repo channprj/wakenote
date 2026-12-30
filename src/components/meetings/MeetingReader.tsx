@@ -30,6 +30,7 @@ import { AudioPlayer } from "@/components/audio/AudioPlayer";
 import { CorrectWordContext } from "@/components/dictionary/CorrectWord";
 import { selectedWord } from "@/components/dictionary/selected-word";
 import { useEscape } from "@/components/reports/use-escape";
+import { flashRow } from "@/components/settings/setting-id";
 import { Page } from "@/components/shell/Page";
 import { TranscriptNotices } from "@/components/transcripts/TranscriptNotices";
 import { Button } from "@/components/ui/button";
@@ -82,7 +83,7 @@ import { focusPassage, passageInView } from "./passage";
 import type { SpeakerNaming } from "./SpeakerName";
 import { TranscriptDocument } from "./TranscriptDocument";
 import { useFind } from "./use-find";
-import { useFollowPlayback } from "./use-follow-playback";
+import { scrollToRead, useFollowPlayback } from "./use-follow-playback";
 import type { MeetingReportState } from "./use-meeting-reports";
 import type { LiveMeeting } from "./use-meetings";
 
@@ -94,9 +95,13 @@ export interface MeetingReaderProps {
   hidden: boolean;
   /** The words that found the meeting. It opens where they were said. */
   initialFind?: string;
+  /** When the passage starts that a report led to. It opens there. */
+  initialPassage?: number;
   models: ModelDescriptor[];
   /** How the reports on this meeting are doing. */
   report?: MeetingReportState;
+  /** Where `onBack` leads. */
+  backLabel?: string;
   onBack: () => void;
   onTranscribe: () => void;
   onResume: () => void;
@@ -119,8 +124,10 @@ export function MeetingReader({
   canceling,
   hidden,
   initialFind,
+  initialPassage,
   models,
   report,
+  backLabel = "Meetings",
   onBack,
   onTranscribe,
   onResume,
@@ -166,12 +173,22 @@ export function MeetingReader({
         passageInView(body.current, "[data-passage]"),
     );
   };
-  useEffect(() => {
-    if (!initialFind) startReading();
+  useLayoutEffect(() => {
+    if (initialFind) return;
+    const passage = body.current
+      ?.querySelector(`[data-start="${initialPassage}"]`)
+      ?.closest<HTMLElement>("[data-passage]");
+    if (body.current && passage) {
+      scrollToRead(body.current, passage, "instant");
+      flashRow(passage);
+    }
+    startReading(passage);
   }, []);
 
   const [playback] = useState(() => {
     const kept = playbacks.get(record.id) ?? { seconds: 0, following: true };
+    // Playing starts at the passage that the reader came for.
+    if (initialPassage !== undefined) kept.seconds = initialPassage / 1000;
     playbacks.set(record.id, kept);
     return kept;
   });
@@ -246,7 +263,7 @@ export function MeetingReader({
           onClick={onBack}
         >
           <ChevronLeftIcon data-icon="inline-start" />
-          Meetings
+          {backLabel}
         </Button>
       }
       // The page opens with the whole title, so the bar names the meeting only

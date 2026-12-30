@@ -63,22 +63,29 @@ export const meetingsPlace = {
   detail: null as MeetingDetail | null,
   mode: "visible" as ListVisibilityMode,
   query: "",
-  /** The words that led to a meeting, which opens where they were said. */
-  find: null as { id: string; words: string } | null,
+  /**
+   * What led to a meeting: words, or the time of a passage in a report. It opens
+   * where they were said.
+   */
+  find: null as { id: string; words: string; ms?: number } | null,
 };
 
 /**
- * Prepares the page for a search that led to it: one meeting, where `words` were
- * said, or the list of meetings that have them. The page has to be created
- * after this.
+ * Prepares the page for what led to it: one meeting, where `words` were said or
+ * at the passage that starts at `ms`, or the list of meetings that have the
+ * words. The page has to be created after this.
  */
-export async function leadToMeetings(id: string | null, words: string) {
+export async function leadToMeetings(
+  id: string | null,
+  words: string,
+  ms?: number,
+) {
   const detail = id === null ? null : await meetingDetail(id);
   Object.assign(meetingsPlace, {
     detail,
     mode: "visible",
     query: id === null ? words : "",
-    find: id !== null ? { id, words } : null,
+    find: id !== null ? { id, words, ms } : null,
   } satisfies typeof meetingsPlace);
 }
 
@@ -102,6 +109,7 @@ export function MeetingTranscriptionPanel({
   onOpenModelSettings,
   reports,
   listRequest,
+  onBackToReport,
 }: {
   onPermissionRequired: (feature: PermissionFeature) => Promise<boolean>;
   models: ModelDescriptor[];
@@ -117,6 +125,8 @@ export function MeetingTranscriptionPanel({
    * back as it was left, whatever the value is by then.
    */
   listRequest?: number;
+  /** Returns to the report that led to a passage of a meeting. */
+  onBackToReport?: () => void;
 }) {
   const library = useMeetings(meetingsPlace.detail);
   const { meetings, detail, open, close, refresh, reload, setStatus } = library;
@@ -431,6 +441,9 @@ export function MeetingTranscriptionPanel({
     close();
   };
 
+  const source = find?.id === detail?.record.id ? find : null;
+  const fromReport = source?.ms !== undefined && onBackToReport !== undefined;
+
   const { offered, blockers, onReport, reportState } =
     useMeetingReports(reports);
   // The open meeting shows how its report is doing, so a row opens it.
@@ -469,10 +482,12 @@ export function MeetingTranscriptionPanel({
           live={library.liveById[detail.record.id]}
           canceling={cancelingNow.has(detail.record.id)}
           hidden={visibility.state.meetings.includes(detail.record.id)}
-          initialFind={find?.id === detail.record.id ? find.words : undefined}
+          initialFind={source?.words}
+          initialPassage={source?.ms}
           models={models}
           report={reportState(detail.record.id)}
-          onBack={leaveMeeting}
+          backLabel={fromReport ? "Report" : "Meetings"}
+          onBack={fromReport ? onBackToReport : leaveMeeting}
           onTranscribe={() => void transcribe(detail.record)}
           onResume={() => void resume(detail.record.id)}
           onCancel={() => void cancel(detail.record.id)}

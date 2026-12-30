@@ -3,6 +3,7 @@ import {
   findInTranscript,
   lineIndexAt,
   meetingTranscriptBlocks,
+  passageTimes,
   playbackStart,
   speakerName,
   transcriptText,
@@ -258,6 +259,26 @@ describe("playbackStart", () => {
       expect(playbackStart({ ...line, endMs }, 50)).toBe(60_000);
     }
     expect(playbackStart({ ...line, text: "" }, 0)).toBe(60_000);
+  });
+});
+
+describe("passageTimes", () => {
+  it("finds each passage by the time shown beside it", () => {
+    const parts = [part(0, "a b c"), part(75, "d")];
+    const turns = [
+      turn(0, 0, "A", "a"),
+      // It has no time of its own on the page.
+      turn(0, 5_000, "A", "b"),
+      turn(0, 8_100, "B", "c"),
+      // In the same second as the one before.
+      turn(0, 8_900, "A", "c"),
+    ];
+    expect([...passageTimes(blocks(parts, turns))]).toEqual([
+      ["0:00", 0],
+      ["0:08", 8_100],
+      ["1:15:00", 4_500_000],
+    ]);
+    expect(passageTimes(blocks(parts, [], "By hand.")).size).toBe(0);
   });
 });
 

@@ -315,6 +315,38 @@ The team agreed to ship search before the next release, because old recordings c
 `;
 }
 
+/** The times are those of `fixturePilotTurns`. */
+function pilotSummaryBody(day: Date): string {
+  return `# Summary
+
+**대상 기간** ${formatDay(day)}
+
+The pilot with the Busan team starts on Monday the eleventh, for two weeks and eight people.
+
+## Key points
+
+- Two of the eight people record in a room with one microphone on the table. [1:04]
+- 녹음 파일은 회사 밖으로 나가면 안 되므로, 인터넷 없이 받아쓰는 설정으로 확인한다. [2:08]
+
+## Decisions
+
+- The pilot starts on Monday the eleventh and runs for two weeks. [3:12] [3:44]
+- Cloud models stay off for everybody until it is clear who pays. [5:20]
+
+## Action items
+
+| Task | Owner | Source |
+| --- | --- | --- |
+| Send a recording from the meeting room | Speaker C | [2:08] |
+| Collect the questions of the pilot | Speaker B | [4:16] |
+| Send the notes of this call | Speaker A | [5:20] |
+
+## Open questions
+
+- Who pays for the cloud model if somebody turns it on? [4:48]
+`;
+}
+
 function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
@@ -388,6 +420,8 @@ function fixtureReports(now: Date): LlmReportHistoryDetail[] {
 
   const weeklyCreated = shiftDays(now, 1);
   weeklyCreated.setHours(11, 48, 5, 0);
+  const pilotCreated = shiftDays(now, 1);
+  pilotCreated.setHours(9, 12, 40, 0);
 
   return [
     {
@@ -453,6 +487,30 @@ function fixtureReports(now: Date): LlmReportHistoryDetail[] {
       },
       content: weeklySummaryBody(shiftDays(now, 3), shiftDays(now, 2)),
     },
+    {
+      item: {
+        report_id: "fixture-summary-pilot",
+        kind: "summary",
+        created_at: pilotCreated.toISOString(),
+        file_name: `${dayFolder(pilotCreated)}-pilot-summary.md`,
+        report_path: `${saveRoot}/reports/${dayFolder(pilotCreated)}-pilot-summary.md`,
+        model: fixtureModel,
+        iterations_used: 1,
+        max_iterations: 3,
+        success_criteria_met: true,
+        completion_reason: "success_criteria_met",
+        quality_feedback: "Every point names the passage it rests on.",
+        selected_count: 9,
+        date_range: formatDay(pilotCreated),
+        usage: usage(1_420, 610, 2),
+        meeting: {
+          id: "fixture-meeting-named",
+          title: "Pilot call with the Busan team",
+        },
+        legacy: false,
+      },
+      content: pilotSummaryBody(pilotCreated),
+    },
   ];
 }
 
@@ -502,6 +560,7 @@ function fixtureRuns(
     ],
     model: fixtureModel,
     selected_count: report.item.selected_count ?? 0,
+    meeting: report.item.meeting,
     date_range: report.item.date_range ?? "",
     report_id: report.item.report_id,
     report_path: report.item.report_path,
