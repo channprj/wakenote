@@ -6,6 +6,7 @@ import {
   MicIcon,
   MonitorIcon,
   MoonIcon,
+  SpellCheckIcon,
   SquareIcon,
   SunIcon,
   UploadIcon,
@@ -24,6 +25,10 @@ import {
 import { toast } from "sonner";
 import { AppPageRouter } from "./components/AppPageRouter";
 import { CapturePage } from "./components/capture/CapturePage";
+import {
+  CorrectWordContext,
+  CorrectWordDialog,
+} from "./components/dictionary/CorrectWord";
 import { MeetingTranscriptionPanel } from "./components/MeetingTranscriptionPanel";
 import { forgetActivityPlace, QueuePanel } from "./components/QueuePanel";
 import { ReportHistoryPanel } from "./components/ReportHistoryPanel";
@@ -136,6 +141,7 @@ export default function App() {
     null,
   );
   const [commandsOpen, setCommandsOpen] = useState(false);
+  const [wrongWord, setWrongWord] = useState<string | null>(null);
   const [transcriptsLink, setTranscriptsLink] =
     useState<TranscriptsLink | null>(null);
   const [reportsLink, setReportsLink] = useState<ReportsLink | null>(null);
@@ -628,6 +634,14 @@ export default function App() {
       run: () => openReports({ compose: true }),
     },
     {
+      id: "correct-word",
+      label: "Correct a word…",
+      icon: SpellCheckIcon,
+      keywords:
+        "spelling correction typo misspelled dictionary fix 오타 맞춤법 철자 교정 사전",
+      run: () => setWrongWord(""),
+    },
+    {
       id: "record-meeting",
       label: meetingRecording ? "Stop meeting recording" : "Record meeting",
       icon: meetingRecording ? SquareIcon : MessagesSquareIcon,
@@ -870,7 +884,9 @@ export default function App() {
             )
           }
         >
-          <AppPageRouter route={route} pages={pages} />
+          <CorrectWordContext value={setWrongWord}>
+            <AppPageRouter route={route} pages={pages} />
+          </CorrectWordContext>
         </AppFrame>
         <CommandPalette
           open={commandsOpen}
@@ -886,6 +902,12 @@ export default function App() {
               find: { query, path: entry.transcript_path, start: match.start },
             });
           }}
+        />
+        <CorrectWordDialog
+          heard={wrongWord}
+          settings={settings}
+          onPatch={saveSettings}
+          onClose={() => setWrongWord(null)}
         />
         <Toaster />
       </Tabs.Root>
