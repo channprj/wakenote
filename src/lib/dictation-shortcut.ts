@@ -250,10 +250,10 @@ export function validateDictationHotkeys(
   >,
 ): void {
   if (!settings.dictation_enabled) return;
-  const hotkeys = [["Hold-to-dictate hotkey", settings.dictation_shortcut]];
+  const hotkeys = [["Hold-to-dictate shortcut", settings.dictation_shortcut]];
   if (settings.dictation_toggle_shortcut) {
     hotkeys.push([
-      "Toggle dictation hotkey",
+      "Toggle dictation shortcut",
       settings.dictation_toggle_shortcut,
     ]);
   }

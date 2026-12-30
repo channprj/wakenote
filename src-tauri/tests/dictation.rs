@@ -243,7 +243,7 @@ fn mode_shortcuts_register_while_dictation_is_on_and_name_what_they_overlap() {
     for (shortcut, message) in [
         (
             "ctrl+shift+b",
-            "Business shortcut overlaps Hold-to-dictate hotkey",
+            "Business shortcut overlaps Hold-to-dictate shortcut",
         ),
         (
             "ctrl+alt+m",
@@ -275,7 +275,7 @@ fn only_the_default_next_mode_shortcut_gives_way_to_a_dictation_hotkey() {
     assert!(
         candidate_dictation_settings(&chosen, &hold)
             .unwrap_err()
-            .contains("Next mode shortcut overlaps Hold-to-dictate hotkey")
+            .contains("Next mode shortcut overlaps Hold-to-dictate shortcut")
     );
 }
 

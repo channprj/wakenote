@@ -357,8 +357,8 @@ Settings patches are clamped or normalized by the Rust backend.
 | Output mode | `As spoken` | Any [output mode](#output-modes); rewrites dictated text before typing |
 | Next mode shortcut | `Control+Option+M` | a key with modifiers, or none |
 | Dictate with a shortcut | `off` | `on` / `off` |
-| Hold-to-dictate hotkey | `Control+Shift` | a supported key, a key with modifiers, or modifiers alone |
-| Toggle dictation hotkey | not set | optional separate hotkey; press to start, press again to finish |
+| Hold-to-dictate shortcut | `Control+Shift` | a supported key, a key with modifiers, or modifiers alone |
+| Toggle dictation shortcut | not set | optional separate shortcut; press to start, press again to finish |
 | Dictation language | `auto` | same language set as archival transcription |
 | Bubble position | top center | top/bottom × left/center/right |
 | Show subtitles | `off` | `on` / `off` |
@@ -376,7 +376,7 @@ Settings patches are clamped or normalized by the Rust backend.
 | Theme | dark | light / dark / system |
 | Text processing, summary, and detailed report providers | OpenRouter | OpenRouter or Chat server, selected independently |
 | OpenRouter report model | `z-ai/glm-5.2` | provider model ID |
-| Maximum report rounds | `3` | `1 … 30` |
+| Maximum report passes | `3` | `1 … 30` |
 
 ### Model capabilities
 
@@ -543,13 +543,13 @@ Selected Transcript rows can be moved to Trash together. WakeNote stages every e
 
 Turn on **Settings › Dictation › Dictate with a shortcut**, choose a **Dictation model** and **Dictation language**, then keep the cursor in the destination application:
 
-1. Use **Hold-to-dictate hotkey** (default **Control+Shift**) to record while holding the keys; release to stop and transcribe.
-2. Alternatively, set **Toggle dictation hotkey**. Press it once to start recording, release the keys while speaking, then press it again to stop and transcribe.
+1. Use **Hold-to-dictate shortcut** (default **Control+Shift**) to record while holding the keys; release to stop and transcribe.
+2. Alternatively, set **Toggle dictation shortcut**. Press it once to start recording, release the keys while speaking, then press it again to stop and transcribe.
 3. WakeNote saves the dictation and types non-empty final text at the focused cursor. Choose an [output mode](#output-modes) to have it rewritten first.
 
-Choose **Change** (or **Set**) beside a hotkey and press the desired keys. A combination of modifiers alone is saved when you release it; **Escape** cancels. A letter, digit, **Space**, arrow, or another key used for typing needs **Control**, **Option**, or **Command** with it, because the hotkey takes that key away from every app. Function keys, **Home**, **End**, **Page Up**, and **Page Down** work alone. The two hotkeys, the enabled Enhanced Prompt shortcut, and the [mode shortcuts](#output-modes) must not overlap. **Reset** returns the hold hotkey to its default, and **Clear** removes the optional toggle hotkey. Updating WakeNote keeps the hotkeys you saved. A modifier-only hotkey such as Control+Shift starts recording as soon as those keys are held, including when they begin another shortcut such as Control+Shift+T; choose a key chord instead if that gets in the way.
+Choose **Change** (or **Set**) beside a shortcut and press the desired keys. A combination of modifiers alone is saved when you release it; **Escape** cancels. A letter, digit, **Space**, arrow, or another key used for typing needs **Control**, **Option**, or **Command** with it, because the shortcut takes that key away from every app. Function keys, **Home**, **End**, **Page Up**, and **Page Down** work alone. The two dictation shortcuts, the enabled Enhanced Prompt shortcut, and the [mode shortcuts](#output-modes) must not overlap. **Reset** returns the hold shortcut to its default, and **Clear** removes the optional toggle shortcut. Updating WakeNote keeps the shortcuts you saved. A modifier-only shortcut such as Control+Shift starts recording as soon as those keys are held, including when they begin another shortcut such as Control+Shift+T; choose a key chord instead if that gets in the way.
 
-Dictation uses the Primary and optional Secondary microphones selected in **Settings › Audio** and automatically selects the cleanest signal. Its stream is independent from voice-activated archival capture. VOR keeps recording during Dictation, but overlapping VOR chunks stay audio-only and skip transcription to avoid saving the same speech twice. Each Dictation attempt is stored with a `dictation` source label. Very quiet or empty output is not typed, and recording stops automatically after ten minutes. To cancel, press **Escape** while the WakeNote window is focused, or choose **Cancel Dictation** from the menu bar; Escape typed in another app goes to that app. Pressing a dictation hotkey during transcription also cancels processing. **Copy result to clipboard** keeps the inserted result by default; turn it off to restore the previous clipboard after insertion.
+Dictation uses the Primary and optional Secondary microphones selected in **Settings › Audio** and automatically selects the cleanest signal. Its stream is independent from voice-activated archival capture. VOR keeps recording during Dictation, but overlapping VOR chunks stay audio-only and skip transcription to avoid saving the same speech twice. Each Dictation attempt is stored with a `dictation` source label. Very quiet or empty output is not typed, and recording stops automatically after ten minutes. To cancel, press **Escape** while the WakeNote window is focused, or choose **Cancel Dictation** from the menu bar; Escape typed in another app goes to that app. Pressing a dictation shortcut during transcription also cancels processing. **Copy result to clipboard** keeps the inserted result by default; turn it off to restore the previous clipboard after insertion.
 
 A feedback bubble shows dictation progress even when subtitles are off. It appears at the top center; **Settings › Dictation › Bubble position** moves it. While recording it also names the output mode, unless that is **As spoken**. Microphone permission is required for capture; Accessibility permission is required for focused-cursor typing.
 
@@ -629,17 +629,17 @@ A fresh install uses **As spoken** and **Keep as transcribed**, which call no mo
 | **Unslop** | Plain wording without padded, machine-like phrasing. |
 | **Robot** | A clipped status report. |
 
-**Switch while you work.** Press **Control+Option+M** in any app to select the next mode in the list; the bubble names it. To jump straight to one mode, open its **⋯** menu, choose **Edit…**, and set **Mode shortcut**. The shortcuts work while **Dictate with a shortcut** is on. A mode chosen while you are recording applies to that recording. Once transcription has started, it applies to the next one. With a hold hotkey made of modifiers alone, such as the default Control+Shift, pressing a mode shortcut ends the recording instead, so switch before you speak or record with the **Toggle dictation hotkey**. Mode shortcuts need a main key, and if a dictation hotkey you choose needs Control+Option+M, that default is cleared.
+**Switch while you work.** Press **Control+Option+M** in any app to select the next mode in the list; the bubble names it. To jump straight to one mode, open its **⋯** menu, choose **Edit…**, and set **Mode shortcut**. The shortcuts work while **Dictate with a shortcut** is on. A mode chosen while you are recording applies to that recording. Once transcription has started, it applies to the next one. With a hold shortcut made of modifiers alone, such as the default Control+Shift, pressing a mode shortcut ends the recording instead, so switch before you speak or record with the **Toggle dictation shortcut**. Mode shortcuts need a main key, and if a dictation shortcut you choose needs Control+Option+M, that default is cleared.
 
 **Make a mode your own.** **Edit…** opens a mode's instructions, and **Reset to default** brings the original back. **Add mode** creates one from your own instructions, such as "Rewrite the text as short meeting notes." The **⋯** menu also duplicates a mode, moves it up or down, and deletes one you added. Whatever the instructions say, WakeNote tells the model to treat your words as text to rewrite rather than answer, and to keep names, code, numbers, and the languages you mixed. Instructions that name a language, such as "Write in English", decide the language.
 
 **Natural wording** is off by default. Turn it on to simplify stiff phrases and remove unnecessary introductions and closing summaries. It applies to every mode except **As spoken**. When **Translate dictation** is on as well, WakeNote combines the instructions in one request, and the translation language takes priority for dictation only.
 
-**Try a mode** lets you test a mode without enabling hotkeys or recording audio. Pick the mode, enter **Sample text**, then select **Run preview**. WakeNote applies the shared Dictionary and sends the corrected sample to the model shown in the panel. It displays the result without typing it, copying it to the clipboard or adding a transcript. **Cancel preview** stops the request.
+**Try a mode** lets you test a mode without enabling shortcuts or recording audio. Pick the mode, enter **Sample text**, then select **Run preview**. WakeNote applies the shared Dictionary and sends the corrected sample to the model shown in the panel. It displays the result without typing it, copying it to the clipboard or adding a transcript. **Cancel preview** stops the request.
 
 **What leaves your Mac.** Manual previews, translation, and every mode except **As spoken** send text to your **Text processing provider**, even if speech recognition runs locally. The request includes the instructions of the mode and can include a list of fixed spellings found in the corrected text. Unrelated Dictionary entries and alias lists stay out of the request. Provider charges may apply. OpenRouter may receive a second request if it rejects the option to disable reasoning.
 
-**If editing fails.** WakeNote rejects responses marked as truncated, filtered or interrupted by a provider error. If editing fails or takes more than 45 seconds, WakeNote saves the original transcription or types the original dictation. A failed translation or a failed Enhanced Prompt shortcut types nothing. Press a dictation hotkey during editing to cancel without typing.
+**If editing fails.** WakeNote rejects responses marked as truncated, filtered or interrupted by a provider error. If editing fails or takes more than 45 seconds, WakeNote saves the original transcription or types the original dictation. A failed translation or a failed Enhanced Prompt shortcut types nothing. Press a dictation shortcut during editing to cancel without typing.
 
 Translation and the Enhanced Prompt shortcut work with any mode, including **As spoken**. The shortcut always writes a prompt. Modes skip partial results and Subtitles.
 
@@ -663,7 +663,7 @@ Prompt editors keep a local draft. **Save** persists the complete value; **Cance
 Choose **Summary provider** and **Detailed report provider** independently under **Settings › Integrations › Reports**. The selected model handles drafting, evaluation, and revisions. Start from **Reports › New report**, pick **Summary** or **Detailed report** and the days to cover, then choose **Write summary** or **Write report**. You can also open the menu of a transcript or of a whole day in **Transcripts** and choose **Summarize** or **Create detailed report**. When a run started there finishes, a notice links to the result with **Open summary** or **Open report**.
 
 - Summary produces a concise Markdown structure with key points, decisions, actions, and open questions.
-- Detailed report adds context, chronology, risks, and evidence notes, with grading/refinement up to the configured iteration limit.
+- Detailed report adds context, chronology, risks, and evidence notes, with grading/refinement up to **Maximum report passes**.
 - Only one report run is active at a time. Active work can be cancelled; **Run again** repeats a finished, failed, or cancelled one.
 - Report Markdown and metadata remain in `reports/` inside the save folder. Hiding a report changes list visibility and does not delete files.
 
@@ -802,7 +802,7 @@ For an OpenAI-compatible speech server, the HTTP status in the error narrows the
 - Grant **Accessibility** permission for WakeNote/System Events in **System Settings › Privacy & Security › Accessibility**.
 - Keep the destination cursor focused until transcription finishes.
 - Empty or low-signal results are deliberately not inserted.
-- Pressing a dictation hotkey during transcription cancels processing; wait for completion if you want the result inserted.
+- Pressing a dictation shortcut during transcription cancels processing; wait for completion if you want the result inserted.
 
 ### MP3 recording fails
 

@@ -1144,8 +1144,8 @@ pub fn candidate_dictation_settings(
 
 fn shortcut_label(settings: &AppSettings, action: &ShortcutAction) -> String {
     match action {
-        ShortcutAction::Dictate(DictationHotkeyMode::Hold) => "Hold-to-dictate hotkey".into(),
-        ShortcutAction::Dictate(DictationHotkeyMode::Toggle) => "Toggle dictation hotkey".into(),
+        ShortcutAction::Dictate(DictationHotkeyMode::Hold) => "Hold-to-dictate shortcut".into(),
+        ShortcutAction::Dictate(DictationHotkeyMode::Toggle) => "Toggle dictation shortcut".into(),
         ShortcutAction::Dictate(DictationHotkeyMode::Enhanced) => "Enhanced Prompt shortcut".into(),
         ShortcutAction::NextMode => "Next mode shortcut".into(),
         ShortcutAction::SelectMode(id) => format!("{} shortcut", settings.output_mode_name(id)),
