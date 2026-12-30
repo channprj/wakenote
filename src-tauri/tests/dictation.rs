@@ -1,18 +1,23 @@
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use chrono::{TimeZone, Utc};
+use tauri_plugin_global_shortcut::Shortcut;
+use wakenote::cloud_transcription::{FailureCategory, TranscriptionFailure};
 use wakenote::dictation::{
-    DictationAction, DictationCaptureHealth, DictationHotkeyMode, DictationMicrophoneInput,
-    DictationMixSession, DictationModifierShortcuts, DictationProcessOutcome, DictationRecording,
-    DictationRuntime, DictationShortcutEvent, DictationStage, ModifierShortcut,
-    ModifierShortcutRuntime, ShortcutAction, ShortcutRegistrationChange,
-    active_dictation_shortcuts, archive_dictation_recording, candidate_dictation_settings,
-    modifier_shortcut, prepare_dictation_audio, shortcut_registration_change,
-    transcribe_and_type_dictation_recording, transcribe_dictation_recording,
-    transcribe_dictation_recording_execution, validate_dictation_shortcut,
+    DictationAction, DictationCancelKeys, DictationCaptureHealth, DictationFailure,
+    DictationHotkeyMode, DictationMicrophoneInput, DictationMixSession, DictationModifierShortcuts,
+    DictationProcessOutcome, DictationRecording, DictationRuntime, DictationShortcutEvent,
+    DictationStage, ModifierShortcut, ModifierShortcutRuntime, ShortcutAction,
+    ShortcutRegistrationChange, active_dictation_shortcuts, archive_dictation_recording,
+    candidate_dictation_settings, dictation_cancel_shortcuts, modifier_shortcut,
+    prepare_dictation_audio, shortcut_registration_change, transcribe_and_type_dictation_recording,
+    transcribe_dictation_recording, transcribe_dictation_recording_execution,
+    validate_dictation_shortcut,
 };
 use wakenote::dictionary::DictionaryContext;
 use wakenote::live_capture::{
@@ -85,6 +90,162 @@ fn hold_toggle_and_enhanced_hotkeys_do_not_take_over_each_others_recordings() {
             );
         }
     }
+}
+
+#[test]
+fn letting_go_of_a_hold_hotkey_after_a_cancel_starts_and_types_nothing() {
+    use DictationAction::*;
+    use DictationShortcutEvent::*;
+    for mode in [DictationHotkeyMode::Hold, DictationHotkeyMode::Enhanced] {
+        let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+        assert_eq!(runtime.handle_hotkey_event(Pressed, mode), StartRecording);
+        assert_eq!(runtime.held_hotkey(), Some(mode));
+        assert!(runtime.cancel_active());
+        assert_eq!(runtime.held_hotkey(), None);
+        // Key repeat of the shortcut that is still down.
+        assert_eq!(runtime.handle_hotkey_event(Pressed, mode), Ignore);
+        assert_eq!(runtime.handle_hotkey_event(Released, mode), Ignore);
+        assert_eq!(runtime.stage(), DictationStage::Idle);
+        assert_eq!(runtime.handle_hotkey_event(Pressed, mode), StartRecording);
+    }
+}
+
+fn shortcuts<const N: usize>(names: [&str; N]) -> Vec<Shortcut> {
+    names.map(|name| name.parse().unwrap()).to_vec()
+}
+
+#[test]
+fn escape_cancels_from_another_app_only_while_a_dictation_runs() {
+    use DictationHotkeyMode::*;
+    let settings = AppSettings {
+        dictation_enabled: true,
+        dictation_toggle_shortcut: "f6".into(),
+        enhance_prompt_enabled: true,
+        ..Default::default()
+    };
+    let keys = |stage, focused, held| dictation_cancel_shortcuts(&settings, stage, focused, held);
+    for stage in [DictationStage::Recording, DictationStage::Transcribing] {
+        assert_eq!(keys(stage, false, None), shortcuts(["escape"]));
+        // The window and its open menus and dialogs handle Escape themselves.
+        assert_eq!(keys(stage, true, Some(Hold)), []);
+    }
+    assert_eq!(keys(DictationStage::Idle, false, Some(Hold)), []);
+
+    let held = |mode| keys(DictationStage::Recording, false, Some(mode));
+    assert_eq!(held(Hold), shortcuts(["escape", "ctrl+shift+escape"]));
+    assert_eq!(held(Enhanced), shortcuts(["escape", "ctrl+alt+escape"]));
+    assert_eq!(held(Toggle), shortcuts(["escape"]));
+}
+
+#[test]
+fn cancel_keys_never_take_the_users_shortcuts_or_force_quit() {
+    let keys = |hold: &str, mode: &str| {
+        let settings = AppSettings {
+            dictation_enabled: true,
+            dictation_shortcut: hold.into(),
+            mode_shortcuts: [("business".to_string(), mode.to_string())].into(),
+            ..Default::default()
+        };
+        dictation_cancel_shortcuts(
+            &settings,
+            DictationStage::Recording,
+            false,
+            Some(DictationHotkeyMode::Hold),
+        )
+    };
+    assert_eq!(keys("rightalt", "f7"), shortcuts(["escape", "alt+escape"]));
+    assert_eq!(keys("alt+cmd+d", "f7"), shortcuts(["escape"]));
+    assert_eq!(keys("shift+alt+cmd", "f7"), shortcuts(["escape"]));
+    assert_eq!(keys("ctrl+shift", "ctrl+shift+esc"), shortcuts(["escape"]));
+    assert_eq!(keys("ctrl+escape", "f7"), shortcuts(["escape"]));
+    assert_eq!(
+        keys("ctrl+shift", "escape"),
+        shortcuts(["ctrl+shift+escape"])
+    );
+}
+
+/// Other apps lose a key for as long as it is in `taken`.
+fn update_cancel_keys(
+    keys: &mut DictationCancelKeys,
+    taken: &mut Vec<Shortcut>,
+    wanted: &[Shortcut],
+    now: Instant,
+) {
+    let taken = RefCell::new(taken);
+    keys.update(
+        wanted,
+        now,
+        |key| {
+            assert!(!taken.borrow().contains(&key), "registered twice");
+            taken.borrow_mut().push(key);
+            true
+        },
+        |key| {
+            taken.borrow_mut().retain(|held| *held != key);
+            true
+        },
+    );
+}
+
+#[test]
+fn cancel_keys_go_back_to_other_apps_when_the_dictation_ends() {
+    let now = Instant::now();
+    let mut keys = DictationCancelKeys::default();
+    let mut taken = Vec::new();
+    let both = shortcuts(["escape", "ctrl+shift+escape"]);
+    for _ in 0..2 {
+        update_cancel_keys(&mut keys, &mut taken, &both, now);
+        update_cancel_keys(&mut keys, &mut taken, &both, now);
+        assert_eq!(taken, both);
+        update_cancel_keys(&mut keys, &mut taken, &both[..1], now);
+        assert_eq!(taken, both[..1]);
+        update_cancel_keys(&mut keys, &mut taken, &[], now);
+        assert!(taken.is_empty());
+        assert_eq!(keys.wait(now), None);
+    }
+}
+
+#[test]
+fn escape_that_cancelled_does_not_repeat_into_the_other_app() {
+    let now = Instant::now();
+    let mut keys = DictationCancelKeys::default();
+    let mut taken = Vec::new();
+    let escape = shortcuts(["escape"]);
+    update_cancel_keys(&mut keys, &mut taken, &escape, now);
+    keys.pressed(now);
+    update_cancel_keys(&mut keys, &mut taken, &[], now);
+    assert_eq!(taken, escape, "the key is still down");
+    keys.released();
+    update_cancel_keys(&mut keys, &mut taken, &[], now);
+    assert!(taken.is_empty());
+
+    // The release may never arrive.
+    update_cancel_keys(&mut keys, &mut taken, &escape, now);
+    keys.pressed(now);
+    update_cancel_keys(&mut keys, &mut taken, &[], now);
+    let later = now + keys.wait(now).expect("a limit");
+    assert_eq!(keys.wait(later), Some(Duration::ZERO));
+    update_cancel_keys(&mut keys, &mut taken, &[], later);
+    assert!(taken.is_empty());
+    assert_eq!(keys.wait(later), None);
+}
+
+#[test]
+fn a_cancel_key_that_fails_to_register_or_release_is_tried_again() {
+    let now = Instant::now();
+    let mut keys = DictationCancelKeys::default();
+    let escape = shortcuts(["escape"]);
+    let attempts = Cell::new(0);
+    let attempt = |works: bool| {
+        attempts.set(attempts.get() + 1);
+        works
+    };
+    keys.update(&escape, now, |_| attempt(false), |_| unreachable!());
+    keys.update(&escape, now, |_| attempt(true), |_| unreachable!());
+    keys.update(&[], now, |_| unreachable!(), |_| attempt(false));
+    keys.update(&[], now, |_| unreachable!(), |_| attempt(true));
+    keys.update(&[], now, |_| unreachable!(), |_| unreachable!());
+    assert_eq!(attempts.get(), 4);
 }
 
 #[test]
@@ -297,6 +458,132 @@ fn a_mode_chosen_while_recording_applies_to_that_recording() {
         let recorded = runtime.stop_recording().unwrap();
         assert_eq!(recorded.settings.dictation_mode, expected);
         assert!(!runtime.change_output_mode("robot"));
+    }
+}
+
+#[test]
+fn translation_chosen_while_recording_applies_to_that_recording() {
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    let chosen = AppSettings {
+        dictation_translation_enabled: true,
+        dictation_translation_language: TranscriptionLanguage::En,
+        ..Default::default()
+    };
+    assert!(!runtime.change_translation(&chosen));
+    assert_eq!(runtime.listening_message(), None);
+    runtime.handle_shortcut_event(DictationShortcutEvent::Pressed);
+    runtime
+        .begin_recording(
+            AppSettings::default(),
+            Utc::now(),
+            [MicrophoneSlot::Primary, MicrophoneSlot::Secondary],
+        )
+        .unwrap();
+    assert_eq!(runtime.listening_message().as_deref(), Some("Listening…"));
+    assert!(runtime.change_translation(&chosen));
+    assert_eq!(
+        runtime.listening_message().as_deref(),
+        Some("Listening · To English")
+    );
+    let operation_id = runtime.current_operation_id().unwrap();
+    runtime.mark_slot_start_failed(operation_id, MicrophoneSlot::Secondary, "gone".into());
+    assert_eq!(
+        runtime.listening_message().as_deref(),
+        Some("Listening · Primary mic only, to English")
+    );
+    runtime.handle_shortcut_event(DictationShortcutEvent::Released);
+    let recorded = runtime.stop_recording().unwrap();
+    assert!(recorded.settings.dictation_translation_enabled);
+    assert!(!runtime.change_translation(&chosen));
+}
+
+#[test]
+fn a_failed_dictation_names_its_cause_and_never_shows_the_words_of_a_provider() {
+    let cloud = |category| {
+        DictationFailure::from(&TranscriptionError::Failure(TranscriptionFailure {
+            provider: Some("OpenAI"),
+            http_status: Some(500),
+            provider_code: None,
+            safe_message: "OpenAI said something long".into(),
+            category,
+        }))
+    };
+    for (failure, bubble) in [
+        (
+            DictationFailure::microphone("Primary: Wired is not connected".into()),
+            "Microphone not connected",
+        ),
+        (
+            DictationFailure::microphone("Primary: cpal error: busy".into()),
+            "Microphone did not start",
+        ),
+        (
+            DictationFailure::saving("disk full".into()),
+            "Could not save the recording",
+        ),
+        (
+            DictationFailure::typing("Could not type Dictation text: busy".into()),
+            "Could not type · saved in Transcripts",
+        ),
+        (
+            cloud(FailureCategory::Authentication),
+            "API key missing or rejected",
+        ),
+        (
+            cloud(FailureCategory::Transport),
+            "No connection to the provider",
+        ),
+        (
+            cloud(FailureCategory::Provider),
+            "The provider reported an error",
+        ),
+        (
+            DictationFailure::from(&TranscriptionError::ModelMissing("m.bin".into())),
+            "Model not downloaded",
+        ),
+        (
+            DictationFailure::from(&TranscriptionError::Engine("boom".into())),
+            "Transcription failed",
+        ),
+    ] {
+        assert_eq!(failure.bubble, bubble);
+        let notice = failure.window_notice().expect("a full sentence");
+        assert!(notice.contains(&failure.error), "{notice}");
+        assert!(notice.ends_with('.') && !notice.contains(".."), "{notice}");
+    }
+    let silent = DictationFailure::no_speech();
+    assert_eq!(silent.bubble, "No speech detected");
+    assert_eq!(silent.window_notice(), None);
+    assert_eq!(
+        DictationFailure::microphone("Primary: Wired is not connected.".into())
+            .window_notice()
+            .as_deref(),
+        Some(
+            "Nothing was recorded. Primary: Wired is not connected. Check the microphone in Settings › Audio."
+        )
+    );
+}
+
+#[test]
+fn the_next_dictation_can_start_right_after_a_failure() {
+    let mut runtime = DictationRuntime::<ScriptedDictationInput>::default();
+    let hold = DictationHotkeyMode::Hold;
+    for _ in 0..2 {
+        assert_eq!(
+            runtime.handle_hotkey_event(DictationShortcutEvent::Pressed, hold),
+            DictationAction::StartRecording
+        );
+        runtime
+            .begin_recording(
+                AppSettings::default(),
+                Utc::now(),
+                [MicrophoneSlot::Primary],
+            )
+            .unwrap();
+        runtime.handle_hotkey_event(DictationShortcutEvent::Released, hold);
+        let operation_id = runtime.current_operation_id().unwrap();
+        assert!(runtime.fail_if_active(operation_id));
+        assert!(!runtime.fail_if_active(operation_id));
     }
 }
 
@@ -1032,7 +1319,6 @@ fn hold_to_talk_plays_stop_cue_after_capture_start_failure() {
         DictationAction::StartRecording
     );
     runtime.fail();
-    assert!(runtime.reset_error());
     assert_eq!(runtime.stage(), DictationStage::Idle);
 
     assert_eq!(

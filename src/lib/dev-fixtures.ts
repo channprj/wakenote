@@ -22,6 +22,7 @@ import type {
   SettingsPatch,
   TranscriptionCostEntry,
   TranscriptionLanguage,
+  TypedDictation,
 } from "./types";
 import { mockModels } from "./app-state";
 
@@ -49,6 +50,7 @@ interface CaptureSeed {
   text: string;
   source?: "microphone" | "system";
   sourceLabel?: string | null;
+  typed?: TypedDictation;
 }
 
 const captureSeeds: readonly CaptureSeed[] = [
@@ -57,6 +59,11 @@ const captureSeeds: readonly CaptureSeed[] = [
     time: [10, 4, 12],
     text: "검토한 문서 보내드립니다. 수정이 필요한 부분은 편하게 알려주세요.",
     sourceLabel: "dictation",
+    typed: {
+      text: "I am sending you the documents I reviewed. Please let me know if anything needs to be changed.",
+      mode: "Business",
+      language: "English",
+    },
   },
   {
     daysAgo: 1,
@@ -343,6 +350,7 @@ function transcriptFromSeed(now: Date, seed: CaptureSeed): RecentTranscript {
     text: seed.text,
     source: seed.source ?? "microphone",
     source_label: seed.sourceLabel ?? null,
+    typed: seed.typed,
   };
 }
 

@@ -55,7 +55,27 @@ function recordingHint(message: string | null): string | null {
   if (!message || message === "Listening…" || message === "Starting…") {
     return null;
   }
-  return message.replace(/^Listening · /, "").replace(/ mic only$/, " only");
+  return message
+    .replace(/^Listening · /, "")
+    .replace(/^(Primary|Secondary) mic only/, "$1 only");
+}
+
+/** A language keeps its own line, so a long mode name cannot cut it off. */
+function Lines({ text }: { text: string }) {
+  const [, what, language] =
+    /^(.+), (to \S+)$/.exec(text) ?? /^(Translating) (to .+)$/.exec(text) ?? [];
+  if (!language) return text;
+  return (
+    <>
+      <span className="overlay-sr-only">{text}</span>
+      <span className="overlay-dictation__line" aria-hidden="true">
+        {what}
+      </span>
+      <span className="overlay-dictation__line" aria-hidden="true">
+        {language}
+      </span>
+    </>
+  );
 }
 
 function useSlowStart({ state, message }: DictationView): boolean {
@@ -96,7 +116,11 @@ function labelFor(dictation: DictationView, slowStart: boolean): Label {
     const text = message ?? "Transcribing…";
     return {
       id: `${state} ${text}`,
-      render: () => <span className="overlay-dictation__message">{text}</span>,
+      render: () => (
+        <span className="overlay-dictation__message">
+          <Lines text={text} />
+        </span>
+      ),
     };
   }
   const hint = recordingHint(message);
@@ -107,7 +131,7 @@ function labelFor(dictation: DictationView, slowStart: boolean): Label {
         <span className="overlay-sr-only">{message ?? "Listening…"}</span>
         {hint ? (
           <span className="overlay-dictation__hint" aria-hidden="true">
-            {hint}
+            <Lines text={hint} />
           </span>
         ) : null}
         <span aria-hidden="true">

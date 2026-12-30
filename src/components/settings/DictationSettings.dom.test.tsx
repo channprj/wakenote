@@ -786,6 +786,15 @@ describe("Dictation settings", () => {
     prompt: "Write it as a haiku.",
   };
 
+  it("says how a mode writes in another language", () => {
+    modePage({});
+    expect(
+      screen.getByText(
+        /say so in its instructions, such as “Write in English”/,
+      ),
+    ).toBeTruthy();
+  });
+
   it("selects a mode by patching the selection only", async () => {
     const { actions, user, list, names } = modePage({
       custom_modes: [custom],

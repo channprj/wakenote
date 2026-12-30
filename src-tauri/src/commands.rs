@@ -38,7 +38,7 @@ use crate::queue::{
 };
 use crate::recorder::{
     ChunkMetadata, ChunkSource, RecordedChunk, TranscriptionSidecar, TranscriptionStatus,
-    microphone_output_label,
+    TypedDictation, microphone_output_label,
 };
 use crate::settings::{
     AppSettings, ChatProvider, MicrophoneSlot, SettingsPatch, TranscriptionLanguage,
@@ -46,7 +46,7 @@ use crate::settings::{
 };
 use crate::storage::copy_uploaded_audio_file;
 use crate::text_transform::{
-    TextTransformRequest, edit_recording_text, transcription_transform_request,
+    TextTransformRequest, edit_recording_text, language_name, transcription_transform_request,
 };
 use crate::tiny_asr::TINY_ASR_RUNTIME;
 use crate::transcription::{
@@ -194,10 +194,6 @@ pub fn tray_presentation_for_dictation(stage: DictationStage) -> Option<TrayPres
             rgba: TRAY_ICON_TRANSCRIBING_RGBA,
             tooltip: "WakeNote: Dictation transcribing",
         }),
-        DictationStage::Error => Some(TrayPresentation {
-            rgba: TRAY_ICON_DISCONNECTED_RGBA,
-            tooltip: "WakeNote: Dictation failed",
-        }),
         DictationStage::Idle => None,
     }
 }
@@ -340,6 +336,7 @@ pub struct TrayMenuPresentation {
     pub output_mode_text: String,
     pub output_modes: Vec<TrayOutputMode>,
     pub next_mode_shortcut: Option<String>,
+    pub dictation_translation: TrayToggle,
     pub microphone_text: String,
     pub model_text: String,
     pub threshold_text: String,
@@ -387,6 +384,13 @@ pub fn tray_menu_presentation(
             })
             .collect(),
         next_mode_shortcut: shortcut(Some(&settings.mode_cycle_shortcut)),
+        dictation_translation: TrayToggle::new(
+            &language_name(settings.dictation_translation_language).map_or_else(
+                || "Translate Dictation".into(),
+                |language| format!("Translate Dictation to {language}"),
+            ),
+            settings.dictation_translation_enabled,
+        ),
         microphone_text: format!("Microphone: {}", status.active_microphone),
         model_text: format!("Model: {}", status.active_model),
         threshold_text: format!("Threshold: {:.0} dBFS", status.threshold_dbfs),
@@ -628,6 +632,16 @@ pub struct RecentTranscript {
     pub device_id: Option<String>,
     pub device_name: Option<String>,
     pub microphone_slot: Option<MicrophoneSlot>,
+}
+
+/// A transcript with what was typed for it. Search, reports and the day index
+/// keep to the spoken words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RecentDictation {
+    #[serde(flatten)]
+    pub transcript: RecentTranscript,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub typed: Option<TypedDictation>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -4265,12 +4279,19 @@ pub fn recent_dictations_from_save_root(
     root: &Path,
     limit: usize,
     hidden: &BTreeSet<String>,
-) -> Vec<RecentTranscript> {
+) -> Vec<RecentDictation> {
     recent_transcripts_matching_from_save_root(root, limit, |entry| {
         entry.source == ChunkSource::Microphone
             && transcript_is_dictation(entry)
             && !hidden.contains(&entry.transcript_path)
     })
+    .into_iter()
+    .map(|transcript| RecentDictation {
+        typed: metadata_for_transcript(Path::new(&transcript.transcript_path))
+            .and_then(|metadata| metadata.typed),
+        transcript,
+    })
+    .collect()
 }
 
 fn recent_transcripts_matching_from_save_root(
@@ -5287,12 +5308,6 @@ mod tests {
                 .tooltip,
             "WakeNote: Dictation transcribing"
         );
-        assert_eq!(
-            tray_presentation_for_dictation(DictationStage::Error)
-                .expect("error override")
-                .tooltip,
-            "WakeNote: Dictation failed"
-        );
         assert!(tray_presentation_for_dictation(DictationStage::Idle).is_none());
     }
 
@@ -5674,6 +5689,7 @@ mod tests {
             transcribed_at: None,
             transcript_text: None,
             original_transcript_text: None,
+            typed: None,
         };
         std::fs::write(
             audio_path.with_extension("json"),
@@ -6052,13 +6068,13 @@ mod tests {
         let all = recent_dictations_from_save_root(tmp.path(), 2, &BTreeSet::new());
         assert_eq!(
             all.iter()
-                .map(|entry| entry.text.as_str())
+                .map(|entry| entry.transcript.text.as_str())
                 .collect::<Vec<_>>(),
             vec!["newer dictation", "older dictation"]
         );
-        let hidden = BTreeSet::from([all[0].transcript_path.clone()]);
+        let hidden = BTreeSet::from([all[0].transcript.transcript_path.clone()]);
         let visible = recent_dictations_from_save_root(tmp.path(), 1, &hidden);
-        assert_eq!(visible[0].text, "older dictation");
+        assert_eq!(visible[0].transcript.text, "older dictation");
         assert!(recent_dictations_from_save_root(tmp.path(), 0, &hidden).is_empty());
 
         let metadata_path = newer.join("090000-dictation.json");
@@ -6068,7 +6084,42 @@ mod tests {
         std::fs::write(&metadata_path, serde_json::to_vec(&metadata).unwrap()).unwrap();
         let visible = recent_dictations_from_save_root(tmp.path(), 10, &BTreeSet::new());
         assert_eq!(visible.len(), 1);
-        assert_eq!(visible[0].text, "older dictation");
+        assert_eq!(visible[0].transcript.text, "older dictation");
+    }
+
+    #[test]
+    fn recent_dictations_carry_what_was_typed_and_transcripts_keep_the_words() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let day = tmp.path().join("20260527");
+        std::fs::create_dir_all(&day).unwrap();
+        let base = Utc.with_ymd_and_hms(2026, 5, 27, 9, 0, 0).unwrap();
+        for stem in ["090000-dictation", "091000-dictation"] {
+            write_transcript_fixture(&day, stem, "um send it", base, base, Some("dictation"));
+        }
+        let metadata_path = day.join("091000-dictation.json");
+        let mut metadata: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&metadata_path).unwrap()).unwrap();
+        metadata["typed"] = serde_json::json!({ "text": "Bitte senden.", "language": "German" });
+        std::fs::write(&metadata_path, serde_json::to_vec(&metadata).unwrap()).unwrap();
+
+        let recent = recent_dictations_from_save_root(tmp.path(), 5, &BTreeSet::new());
+        assert_eq!(
+            recent[0].typed,
+            Some(TypedDictation {
+                text: "Bitte senden.".into(),
+                mode: None,
+                language: Some("German".into()),
+            })
+        );
+        let json = serde_json::to_value(&recent).unwrap();
+        assert_eq!(json[0]["text"], "um send it");
+        assert_eq!(json[0]["typed"]["text"], "Bitte senden.");
+        assert_eq!(json[1].get("typed"), None);
+
+        let transcripts = transcripts_for_day_from_save_root(tmp.path(), "20260527", false);
+        assert!(transcripts.iter().all(|entry| entry.text == "um send it"));
+        let index = std::fs::read_to_string(day.join("all.json")).unwrap_or_default();
+        assert!(!index.contains("Bitte"));
     }
 
     fn write_transcript_fixture(
@@ -6112,6 +6163,7 @@ mod tests {
             transcribed_at: None,
             transcript_text: Some(text.to_string()),
             original_transcript_text: None,
+            typed: None,
         };
         std::fs::write(
             audio_path.with_extension("json"),

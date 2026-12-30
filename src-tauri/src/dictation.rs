@@ -11,19 +11,24 @@ use tauri_plugin_global_shortcut::Shortcut;
 use crate::dictionary::DictionaryContext;
 use crate::live_capture::{AudioFrame, AudioInputBackend, AudioInputConfig};
 use crate::multi_capture::{MicrophoneMixMode, MicrophoneMixer, MultiCaptureRuntime};
+use crate::queue::QueueIssueCode;
 use crate::recorder::{ChunkSource, RecordedChunk, Recorder, RecordingRequest};
 use crate::settings::{
     AppSettings, CaptureMicrophoneEntry, MicrophoneSlot, SettingsPatch, TranscriptionLanguage,
     expand_user_path,
 };
+use crate::text_transform::dictation_step_message;
 use crate::transcription::{
-    Transcriber, TranscriptionExecution, TranscriptionRequest, resample_linear,
+    Transcriber, TranscriptionError, TranscriptionExecution, TranscriptionRequest, resample_linear,
     should_skip_low_signal_audio, should_suppress_transcript_artifact,
 };
 use crate::voice_leveling::AudioFrameProcessor;
 
 pub const DICTATION_PRESS_DEBOUNCE: Duration = Duration::from_millis(300);
 pub const DICTATION_MAX_RECORDING_DURATION: Duration = Duration::from_secs(10 * 60);
+/// How long the cancel key stays registered after a press when nothing reports
+/// that it was let go.
+const DICTATION_CANCEL_KEY_HOLD: Duration = Duration::from_secs(2);
 pub const DICTATION_STATE_EVENT: &str = "dictation-state";
 static NEXT_TEMP_WAV_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -33,13 +38,119 @@ pub enum DictationStage {
     Idle,
     Recording,
     Transcribing,
-    Error,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DictationStatePayload {
     pub state: DictationStage,
+    /// Why the dictation before this state failed, for the app window.
     pub error: Option<String>,
+}
+
+/// Why a dictation typed nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DictationFailure {
+    /// The cause in the bubble, which has room for two short lines. Never the
+    /// words of a provider.
+    pub bubble: &'static str,
+    pub error: String,
+    /// What the app window says before and after the error, if anything.
+    notice: Option<(&'static str, &'static str)>,
+}
+
+impl DictationFailure {
+    fn new(bubble: &'static str, error: String, before: &'static str, after: &'static str) -> Self {
+        Self {
+            bubble,
+            error,
+            notice: Some((before, after)),
+        }
+    }
+
+    pub fn no_speech() -> Self {
+        Self {
+            bubble: "No speech detected",
+            error: "No speech detected".into(),
+            notice: None,
+        }
+    }
+
+    pub fn microphone(error: String) -> Self {
+        Self::new(
+            if error.contains("not connected") {
+                "Microphone not connected"
+            } else {
+                "Microphone did not start"
+            },
+            error,
+            "Nothing was recorded. ",
+            " Check the microphone in Settings › Audio.",
+        )
+    }
+
+    pub fn saving(error: String) -> Self {
+        Self::new(
+            "Could not save the recording",
+            error,
+            "The dictation could not be saved, so nothing was typed. ",
+            " Check the save folder and the free disk space.",
+        )
+    }
+
+    pub fn transcription(error: String) -> Self {
+        Self::new(
+            "Transcription failed",
+            error,
+            "The dictation was not transcribed. ",
+            " The recording is kept in your save folder.",
+        )
+    }
+
+    pub fn typing(error: String) -> Self {
+        Self::new(
+            "Could not type · saved in Transcripts",
+            error,
+            "",
+            " You can copy the text from Settings › Dictation › Recent dictations.",
+        )
+    }
+
+    pub fn accessibility(error: String) -> Self {
+        Self::new("Text copied · Accessibility access is off", error, "", "")
+    }
+
+    /// `None` when the bubble says enough.
+    pub fn window_notice(&self) -> Option<String> {
+        self.notice.map(|(before, after)| {
+            let error = self.error.trim().trim_end_matches('.');
+            format!("{before}{error}.{after}")
+        })
+    }
+}
+
+impl From<String> for DictationFailure {
+    fn from(error: String) -> Self {
+        Self::new("Dictation failed", error, "Dictation failed. ", "")
+    }
+}
+
+impl From<&TranscriptionError> for DictationFailure {
+    fn from(error: &TranscriptionError) -> Self {
+        let mut failure = Self::transcription(error.to_string());
+        failure.bubble = match error.queue_issue().code {
+            QueueIssueCode::Authentication => "API key missing or rejected",
+            QueueIssueCode::BillingLimit => "Provider spending limit reached",
+            QueueIssueCode::RateLimit => "The provider is busy · try again",
+            QueueIssueCode::Provider | QueueIssueCode::InvalidResponse => {
+                "The provider reported an error"
+            }
+            QueueIssueCode::Transport => "No connection to the provider",
+            QueueIssueCode::EmptyTranscript => "The model returned no text",
+            QueueIssueCode::Model => "Model not downloaded",
+            _ => failure.bubble,
+        };
+        failure
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -289,6 +400,54 @@ impl DictationModifierShortcuts {
     }
 }
 
+/// Escape as a global shortcut. Other apps do not receive the keys in `taken`.
+#[derive(Debug, Default)]
+pub struct DictationCancelKeys {
+    taken: Vec<Shortcut>,
+    release_by: Option<Instant>,
+}
+
+impl DictationCancelKeys {
+    /// The press that cancels also ends the dictation. The key stays taken
+    /// until it is let go, or its repeats would reach the app in front.
+    pub fn pressed(&mut self, now: Instant) {
+        self.release_by = Some(now + DICTATION_CANCEL_KEY_HOLD);
+    }
+
+    pub fn released(&mut self) {
+        self.release_by = None;
+    }
+
+    /// The time after which `update` is due even if nothing happens.
+    pub fn wait(&self, now: Instant) -> Option<Duration> {
+        self.release_by
+            .map(|release_by| release_by.saturating_duration_since(now))
+    }
+
+    /// Takes the `wanted` keys and gives back the others. A callback returns
+    /// whether it worked; what failed is tried again on the next update.
+    pub fn update(
+        &mut self,
+        wanted: &[Shortcut],
+        now: Instant,
+        mut register: impl FnMut(Shortcut) -> bool,
+        mut unregister: impl FnMut(Shortcut) -> bool,
+    ) {
+        if self.release_by.is_some_and(|release_by| now >= release_by) {
+            self.release_by = None;
+        }
+        if self.release_by.is_none() {
+            self.taken
+                .retain(|key| wanted.contains(key) || !unregister(*key));
+        }
+        for key in wanted {
+            if !self.taken.contains(key) && register(*key) {
+                self.taken.push(*key);
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DictationMicrophoneInput {
     pub slot: MicrophoneSlot,
@@ -501,7 +660,6 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
                     DictationAction::StopAndTranscribe
                 }
                 DictationStage::Transcribing => DictationAction::Cancel,
-                DictationStage::Error => DictationAction::Ignore,
             }
         } else {
             self.handle_shortcut_event(event)
@@ -532,7 +690,6 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
                 DictationAction::StopAndTranscribe
             }
             DictationStage::Transcribing => DictationAction::Cancel,
-            DictationStage::Error => DictationAction::Ignore,
         }
     }
 
@@ -561,6 +718,12 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
 
     pub fn stage(&self) -> DictationStage {
         self.stage
+    }
+
+    /// The hotkey that started this dictation, while its keys are down.
+    pub fn held_hotkey(&self) -> Option<DictationHotkeyMode> {
+        self.active_hotkey
+            .filter(|mode| self.hotkey_pressed[mode.index()])
     }
 
     pub fn payload(&self, error: Option<String>) -> DictationStatePayload {
@@ -1026,6 +1189,33 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         }
     }
 
+    /// Like `change_output_mode`, for the translation in `settings`.
+    pub fn change_translation(&mut self, settings: &AppSettings) -> bool {
+        if self.stage != DictationStage::Recording {
+            return false;
+        }
+        let Some(recording) = &mut self.settings_snapshot else {
+            return false;
+        };
+        recording.dictation_translation_enabled = settings.dictation_translation_enabled;
+        recording.dictation_translation_language = settings.dictation_translation_language;
+        true
+    }
+
+    /// What the bubble says about this recording, or `None` before its settings
+    /// and microphones are known.
+    pub fn listening_message(&self) -> Option<String> {
+        let settings = self.settings_snapshot.as_ref()?;
+        let session = self.mix_session.as_ref()?.lock().ok()?;
+        let note = match session.active_slots().as_slice() {
+            _ if session.failures().is_empty() => None,
+            [MicrophoneSlot::Primary] => Some("Primary mic only"),
+            [MicrophoneSlot::Secondary] => Some("Secondary mic only"),
+            _ => None,
+        };
+        Some(dictation_step_message("Listening", note, settings))
+    }
+
     pub fn is_operation_active(&self, operation_id: u64) -> bool {
         self.active_recording_id == Some(operation_id)
             && matches!(
@@ -1062,10 +1252,12 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         true
     }
 
+    /// Ends like `finish`, but letting go of a hold shortcut still plays the stop
+    /// cue.
     pub fn fail(&mut self) {
-        self.capture.stop_all();
-        self.stage = DictationStage::Error;
-        self.clear_capture_state();
+        let stop_cue_armed = self.stop_cue_armed;
+        self.finish();
+        self.stop_cue_armed = stop_cue_armed;
     }
 
     fn clear_capture_state(&mut self) {
@@ -1078,14 +1270,6 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
         if let Ok(mut samples) = self.samples.lock() {
             samples.clear();
         }
-    }
-
-    pub fn reset_error(&mut self) -> bool {
-        if self.stage != DictationStage::Error {
-            return false;
-        }
-        self.stage = DictationStage::Idle;
-        true
     }
 }
 
@@ -1184,6 +1368,55 @@ pub fn active_dictation_shortcuts(settings: &AppSettings) -> Vec<(String, Shortc
             .map(|(id, shortcut)| (shortcut.clone(), SelectMode(id.clone()))),
     );
     shortcuts
+}
+
+/// The keys that cancel the dictation from another app: Escape, also together
+/// with the modifiers of the shortcut that is `held`. None while WakeNote is
+/// focused, where a menu or dialog in front takes the first Escape.
+pub fn dictation_cancel_shortcuts(
+    settings: &AppSettings,
+    stage: DictationStage,
+    app_focused: bool,
+    held: Option<DictationHotkeyMode>,
+) -> Vec<Shortcut> {
+    if app_focused
+        || !matches!(
+            stage,
+            DictationStage::Recording | DictationStage::Transcribing
+        )
+    {
+        return Vec::new();
+    }
+    let active = active_dictation_shortcuts(settings);
+    let modifiers = active
+        .iter()
+        .find(|(_, action)| held.is_some_and(|mode| *action == ShortcutAction::Dictate(mode)))
+        .and_then(|(shortcut, _)| validate_dictation_shortcut(shortcut).ok())
+        .map(|shortcut| {
+            shortcut
+                .split('+')
+                .map(logical_modifier)
+                .filter(|part| matches!(*part, "ctrl" | "alt" | "shift" | "cmd"))
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let mut keys = vec!["escape".to_string()];
+    // Option+Command+Escape opens Force Quit.
+    let force_quit = ["alt", "cmd"]
+        .iter()
+        .all(|part| modifiers.iter().any(|modifier| modifier == part));
+    if !modifiers.is_empty() && !force_quit {
+        keys.push(format!("{}+escape", modifiers.join("+")));
+    }
+    let used = active
+        .iter()
+        .filter_map(|(shortcut, _)| shortcut.parse::<Shortcut>().ok())
+        .collect::<Vec<_>>();
+    keys.iter()
+        .filter_map(|key| key.parse::<Shortcut>().ok())
+        .filter(|key| !used.contains(key))
+        .collect()
 }
 
 pub fn dictation_shortcuts_overlap(left: &str, right: &str) -> Result<bool, String> {
@@ -1458,6 +1691,7 @@ pub fn transcribe_dictation_recording<T: Transcriber>(
         transcriber,
     )
     .map(|execution| execution.map(|execution| execution.text))
+    .map_err(|failure| failure.error)
 }
 
 pub fn transcribe_dictation_recording_execution<T: Transcriber>(
@@ -1468,12 +1702,14 @@ pub fn transcribe_dictation_recording_execution<T: Transcriber>(
     suppress_low_confidence_transcripts: bool,
     dictionary: &DictionaryContext,
     transcriber: T,
-) -> Result<Option<TranscriptionExecution>, String> {
-    let Some(samples) = prepare_dictation_audio(&recording.samples, recording.sample_rate)? else {
+) -> Result<Option<TranscriptionExecution>, DictationFailure> {
+    let Some(samples) = prepare_dictation_audio(&recording.samples, recording.sample_rate)
+        .map_err(DictationFailure::transcription)?
+    else {
         return Ok(None);
     };
     let path = next_temp_wav_path();
-    write_dictation_wav(&path, &samples)?;
+    write_dictation_wav(&path, &samples).map_err(DictationFailure::transcription)?;
     let result = transcriber
         .transcribe_execution(TranscriptionRequest {
             audio_path: &path,
@@ -1482,7 +1718,7 @@ pub fn transcribe_dictation_recording_execution<T: Transcriber>(
             language_hints,
             dictionary,
         })
-        .map_err(|error| error.to_string())
+        .map_err(|error| DictationFailure::from(&error))
         .map(|mut execution| {
             execution.text = dictionary.correct(&execution.text);
             if suppress_low_confidence_transcripts

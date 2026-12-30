@@ -43,13 +43,14 @@ use wakenote::commands::{
     validate_audio_playback_file, with_live_runtime_warning,
 };
 use wakenote::dictation::{
-    DICTATION_MAX_RECORDING_DURATION, DICTATION_STATE_EVENT, DictationAction,
-    DictationCaptureHealth, DictationCaptureResult, DictationHotkeyMode, DictationMicrophoneInput,
-    DictationModifierShortcuts, DictationRecording, DictationRuntime, DictationShortcutEvent,
-    DictationSlotFailure, DictationStage, DictationStatePayload, ModifierShortcut,
-    PhysicalModifierKey, ShortcutAction, active_dictation_shortcuts, archive_dictation_recording,
-    candidate_dictation_settings, modifier_shortcut, normalize_dictation_patch,
-    prepare_dictation_audio, transcribe_dictation_recording_execution, validate_dictation_shortcut,
+    DICTATION_MAX_RECORDING_DURATION, DICTATION_STATE_EVENT, DictationAction, DictationCancelKeys,
+    DictationCaptureHealth, DictationCaptureResult, DictationFailure, DictationHotkeyMode,
+    DictationMicrophoneInput, DictationModifierShortcuts, DictationRecording, DictationRuntime,
+    DictationShortcutEvent, DictationSlotFailure, DictationStage, DictationStatePayload,
+    ModifierShortcut, PhysicalModifierKey, ShortcutAction, active_dictation_shortcuts,
+    archive_dictation_recording, candidate_dictation_settings, dictation_cancel_shortcuts,
+    modifier_shortcut, normalize_dictation_patch, prepare_dictation_audio,
+    transcribe_dictation_recording_execution, validate_dictation_shortcut,
 };
 use wakenote::dictionary::DictionaryContext;
 use wakenote::dictionary_file::{
@@ -139,6 +140,7 @@ const UPDATE_PAUSE_MEETING_MIC_WAIT: Duration = Duration::from_secs(10);
 type DictationState = Arc<Mutex<DictationRuntime<CpalAudioInput>>>;
 type DictationShortcutDispatcher = mpsc::Sender<(DictationShortcutEvent, ShortcutAction)>;
 type ModifierShortcutState = Arc<Mutex<DictationModifierShortcuts>>;
+type DictationCancelKeyDispatcher = mpsc::Sender<DictationCancelKeyEvent>;
 #[derive(Default)]
 struct DictationShortcutSuspension(AtomicBool);
 type InputMonitorState = Arc<Mutex<InputMonitorRuntime>>;
@@ -983,7 +985,9 @@ fn fallback_notice(app: AppHandle) -> FallbackNotice {
 /// Requests to show the overlay window. A delayed hide compares this count, so
 /// it never hides something that was shown after it was scheduled.
 static OVERLAY_SHOW_REQUESTS: AtomicU64 = AtomicU64::new(0);
-static DICTATION_BUBBLE_SHOWN: AtomicBool = AtomicBool::new(false);
+/// What the Dictation bubble shows now.
+static DICTATION_BUBBLE: Mutex<Option<(overlay::DictationOverlayState, Option<String>)>> =
+    Mutex::new(None);
 /// The Dictation bubble fades out in 160 ms after Dictation ends.
 const DICTATION_BUBBLE_EXIT: Duration = Duration::from_millis(180);
 
@@ -1001,7 +1005,7 @@ fn caption_may_change_overlay_window(
         DictationStage::Transcribing => {
             caption_visible && source == OverlayCaptionSource::Dictation
         }
-        DictationStage::Recording | DictationStage::Error => false,
+        DictationStage::Recording => false,
     }
 }
 
@@ -1272,7 +1276,7 @@ fn publish_overlay_caption_snapshot(
             dictation_stage,
             snapshot.source,
             is_visible,
-            DICTATION_BUBBLE_SHOWN.load(Ordering::SeqCst),
+            dictation_bubble().is_some(),
         ) {
             return;
         }
@@ -1463,6 +1467,7 @@ struct TrayMenuItems {
     auto_type: CheckMenuItem<Wry>,
     dictation: CheckMenuItem<Wry>,
     output_mode: Submenu<Wry>,
+    dictation_translation: CheckMenuItem<Wry>,
     microphone: MenuItem<Wry>,
     model: MenuItem<Wry>,
     threshold: MenuItem<Wry>,
@@ -1852,6 +1857,7 @@ fn maybe_show_debug_overlay_caption_from_env(app: &AppHandle) {
 
 fn emit_dictation_state(app: &AppHandle, payload: DictationStatePayload) {
     let _ = app.emit(DICTATION_STATE_EVENT, payload);
+    refresh_dictation_cancel_keys(app);
 }
 
 fn emit_permission_guidance(app: &AppHandle, payload: PermissionGuidancePayload) {
@@ -1982,7 +1988,7 @@ fn spawn_dictation_shortcut_worker(app: AppHandle) -> Result<DictationShortcutDi
                 match action {
                     ShortcutAction::Dictate(mode) => {
                         if let Err(error) = handle_dictation_shortcut_event(&app, event, mode) {
-                            finish_dictation(&app, Some(error));
+                            show_dictation_failure(&app, None, error);
                         }
                     }
                     _ if event == DictationShortcutEvent::Released => {}
@@ -1995,6 +2001,111 @@ fn spawn_dictation_shortcut_worker(app: AppHandle) -> Result<DictationShortcutDi
         })
         .map_err(|error| format!("could not start the dictation shortcut worker: {error}"))?;
     Ok(sender)
+}
+
+enum DictationCancelKeyEvent {
+    /// The dictation, the keys held for it, or the focused window changed.
+    Changed,
+    Pressed,
+    Released,
+}
+
+fn refresh_dictation_cancel_keys(app: &AppHandle) {
+    send_dictation_cancel_key_event(app, DictationCancelKeyEvent::Changed);
+}
+
+fn send_dictation_cancel_key_event(app: &AppHandle, event: DictationCancelKeyEvent) {
+    if let Some(dispatcher) = app.try_state::<DictationCancelKeyDispatcher>() {
+        let _ = dispatcher.send(event);
+    }
+}
+
+fn wanted_dictation_cancel_keys(app: &AppHandle) -> Vec<Shortcut> {
+    let Some((stage, held)) = app.try_state::<DictationState>().and_then(|state| {
+        state
+            .lock()
+            .ok()
+            .map(|runtime| (runtime.stage(), runtime.held_hotkey()))
+    }) else {
+        return Vec::new();
+    };
+    if stage == DictationStage::Idle {
+        return Vec::new();
+    }
+    let focused = app
+        .get_webview_window(MAIN_WINDOW_LABEL)
+        .is_some_and(|window| window.is_focused().unwrap_or(false));
+    let settings = app
+        .try_state::<BackendState>()
+        .and_then(|state| state.lock().ok().map(|backend| backend.settings()))
+        .unwrap_or_default();
+    dictation_cancel_shortcuts(&settings, stage, focused, held)
+}
+
+/// Registers and releases Escape on one thread, which reads the state after
+/// every change, so changes that overlap still end with the right keys. Not on
+/// the main thread: it would wait there while a microphone opens.
+fn spawn_dictation_cancel_key_worker(
+    app: AppHandle,
+) -> Result<DictationCancelKeyDispatcher, String> {
+    let (sender, receiver) = mpsc::channel();
+    thread::Builder::new()
+        .name("dictation-cancel-key".to_string())
+        .spawn(move || {
+            let mut keys = DictationCancelKeys::default();
+            loop {
+                let event = match keys.wait(Instant::now()) {
+                    Some(limit) => receiver.recv_timeout(limit),
+                    None => receiver
+                        .recv()
+                        .map_err(|_| mpsc::RecvTimeoutError::Disconnected),
+                };
+                match event {
+                    Ok(DictationCancelKeyEvent::Changed) => {}
+                    Ok(DictationCancelKeyEvent::Pressed) => {
+                        keys.pressed(Instant::now());
+                        if let Err(error) = cancel_dictation_runtime(&app) {
+                            log_error!("[dictation] Escape could not cancel: {error}");
+                        }
+                    }
+                    Ok(DictationCancelKeyEvent::Released) => keys.released(),
+                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                }
+                keys.update(
+                    &wanted_dictation_cancel_keys(&app),
+                    Instant::now(),
+                    |key| register_dictation_cancel_key(&app, key),
+                    |key| {
+                        app.global_shortcut()
+                            .unregister(key)
+                            .inspect_err(|error| {
+                                log_error!("[dictation] could not release {key}: {error}");
+                            })
+                            .is_ok()
+                    },
+                );
+            }
+        })
+        .map_err(|error| format!("could not start the dictation cancel key worker: {error}"))?;
+    Ok(sender)
+}
+
+fn register_dictation_cancel_key(app: &AppHandle, key: Shortcut) -> bool {
+    app.global_shortcut()
+        .on_shortcut(key, |app, _, event| {
+            send_dictation_cancel_key_event(
+                app,
+                match event.state {
+                    ShortcutState::Pressed => DictationCancelKeyEvent::Pressed,
+                    ShortcutState::Released => DictationCancelKeyEvent::Released,
+                },
+            );
+        })
+        .inspect_err(|error| {
+            log_error!("[dictation] could not use {key} to cancel: {error}");
+        })
+        .is_ok()
 }
 
 enum ParsedDictationShortcut {
@@ -2286,13 +2397,20 @@ fn reconcile_dictation_shortcut_registration(
     Ok(())
 }
 
+fn dictation_bubble()
+-> std::sync::MutexGuard<'static, Option<(overlay::DictationOverlayState, Option<String>)>> {
+    DICTATION_BUBBLE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
 fn show_dictation_overlay(
     app: &AppHandle,
     state: overlay::DictationOverlayState,
     message: Option<String>,
 ) {
     OVERLAY_SHOW_REQUESTS.fetch_add(1, Ordering::SeqCst);
-    DICTATION_BUBBLE_SHOWN.store(true, Ordering::SeqCst);
+    *dictation_bubble() = Some((state, message.clone()));
     let (position, style) = app
         .try_state::<BackendState>()
         .and_then(|state| {
@@ -2380,12 +2498,14 @@ fn type_dictation_text_on_main_thread(
         if let Some(payload) = dictation_insertion_permission_guidance(
             permissions::permission_snapshot().accessibility.status,
         ) {
-            let error = match wakenote::text_input::copy_dictation_text_to_clipboard(&text) {
-                Ok(()) => wakenote::text_input::accessibility_permission_error().to_string(),
-                Err(error) => error,
+            let failure = match wakenote::text_input::copy_dictation_text_to_clipboard(&text) {
+                Ok(()) => DictationFailure::accessibility(
+                    wakenote::text_input::accessibility_permission_error().into(),
+                ),
+                Err(error) => DictationFailure::typing(error),
             };
             emit_permission_guidance(&app_for_task, payload);
-            show_dictation_operation_error(&app_for_task, operation_id, error);
+            show_dictation_failure(&app_for_task, Some(operation_id), failure);
             return;
         }
         if let Err(error) =
@@ -2394,7 +2514,11 @@ fn type_dictation_text_on_main_thread(
                 clipboard_after_input,
             )
         {
-            show_dictation_operation_error(&app_for_task, operation_id, error);
+            show_dictation_failure(
+                &app_for_task,
+                Some(operation_id),
+                DictationFailure::typing(error),
+            );
             return;
         }
         debug_log::event(format!(
@@ -2407,16 +2531,14 @@ fn type_dictation_text_on_main_thread(
             show_output_mode_failure(&app_for_task, error);
         }
     }) {
-        show_dictation_operation_error(
+        show_dictation_failure(
             app,
-            operation_id,
-            format!("Could not schedule Dictation text input: {error}"),
+            Some(operation_id),
+            DictationFailure::typing(format!("Could not schedule Dictation text input: {error}")),
         );
     }
 }
 
-/// The spoken text is already typed, so this stays out of the error stage,
-/// which would ignore the next Dictation hotkey while the bubble shows.
 fn show_output_mode_failure(app: &AppHandle, error: String) {
     log_error!("[dictation] output mode failed: {error}");
     let _ = app.emit(
@@ -2430,8 +2552,6 @@ fn show_output_mode_failure(app: &AppHandle, error: String) {
     );
 }
 
-/// Nothing was typed, but nothing is lost either. Like above, the next
-/// Dictation can start at once.
 fn show_dictation_not_typed(app: &AppHandle, settings: &AppSettings, error: &str) {
     log_error!("[dictation] nothing typed: {error}");
     let (bubble, detail) = wakenote::text_transform::dictation_not_typed_notice(settings, error);
@@ -2471,48 +2591,58 @@ fn notify_settings_changed(app: &AppHandle) {
     let _ = app.emit("settings-changed", ());
 }
 
-/// Selects the Dictation mode and shows its name, since this happens while
-/// another app is in front.
-fn select_output_mode(app: &AppHandle, choose: impl FnOnce(&AppSettings) -> String) {
-    let selected = app
+/// Saves a Dictation setting that was changed outside the window.
+fn change_dictation_setting(
+    app: &AppHandle,
+    change: impl FnOnce(&AppSettings) -> SettingsPatch,
+) -> Option<AppSettings> {
+    let changed = app
         .state::<BackendState>()
         .lock()
         .map_err(|error| error.to_string())
         .and_then(|mut backend| {
-            let mode = choose(&backend.settings());
-            backend.try_update_settings(SettingsPatch {
-                dictation_mode: Some(mode),
-                ..Default::default()
-            })
+            let patch = change(&backend.settings());
+            backend.try_update_settings(patch)
         });
-    let settings = match selected {
-        Ok(settings) => settings,
-        Err(error) => {
-            log_error!("[dictation] could not select the output mode: {error}");
-            return;
+    match changed {
+        Ok(settings) => {
+            refresh_tray_from_backend(app);
+            notify_settings_changed(app);
+            Some(settings)
         }
+        Err(error) => {
+            log_error!("[dictation] could not save the setting: {error}");
+            None
+        }
+    }
+}
+
+/// Selects the Dictation mode and shows its name, since this happens while
+/// another app is in front.
+fn select_output_mode(app: &AppHandle, choose: impl FnOnce(&AppSettings) -> String) {
+    let Some(settings) = change_dictation_setting(app, |settings| SettingsPatch {
+        dictation_mode: Some(choose(settings)),
+        ..Default::default()
+    }) else {
+        return;
     };
     debug_log::event(format!(
         "[dictation] output_mode={}",
         settings.dictation_mode
     ));
-    refresh_tray_from_backend(app);
-    notify_settings_changed(app);
-    let (stage, applied) = app
+    let (stage, applied, listening) = app
         .state::<DictationState>()
         .lock()
         .map(|mut runtime| {
             let applied = runtime.change_output_mode(&settings.dictation_mode);
-            (runtime.stage(), applied)
+            (runtime.stage(), applied, runtime.listening_message())
         })
-        .unwrap_or((DictationStage::Idle, false));
+        .unwrap_or((DictationStage::Idle, false, None));
     let name = settings.output_mode_name(&settings.dictation_mode);
     match stage {
-        DictationStage::Recording if applied => show_dictation_overlay(
-            app,
-            overlay::DictationOverlayState::Recording,
-            Some(format!("Listening · {name}")),
-        ),
+        DictationStage::Recording if applied => {
+            show_dictation_overlay(app, overlay::DictationOverlayState::Recording, listening)
+        }
         DictationStage::Recording => show_dictation_overlay(
             app,
             overlay::DictationOverlayState::Recording,
@@ -2523,8 +2653,47 @@ fn select_output_mode(app: &AppHandle, choose: impl FnOnce(&AppSettings) -> Stri
             overlay::DictationOverlayState::Transcribing,
             Some(format!("Next: {name}")),
         ),
-        DictationStage::Idle | DictationStage::Error => {
+        DictationStage::Idle => {
             show_idle_bubble(app, overlay::DictationOverlayState::Notice, name);
+        }
+    }
+}
+
+fn toggle_dictation_translation(app: &AppHandle) {
+    let Some(settings) = change_dictation_setting(app, |settings| SettingsPatch {
+        dictation_translation_enabled: Some(!settings.dictation_translation_enabled),
+        ..Default::default()
+    }) else {
+        return;
+    };
+    let applied = app
+        .state::<DictationState>()
+        .lock()
+        .is_ok_and(|mut runtime| runtime.change_translation(&settings));
+    if applied {
+        show_dictation_listening(app);
+    }
+    let missing = settings
+        .dictation_translation_enabled
+        .then(|| {
+            app.state::<BackendState>()
+                .lock()
+                .map_err(|error| error.to_string())
+                .and_then(|backend| backend.chat_target(settings.text_transform_provider))
+                .err()
+        })
+        .flatten();
+    if let Some(error) = missing {
+        let _ = app.emit(
+            "text-transform-error",
+            format!("Translation is not set up yet. {error}."),
+        );
+        if !applied {
+            show_idle_bubble(
+                app,
+                overlay::DictationOverlayState::Error,
+                "Translation is not set up".into(),
+            );
         }
     }
 }
@@ -2544,7 +2713,7 @@ fn refresh_tray_from_backend(app: &AppHandle) {
 /// Ends the bubble and gives the overlay window back to the captions. Without a
 /// caption to show, the window closes after the bubble has faded out.
 fn restore_overlay_after_dictation(app: &AppHandle) {
-    DICTATION_BUBBLE_SHOWN.store(false, Ordering::SeqCst);
+    *dictation_bubble() = None;
     let _ = overlay::hide_dictation_overlay_state(app);
     let caption = current_caption_snapshot(app).filter(|snapshot| {
         snapshot.visible
@@ -2557,25 +2726,6 @@ fn restore_overlay_after_dictation(app: &AppHandle) {
             schedule_overlay_window_hide(app.clone(), DICTATION_BUBBLE_EXIT, "dictation finish")
         }
     }
-}
-
-fn complete_dictation(app: &AppHandle) {
-    let payload = app
-        .try_state::<DictationState>()
-        .and_then(|state| {
-            state.lock().ok().map(|mut runtime| {
-                runtime.finish();
-                runtime.payload(None)
-            })
-        })
-        .unwrap_or(DictationStatePayload {
-            state: DictationStage::Idle,
-            error: None,
-        });
-    set_vor_live_transcription_suspended_for_dictation(app, false);
-    emit_dictation_state(app, payload);
-    refresh_tray_from_backend(app);
-    restore_overlay_after_dictation(app);
 }
 
 fn complete_dictation_operation(app: &AppHandle, operation_id: u64) -> bool {
@@ -2596,88 +2746,33 @@ fn complete_dictation_operation(app: &AppHandle, operation_id: u64) -> bool {
     true
 }
 
-fn show_dictation_error(app: &AppHandle, error: String) {
-    log_error!("[dictation] {error}");
-    let payload = app
-        .try_state::<DictationState>()
-        .and_then(|state| {
-            state.lock().ok().map(|mut runtime| {
+/// Ends a dictation that typed nothing: the operation with this id, or whatever
+/// runs now. The next one can start while the bubble still says why.
+fn show_dictation_failure(app: &AppHandle, operation_id: Option<u64>, failure: DictationFailure) {
+    log_error!("[dictation] {}", failure.error);
+    let payload = app.try_state::<DictationState>().and_then(|state| {
+        let mut runtime = state.lock().ok()?;
+        let failed = match operation_id {
+            Some(operation_id) => runtime.fail_if_active(operation_id),
+            None => {
                 runtime.fail();
-                runtime.payload(Some(error.clone()))
-            })
-        })
-        .unwrap_or(DictationStatePayload {
-            state: DictationStage::Error,
-            error: Some(error.clone()),
-        });
+                true
+            }
+        };
+        failed.then(|| runtime.payload(failure.window_notice()))
+    });
+    let Some(payload) = payload else {
+        return;
+    };
     set_vor_live_transcription_suspended_for_dictation(app, false);
     hide_dictation_caption(app);
     emit_dictation_state(app, payload);
-    let message = if error == "No speech detected" {
-        error
-    } else {
-        "Dictation failed".to_string()
-    };
-    show_dictation_overlay(app, overlay::DictationOverlayState::Error, Some(message));
     refresh_tray_from_backend(app);
-
-    let app = app.clone();
-    thread::spawn(move || {
-        thread::sleep(Duration::from_millis(1_500));
-        let reset = app.try_state::<DictationState>().and_then(|state| {
-            state
-                .lock()
-                .ok()
-                .and_then(|mut runtime| runtime.reset_error().then(|| runtime.payload(None)))
-        });
-        if let Some(payload) = reset {
-            emit_dictation_state(&app, payload);
-            refresh_tray_from_backend(&app);
-            restore_overlay_after_dictation(&app);
-        }
-    });
-}
-
-fn show_dictation_operation_error(app: &AppHandle, operation_id: u64, error: String) -> bool {
-    let transitioned = app.try_state::<DictationState>().and_then(|state| {
-        state.lock().ok().and_then(|mut runtime| {
-            runtime
-                .fail_if_active(operation_id)
-                .then(|| runtime.payload(Some(error.clone())))
-        })
-    });
-    let Some(payload) = transitioned else {
-        return false;
-    };
-
-    log_error!("[dictation] {error}");
-    set_vor_live_transcription_suspended_for_dictation(app, false);
-    hide_dictation_caption(app);
-    emit_dictation_state(app, payload);
-    let message = if error == "No speech detected" {
-        error
-    } else {
-        "Dictation failed".to_string()
-    };
-    show_dictation_overlay(app, overlay::DictationOverlayState::Error, Some(message));
-    refresh_tray_from_backend(app);
-
-    let app = app.clone();
-    thread::spawn(move || {
-        thread::sleep(Duration::from_millis(1_500));
-        let reset = app.try_state::<DictationState>().and_then(|state| {
-            state
-                .lock()
-                .ok()
-                .and_then(|mut runtime| runtime.reset_error().then(|| runtime.payload(None)))
-        });
-        if let Some(payload) = reset {
-            emit_dictation_state(&app, payload);
-            refresh_tray_from_backend(&app);
-            restore_overlay_after_dictation(&app);
-        }
-    });
-    true
+    show_idle_bubble(
+        app,
+        overlay::DictationOverlayState::Error,
+        failure.bubble.into(),
+    );
 }
 
 fn cancel_dictation_runtime(app: &AppHandle) -> Result<bool, String> {
@@ -2707,13 +2802,6 @@ fn cancel_dictation_runtime(app: &AppHandle) -> Result<bool, String> {
     Ok(true)
 }
 
-fn finish_dictation(app: &AppHandle, error: Option<String>) {
-    match error {
-        Some(error) => show_dictation_error(app, error),
-        None => complete_dictation(app),
-    }
-}
-
 fn transform_dictation_output(
     app: &AppHandle,
     operation_id: u64,
@@ -2735,10 +2823,9 @@ fn transform_dictation_output(
     show_dictation_overlay(
         app,
         overlay::DictationOverlayState::Transcribing,
-        Some(match &request.mode {
-            Some(mode) => format!("Rewriting · {}", settings.output_mode_name(mode)),
-            None => "Translating…".into(),
-        }),
+        Some(wakenote::text_transform::dictation_rewrite_message(
+            settings,
+        )),
     );
     wakenote::text_transform::edit_recording_text(settings, &target, &request, || {
         !dictation_operation_is_active(app, operation_id)
@@ -2758,12 +2845,14 @@ fn process_dictation_recording(
             Ok(backend) => match backend.transcription_credentials() {
                 Ok(credentials) => (credentials, backend.model_registry()),
                 Err(error) => {
-                    show_dictation_operation_error(app, operation_id, error);
+                    let failure = DictationFailure::transcription(error);
+                    show_dictation_failure(app, Some(operation_id), failure);
                     return;
                 }
             },
             Err(error) => {
-                show_dictation_operation_error(app, operation_id, error.to_string());
+                let failure = DictationFailure::transcription(error.to_string());
+                show_dictation_failure(app, Some(operation_id), failure);
                 return;
             }
         },
@@ -2775,7 +2864,8 @@ fn process_dictation_recording(
     ) {
         Ok(transcriber) => transcriber,
         Err(error) => {
-            show_dictation_operation_error(app, operation_id, error.to_string());
+            let failure = DictationFailure::transcription(error.to_string());
+            show_dictation_failure(app, Some(operation_id), failure);
             return;
         }
     };
@@ -2871,10 +2961,12 @@ fn process_dictation_recording(
                         transcriber,
                     )
                 } else {
-                    Err("Real-time transcription is unavailable".to_string())
+                    Err(DictationFailure::transcription(
+                        "Real-time transcription is unavailable".into(),
+                    ))
                 }
             }
-            Err(error) => Err(format!("Could not save dictation: {error}")),
+            Err(error) => Err(DictationFailure::saving(error.clone())),
         };
         (
             (archive_result, archive_elapsed),
@@ -2917,11 +3009,7 @@ fn process_dictation_recording(
     let archive = match archive_result {
         Ok(chunk) => chunk,
         Err(error) => {
-            show_dictation_operation_error(
-                app,
-                operation_id,
-                format!("Could not save dictation: {error}"),
-            );
+            show_dictation_failure(app, Some(operation_id), DictationFailure::saving(error));
             return;
         }
     };
@@ -2984,11 +3072,8 @@ fn process_dictation_recording(
                 execution.fallback_from_model_id.as_deref(),
                 None,
             ) {
-                show_dictation_operation_error(
-                    app,
-                    operation_id,
-                    format!("Could not save dictation transcript: {error}"),
-                );
+                let failure = DictationFailure::saving(error.to_string());
+                show_dictation_failure(app, Some(operation_id), failure);
                 return;
             }
             let (output_text, mode_error) =
@@ -3000,7 +3085,7 @@ fn process_dictation_recording(
                                 &settings,
                             ) =>
                     {
-                        (text, Some(error))
+                        (text.clone(), Some(error))
                     }
                     Err(error) => {
                         discard_dictation_audio_if_configured(&settings, &archive, flagged);
@@ -3014,13 +3099,22 @@ fn process_dictation_recording(
             if !dictation_operation_is_active(app, operation_id) {
                 return;
             }
+            if let Some(typed) =
+                wakenote::text_transform::typed_dictation(&settings, &text, &output_text)
+                && let Err(error) = TranscriptionSidecar::write_typed(&archive, typed)
+            {
+                log_error!("[dictation] could not keep the typed text: {error}");
+            }
             let Some(input_text) = wakenote::text_input::dictation_input_text(
                 &output_text,
                 settings.dictation_remove_trailing_space,
             ) else {
-                let _ = TranscriptionSidecar::write_error(&archive, "No speech detected");
-                refresh_transcript_day_index(&archive.audio_path);
-                show_dictation_operation_error(app, operation_id, "No speech detected".to_string());
+                fail_dictation_transcription(
+                    app,
+                    operation_id,
+                    &archive,
+                    DictationFailure::no_speech(),
+                );
                 return;
             };
             discard_dictation_audio_if_configured(&settings, &archive, flagged);
@@ -3047,16 +3141,21 @@ fn process_dictation_recording(
             );
         }
         Ok(None) => {
-            let _ = TranscriptionSidecar::write_error(&archive, "No speech detected");
-            refresh_transcript_day_index(&archive.audio_path);
-            show_dictation_operation_error(app, operation_id, "No speech detected".to_string());
+            fail_dictation_transcription(app, operation_id, &archive, DictationFailure::no_speech())
         }
-        Err(error) => {
-            let _ = TranscriptionSidecar::write_error(&archive, &error);
-            refresh_transcript_day_index(&archive.audio_path);
-            show_dictation_operation_error(app, operation_id, error);
-        }
+        Err(failure) => fail_dictation_transcription(app, operation_id, &archive, failure),
     }
+}
+
+fn fail_dictation_transcription(
+    app: &AppHandle,
+    operation_id: u64,
+    archive: &wakenote::recorder::RecordedChunk,
+    failure: DictationFailure,
+) {
+    let _ = TranscriptionSidecar::write_error(archive, &failure.error);
+    refresh_transcript_day_index(&archive.audio_path);
+    show_dictation_failure(app, Some(operation_id), failure);
 }
 
 /// Flagged transcripts keep their audio so they can be reprocessed.
@@ -3184,10 +3283,7 @@ where
             Ok(resolved) if resolved.used_fallback_device => {
                 resolution.failures.push(DictationSlotFailure {
                     slot,
-                    error: format!(
-                        "{} is disconnected; dictation is waiting for the same device",
-                        configured_input.label
-                    ),
+                    error: format!("{} is not connected", configured_input.label),
                 });
             }
             Ok(resolved) => {
@@ -3238,7 +3334,7 @@ fn dictation_slot_label(slot: MicrophoneSlot) -> &'static str {
 
 fn dictation_start_error(failures: &[DictationSlotFailure]) -> String {
     if failures.is_empty() {
-        return "No Dictation microphone is available".to_string();
+        return "The Dictation microphone is not connected".to_string();
     }
     failures
         .iter()
@@ -3247,20 +3343,17 @@ fn dictation_start_error(failures: &[DictationSlotFailure]) -> String {
         .join("; ")
 }
 
-fn dictation_listening_message(active_slots: &[MicrophoneSlot]) -> Result<String, String> {
-    match active_slots {
-        [MicrophoneSlot::Primary, MicrophoneSlot::Secondary] => Ok("Listening…".to_string()),
-        [MicrophoneSlot::Primary] => Ok("Listening · Primary mic only".to_string()),
-        [MicrophoneSlot::Secondary] => Ok("Listening · Secondary mic only".to_string()),
-        _ => Err("Dictation did not start a microphone".to_string()),
+/// Names what this recording will be typed as, and a microphone that is missing.
+fn show_dictation_listening(app: &AppHandle) {
+    let message = app
+        .try_state::<DictationState>()
+        .and_then(|state| state.lock().ok()?.listening_message());
+    if message.is_some() {
+        show_dictation_overlay(app, overlay::DictationOverlayState::Recording, message);
     }
 }
 
-fn show_dictation_degraded(
-    app: &AppHandle,
-    active_slots: &[MicrophoneSlot],
-    failures: &[DictationSlotFailure],
-) {
+fn show_dictation_degraded(app: &AppHandle, failures: &[DictationSlotFailure]) {
     for failure in failures {
         debug_log::error(format!(
             "[dictation] slot={} state=failed error={}",
@@ -3268,14 +3361,7 @@ fn show_dictation_degraded(
             failure.error,
         ));
     }
-    let Ok(message) = dictation_listening_message(active_slots) else {
-        return;
-    };
-    show_dictation_overlay(
-        app,
-        overlay::DictationOverlayState::Recording,
-        Some(message),
-    );
+    show_dictation_listening(app);
 }
 
 fn start_dictation_capture(
@@ -3283,7 +3369,6 @@ fn start_dictation_capture(
     state: &DictationState,
     settings: AppSettings,
 ) -> Result<u64, String> {
-    let _update_activity = RESTART_GATE.activity()?;
     clear_auto_type(app);
     let resolution = resolve_dictation_inputs(&settings);
     if resolution.ready.is_empty() {
@@ -3370,17 +3455,9 @@ fn start_dictation_capture(
         return Err(dictation_start_error(&failures));
     }
     if failures.is_empty() {
-        let message = settings.dictation_output_mode().map_or_else(
-            || "Listening…".into(),
-            |mode| format!("Listening · {}", mode.name),
-        );
-        show_dictation_overlay(
-            app,
-            overlay::DictationOverlayState::Recording,
-            Some(message),
-        );
+        show_dictation_listening(app);
     } else {
-        show_dictation_degraded(app, &active_slots, &failures);
+        show_dictation_degraded(app, &failures);
     }
     debug_log::event(format!(
         "[dictation] capture=started recording_id={operation_id} slots={}",
@@ -3481,7 +3558,11 @@ fn finish_exhausted_dictation(
             result.recording,
         )
     } else {
-        show_dictation_operation_error(app, result.operation_id, error);
+        show_dictation_failure(
+            app,
+            Some(result.operation_id),
+            DictationFailure::microphone(error),
+        );
         Ok(())
     }
 }
@@ -3495,13 +3576,12 @@ async fn monitor_dictation_capture_health(app: AppHandle, operation_id: u64) {
             .and_then(|state| state.lock().ok()?.poll_capture_health(operation_id));
         match outcome {
             None | Some(DictationCaptureHealth::Healthy) => {}
-            Some(DictationCaptureHealth::Degraded {
-                active_slots,
-                failures,
-            }) => show_dictation_degraded(&app, &active_slots, &failures),
+            Some(DictationCaptureHealth::Degraded { failures, .. }) => {
+                show_dictation_degraded(&app, &failures);
+            }
             Some(DictationCaptureHealth::Exhausted(result)) => {
                 if let Err(error) = finish_exhausted_dictation(&app, *result) {
-                    show_dictation_operation_error(&app, operation_id, error);
+                    show_dictation_failure(&app, Some(operation_id), error.into());
                 }
                 break;
             }
@@ -3517,7 +3597,7 @@ async fn stop_dictation_after_limit(app: AppHandle, operation_id: u64) {
     if let Err(error) =
         finish_dictation_capture(&app, operation_id, DictationStopCause::DurationLimit)
     {
-        show_dictation_operation_error(&app, operation_id, error);
+        show_dictation_failure(&app, Some(operation_id), error.into());
     }
 }
 
@@ -3525,7 +3605,7 @@ fn handle_dictation_shortcut_event(
     app: &AppHandle,
     event: DictationShortcutEvent,
     mode: DictationHotkeyMode,
-) -> Result<(), String> {
+) -> Result<(), DictationFailure> {
     if app
         .state::<DictationShortcutSuspension>()
         .0
@@ -3568,6 +3648,7 @@ fn handle_dictation_shortcut_event(
         let mut runtime = state.lock().map_err(|error| error.to_string())?;
         runtime.handle_hotkey_event(event, mode)
     };
+    refresh_dictation_cancel_keys(app);
     match action {
         DictationAction::Ignore => Ok(()),
         DictationAction::Cancel => {
@@ -3593,7 +3674,14 @@ fn handle_dictation_shortcut_event(
             );
             refresh_tray_from_backend(app);
             play_dictation_cue_nonblocking_on_failure(app, DictationCue::Start, &settings);
-            let recording_id = start_dictation_capture(app, state.inner(), settings)?;
+            let _update_activity = RESTART_GATE.activity()?;
+            let started = start_dictation_capture(app, state.inner(), settings);
+            // Opening a microphone takes long enough to cancel meanwhile.
+            if state.lock().map_err(|error| error.to_string())?.stage() == DictationStage::Idle {
+                restore_overlay_after_dictation(app);
+                return Ok(());
+            }
+            let recording_id = started.map_err(DictationFailure::microphone)?;
             let app_for_limit = app.clone();
             tauri::async_runtime::spawn(async move {
                 stop_dictation_after_limit(app_for_limit, recording_id).await;
@@ -3799,34 +3887,12 @@ fn overlay_presentation_settings_changed(previous: &AppSettings, next: &AppSetti
         || previous.dictation_overlay_style() != next.dictation_overlay_style()
 }
 
-fn dictation_overlay_presentation(
-    stage: DictationStage,
-) -> Option<(overlay::DictationOverlayState, &'static str)> {
-    match stage {
-        DictationStage::Recording => {
-            Some((overlay::DictationOverlayState::Recording, "Listening…"))
-        }
-        DictationStage::Transcribing => Some((
-            overlay::DictationOverlayState::Transcribing,
-            "Transcribing…",
-        )),
-        DictationStage::Error => Some((overlay::DictationOverlayState::Error, "Dictation failed")),
-        DictationStage::Idle => None,
-    }
-}
-
-fn refresh_active_dictation_overlay(app: &AppHandle) -> bool {
-    let presentation = app.try_state::<DictationState>().and_then(|state| {
-        state
-            .lock()
-            .ok()
-            .and_then(|runtime| dictation_overlay_presentation(runtime.stage()))
-    });
-    let Some((state, message)) = presentation else {
+/// Draws the Dictation bubble again with the current position and style.
+fn refresh_dictation_bubble(app: &AppHandle) -> bool {
+    let Some((state, message)) = dictation_bubble().clone() else {
         return false;
     };
-
-    show_dictation_overlay(app, state, Some(message.to_string()));
+    show_dictation_overlay(app, state, message);
     true
 }
 
@@ -3851,7 +3917,7 @@ fn apply_overlay_settings_change(app: &AppHandle, settings: &AppSettings) {
         }
     }
 
-    let refreshed_dictation = refresh_active_dictation_overlay(app);
+    let refreshed_dictation = refresh_dictation_bubble(app);
     if !published_caption
         && !refreshed_dictation
         && let Err(error) =
@@ -4669,7 +4735,7 @@ async fn recent_transcripts(
 async fn recent_dictations(
     state: State<'_, BackendState>,
     limit: Option<usize>,
-) -> Result<Vec<RecentTranscript>, String> {
+) -> Result<Vec<wakenote::commands::RecentDictation>, String> {
     let (save_root, hidden) = {
         let backend = state.lock().map_err(|error| error.to_string())?;
         (
@@ -9766,6 +9832,9 @@ fn main() {
             {
                 apply_interface_zoom(window.app_handle());
             }
+            if matches!(event, tauri::WindowEvent::Focused(_)) {
+                refresh_dictation_cancel_keys(window.app_handle());
+            }
         })
         .setup(|app| {
             #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
@@ -9850,6 +9919,7 @@ fn main() {
             app.manage(input_monitor_state);
             app.manage(dictation_state);
             app.manage(dictation_shortcut_dispatcher);
+            app.manage(spawn_dictation_cancel_key_worker(app.handle().clone())?);
             app.manage(DictationShortcutSuspension::default());
             app.manage(modifier_shortcut_state.clone());
             app.manage(live_transcriber_state.clone());
@@ -10241,6 +10311,7 @@ fn build_tray_menu(app: &tauri::AppHandle) -> tauri::Result<(Menu<Wry>, TrayMenu
         auto_type: toggle("toggle-auto-type")?,
         dictation: toggle("toggle-dictation")?,
         output_mode: Submenu::new(app, "", true)?,
+        dictation_translation: toggle("toggle-dictation-translation")?,
         microphone: info()?,
         model: info()?,
         threshold: info()?,
@@ -10261,6 +10332,7 @@ fn build_tray_menu(app: &tauri::AppHandle) -> tauri::Result<(Menu<Wry>, TrayMenu
             &items.dictation,
             &separator()?,
             &items.output_mode,
+            &items.dictation_translation,
             &separator()?,
             &items.microphone,
             &items.model,
@@ -10305,6 +10377,7 @@ fn apply_tray_menu(
         (&items.subtitles, &menu.subtitles),
         (&items.auto_type, &menu.auto_type),
         (&items.dictation, &menu.dictation),
+        (&items.dictation_translation, &menu.dictation_translation),
     ] {
         item.set_checked(toggle.checked)?;
         item.set_text(&toggle.text)?;
@@ -10640,6 +10713,7 @@ fn handle_tray_menu(app: &tauri::AppHandle, id: &str) {
             ..SettingsPatch::default()
         }),
         "toggle-dictation" => toggle_dictation_from_tray(app),
+        "toggle-dictation-translation" => toggle_dictation_translation(app),
         "next-output-mode" => select_output_mode(app, AppSettings::next_output_mode),
         "pause-all" => patch_from_tray(app, |settings| SettingsPatch {
             pause_all: Some(!settings.pause_all),
@@ -10878,24 +10952,6 @@ mod tests {
     }
 
     #[test]
-    fn dictation_start_message_matches_the_slots_that_really_started() {
-        assert_eq!(
-            dictation_listening_message(&[MicrophoneSlot::Primary, MicrophoneSlot::Secondary])
-                .as_deref(),
-            Ok("Listening…"),
-        );
-        assert_eq!(
-            dictation_listening_message(&[MicrophoneSlot::Primary]).as_deref(),
-            Ok("Listening · Primary mic only"),
-        );
-        assert_eq!(
-            dictation_listening_message(&[MicrophoneSlot::Secondary]).as_deref(),
-            Ok("Listening · Secondary mic only"),
-        );
-        assert!(dictation_listening_message(&[]).is_err());
-    }
-
-    #[test]
     fn dictation_start_resolution_keeps_ready_slots_in_order_when_one_fails() {
         for (failing_id, expected_ready, expected_failures) in [
             (
@@ -10975,7 +11031,7 @@ mod tests {
 
         assert!(result.ready.is_empty());
         assert_eq!(result.failures[0].slot, MicrophoneSlot::Primary);
-        assert!(result.failures[0].error.contains("same device"));
+        assert_eq!(result.failures[0].error, "Wired is not connected");
     }
 
     fn active_caption_test_dictation_state() -> (Arc<Mutex<DictationRuntime<CaptionTestInput>>>, u64)
@@ -11280,22 +11336,6 @@ mod tests {
                 "{label}"
             );
         }
-    }
-
-    #[test]
-    fn active_dictation_stage_maps_to_a_refreshable_overlay_presentation() {
-        assert_eq!(
-            dictation_overlay_presentation(DictationStage::Recording),
-            Some((overlay::DictationOverlayState::Recording, "Listening…"))
-        );
-        assert_eq!(
-            dictation_overlay_presentation(DictationStage::Transcribing),
-            Some((
-                overlay::DictationOverlayState::Transcribing,
-                "Transcribing…"
-            ))
-        );
-        assert_eq!(dictation_overlay_presentation(DictationStage::Idle), None);
     }
 
     #[test]
@@ -12764,7 +12804,7 @@ mod tests {
 
     #[test]
     fn captions_leave_the_overlay_window_alone_while_the_bubble_needs_it() {
-        use DictationStage::{Error, Idle, Recording, Transcribing};
+        use DictationStage::{Idle, Recording, Transcribing};
         use OverlayCaptionSource::{Dictation, LiveTranscription};
         // (stage, caption source, caption visible, bubble shown) -> allowed
         for (stage, source, visible, bubble, allowed) in [
@@ -12773,7 +12813,6 @@ mod tests {
             (Transcribing, Dictation, false, true, false),
             (Transcribing, LiveTranscription, true, true, false),
             (Recording, Dictation, true, true, false),
-            (Error, Dictation, false, true, false),
             (Idle, LiveTranscription, true, false, true),
             (Idle, LiveTranscription, false, false, true),
             // "Mode failed" stays up after Dictation is already idle.

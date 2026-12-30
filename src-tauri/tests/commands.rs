@@ -419,6 +419,7 @@ fn recent_transcripts_copy_source_and_microphone_identity_from_metadata() {
         transcribed_at: None,
         transcript_text: None,
         original_transcript_text: None,
+        typed: None,
         app_version: "0.1.1".into(),
         used_fallback_device: false,
         live_capture_chunk_id: None,
@@ -463,6 +464,7 @@ fn recent_transcripts_copy_source_and_microphone_identity_from_metadata() {
         transcribed_at: None,
         transcript_text: None,
         original_transcript_text: None,
+        typed: None,
         app_version: "0.1.1".into(),
         used_fallback_device: false,
         live_capture_chunk_id: Some(1),
@@ -1378,6 +1380,7 @@ fn backend_regenerate_transcript_requeues_completed_audio_and_clears_sidecars() 
         transcribed_at: None,
         transcript_text: None,
         original_transcript_text: None,
+        typed: None,
         app_version: "0.0.0".into(),
         used_fallback_device: false,
         live_capture_chunk_id: None,
@@ -3922,6 +3925,28 @@ fn tray_toggles_say_on_exactly_when_they_are_checked() {
 }
 
 #[test]
+fn tray_translation_names_the_language_and_follows_the_setting() {
+    let mut backend = AppBackend::default();
+    for (on, language, text) in [
+        (false, "en", "Translate Dictation to English: Off"),
+        (true, "ja", "Translate Dictation to Japanese: On"),
+    ] {
+        backend.update_settings(SettingsPatch {
+            dictation_translation_enabled: Some(on),
+            dictation_translation_language: Some(serde_json::from_value(language.into()).unwrap()),
+            ..SettingsPatch::default()
+        });
+        let menu = tray_menu_presentation(
+            &backend.settings(),
+            &backend.app_status(),
+            DictationStage::Idle,
+        );
+        assert_eq!(menu.dictation_translation.checked, on);
+        assert_eq!(menu.dictation_translation.text, text);
+    }
+}
+
+#[test]
 fn tray_lists_the_output_modes_with_the_shortcuts_that_work_now() {
     let mut backend = AppBackend::default();
     backend.update_settings(SettingsPatch {
@@ -3970,13 +3995,6 @@ fn tray_cancel_names_what_it_stops_and_is_disabled_without_work() {
             Some("Dictation recording"),
             "Cancel Dictation",
             true,
-        ),
-        (
-            DictationStage::Error,
-            0,
-            Some("Dictation failed"),
-            "Cancel Transcription",
-            false,
         ),
     ] {
         status.queue.running_count = running;
@@ -4871,6 +4889,7 @@ fn write_microphone_chunk(save_root: &std::path::Path, stem: &str) -> PathBuf {
         transcribed_at: None,
         transcript_text: None,
         original_transcript_text: None,
+        typed: None,
         app_version: "0.0.0".into(),
         used_fallback_device: false,
         live_capture_chunk_id: None,

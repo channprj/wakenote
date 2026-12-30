@@ -5,9 +5,9 @@ use wakenote::llm::{ChatClient, ChatTarget};
 use wakenote::output_modes::{AS_SPOKEN_MODE, OutputMode, PROMPT_MODE};
 use wakenote::settings::{AppSettings, DictionaryEntry, SettingsPatch, TranscriptionLanguage};
 use wakenote::text_transform::{
-    TextTransformKind, TextTransformRequest, dictation_not_typed_notice,
-    dictation_transform_request, dictation_types_original_on_failure,
-    transcription_transform_request, transform_text_with_client,
+    TextTransformKind, TextTransformRequest, dictation_not_typed_notice, dictation_rewrite_message,
+    dictation_step_message, dictation_transform_request, dictation_types_original_on_failure,
+    transcription_transform_request, transform_text_with_client, typed_dictation,
 };
 
 struct Client;
@@ -382,6 +382,48 @@ fn a_dictation_that_typed_nothing_says_where_the_words_are() {
     assert!(detail.contains("nothing was typed. No key. What you said"));
 }
 
+#[test]
+fn the_bubble_names_the_mode_and_the_language_before_and_while_rewriting() {
+    let mut settings = AppSettings::default();
+    let listening =
+        |settings: &AppSettings, note| dictation_step_message("Listening", note, settings);
+    assert_eq!(listening(&settings, None), "Listening…");
+    assert_eq!(
+        listening(&settings, Some("Primary mic only")),
+        "Listening · Primary mic only"
+    );
+    settings.dictation_translation_language = TranscriptionLanguage::En;
+    assert_eq!(listening(&settings, None), "Listening…");
+    settings.dictation_translation_enabled = true;
+    assert_eq!(listening(&settings, None), "Listening · To English");
+    assert_eq!(
+        listening(&settings, Some("Primary mic only")),
+        "Listening · Primary mic only, to English"
+    );
+    assert_eq!(
+        dictation_rewrite_message(&settings),
+        "Translating to English…"
+    );
+
+    settings.dictation_mode = "business".into();
+    assert_eq!(
+        listening(&settings, None),
+        "Listening · Business, to English"
+    );
+    assert_eq!(
+        listening(&settings, Some("Primary mic only")),
+        "Listening · Primary mic only · Business, to English"
+    );
+    assert_eq!(
+        dictation_rewrite_message(&settings),
+        "Rewriting · Business, to English"
+    );
+    settings.dictation_enhance_prompt = true;
+    assert_eq!(listening(&settings, None), "Listening · Prompt, to English");
+    settings.dictation_translation_enabled = false;
+    assert_eq!(dictation_rewrite_message(&settings), "Rewriting · Prompt");
+}
+
 /// Rejects requests that turn reasoning off, as reasoning-only models do.
 struct ReasoningOnlyClient;
 #[async_trait]
@@ -489,4 +531,29 @@ fn transcripts_and_dictation_use_separate_modes_and_transcripts_are_never_transl
     settings.transcription_mode = AS_SPOKEN_MODE.into();
     settings.dictation_mode = "business".into();
     assert!(transcription_transform_request(&settings, "text").is_none());
+}
+
+#[test]
+fn a_rewrite_is_kept_only_when_it_changed_the_words() {
+    let mut settings = AppSettings {
+        dictation_mode: "business".into(),
+        ..Default::default()
+    };
+    assert_eq!(typed_dictation(&settings, "send it", " send it\n"), None);
+    let typed = typed_dictation(&settings, "um send it", "Could you send it? ").unwrap();
+    assert_eq!(typed.text, "Could you send it?");
+    assert_eq!(typed.mode.as_deref(), Some("Business"));
+    assert_eq!(typed.language, None);
+
+    settings.dictation_mode = AS_SPOKEN_MODE.into();
+    settings.dictation_translation_enabled = true;
+    settings.dictation_translation_language = TranscriptionLanguage::De;
+    let typed = typed_dictation(&settings, "send it", "Bitte senden.").unwrap();
+    assert_eq!(typed.mode, None);
+    assert_eq!(typed.language.as_deref(), Some("German"));
+
+    settings.dictation_translation_enabled = false;
+    settings.dictation_enhance_prompt = true;
+    let typed = typed_dictation(&settings, "send it", "Send it.").unwrap();
+    assert_eq!(typed.mode.as_deref(), Some("Prompt"));
 }

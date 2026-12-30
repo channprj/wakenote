@@ -158,7 +158,7 @@ export function OutputModeSettings({
           reason={route.blockedReason}
         />
       ) : null}
-      <div className="px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
         <Button
           size="sm"
           variant="outline"
@@ -167,6 +167,10 @@ export function OutputModeSettings({
           <PlusIcon data-icon="inline-start" />
           Add mode
         </Button>
+        <p className="min-w-60 flex-1 text-xs text-muted-foreground prose-text">
+          To have a mode write in another language, say so in its instructions,
+          such as “Write in English”.
+        </p>
       </div>
       <HotkeyRow
         field="mode_cycle_shortcut"
