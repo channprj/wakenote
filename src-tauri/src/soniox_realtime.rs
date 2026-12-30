@@ -7,7 +7,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
-use tokio::time::{Instant, sleep_until};
+use tokio::time::{Instant, sleep_until, timeout};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::{HeaderValue, header::AUTHORIZATION};
@@ -15,9 +15,9 @@ use tokio_tungstenite::{WebSocketStream, connect_async};
 
 use crate::cloud_realtime::{
     RealtimePartial, RealtimePartialCallback, RealtimeSamplesRequest, RealtimeStoredResult,
-    realtime_result_store,
+    SEND_PIECE_BYTES, realtime_result_store, send_message,
 };
-use crate::cloud_transcription::{FailureCategory, TranscriptionFailure};
+use crate::cloud_transcription::{CONNECT_TIMEOUT, FailureCategory, TranscriptionFailure};
 use crate::transcription::{TranscriptionExecution, TranscriptionUsage};
 
 const PROVIDER: &str = "Soniox";
@@ -226,13 +226,43 @@ async fn manager_loop(
 
 async fn connection_loop(
     request: RealtimeSamplesRequest,
-    commands: mpsc::UnboundedReceiver<ConnectionCommand>,
+    mut commands: mpsc::UnboundedReceiver<ConnectionCommand>,
     on_partial: RealtimePartialCallback,
     shared_failure: Arc<Mutex<Option<TranscriptionFailure>>>,
 ) {
+    run_connection(request, &mut commands, on_partial, &shared_failure).await;
+    fail_unread_commits(commands, &shared_failure).await;
+}
+
+/// Audio is committed without waiting for the connection, so a session that
+/// ends early can leave a commit unread. Whoever waits for it needs an answer.
+async fn fail_unread_commits(
+    mut commands: mpsc::UnboundedReceiver<ConnectionCommand>,
+    shared_failure: &Arc<Mutex<Option<TranscriptionFailure>>>,
+) {
+    commands.close();
+    // Unlike `try_recv`, this waits for a send that has already begun.
+    while let Some(command) = commands.recv().await {
+        if let ConnectionCommand::Commit { audio_path, .. } = command {
+            let failure = shared_failure
+                .lock()
+                .ok()
+                .and_then(|failure| failure.clone())
+                .unwrap_or_else(transport_failure);
+            realtime_result_store().publish(audio_path, RealtimeStoredResult::Failed(failure));
+        }
+    }
+}
+
+async fn run_connection(
+    request: RealtimeSamplesRequest,
+    commands: &mut mpsc::UnboundedReceiver<ConnectionCommand>,
+    on_partial: RealtimePartialCallback,
+    shared_failure: &Arc<Mutex<Option<TranscriptionFailure>>>,
+) {
     let Some(api_key) = request.credentials.soniox_api_key().map(str::to_string) else {
         store_shared_failure(
-            &shared_failure,
+            shared_failure,
             local_failure(
                 FailureCategory::Authentication,
                 "Soniox API key is not configured; add it in Settings > Integrations",
@@ -241,11 +271,12 @@ async fn connection_loop(
         return;
     };
     let Ok(websocket_request) = realtime_handshake_request(&api_key) else {
-        store_shared_failure(&shared_failure, transport_failure());
+        store_shared_failure(shared_failure, transport_failure());
         return;
     };
-    let Ok((socket, _)) = connect_async(websocket_request).await else {
-        store_shared_failure(&shared_failure, transport_failure());
+    let Ok(Ok((socket, _))) = timeout(CONNECT_TIMEOUT, connect_async(websocket_request)).await
+    else {
+        store_shared_failure(shared_failure, transport_failure());
         return;
     };
     run_connected_session(socket, request, commands, on_partial, shared_failure).await;
@@ -254,9 +285,9 @@ async fn connection_loop(
 async fn run_connected_session<S>(
     socket: WebSocketStream<S>,
     request: RealtimeSamplesRequest,
-    mut commands: mpsc::UnboundedReceiver<ConnectionCommand>,
+    commands: &mut mpsc::UnboundedReceiver<ConnectionCommand>,
     on_partial: RealtimePartialCallback,
-    shared_failure: Arc<Mutex<Option<TranscriptionFailure>>>,
+    shared_failure: &Arc<Mutex<Option<TranscriptionFailure>>>,
 ) where
     S: AsyncRead + AsyncWrite + Unpin,
 {
@@ -266,12 +297,8 @@ async fn run_connected_session<S>(
         &request.language_hints,
         request.dictionary.canonical_terms().to_vec(),
     );
-    if writer
-        .send(Message::Text(configuration.to_string().into()))
-        .await
-        .is_err()
-    {
-        store_shared_failure(&shared_failure, transport_failure());
+    if !send_message(&mut writer, Message::Text(configuration.to_string().into())).await {
+        store_shared_failure(shared_failure, transport_failure());
         return;
     }
 
@@ -286,17 +313,19 @@ async fn run_connected_session<S>(
         tokio::select! {
             command = commands.recv(), if command_channel_open => match command {
                 Some(ConnectionCommand::Append(audio)) => {
-                    if writer.send(Message::Binary(audio.into())).await.is_err() {
-                        finish_with_failure(&shared_failure, &mut committed_path, transport_failure());
-                        return;
+                    for piece in audio.chunks(SEND_PIECE_BYTES) {
+                        if !send_message(&mut writer, Message::Binary(piece.to_vec().into())).await {
+                            finish_with_failure(shared_failure, &mut committed_path, transport_failure());
+                            return;
+                        }
                     }
                 }
                 Some(ConnectionCommand::Commit { audio_path, audio_duration_ms }) => {
                     committed_path = Some(audio_path);
                     committed_audio_duration_ms = audio_duration_ms;
                     completion_deadline = Some(Instant::now() + COMMIT_COMPLETION_WAIT);
-                    if writer.send(end_of_audio_message()).await.is_err() {
-                        finish_with_failure(&shared_failure, &mut committed_path, transport_failure());
+                    if !send_message(&mut writer, end_of_audio_message()).await {
+                        finish_with_failure(shared_failure, &mut committed_path, transport_failure());
                         return;
                     }
                 }
@@ -318,27 +347,27 @@ async fn run_connected_session<S>(
                     Some(Ok(Message::Text(message))) => serde_json::from_str::<Value>(&message),
                     Some(Ok(Message::Binary(message))) => serde_json::from_slice::<Value>(&message),
                     Some(Ok(Message::Ping(payload))) => {
-                        if writer.send(Message::Pong(payload)).await.is_err() {
-                            finish_with_failure(&shared_failure, &mut committed_path, transport_failure());
+                        if !send_message(&mut writer, Message::Pong(payload)).await {
+                            finish_with_failure(shared_failure, &mut committed_path, transport_failure());
                             return;
                         }
                         continue;
                     }
                     Some(Ok(Message::Pong(_))) => continue,
                     Some(Ok(Message::Close(_))) | Some(Err(_)) | None => {
-                        finish_with_failure(&shared_failure, &mut committed_path, transport_failure());
+                        finish_with_failure(shared_failure, &mut committed_path, transport_failure());
                         return;
                     }
                     Some(Ok(_)) => continue,
                 };
                 let Ok(value) = value else {
-                    finish_with_failure(&shared_failure, &mut committed_path, invalid_response_failure());
+                    finish_with_failure(shared_failure, &mut committed_path, invalid_response_failure());
                     return;
                 };
                 match parse_server_response(&value) {
                     Ok(response) => {
                         if transcript.apply(&response.tokens).is_err() {
-                            finish_with_failure(&shared_failure, &mut committed_path, invalid_response_failure());
+                            finish_with_failure(shared_failure, &mut committed_path, invalid_response_failure());
                             return;
                         }
                         if !response.tokens.is_empty() {
@@ -352,7 +381,7 @@ async fn run_connected_session<S>(
                         }
                         if response.finished {
                             let Some(path) = committed_path.take() else {
-                                store_shared_failure(&shared_failure, invalid_response_failure());
+                                store_shared_failure(shared_failure, invalid_response_failure());
                                 return;
                             };
                             publish_completed_result(
@@ -366,13 +395,13 @@ async fn run_connected_session<S>(
                         }
                     }
                     Err(failure) => {
-                        finish_with_failure(&shared_failure, &mut committed_path, failure);
+                        finish_with_failure(shared_failure, &mut committed_path, failure);
                         return;
                     }
                 }
             },
             _ = sleep_until(deadline), if completion_deadline.is_some() => {
-                finish_with_failure(&shared_failure, &mut committed_path, timeout_failure());
+                finish_with_failure(shared_failure, &mut committed_path, timeout_failure());
                 return;
             }
         }
@@ -843,7 +872,7 @@ mod tests {
         let (client_io, server_io) = duplex(1_048_576);
         let client = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
         let mut server = WebSocketStream::from_raw_socket(server_io, Role::Server, None).await;
-        let (command_tx, command_rx) = mpsc::unbounded_channel();
+        let (command_tx, mut command_rx) = mpsc::unbounded_channel();
         command_tx
             .send(ConnectionCommand::Append(vec![0, 0]))
             .expect("append command");
@@ -869,13 +898,16 @@ mod tests {
             credentials: crate::cloud_transcription::TranscriptionCredentials::default(),
         };
         let shared_failure = Arc::new(Mutex::new(None));
-        let client_task = tokio::spawn(run_connected_session(
-            client,
-            request,
-            command_rx,
-            Arc::new(|_| {}),
-            shared_failure,
-        ));
+        let client_task = tokio::spawn(async move {
+            run_connected_session(
+                client,
+                request,
+                &mut command_rx,
+                Arc::new(|_| {}),
+                &shared_failure,
+            )
+            .await;
+        });
         let server_task = tokio::spawn(async move {
             let Some(Ok(Message::Text(configuration))) = server.next().await else {
                 panic!("configuration message")
@@ -923,7 +955,7 @@ mod tests {
         let (client_io, server_io) = duplex(1_048_576);
         let client = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
         let mut server = WebSocketStream::from_raw_socket(server_io, Role::Server, None).await;
-        let (command_tx, command_rx) = mpsc::unbounded_channel();
+        let (command_tx, mut command_rx) = mpsc::unbounded_channel();
         command_tx
             .send(ConnectionCommand::Append(vec![0, 0]))
             .expect("append command");
@@ -951,13 +983,16 @@ mod tests {
             credentials: crate::cloud_transcription::TranscriptionCredentials::default(),
         };
         let shared_failure = Arc::new(Mutex::new(None));
-        let client_task = tokio::spawn(run_connected_session(
-            client,
-            request,
-            command_rx,
-            Arc::new(|_| {}),
-            shared_failure,
-        ));
+        let client_task = tokio::spawn(async move {
+            run_connected_session(
+                client,
+                request,
+                &mut command_rx,
+                Arc::new(|_| {}),
+                &shared_failure,
+            )
+            .await;
+        });
         let server_task = tokio::spawn(async move {
             assert!(matches!(server.next().await, Some(Ok(Message::Text(_)))));
             assert!(matches!(server.next().await, Some(Ok(Message::Binary(_)))));
@@ -988,5 +1023,47 @@ mod tests {
         };
         assert_eq!(result.text, "안녕하세요");
         assert_eq!(result.usage.map(|usage| usage.audio_duration_ms), Some(20));
+    }
+
+    #[tokio::test]
+    async fn soniox_realtime_answers_a_commit_it_never_read() {
+        let audio_path = PathBuf::from("/tmp/wakenote-soniox-unread-commit.wav");
+        let _ = realtime_result_store().try_take(&audio_path);
+        let (command_tx, command_rx) = mpsc::unbounded_channel();
+        command_tx
+            .send(ConnectionCommand::Commit {
+                audio_path: audio_path.clone(),
+                audio_duration_ms: 20,
+            })
+            .expect("commit command");
+
+        // Without an API key the session ends before it connects.
+        connection_loop(
+            RealtimeSamplesRequest {
+                source_key: "dictation".into(),
+                source_label: "Dictation".into(),
+                microphone_slot: None,
+                chunk_id: 1,
+                model_id: SONIOX_REALTIME_MODEL_ID.into(),
+                language: crate::settings::TranscriptionLanguage::Auto,
+                language_hints: Vec::new(),
+                dictionary: crate::dictionary::DictionaryContext::default(),
+                sample_rate: 16_000,
+                samples: Arc::new(vec![0.0]),
+                credentials: crate::cloud_transcription::TranscriptionCredentials::default(),
+            },
+            command_rx,
+            Arc::new(|_| {}),
+            Arc::new(Mutex::new(None)),
+        )
+        .await;
+
+        let Some(RealtimeStoredResult::Failed(failure)) =
+            realtime_result_store().try_take(&audio_path)
+        else {
+            panic!("the commit must get an answer");
+        };
+        assert_eq!(failure.category, FailureCategory::Authentication);
+        assert!(command_tx.send(ConnectionCommand::Close).is_err());
     }
 }

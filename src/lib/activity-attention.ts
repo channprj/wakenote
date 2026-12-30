@@ -96,8 +96,8 @@ const reasons: Record<QueueIssueCode, ActivityReason> = {
     fix: "Check the text, or transcribe again with another model.",
   },
   authentication: {
-    title: "The provider rejected the API key",
-    fix: "Update the key in Settings, then retry.",
+    title: "The provider is not set up or rejected the API key",
+    fix: "Check the key or server in Settings, then retry.",
   },
   billing_limit: {
     title: "The provider account reached its spending limit",
@@ -138,6 +138,10 @@ const reasons: Record<QueueIssueCode, ActivityReason> = {
     fix: "Retry, or transcribe again with another model.",
   },
 };
+
+export function reasonTitle(code: QueueIssueCode): string {
+  return (reasons[code] ?? reasons.unknown).title;
+}
 
 export function activityReason(job: QueueJob): ActivityReason | null {
   const issue = activityIssue(job);

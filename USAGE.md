@@ -29,12 +29,13 @@ The rest of this section covers building from source.
 - The stable Rust toolchain; the crate uses Rust edition 2024.
 - Xcode Command Line Tools for Tauri builds and the native `/usr/bin/afconvert` M4A encoder.
 - CMake for compiling the bundled Whisper runtime (`brew install cmake` on macOS).
+- A network connection for the first app build. `pnpm native:preflight`, which `pnpm tauri dev` and app builds run, downloads the Tiny ASR model files that go into the app (about 242 MB), checks their SHA-256, and caches them in `~/.cache/wakenote/tinyasr`.
 - `ffmpeg` when recording MP3 or processing imported media that needs conversion. WakeNote checks common Homebrew and `~/.local/bin` locations before `PATH`.
 - Microphone permission for live microphone capture.
 - Screen Recording permission when system-audio capture is enabled.
 - Accessibility permission when WakeNote must type dictation or automatic transcripts into the focused application.
 
-Qwen3-ASR setup additionally needs `uv` or Python 3.10+ and enough disk space for PyTorch plus the selected model. WakeNote's bundled Whisper and sherpa-onnx paths do not need an external Python environment.
+Qwen3-ASR setup additionally needs `uv` or Python 3.10+ and enough disk space for PyTorch plus the selected model. WakeNote's built-in Tiny ASR and its bundled Whisper and sherpa-onnx paths do not need an external Python environment.
 
 ### Install dependencies
 
@@ -155,10 +156,10 @@ It should return `false`. The setting is managed under **Settings → Actions �
 2. Select one Primary microphone. `System Default` can be combined with a distinct Secondary device. WakeNote prevents capturing the same physical device twice, including when the default input resolves to it. Speaker/app audio is configured separately under **System audio**. With it on, WakeNote records Google Meet and Zoom calls and YouTube by itself. A call includes your microphone and is saved in Meetings. The sidebar and Capture name the app while it is recorded, and **Stop recording** keeps it off until you choose **Resume** or close that app or tab. When the call window closes, recording ends once neither side has been heard for two minutes, so you can use another tab during a call.
 3. With input running, stay quiet and choose **Calibrate** beside **Auto calibration**. WakeNote measures the room for 10 seconds and sets **Threshold** just above its noise. Then speak and check that the level crosses the threshold.
 4. Open **Settings › Storage**. Under **Save folder**, keep the folder shown with **Use this folder**, or pick another one with **Change…**.
-5. Open **Settings › Transcription**. Under **Choose a model**, download a model in **On this Mac** or choose a configured one in **Cloud**.
+5. Open **Settings › Transcription**. Tiny ASR is in use and ready. To use another model, go to **Choose a model**, then download one in **On this Mac** or choose a configured one in **Cloud**.
 6. Return to **Capture**. With Recording and Transcription enabled, crossing the threshold creates a recording and queues it for transcription.
 
-The initial defaults are `~/Documents/WakeNote`, `whisper-medium`, Korean transcription, M4A at 96 kbps, and automatic live input on launch.
+The initial defaults are `~/Documents/WakeNote`, Tiny ASR, Korean transcription, M4A at 96 kbps, and automatic live input on launch.
 
 ### Grant app-list permissions
 
@@ -242,6 +243,7 @@ WakeNote never overwrites an existing basename. A collision adds `-2`, then `-3`
 | --- | --- |
 | `pnpm install` | Install locked JavaScript dependencies |
 | `pnpm dev` | Run browser-only Vite UI with fixtures |
+| `pnpm native:preflight` | Check the native build tools and fetch the Tiny ASR model files |
 | `pnpm tauri dev` | Run the native app in development |
 | `pnpm build` | Run TypeScript compilation and build the frontend bundle |
 | `pnpm build release` | Build the release macOS app bundle |
@@ -321,7 +323,7 @@ Settings patches are clamped or normalized by the Rust backend.
 | Recording | `on` | `on` / `off` |
 | Transcription | `on` | `on` / `off` |
 | Transcription language | `ko` | `auto`, `ko`, `en`, `ja`, `zh`, `es`, `fr`, `de` |
-| Transcription language hints | English, Korean | For Soniox models. Select several languages in Settings › Transcription. Shared with Soniox Dictation; Meetings can override them per transcription. Clear all hints for automatic detection. |
+| Transcription language hints | English, Korean | Used by Soniox models, and by Tiny ASR when it detects the language. Select several languages in Settings › Transcription. Shared with Dictation; for Soniox, Meetings can override them per transcription. Clear all hints for automatic detection. |
 | Transcripts translation language | Not set | Select a target language before turning on **Translate transcripts**. |
 | Primary microphone | `System Default` | one available input |
 | Secondary microphone | none | one input, including the same physical microphone as Primary |
@@ -339,7 +341,8 @@ Settings patches are clamped or normalized by the Rust backend.
 | Audio format | `m4a` | `m4a`, `mp3`, `wav` |
 | Compressed bitrate | `96 kbps` | `64`, `96`, `128 kbps`; ignored for WAV |
 | Save folder | `~/Documents/WakeNote` | user-selected directory |
-| Model in use | `whisper-medium` | compatible ready model |
+| Model in use | `tiny-asr` | compatible ready model |
+| Fallback model | `tiny-asr` | ready model that transcribes files, or none |
 | Model folder | `~/Library/Application Support/WakeNote/models` | user-selected directory |
 | Enable shared Dictionary | `on` | `on` / `off` |
 | Hide low-confidence transcripts | `on` | `on` / `off` |
@@ -381,6 +384,7 @@ The model picker filters by context. A model that is valid for a saved file is n
 
 | WakeNote model | Runtime | Selectable contexts | Setup |
 | --- | --- | --- | --- |
+| Tiny ASR | built-in engine on the CPU | File, Dictation, Meeting | Included in the app |
 | Whisper Small / Medium / Turbo / Large | `whisper-rs` with Metal on macOS | File, Dictation, Meeting | **Download** in Transcription |
 | Parakeet TDT 0.6B V3 | bundled sherpa-onnx | File, Dictation, Meeting | **Download** in Transcription |
 | SenseVoice Small | bundled sherpa-onnx | File, Dictation, Meeting | **Download** in Transcription |
@@ -394,7 +398,25 @@ The model picker filters by context. A model that is valid for a saved file is n
 | Soniox · Real-time V6 | `stt-rt-v6` | Realtime, Dictation | Soniox key; streaming required |
 | Custom endpoint · OpenAI-compatible | the model name you enter | File, Dictation, Meeting | Base URL and model in Integrations |
 
-Plain `cargo test` leaves the optional `asr-sherpa` feature disabled to keep local Rust iteration lighter. The repository packaging path enables and bundles it automatically.
+Tiny ASR ships inside the app: there is nothing to download, it works offline, and the audio stays on your Mac. It is the default model for recordings, Dictation, and meetings, and it transcribes Korean, English, Japanese, Chinese, Spanish, French, and German. Each recording is recognized in one language. With automatic detection, the first 30 seconds of speech decide which one, and when the detector is unsure, it chooses among the **Transcription language hints**. For a word too short to tell, it tries the two likeliest of them. Tiny ASR can be the **Auto-type model**, and it writes the live text while someone speaks when the model in use cannot.
+
+On an Apple silicon Mac, Tiny ASR had a 5.4% character error rate (13.7% word error rate) on Korean FLEURS test clips and an 8.3% word error rate on English ones, and transcribed an hour of speech in under a minute.
+
+Plain `cargo test` leaves the optional `asr-sherpa` feature disabled to keep local Rust iteration lighter, and does not fetch the Tiny ASR models. The repository packaging path enables and bundles `asr-sherpa` automatically.
+
+### Fallback model
+
+**Fallback model**, under **Settings › Transcription › Model in use**, names the model that takes over when the chosen one cannot transcribe: the server is unreachable, the provider returns an error, a rate or billing limit is reached, the API key is missing, or a local model is not downloaded or does not load. It covers recordings, Dictation, and meetings. The default is **Tiny ASR**, and **None, show the error** turns it off. It does not take over for unreadable audio, silence, or cancelled work.
+
+- A local model never falls back to a cloud model.
+- A cloud fallback must use another provider than the chosen model, because one account usually fails for all of its models.
+- A model that labels speakers only falls back to one that does too.
+- A queued recording whose own model is being downloaded waits for it.
+- A waiting recording follows the fallback as it is set when its turn comes.
+
+The list offers the ready models that transcribe files. Each job checks the choice against the model that runs it, so the same fallback can apply to one job and not to another. When it cannot take over for the model in use, or for a cloud model that Dictation or Meetings uses, a note under the row says why, with a **Set up** button if its key or server is missing.
+
+Activity shows a job the fallback transcribed as, for example, **Tiny ASR, in place of** the chosen model, and the meeting reader shows the chosen model followed by **or Tiny ASR where it failed**. The app also shows a notice with the reason, at most once an hour per model. Transcript metadata stores the requested, effective, and fallback model IDs. If the fallback fails too, the error names it.
 
 ### Cloud credentials and network behavior
 
@@ -408,9 +430,7 @@ Add or remove keys in **Settings › Integrations › AI providers**:
 | Soniox | Async V6 and Real-time V6 transcription |
 | OpenAI-compatible speech server | File, Dictation, and Meeting transcription on a server you choose |
 
-Selecting a cloud transcription model sends audio and supported context to that provider. Connectivity, retention, rate limits, privacy, and billing follow the provider account. Missing keys and classified provider failures remain visible on the selected job; WakeNote does not silently switch cloud providers.
-
-A fallback for exhausted budgets is opt-in. When the model in use is a cloud model, open **Settings › Transcription › Cloud model options** and choose a model for **When the budget runs out**. The default is **Stop and show the error**. The list offers installed on-device models and file-capable API models from a different provider, such as Soniox or the OpenAI-compatible speech server when the primary model is OpenAI. A balance or spend limit covers the whole provider account, so models from the primary model's provider are not listed. When the primary model separates speakers, only fallbacks that also separate speakers are listed. An API fallback needs its own key or server in **Settings › Integrations**, and the row shows a warning with a **Set up** button while it is missing. Each job checks the fallback against the model that runs it, so dictation or reprocessing with a model from the fallback model's provider runs without fallback even though the choice stays saved. WakeNote retries once only when the primary API response is classified as an exhausted balance or spend limit. Other authentication, provider, transport, decoding, and content failures do not trigger fallback. Requested, effective, and fallback model IDs are stored in provenance metadata.
+Selecting a cloud transcription model sends audio and supported context to that provider. Connectivity, retention, rate limits, privacy, and billing follow the provider account. When a cloud model fails, the [fallback model](#fallback-model) takes over; without one, the error stays on the job. Audio goes to a second cloud provider only if you choose it as the fallback.
 
 ### OpenAI-compatible endpoint
 
@@ -436,7 +456,7 @@ WakeNote sends each audio file, or each section of a long meeting, as a `multipa
 
 The server must answer with JSON that contains a `text` field. WakeNote waits up to 10 minutes for each request.
 
-The endpoint handles transcription only. It does not support realtime preview, streaming, or speaker labels. Text processing and reports use the providers selected under **Integrations**. Dictionary terms are not sent to the server, but WakeNote still applies Dictionary correction to the returned text. Its requests appear as **Not priced** in **Cloud usage**. As the primary model it never triggers the budget fallback, because WakeNote cannot recognize the server's billing errors, but it can be the fallback model for another provider. If the endpoint forwards to the primary model's provider, such as OpenAI, it shares that account's limit and the fallback fails too.
+The endpoint handles transcription only. It does not support realtime preview, streaming, or speaker labels. Text processing and reports use the providers selected under **Integrations**. Dictionary terms are not sent to the server, but WakeNote still applies Dictionary correction to the returned text. Its requests appear as **Not priced** in **Cloud usage**. It can also be the [fallback model](#fallback-model) for another cloud provider. If it forwards to that provider, such as OpenAI, it shares the account's limits and fails along with it.
 
 ### OpenAI-compatible chat server
 
@@ -583,7 +603,7 @@ age. Changing automatic deletion does not interrupt delivery.
 
 Turn on **Settings › Dictation › Auto-type transcripts into cursor** to type microphone transcripts at the focused cursor. Imports, system/app audio, and a separate Secondary stream never type into the cursor. Dictation temporarily suppresses auto-type to avoid duplicate input, and starting it skips phrases that are still waiting to be typed; they stay in Transcripts. Keep the destination focused and grant Accessibility permission before enabling auto-type.
 
-By default, auto-type streams partial results: it appends the stable shared prefix of successive partials, then the remaining final text. To keep that fast, microphone chunks roll over within five seconds, release after at most 750 ms, skip the pre-roll overlap between chunks, and are transcribed with the **Auto-type model**: an installed Whisper model or a configured compatible realtime cloud model, where the default follows the transcription model. These limits also apply to the saved recordings, so **Capture › Latest** can show different text than the same speech produces with auto-type off. Actual latency depends on the selected model and provider. WakeNote does not backspace over text already inserted. If a model revises that prefix or native typing fails, an error is shown and the corrected source remains available in Activity/Transcripts.
+By default, auto-type streams partial results: it appends the stable shared prefix of successive partials, then the remaining final text. To keep that fast, microphone chunks roll over within five seconds, release after at most 750 ms, skip the pre-roll overlap between chunks, and are transcribed with the **Auto-type model**: Tiny ASR, an installed Whisper model, or a configured compatible realtime cloud model, where the default follows the transcription model. These limits also apply to the saved recordings, so **Capture › Latest** can show different text than the same speech produces with auto-type off. Actual latency depends on the selected model and provider. WakeNote does not backspace over text already inserted. If a model revises that prefix or native typing fails, an error is shown and the corrected source remains available in Activity/Transcripts.
 
 Turn on **Type final transcripts only** to type exactly the final text that **Capture › Latest** shows. Partial results are not typed, and Capture keeps its usual chunk length, release, pre-roll overlap, and transcription model, so recordings and transcripts match auto-type off and the **Auto-type model** is not used. Each chunk's final text is typed once, in recording order: a later chunk waits until the earlier chunk's text is typed, or until its transcription fails, is cancelled, or comes back empty. Typing starts only after a chunk is transcribed, so long chunks take longer to appear. If typing fails, an error is shown and phrases still waiting are skipped; every transcript stays in Transcripts.
 
@@ -747,8 +767,8 @@ Use the actual path if WakeNote is installed somewhere other than `/Applications
 ### A queue job stays pending
 
 - In **Settings › General**, confirm **Transcription** is on and **Pause all** is off.
-- Open **Settings › Transcription**. Local jobs wait when their selected model is not installed or verified.
-- Open **Settings › Integrations**. Cloud jobs require the matching provider key, or a saved speech server for **Custom endpoint · OpenAI-compatible**.
+- Open **Settings › Transcription**. When a job's local model is not installed or verified, the [fallback model](#fallback-model) transcribes it. The job waits if no fallback can take over, or while its own model is downloading.
+- A cloud job without its provider key or speech server does not wait: the fallback model transcribes it, or it fails. Add the key or server in **Settings › Integrations**.
 - Activity jobs retain the model chosen when they were queued; selecting a different global model does not rewrite existing jobs. To use another model for a waiting job, choose **Skip** on it, then **Transcribe again with** in its menu.
 
 ### Activity shows a warning instead of an error
@@ -765,7 +785,7 @@ Deletion waits until the active transcription worker acknowledges cancellation s
 - Check network connectivity, provider rate limits, request-size limits, and billing state.
 - An error that ends in `transcription request failed`, with no HTTP status, means WakeNote could not complete the connection. Behind a proxy that inspects HTTPS, the proxy's certificate authority must be trusted in the macOS keychain. Restart WakeNote after adding one.
 - Retry explicitly from Activity after correcting the cause.
-- WakeNote preserves the selected provider on ordinary failures. Only a model chosen for **When the budget runs out** handles a classified billing-limit response. When the fallback is an API model and also fails, the error names it; check that model's key or server too.
+- When the [fallback model](#fallback-model) can take over, the job completes with it and Activity names both models. A job ends in an error when there is no such fallback or it fails too; check that model's key or server as well.
 
 For an OpenAI-compatible speech server, the HTTP status in the error narrows the cause:
 
@@ -804,6 +824,7 @@ Run `pnpm dmg:downloads` directly. `pnpm build dmg:downloads` is invalid because
 
 - The product and packaging workflow are macOS-specific.
 - MP3 depends on `ffmpeg`; M4A depends on `/usr/bin/afconvert`.
+- Tiny ASR covers seven languages and recognizes each recording in one of them.
 - Large Whisper and Qwen models can be slow or memory-heavy on lower-end Macs.
 - Whisper loads only the official model bytes pinned by WakeNote. Custom or modified `.bin` files are rejected before native parsing; a local registry checksum cannot override this check. Initial loading temporarily uses additional memory equal to the model file size.
 - Cloud models send audio to their provider and are subject to external availability, retention, rate-limit, and billing policies.

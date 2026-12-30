@@ -166,8 +166,8 @@ describe("activity attention", () => {
         job("failed", { ...error(), code: "authentication", message: "401" }),
       ),
     ).toEqual({
-      title: "The provider rejected the API key",
-      fix: "Update the key in Settings, then retry.",
+      title: "The provider is not set up or rejected the API key",
+      fix: "Check the key or server in Settings, then retry.",
     });
     expect(
       activityReason(job("failed", undefined, { error: "whisper exited 3" })),

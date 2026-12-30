@@ -3,6 +3,7 @@ import {
   SettingSwitch,
   SettingsGroup,
 } from "./settings-controls";
+import { isLocalLiveModel } from "@/lib/models";
 import { AS_SPOKEN_MODE } from "@/lib/output-modes";
 import type { AppSettings, ModelDescriptor } from "@/lib/types";
 
@@ -21,7 +22,7 @@ export function TextOutputSettings({
   const finalOnly = editing || settings.auto_transcript_input_final_only;
   const compatibleModels = models.filter(
     (model) =>
-      model.provider_runtime === "whisper-rs" ||
+      isLocalLiveModel(model) ||
       ["openai-gpt-live-transcribe", "soniox-realtime-v5"].includes(model.id),
   );
   const modelOptions = [
@@ -77,7 +78,7 @@ export function TextOutputSettings({
             ? "Not used. Final-only typing uses the transcription model."
             : "Smaller local models usually respond faster."
         }
-        help="Works with an installed Whisper model or a cloud realtime model you set up. Later corrections appear in Activity. WakeNote never erases text you have edited."
+        help="Works with Tiny ASR, an installed Whisper model, or a cloud realtime model you set up. Later corrections appear in Activity. WakeNote never erases text you have edited."
         value={settings.auto_transcript_input_model || "__default__"}
         disabled={off || finalOnly}
         options={modelOptions}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mockModels } from "./app-state";
 import {
-  availableFallbackModels,
+  canTakeOver,
   formatModelLabel,
   groupModelsByLocation,
   meetingTranscriptionModels,
@@ -116,8 +116,7 @@ describe("transcription model capabilities", () => {
     const models = mockModels();
     const base = {
       streaming_enabled: false,
-      cost_limit_fallback_enabled: false,
-      cost_limit_fallback_model_id: null,
+      fallback_model_id: null,
     };
     const live = models.find(
       (candidate) => candidate.id === "openai-gpt-live-transcribe",
@@ -143,19 +142,22 @@ describe("transcription model capabilities", () => {
         ? { ...candidate, status: "ready" as const }
         : candidate,
     );
-    const fallbackIds = (primaryId: string) =>
-      availableFallbackModels(
-        models,
-        models.find((candidate) => candidate.id === primaryId),
-      ).map((candidate) => candidate.id);
+    const fallbackIds = (primaryId: string) => {
+      const primary = models.find((candidate) => candidate.id === primaryId);
+      return models
+        .filter((candidate) => canTakeOver(primary, candidate))
+        .map((candidate) => candidate.id);
+    };
 
     expect(fallbackIds("openai-gpt-transcribe")).toEqual([
+      "tiny-asr",
       "whisper-medium",
       "openrouter-qwen3-asr-flash",
       "soniox-async-v5",
       "custom-endpoint",
     ]);
     expect(fallbackIds("soniox-realtime-v5")).toEqual([
+      "tiny-asr",
       "whisper-medium",
       "openrouter-qwen3-asr-flash",
       "openai-gpt-transcribe",
@@ -163,43 +165,54 @@ describe("transcription model capabilities", () => {
       "custom-endpoint",
     ]);
     expect(fallbackIds("openai-gpt-4o-transcribe-diarize")).toEqual([]);
+    const transcribe = models.find(
+      (candidate) => candidate.id === "openai-gpt-transcribe",
+    )!;
     expect(
-      availableFallbackModels(
-        [
-          ...models,
-          {
-            ...models.find((model) => model.id === "openai-gpt-transcribe")!,
-            id: "openai-whisper-1",
-            engine: "OpenAI Whisper",
-          },
-        ],
-        models.find((candidate) => candidate.id === "openai-gpt-transcribe"),
-      ).map((candidate) => candidate.id),
-    ).not.toContain("openai-whisper-1");
+      canTakeOver(transcribe, {
+        ...transcribe,
+        id: "openai-whisper-1",
+        engine: "OpenAI Whisper",
+      }),
+    ).toBe(false);
 
     const primary = models.find(
       (candidate) => candidate.id === "openai-gpt-transcribe",
     );
-    expect(
+    const normalized = (fallback_model_id: string) =>
       normalizeTranscriptionOptions(primary, models, {
         streaming_enabled: false,
-        cost_limit_fallback_enabled: true,
-        cost_limit_fallback_model_id: "soniox-async-v5",
-      }).cost_limit_fallback_enabled,
-    ).toBe(true);
+        fallback_model_id,
+      }).fallback_model_id;
+    expect(normalized("soniox-async-v5")).toBe("soniox-async-v5");
+    expect(normalized("openai-gpt-4o-transcribe-diarize")).toBeNull();
+    // Not downloaded.
+    expect(normalized("whisper-small")).toBeNull();
+  });
+
+  it("keeps audio of a model on this Mac, or of an unknown one, on it", () => {
+    const models = mockModels().map((candidate) =>
+      candidate.id === "whisper-medium"
+        ? { ...candidate, status: "ready" as const }
+        : candidate,
+    );
+    for (const primaryId of ["whisper-medium", "retired-model"]) {
+      const primary = models.find((candidate) => candidate.id === primaryId);
+      const normalized = (fallback_model_id: string) =>
+        normalizeTranscriptionOptions(primary, models, {
+          streaming_enabled: false,
+          fallback_model_id,
+        }).fallback_model_id;
+
+      expect(normalized("tiny-asr"), primaryId).toBe("tiny-asr");
+      expect(normalized("soniox-async-v5"), primaryId).toBeNull();
+    }
+    const tiny = models.find((candidate) => candidate.id === "tiny-asr");
     expect(
-      normalizeTranscriptionOptions(primary, models, {
+      normalizeTranscriptionOptions(tiny, models, {
         streaming_enabled: false,
-        cost_limit_fallback_enabled: true,
-        cost_limit_fallback_model_id: "openai-gpt-4o-transcribe-diarize",
-      }).cost_limit_fallback_enabled,
-    ).toBe(false);
-    const normalized = normalizeTranscriptionOptions(primary, models, {
-      streaming_enabled: false,
-      cost_limit_fallback_enabled: true,
-      cost_limit_fallback_model_id: "whisper-small",
-    });
-    expect(normalized.cost_limit_fallback_enabled).toBe(false);
-    expect(normalized.cost_limit_fallback_model_id).toBe("whisper-small");
+        fallback_model_id: "tiny-asr",
+      }).fallback_model_id,
+    ).toBeNull();
   });
 });

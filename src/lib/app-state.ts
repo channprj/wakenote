@@ -195,12 +195,11 @@ export function defaultSettings(): AppSettings {
     audio_bitrate_kbps: 96,
     ...RECORDING_DEFAULTS,
     calibration_completed: false,
-    selected_model: "whisper-medium",
-    meeting_model: "whisper-medium",
+    selected_model: "tiny-asr",
+    meeting_model: "tiny-asr",
     transcription_options: {
       streaming_enabled: false,
-      cost_limit_fallback_enabled: false,
-      cost_limit_fallback_model_id: null,
+      fallback_model_id: "tiny-asr",
     },
     model_directory: "~/Library/Application Support/WakeNote/models",
     dictionary_enabled: true,
@@ -417,6 +416,22 @@ function mockModelCapabilities(
 
 export function mockModels(): ModelDescriptor[] {
   const models: Omit<ModelDescriptor, "capabilities">[] = [
+    {
+      id: "tiny-asr",
+      display_name: "Tiny ASR",
+      engine: "tinyasr",
+      provider_runtime: "tinyasr",
+      download_url: null,
+      checksum_sha256: null,
+      size_mb: 242,
+      languages: ["ko", "en", "ja", "zh", "es", "fr", "de"],
+      speed_score: 10,
+      accuracy_score: 7,
+      offline: true,
+      status: "ready",
+      download_progress: null,
+      download_error: null,
+    },
     {
       id: "whisper-large",
       display_name: "Whisper Large",

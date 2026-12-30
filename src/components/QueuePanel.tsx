@@ -367,7 +367,7 @@ const ActivityScreen = memo(function ActivityScreen({
         }
         name={jobName(job, transcript)}
         text={transcript?.text ?? null}
-        modelLabel={formatModelLabel(job.model_id, models)}
+        modelLabel={jobModelLabel(job, models)}
         models={available}
         selected={selection.picked.has(job.id)}
         selecting={selection.selectedIds.length > 0}
@@ -683,6 +683,14 @@ const ActivityScreen = memo(function ActivityScreen({
     </Page>
   );
 });
+
+/** The model asked for, or the one that transcribed in its place. */
+function jobModelLabel(job: QueueJob, models: ModelDescriptor[]): string {
+  const requested = formatModelLabel(job.model_id, models);
+  return job.effective_model_id
+    ? `${formatModelLabel(job.effective_model_id, models)}, in place of ${requested}`
+    : requested;
+}
 
 function jobName(job: QueueJob, transcript?: RecentTranscript): string {
   const kind = activityKindForJob(job);

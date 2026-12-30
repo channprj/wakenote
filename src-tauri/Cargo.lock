@@ -4952,6 +4952,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyasr"
+version = "0.1.0"
+
+[[package]]
 name = "tinystr"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5422,7 +5426,7 @@ dependencies = [
 
 [[package]]
 name = "wakenote"
-version = "1.2653.3"
+version = "1.2653.4"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -5463,6 +5467,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tempfile",
  "thiserror 2.0.18",
+ "tinyasr",
  "tokio",
  "tokio-tungstenite",
  "tokio-util",

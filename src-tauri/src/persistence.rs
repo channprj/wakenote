@@ -6,9 +6,11 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cloud_transcription::{CustomEndpoint, EndpointKind};
+use crate::models::ModelStore;
 use crate::output_modes::migrate_writing_styles;
 use crate::queue::{COMPLETED_JOB_HISTORY_LIMIT, QueueJobStatus, TranscriptionQueue};
-use crate::settings::{AppSettings, SettingsPatch};
+use crate::settings::{AppSettings, SettingsPatch, expand_user_path};
+use crate::tiny_asr::TINY_ASR_MODEL_ID;
 
 #[derive(Debug, Clone)]
 pub struct AppPersistence {
@@ -136,6 +138,9 @@ impl AppPersistence {
             return Ok(None);
         };
         let legacy_permission_onboarding = value.get("permission_onboarding_seen").is_none();
+        let predates_built_in_model = value
+            .pointer("/transcription_options/fallback_model_id")
+            .is_none();
         let mut patch = serde_json::from_value::<SettingsPatch>(value.clone())?;
         migrate_writing_styles(&value, &mut patch);
         let mut settings = AppSettings::default();
@@ -143,6 +148,9 @@ impl AppPersistence {
             settings.permission_onboarding_seen = true;
         }
         settings.apply_patch(patch);
+        if predates_built_in_model {
+            replace_missing_default_model(&mut settings);
+        }
         Ok(Some(settings))
     }
 
@@ -400,6 +408,28 @@ impl AppPersistence {
 
     fn list_visibility_path(&self) -> PathBuf {
         self.root.join("list-visibility.json")
+    }
+}
+
+/// Whisper Medium was the default before a model came with the app. Without its
+/// file it is that default, never installed, and not something the user chose.
+/// Meetings then follow the transcription model.
+fn replace_missing_default_model(settings: &mut AppSettings) {
+    const FORMER_DEFAULT: &str = "whisper-medium";
+    let folder = expand_user_path(&settings.model_directory);
+    // A folder the user chose can be on a disk that is not connected right now.
+    if !folder.is_dir() && settings.model_directory != AppSettings::default().model_directory {
+        return;
+    }
+    let store = ModelStore::new(folder);
+    if store.model_path(FORMER_DEFAULT).exists() || store.command_path(FORMER_DEFAULT).exists() {
+        return;
+    }
+    if settings.selected_model == FORMER_DEFAULT {
+        settings.selected_model = TINY_ASR_MODEL_ID.to_string();
+    }
+    if settings.meeting_model == FORMER_DEFAULT {
+        settings.meeting_model = settings.selected_model.clone();
     }
 }
 

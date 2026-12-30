@@ -33,6 +33,7 @@ use crate::recorder::{
 };
 use crate::settings::{TranscriptionLanguage, expand_user_path};
 use crate::soniox_async::SonioxAsyncClient;
+use crate::tiny_asr::{self, TINY_ASR_RUNTIME};
 use crate::transcription_cost::estimated_provider_cost_usd;
 
 const WHISPER_SAMPLE_RATE: usize = 16_000;
@@ -137,11 +138,26 @@ impl TranscriptionError {
         }
     }
 
-    fn is_billing_limit(&self) -> bool {
-        matches!(self, Self::Failure(failure) if failure.category == FailureCategory::BillingLimit)
+    /// Whether another model could still transcribe the same audio. Not when the
+    /// audio itself cannot be read, and not when the answer was "nothing said" or
+    /// "stop".
+    pub fn another_model_may_succeed(&self) -> bool {
+        match self {
+            Self::Failure(failure) => !matches!(
+                failure.category,
+                FailureCategory::EmptyTranscript
+                    | FailureCategory::Local
+                    | FailureCategory::Cancelled
+            ),
+            Self::ModelMissing(_) | Self::Engine(_) => true,
+            Self::FallbackFailed { .. }
+            | Self::UnsupportedAudioFormat(_)
+            | Self::M4a(_)
+            | Self::Wav(_) => false,
+        }
     }
 
-    fn queue_issue(&self) -> QueueJobIssue {
+    pub(crate) fn queue_issue(&self) -> QueueJobIssue {
         let message = self.recoverable_message();
         match self {
             Self::Failure(failure) => match failure.category {
@@ -175,9 +191,11 @@ impl TranscriptionError {
             Self::UnsupportedAudioFormat(_) | Self::M4a(_) | Self::Wav(_) => {
                 QueueJobIssue::error(QueueIssueCode::AudioDecode, message)
             }
-            Self::FallbackFailed { .. } | Self::Engine(_) => {
-                QueueJobIssue::error(QueueIssueCode::Unknown, message)
+            // The chosen model is what needs fixing, so its problem names the issue.
+            Self::FallbackFailed { primary, .. } => {
+                QueueJobIssue::error(primary.queue_issue().code, message)
             }
+            Self::Engine(_) => QueueJobIssue::error(QueueIssueCode::Unknown, message),
         }
     }
 }
@@ -195,6 +213,10 @@ pub trait Transcriber {
     }
 }
 
+/// Called with the requested model, the one that took over, and what stopped the
+/// requested one.
+pub type FallbackNotice = Arc<dyn Fn(&str, &str, QueueIssueCode) + Send + Sync>;
+
 #[derive(Clone)]
 pub struct FallbackTranscriber<P, L> {
     primary: P,
@@ -203,6 +225,7 @@ pub struct FallbackTranscriber<P, L> {
     fallback_supports_diarization: bool,
     diarization_required: bool,
     is_cancelled: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+    notice: Option<FallbackNotice>,
 }
 
 impl<P, L> FallbackTranscriber<P, L> {
@@ -220,6 +243,7 @@ impl<P, L> FallbackTranscriber<P, L> {
             fallback_supports_diarization,
             diarization_required,
             is_cancelled: None,
+            notice: None,
         }
     }
 
@@ -237,6 +261,7 @@ impl<P, L> FallbackTranscriber<P, L> {
             fallback_supports_diarization,
             diarization_required,
             is_cancelled: None,
+            notice: None,
         }
     }
 
@@ -244,6 +269,13 @@ impl<P, L> FallbackTranscriber<P, L> {
     /// caller has given up on the result.
     pub fn with_cancellation(mut self, is_cancelled: Arc<dyn Fn() -> bool + Send + Sync>) -> Self {
         self.is_cancelled = Some(is_cancelled);
+        self
+    }
+
+    /// Without a notice, a recording in which the fallback hears no speech would
+    /// hide that the requested model failed.
+    pub fn with_notice(mut self, notice: FallbackNotice) -> Self {
+        self.notice = Some(notice);
         self
     }
 }
@@ -260,7 +292,7 @@ impl<P: Transcriber, L: Transcriber> Transcriber for FallbackTranscriber<P, L> {
     ) -> Result<TranscriptionExecution, TranscriptionError> {
         match self.primary.transcribe_execution(request) {
             Ok(execution) => Ok(execution),
-            Err(primary) if primary.is_billing_limit() => {
+            Err(primary) if primary.another_model_may_succeed() => {
                 let Some(fallback_model_id) = self.fallback_model_id.as_deref() else {
                     return Err(primary);
                 };
@@ -275,6 +307,10 @@ impl<P: Transcriber, L: Transcriber> Transcriber for FallbackTranscriber<P, L> {
                 };
                 match self.secondary.transcribe_execution(fallback_request) {
                     Ok(mut execution) => {
+                        if let Some(notice) = &self.notice {
+                            let reason = primary.queue_issue().code;
+                            notice(&requested_model_id, fallback_model_id, reason);
+                        }
                         execution.requested_model_id = requested_model_id.clone();
                         execution.effective_model_id = fallback_model_id.to_string();
                         execution.fallback_from_model_id = Some(requested_model_id);
@@ -934,6 +970,12 @@ pub fn apply_outcome_at(
     if let Some(issue) = outcome.issue.as_mut() {
         issue.occurred_at = Some(occurred_at.to_rfc3339());
     }
+    queue.set_effective_model_id(
+        outcome.id,
+        outcome
+            .fallback_from_model_id
+            .and(outcome.effective_model_id),
+    );
 
     match outcome.status {
         TranscriptionJobStatus::Completed => match outcome.issue {
@@ -991,14 +1033,7 @@ impl Transcriber for WhisperTranscriber {
 
         let samples = decode_audio_for_whisper(request.audio_path)?;
         if should_skip_low_signal_audio(&samples) {
-            return Ok(TranscriptionExecution::direct_with_issue(
-                String::new(),
-                request.model_id,
-                Some(QueueJobIssue::warning(
-                    QueueIssueCode::NoSpeech,
-                    "No speech detected",
-                )),
-            ));
+            return Ok(no_speech_execution(request.model_id));
         }
         let decoded = run_whisper_with_quality(
             &model_path,
@@ -1026,6 +1061,7 @@ pub struct RuntimeTranscriber {
     streaming_enabled: bool,
     partial_callback: Option<TranscriptionPartialCallback>,
     recorded_realtime: Option<RecordedRealtimeOptions>,
+    realtime_result_key: Option<PathBuf>,
 }
 
 impl fmt::Debug for RuntimeTranscriber {
@@ -1058,6 +1094,7 @@ impl RuntimeTranscriber {
             streaming_enabled: false,
             partial_callback: None,
             recorded_realtime: None,
+            realtime_result_key: None,
         }
     }
 
@@ -1074,6 +1111,7 @@ impl RuntimeTranscriber {
             streaming_enabled: false,
             partial_callback: None,
             recorded_realtime: None,
+            realtime_result_key: None,
         }
     }
 
@@ -1098,6 +1136,7 @@ impl RuntimeTranscriber {
             streaming_enabled: false,
             partial_callback: None,
             recorded_realtime: None,
+            realtime_result_key: None,
         })
     }
 
@@ -1120,6 +1159,13 @@ impl RuntimeTranscriber {
         self
     }
 
+    /// The name a live session publishes its result under, when that is not the
+    /// path of the audio in the request.
+    pub fn with_realtime_result_key(mut self, key: PathBuf) -> Self {
+        self.realtime_result_key = Some(key);
+        self
+    }
+
     fn wait_for_realtime_result(
         &self,
         request: TranscriptionRequest<'_>,
@@ -1127,7 +1173,11 @@ impl RuntimeTranscriber {
         if let Some(options) = self.recorded_realtime.as_ref() {
             return transcribe_recorded_realtime(request, options);
         }
-        match realtime_result_store().wait(request.audio_path) {
+        let key = self
+            .realtime_result_key
+            .as_deref()
+            .unwrap_or(request.audio_path);
+        match realtime_result_store().wait(key) {
             RealtimeStoredResult::Completed(execution) => Ok(execution),
             RealtimeStoredResult::Failed(failure) => Err(TranscriptionError::Failure(failure)),
         }
@@ -1145,7 +1195,10 @@ pub fn model_runtime_for_id(model_directory: impl AsRef<Path>, model_id: &str) -
 }
 
 pub fn model_supports_live_partials(model_directory: impl AsRef<Path>, model_id: &str) -> bool {
-    model_runtime_for_id(model_directory, model_id) == "whisper-rs"
+    matches!(
+        model_runtime_for_id(model_directory, model_id).as_str(),
+        "whisper-rs" | TINY_ASR_RUNTIME
+    )
 }
 
 impl Transcriber for RuntimeTranscriber {
@@ -1167,6 +1220,9 @@ impl Transcriber for RuntimeTranscriber {
             match runtime.as_str() {
                 "sherpa-onnx" => transcribe_with_sherpa(&self.model_directory, request),
                 "qwen3-asr" => Qwen3AsrTranscriber::new(&self.model_directory).transcribe(request),
+                TINY_ASR_RUNTIME => {
+                    transcribe_with_tiny_asr(request).map(|execution| execution.text)
+                }
                 "external-command" => {
                     ExternalCommandTranscriber::new(&self.model_directory).transcribe(request)
                 }
@@ -1229,6 +1285,9 @@ impl Transcriber for RuntimeTranscriber {
             let mut transcriber = WhisperTranscriber::new(&self.model_directory);
             transcriber.suppress_low_confidence_decode = self.suppress_low_confidence_decode;
             return transcriber.transcribe_execution(request);
+        }
+        if runtime == TINY_ASR_RUNTIME && !command_path.exists() {
+            return transcribe_with_tiny_asr(request);
         }
         if matches!(
             runtime.as_str(),
@@ -1344,6 +1403,36 @@ impl Transcriber for RuntimeTranscriber {
         self.transcribe(request)
             .map(|text| TranscriptionExecution::direct(text, &model_id))
     }
+}
+
+fn transcribe_with_tiny_asr(
+    request: TranscriptionRequest<'_>,
+) -> Result<TranscriptionExecution, TranscriptionError> {
+    let samples = decode_audio_for_whisper(request.audio_path)?;
+    if should_skip_low_signal_audio(&samples) {
+        return Ok(no_speech_execution(request.model_id));
+    }
+    let text = tiny_asr::transcribe(
+        &samples,
+        request.language,
+        request.language_hints,
+        request.dictionary,
+    )?;
+    Ok(TranscriptionExecution::direct(
+        close_last_sentence(text),
+        request.model_id,
+    ))
+}
+
+/// The engine ends audio that stops right after the last word with "...", as if
+/// the speaker went on.
+fn close_last_sentence(text: String) -> String {
+    let Some(sentence) = text.strip_suffix("...") else {
+        return text;
+    };
+    let is_cjk = sentence
+        .ends_with(|last| matches!(last, '\u{3040}'..='\u{30ff}' | '\u{4e00}'..='\u{9fff}'));
+    format!("{sentence}{}", if is_cjk { '。' } else { '.' })
 }
 
 fn qwen3_asr_language_name(language: TranscriptionLanguage) -> Option<&'static str> {
@@ -1742,14 +1831,18 @@ fn silent_audio_execution(audio_path: &Path, model_id: &str) -> Option<Transcrip
     if !should_skip_low_signal_audio(&samples) {
         return None;
     }
-    Some(TranscriptionExecution::direct_with_issue(
+    Some(no_speech_execution(model_id))
+}
+
+fn no_speech_execution(model_id: &str) -> TranscriptionExecution {
+    TranscriptionExecution::direct_with_issue(
         String::new(),
         model_id,
         Some(QueueJobIssue::warning(
             QueueIssueCode::NoSpeech,
             "No speech detected",
         )),
-    ))
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -2254,6 +2347,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_finished_recording_ends_with_a_full_stop() {
+        for (text, expected) in [
+            ("Sounds good...", "Sounds good."),
+            ("今日はここまで...", "今日はここまで。"),
+            ("정말요?", "정말요?"),
+            ("", ""),
+        ] {
+            assert_eq!(close_last_sentence(text.into()), expected);
+        }
+    }
+
+    #[test]
     fn whisper_rejects_untrusted_bytes_before_calling_the_native_loader() {
         let directory = tempfile::tempdir().unwrap();
         let model = directory.path().join("custom.bin");
@@ -2359,16 +2464,6 @@ mod tests {
         })
     }
 
-    fn provider_failure() -> TranscriptionError {
-        TranscriptionError::Failure(crate::cloud_transcription::TranscriptionFailure {
-            provider: Some("OpenAI"),
-            http_status: Some(500),
-            provider_code: None,
-            safe_message: "OpenAI transcription failed with HTTP 500".into(),
-            category: crate::cloud_transcription::FailureCategory::Provider,
-        })
-    }
-
     fn write_test_wav(path: &Path, amplitude: f32) {
         let mut writer = hound::WavWriter::create(
             path,
@@ -2418,7 +2513,7 @@ mod tests {
     }
 
     #[test]
-    fn fallback_transcriber_retries_one_billing_failure_with_identical_context() {
+    fn fallback_transcriber_repeats_the_request_with_the_other_model_once() {
         let primary = ScriptedTranscriber::new(Err(billing_failure()));
         let local = ScriptedTranscriber::new(Ok("WakeNote transcript".into()));
         let fallback = FallbackTranscriber::new(
@@ -2487,34 +2582,116 @@ mod tests {
             })
             .expect_err("cancelled");
 
-        assert!(error.is_billing_limit());
+        assert_eq!(error, billing_failure());
         assert!(secondary.calls.lock().expect("calls").is_empty());
     }
 
     #[test]
-    fn fallback_transcriber_never_switches_on_non_billing_or_incompatible_requests() {
-        for (primary_error, diarization_required) in
-            [(provider_failure(), false), (billing_failure(), true)]
-        {
-            let primary = ScriptedTranscriber::new(Err(primary_error.clone()));
-            let local = ScriptedTranscriber::new(Ok("must not run".into()));
-            let fallback = FallbackTranscriber::new(
-                primary,
-                local.clone(),
+    fn fallback_transcriber_switches_only_when_another_model_can_help() {
+        use crate::cloud_transcription::FailureCategory;
+        let failure = |category| {
+            TranscriptionError::Failure(crate::cloud_transcription::TranscriptionFailure {
+                provider: Some("OpenAI"),
+                http_status: None,
+                provider_code: None,
+                safe_message: "failed".into(),
+                category,
+            })
+        };
+        let notices = Arc::new(Mutex::new(Vec::new()));
+        let run = |primary_error: &TranscriptionError, diarization_required| {
+            let notices = notices.clone();
+            FallbackTranscriber::new(
+                ScriptedTranscriber::new(Err(primary_error.clone())),
+                ScriptedTranscriber::new(Ok("from the fallback".into())),
                 "whisper-medium",
                 false,
                 diarization_required,
-            );
-            let result = fallback.transcribe_execution(TranscriptionRequest {
+            )
+            .with_notice(Arc::new(move |requested, effective, reason| {
+                let notice = (requested.to_string(), effective.to_string(), reason);
+                notices.lock().expect("notices").push(notice);
+            }))
+            .transcribe_execution(TranscriptionRequest {
                 language_hints: &[],
                 audio_path: Path::new("/tmp/audio.wav"),
                 model_id: "openai-gpt-transcribe",
                 language: TranscriptionLanguage::Auto,
                 dictionary: &DictionaryContext::default(),
-            });
-            assert_eq!(result, Err(primary_error));
-            assert!(local.calls.lock().expect("local calls").is_empty());
+            })
+        };
+
+        for (error, reason) in [
+            (
+                failure(FailureCategory::BillingLimit),
+                QueueIssueCode::BillingLimit,
+            ),
+            (failure(FailureCategory::RateLimit), QueueIssueCode::RateLimit),
+            (
+                failure(FailureCategory::Authentication),
+                QueueIssueCode::Authentication,
+            ),
+            (failure(FailureCategory::Provider), QueueIssueCode::Provider),
+            (
+                failure(FailureCategory::Transport),
+                QueueIssueCode::Transport,
+            ),
+            (
+                failure(FailureCategory::InvalidResponse),
+                QueueIssueCode::InvalidResponse,
+            ),
+            (
+                TranscriptionError::ModelMissing("/models/a.bin".into()),
+                QueueIssueCode::Model,
+            ),
+            (
+                TranscriptionError::Engine("no context".into()),
+                QueueIssueCode::Unknown,
+            ),
+        ] {
+            let execution = run(&error, false).expect("the fallback transcribes");
+            assert_eq!(execution.text, "from the fallback");
+            assert_eq!(
+                notices.lock().expect("notices").pop(),
+                Some((
+                    "openai-gpt-transcribe".into(),
+                    "whisper-medium".into(),
+                    reason
+                ))
+            );
         }
+        for error in [
+            failure(FailureCategory::EmptyTranscript),
+            failure(FailureCategory::Local),
+            failure(FailureCategory::Cancelled),
+            TranscriptionError::UnsupportedAudioFormat("ogg".into()),
+            TranscriptionError::M4a("truncated".into()),
+            TranscriptionError::Wav("truncated".into()),
+        ] {
+            assert_eq!(run(&error, false), Err(error));
+        }
+        // The fallback cannot tell speakers apart.
+        assert_eq!(run(&billing_failure(), true), Err(billing_failure()));
+        assert!(notices.lock().expect("notices").is_empty());
+    }
+
+    #[test]
+    fn a_live_result_is_read_under_the_name_it_was_published_with() {
+        let key = PathBuf::from("dictation-result-key-test");
+        let TranscriptionError::Failure(failure) = billing_failure() else {
+            unreachable!("a provider failure");
+        };
+        realtime_result_store().publish(key.clone(), RealtimeStoredResult::Failed(failure));
+        let result = RuntimeTranscriber::new("/tmp")
+            .with_realtime_result_key(key)
+            .transcribe_execution(TranscriptionRequest {
+                language_hints: &[],
+                audio_path: Path::new("/tmp/another-name.wav"),
+                model_id: "openai-gpt-live-transcribe",
+                language: TranscriptionLanguage::Auto,
+                dictionary: &DictionaryContext::default(),
+            });
+        assert_eq!(result, Err(billing_failure()));
     }
 
     #[test]
@@ -2540,6 +2717,7 @@ mod tests {
         assert!(error.to_string().contains("OpenAI transcription failed"));
         assert!(error.to_string().contains("whisper-medium"));
         assert!(error.to_string().contains("local decode failed"));
+        assert_eq!(error.queue_issue().code, QueueIssueCode::BillingLimit);
     }
 
     #[test]

@@ -51,13 +51,18 @@ impl AutoTypeSession {
             .take_while(|(left, right)| left == right)
             .map(|(ch, _)| ch)
             .collect();
-        // Wait for a word boundary when available. CJK can make progress without spaces.
+        // Wait for a word boundary when available. CJK can make progress without spaces,
+        // but not past a closing mark: models end every partial with one.
         let boundary = prefix
             .char_indices()
             .rev()
             .find(|(_, ch)| ch.is_whitespace())
             .map(|(index, ch)| index + ch.len_utf8())
-            .unwrap_or(prefix.len());
+            .unwrap_or_else(|| {
+                prefix
+                    .trim_end_matches(['.', '…', '?', '!', '。', '？', '！'])
+                    .len()
+            });
         let stable = &prefix[..boundary];
         if stable.starts_with(&chunk.typed) && stable.len() > chunk.stable.len() {
             chunk.stable = stable.to_string();

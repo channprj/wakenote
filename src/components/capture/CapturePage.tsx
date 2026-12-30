@@ -13,6 +13,7 @@ import {
 } from "@/lib/capture-controls";
 import { captureNotices } from "@/lib/capture-notices";
 import { livePreviewPresentation } from "@/lib/live-transcripts";
+import { isUsableModel } from "@/lib/models";
 import type { PrimaryRoute, SettingsSection } from "@/lib/navigation";
 import type { TranscriptEntry } from "@/lib/transcript-log";
 import type { AppSettings, AppSnapshot, SourcePayload } from "@/lib/types";
@@ -66,8 +67,11 @@ export function CapturePage({
   );
   const guidance = captureGuidance(snapshot, startReason);
   const preview = livePreviewPresentation(settings.selected_model, models);
+  const chosen = models.find((model) => model.id === settings.selected_model);
   const previewDiffers =
     settings.transcription_enabled &&
+    chosen !== undefined &&
+    isUsableModel(chosen) &&
     preview.previewModelId !== settings.selected_model;
 
   return (

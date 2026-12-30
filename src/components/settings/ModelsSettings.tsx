@@ -17,7 +17,10 @@ import {
   SettingSwitch,
 } from "./settings-controls";
 import { TranscriptionCostDashboard } from "./TranscriptionCostDashboard";
-import { TranscriptionOptionsSettings } from "./TranscriptionOptionsSettings";
+import {
+  FallbackModelSetting,
+  StreamingSetting,
+} from "./TranscriptionOptionsSettings";
 import { TranslationControls } from "./TranslationControls";
 import type { SettingsActions } from "./types";
 
@@ -60,7 +63,14 @@ export function ModelsSettings({
         settings={settings}
         credentials={snapshot}
         actions={modelActions}
-      />
+      >
+        <FallbackModelSetting
+          settings={settings}
+          models={models}
+          credentials={snapshot}
+          onPatch={actions.onPatch}
+        />
+      </ModelManager>
 
       <SettingsGroup title="Language and translation">
         {usesSoniox ? (
@@ -94,8 +104,8 @@ export function ModelsSettings({
         />
         {usesSoniox ? null : (
           <SettingsDisclosure
-            title="Languages for Soniox"
-            description="Used when Soniox transcribes a recording, a meeting, or dictation."
+            title="Expected languages"
+            description="Used when Soniox or Tiny ASR detects the language of a recording, a meeting, or dictation."
           >
             {languageHints}
           </SettingsDisclosure>
@@ -138,10 +148,9 @@ export function ModelsSettings({
       />
 
       <SettingsGroup title="Advanced">
-        <TranscriptionOptionsSettings
+        <StreamingSetting
           settings={settings}
           models={models}
-          credentials={snapshot}
           onPatch={actions.onPatch}
         />
         <SettingTextInput

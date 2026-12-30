@@ -538,6 +538,39 @@ it("reads the settings again when a shortcut or the menu bar changed them", asyn
   expect(mocks.loadSnapshot.mock.calls.length).toBeGreaterThan(loads);
 });
 
+describe("model fallback", () => {
+  it("says once that another model took over", async () => {
+    let fallbackHandler: ((event: { payload: unknown }) => void) | undefined;
+    mocks.listen.mockImplementation(async (name, handler) => {
+      if (name === "transcription-model-fallback") fallbackHandler = handler;
+      return () => {};
+    });
+    mocks.loadSnapshot.mockResolvedValue(nativeSnapshot(true, null));
+
+    render(<App />);
+    await waitFor(() => expect(fallbackHandler).toBeTypeOf("function"));
+    const payload = {
+      requested_model_id: "whisper-large",
+      effective_model_id: "tiny-asr",
+      reason: "transport",
+    };
+    act(() => fallbackHandler!({ payload }));
+    act(() => fallbackHandler!({ payload }));
+
+    expect(
+      await screen.findByText("Whisper Large couldn't transcribe"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "The connection to the provider failed. Tiny ASR took over.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getAllByText("Whisper Large couldn't transcribe"),
+    ).toHaveLength(1);
+  });
+});
+
 describe("transcript event privacy", () => {
   it("does not write transcript event content to the console", async () => {
     const eventNames = [

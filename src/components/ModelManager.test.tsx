@@ -17,6 +17,8 @@ const CONNECTED = {
   custom_endpoint: null,
 };
 
+const NO_FALLBACK = { streaming_enabled: false, fallback_model_id: null };
+
 function renderManager({
   changes = {},
   settings = {},
@@ -153,7 +155,10 @@ describe("ModelManager", () => {
 
   it("says why the model in use cannot run", async () => {
     const { actions, user } = renderManager({
-      settings: { selected_model: "openai-gpt-transcribe" },
+      settings: {
+        selected_model: "openai-gpt-transcribe",
+        transcription_options: NO_FALLBACK,
+      },
       credentials: { openai_key_configured: false },
     });
     const inUse = within(screen.getByRole("region", { name: "Model in use" }));
@@ -162,6 +167,59 @@ describe("ModelManager", () => {
     );
     await user.click(inUse.getByRole("button", { name: /Set up key/ }));
     expect(actions.onConnect).toHaveBeenCalledWith("OpenAI");
+  });
+
+  it.each([
+    [
+      "openai-gpt-transcribe",
+      "Until you set up an OpenAI API key, Tiny ASR transcribes.",
+    ],
+    [
+      "whisper-large",
+      "Until this model is downloaded, Tiny ASR transcribes.",
+    ],
+    [
+      "retired-model",
+      "Until you choose one below, Tiny ASR transcribes.",
+    ],
+  ])("says who transcribes while %s cannot", (selected_model, text) => {
+    renderManager({
+      settings: { selected_model },
+      credentials: { openai_key_configured: false },
+    });
+    expect(screen.getByRole("alert").textContent).toContain(text);
+  });
+
+  it("does not count on a cloud fallback that is not connected", () => {
+    renderManager({
+      settings: {
+        transcription_options: {
+          streaming_enabled: false,
+          fallback_model_id: "soniox-async-v5",
+        },
+        selected_model: "openai-gpt-transcribe",
+      },
+      credentials: {
+        openai_key_configured: false,
+        soniox_key_configured: false,
+      },
+    });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Transcription needs an OpenAI API key to run.",
+    );
+  });
+
+  it.each([
+    ["cancelled by user", "Download canceled."],
+    ["Disk is full", "Disk is full."],
+  ])("still says who transcribes after %j", (download_error, problem) => {
+    renderManager({
+      settings: { selected_model: "whisper-large" },
+      changes: { "whisper-large": { status: "error", download_error } },
+    });
+    expect(screen.getByRole("alert").textContent).toBe(
+      `${problem} Until this model is ready, Tiny ASR transcribes.`,
+    );
   });
 
   it("keeps an unknown selection visible", () => {
@@ -188,6 +246,37 @@ describe("ModelManager", () => {
       ).getByRole("button", { name: "Delete model" }),
     );
     expect(actions.onDelete).toHaveBeenCalledExactlyOnceWith("whisper-turbo");
+  });
+
+  it("lists the built-in model first, with nothing to check or delete", () => {
+    renderManager();
+    expect(
+      within(screen.getByRole("list"))
+        .getAllByRole("listitem")[0]
+        .querySelector("p")?.textContent,
+    ).toBe("Tiny ASR");
+    const builtIn = row("Tiny ASR");
+    expect(builtIn.getByText("Included")).toBeTruthy();
+    expect(builtIn.queryByText(/242 MB/)).toBeNull();
+    expect(
+      builtIn.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["Use Tiny ASR"]);
+  });
+
+  it("asks to install again when the built-in model's files are missing", () => {
+    renderManager({
+      settings: { selected_model: "tiny-asr" },
+      changes: { "tiny-asr": { status: "missing" } },
+    });
+    const message =
+      "Its files are missing from the app. Install WakeNote again.";
+    expect(
+      within(screen.getByRole("region", { name: "Model in use" })).getByRole(
+        "alert",
+      ).textContent,
+    ).toBe(message);
+    expect(row("Tiny ASR").getByText(message)).toBeTruthy();
+    expect(row("Tiny ASR").queryByRole("button")).toBeNull();
   });
 
   it.each([

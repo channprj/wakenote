@@ -1,6 +1,6 @@
 [package]
 name = "wakenote"
-version = "1.2653.3"
+version = "1.2653.4"
 edition = "2024"
 
 [lib]
@@ -39,6 +39,9 @@ tauri-plugin-dialog = "2.8.0"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-notification = "2"
 thiserror = "2"
+# Source of github.com/dkaraush/tinyasr at commit c2e03f26442a. That repository
+# also holds every model (about 2 GB), too much for a Git dependency.
+tinyasr = { path = "vendor/tinyasr" }
 ureq = { version = "2", features = ["native-certs"] }
 whisper-rs = { version = "0.16", default-features = false }
 tokio-util = { version = "0.7", features = ["rt"] }
@@ -71,7 +74,7 @@ coreaudio-rs = { path = "vendor/coreaudio-rs" }
 tauri-build = { version = "2", features = [] }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["net", "io-util"] }
+tokio = { version = "1", features = ["net", "io-util", "test-util"] }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-autostart = "2.5.1"
@@ -95,3 +98,7 @@ objc2-core-media = { version = "0.3", default-features = false, features = ["std
 objc2-screen-capture-kit = { version = "0.3", default-features = false, features = ["std", "SCStream", "SCShareableContent", "block2", "dispatch2", "libc", "objc2-core-media"] }
 tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", branch = "v2.1" }
 whisper-rs = { version = "0.16", default-features = false, features = ["metal"] }
+
+# Speech recognition without optimization is slower than real time.
+[profile.dev.package.tinyasr]
+opt-level = 3

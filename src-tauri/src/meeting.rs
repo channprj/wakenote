@@ -26,11 +26,12 @@ use crate::audio_codec::convert_to_pcm_wav;
 use crate::cloud_realtime::{RealtimeStoredResult, realtime_result_store};
 use crate::cloud_transcription::TranscriptionCredentials;
 use crate::dictionary::DictionaryContext;
+use crate::queue::QueueIssueCode;
 use crate::recorder::encode_wav_to_m4a;
 use crate::settings::TranscriptionLanguage;
 use crate::transcription::{
     DecodedWindow, RuntimeTranscriber, SpeakerTurn, Transcriber, TranscriptionError,
-    TranscriptionRequest, cached_whisper_context, model_runtime_for_id,
+    TranscriptionExecution, TranscriptionRequest, cached_whisper_context, model_runtime_for_id,
     transcribe_samples_with_context,
 };
 use crate::transcription_cost::estimated_provider_cost_usd;
@@ -126,6 +127,9 @@ pub struct MeetingRecord {
     pub audio_file: String,
     pub audio_format: String,
     pub model_id: String,
+    /// The fallback model, when it transcribed any segment in place of `model_id`.
+    #[serde(default)]
+    pub fallback_model_id: Option<String>,
     pub language: TranscriptionLanguage,
     pub app_version: String,
     pub created_at: DateTime<Utc>,
@@ -307,9 +311,17 @@ pub struct MeetingFinishedEvent {
 }
 
 #[derive(Debug, Clone)]
+pub struct MeetingFallbackEvent {
+    pub requested_model_id: String,
+    pub effective_model_id: String,
+    pub reason: QueueIssueCode,
+}
+
+#[derive(Debug, Clone)]
 pub enum MeetingEvent {
     Progress(MeetingProgressEvent),
     SegmentCommitted(MeetingSegmentEvent),
+    FellBack(MeetingFallbackEvent),
     Finished(MeetingFinishedEvent),
 }
 
@@ -682,6 +694,7 @@ fn new_capture_record(
         audio_file: "audio.m4a".to_string(),
         audio_format: "m4a".to_string(),
         model_id: model_id.to_string(),
+        fallback_model_id: None,
         language,
         app_version: app_version.to_string(),
         created_at,
@@ -944,6 +957,7 @@ pub fn import_meeting(
         audio_file,
         audio_format: extension,
         model_id: model_id.to_string(),
+        fallback_model_id: None,
         language,
         app_version: app_version.to_string(),
         created_at: now,
@@ -1020,6 +1034,7 @@ pub fn start_recorded_meeting_transcription(
         return Err("meeting is not ready to start transcription".to_string());
     }
     record.model_id = request.model_id.clone();
+    record.fallback_model_id = None;
     record.language = request.language;
     record.transcription_request = Some(request);
     record.speaker_turns.clear();
@@ -1315,6 +1330,7 @@ pub fn run_meeting_job(
     save_root: &Path,
     model_directory: &Path,
     id: &str,
+    fallback_model_id: Option<&str>,
     suppress_low_confidence: bool,
     dictionary: &DictionaryContext,
     credentials: TranscriptionCredentials,
@@ -1348,7 +1364,7 @@ pub fn run_meeting_job(
     record.touch();
     let _ = record.save_atomic(&rpath);
     emit_progress_running(&emit, &record, 0, record.progress.processed_ms);
-    if model_runtime == "whisper-rs" && !model_path.exists() {
+    if model_runtime == "whisper-rs" && !model_path.exists() && fallback_model_id.is_none() {
         return finish_failed(
             &mut record,
             &rpath,
@@ -1424,42 +1440,34 @@ pub fn run_meeting_job(
     );
 
     // 3. Load the model once for the whole meeting.
-    let context = if model_runtime == "whisper-rs" {
-        match cached_whisper_context(&model_path) {
-            Ok(context) => Some(context),
-            Err(error) => {
-                let _ = fs::remove_file(&wav);
-                return finish_failed(
-                    &mut record,
-                    &rpath,
-                    &emit,
-                    format!("model load failed: {error}"),
-                );
-            }
+    let whisper = (model_runtime == "whisper-rs").then(|| cached_whisper_context(&model_path));
+    if let Some(Err(error)) = &whisper
+        && fallback_model_id.is_none()
+    {
+        let _ = fs::remove_file(&wav);
+        return finish_failed(
+            &mut record,
+            &rpath,
+            &emit,
+            format!("model load failed: {error}"),
+        );
+    }
+    let runtime_transcriber = match RuntimeTranscriber::for_archival_with_credentials(
+        model_directory,
+        credentials.clone(),
+    ) {
+        Ok(transcriber) => {
+            transcriber.with_file_streaming(transcription_request.streaming_enabled, None)
         }
-    } else {
-        None
-    };
-    let runtime_transcriber = if context.is_none() {
-        match RuntimeTranscriber::for_archival_with_credentials(
-            model_directory,
-            credentials.clone(),
-        ) {
-            Ok(transcriber) => {
-                Some(transcriber.with_file_streaming(transcription_request.streaming_enabled, None))
-            }
-            Err(error) => {
-                let _ = fs::remove_file(&wav);
-                return finish_failed(
-                    &mut record,
-                    &rpath,
-                    &emit,
-                    format!("transcription client setup failed: {error}"),
-                );
-            }
+        Err(error) => {
+            let _ = fs::remove_file(&wav);
+            return finish_failed(
+                &mut record,
+                &rpath,
+                &emit,
+                format!("transcription client setup failed: {error}"),
+            );
         }
-    } else {
-        None
     };
 
     let language = record.language;
@@ -1565,9 +1573,64 @@ pub fn run_meeting_job(
             }));
         };
 
+        let finish_execution = |mut execution: TranscriptionExecution| {
+            let text = dictionary.correct(execution.text.trim());
+            let speaker_turns = if transcription_request.speaker_separation_enabled {
+                execution
+                    .speaker_turns
+                    .into_iter()
+                    .map(|mut turn| {
+                        turn.part_index = idx;
+                        turn.start_ms = turn.start_ms.saturating_add(read_lo);
+                        turn.end_ms = turn.end_ms.saturating_add(read_lo);
+                        turn.text = dictionary.correct(turn.text.trim());
+                        turn
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            if let Some(usage) = execution.usage.as_mut() {
+                usage.audio_duration_ms = samples.len() as u64 * 1_000 / 16_000;
+                if usage.provider_cost_usd.is_none()
+                    && let Some(provider) = usage.provider.as_deref()
+                {
+                    usage.provider_cost_usd = estimated_provider_cost_usd(
+                        provider,
+                        &execution.effective_model_id,
+                        usage.audio_duration_ms,
+                    );
+                }
+            }
+            (
+                DecodedWindow {
+                    no_speech: text.is_empty(),
+                    text,
+                },
+                speaker_turns,
+                execution.usage,
+            )
+        };
+        let transcribe_file = |model_id: &str| {
+            let segment_wav = dir.join(format!(".wakenote-segment-{idx}.wav"));
+            let result = write_samples_wav16k(&segment_wav, &samples)
+                .map_err(TranscriptionError::Engine)
+                .and_then(|()| {
+                    runtime_transcriber.transcribe_execution(TranscriptionRequest {
+                        audio_path: &segment_wav,
+                        model_id,
+                        language,
+                        language_hints: &transcription_request.language_hints,
+                        dictionary,
+                    })
+                });
+            let _ = fs::remove_file(segment_wav);
+            result
+        };
+
         let mut canceled_during_replay = false;
-        let decoded = if let Some(context) = context.as_ref() {
-            transcribe_samples_with_context(
+        let transcribed = match (&whisper, realtime_source_key.as_ref()) {
+            (Some(Ok(context)), _) => transcribe_samples_with_context(
                 context,
                 &samples,
                 language,
@@ -1575,17 +1638,15 @@ pub fn run_meeting_job(
                 dictionary,
                 progress_cb,
             )
-            .map(|decoded| (decoded, Vec::new(), None))
-        } else {
-            let segment_wav = if realtime_source_key.is_some() {
-                dir.join(format!(".wakenote-segment-{realtime_run_token}-{idx}.wav"))
-            } else {
-                dir.join(format!(".wakenote-segment-{idx}.wav"))
-            };
-            let result = write_samples_wav16k(&segment_wav, &samples)
-                .map_err(TranscriptionError::Engine)
-                .and_then(|()| {
-                    if let Some(source_key) = realtime_source_key.as_ref() {
+            .map(|decoded| (decoded, Vec::new(), None)),
+            (Some(Err(error)), _) => Err(error.clone()),
+            (None, None) => transcribe_file(&record.model_id).map(finish_execution),
+            (None, Some(source_key)) => {
+                let segment_wav =
+                    dir.join(format!(".wakenote-segment-{realtime_run_token}-{idx}.wav"));
+                let result = write_samples_wav16k(&segment_wav, &samples)
+                    .map_err(TranscriptionError::Engine)
+                    .and_then(|()| {
                         let replay = realtime_replay.as_ref().ok_or_else(|| {
                             TranscriptionError::Engine(
                                 "saved Meeting realtime replay is unavailable".to_string(),
@@ -1619,59 +1680,37 @@ pub fn run_meeting_job(
                                 ))
                             }
                         }
-                    } else {
-                        runtime_transcriber
-                            .as_ref()
-                            .expect("non-Whisper meetings have a runtime transcriber")
-                            .transcribe_execution(TranscriptionRequest {
-                                audio_path: &segment_wav,
-                                model_id: &record.model_id,
-                                language,
-                                language_hints: &transcription_request.language_hints,
-                                dictionary,
-                            })
-                    }
-                })
-                .map(|mut execution| {
-                    let text = dictionary.correct(execution.text.trim());
-                    let speaker_turns = if transcription_request.speaker_separation_enabled {
-                        execution
-                            .speaker_turns
-                            .into_iter()
-                            .map(|mut turn| {
-                                turn.part_index = idx;
-                                turn.start_ms = turn.start_ms.saturating_add(read_lo);
-                                turn.end_ms = turn.end_ms.saturating_add(read_lo);
-                                turn.text = dictionary.correct(turn.text.trim());
-                                turn
-                            })
-                            .collect()
-                    } else {
-                        Vec::new()
-                    };
-                    if let Some(usage) = execution.usage.as_mut() {
-                        usage.audio_duration_ms = samples.len() as u64 * 1_000 / 16_000;
-                        if usage.provider_cost_usd.is_none()
-                            && let Some(provider) = usage.provider.as_deref()
-                        {
-                            usage.provider_cost_usd = estimated_provider_cost_usd(
-                                provider,
-                                &execution.effective_model_id,
-                                usage.audio_duration_ms,
-                            );
-                        }
-                    }
-                    (
-                        DecodedWindow {
-                            no_speech: text.is_empty(),
-                            text,
-                        },
-                        speaker_turns,
-                        execution.usage,
-                    )
-                });
-            let _ = fs::remove_file(segment_wav);
-            result
+                    })
+                    .map(finish_execution);
+                let _ = fs::remove_file(segment_wav);
+                result
+            }
+        };
+        let decoded = match (transcribed, fallback_model_id) {
+            (Err(primary), Some(fallback_model_id))
+                if primary.another_model_may_succeed() && !cancel.load(Ordering::Acquire) =>
+            {
+                crate::log_event!(
+                    "[wakenote] meeting {}: segment {idx} falls back to {fallback_model_id}: {primary}",
+                    record.id
+                );
+                transcribe_file(fallback_model_id)
+                    .map(|execution| {
+                        emit(MeetingEvent::FellBack(MeetingFallbackEvent {
+                            requested_model_id: record.model_id.clone(),
+                            effective_model_id: fallback_model_id.to_string(),
+                            reason: primary.queue_issue().code,
+                        }));
+                        record.fallback_model_id = Some(fallback_model_id.to_string());
+                        finish_execution(execution)
+                    })
+                    .map_err(|fallback| TranscriptionError::FallbackFailed {
+                        primary: Box::new(primary),
+                        fallback_model_id: fallback_model_id.to_string(),
+                        fallback: Box::new(fallback),
+                    })
+            }
+            (transcribed, _) => transcribed,
         };
 
         if canceled_during_replay {
@@ -1932,6 +1971,7 @@ mod tests {
             temp.path(),
             &temp.path().join("models"),
             &imported.id,
+            None,
             false,
             &DictionaryContext::default(),
             TranscriptionCredentials::default(),
@@ -1946,6 +1986,107 @@ mod tests {
         assert_eq!(detail.transcript, "회의 전사");
         assert_eq!(submitted.load(Ordering::Acquire), 1);
         assert_eq!(closed.load(Ordering::Acquire), 1);
+    }
+
+    #[test]
+    fn a_meeting_goes_on_with_the_fallback_when_its_model_cannot_transcribe() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let models = temp.path().join("models");
+        fs::create_dir_all(&models).expect("model directory");
+        fs::write(
+            models.join("model-registry.json"),
+            r#"[{
+                "id": "local-command",
+                "display_name": "Local command",
+                "engine": "Command",
+                "provider_runtime": "external-command",
+                "download_url": null,
+                "checksum_sha256": null,
+                "size_mb": 1,
+                "languages": ["ko"],
+                "speed_score": 5,
+                "accuracy_score": 5,
+                "offline": true
+            }]"#,
+        )
+        .expect("registry");
+        fs::write(models.join("local-command.command"), "printf '회의 전사'").expect("command");
+        let source = temp.path().join("source.wav");
+        write_samples_wav16k(&source, &vec![0.2; 16_000]).expect("source wav");
+        let notices = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let run = |model_id: &str, fallback_model_id: Option<&str>| {
+            let notices = notices.clone();
+            let imported = import_meeting(
+                temp.path(),
+                &source,
+                model_id,
+                TranscriptionLanguage::Ko,
+                "test",
+                Local::now(),
+            )
+            .expect("import meeting");
+            start_recorded_meeting_transcription(
+                temp.path(),
+                &imported.id,
+                MeetingTranscriptionRequest {
+                    language_hints: Vec::new(),
+                    model_id: model_id.into(),
+                    language: TranscriptionLanguage::Ko,
+                    streaming_enabled: false,
+                    speaker_separation_enabled: false,
+                },
+            )
+            .expect("start transcription");
+            run_meeting_job(
+                temp.path(),
+                &models,
+                &imported.id,
+                fallback_model_id,
+                false,
+                &DictionaryContext::default(),
+                TranscriptionCredentials::default(),
+                Some(MeetingRealtimeReplay::new(
+                    Arc::new(|_| Err("not connected".to_string())),
+                    Arc::new(|_| {}),
+                )),
+                Arc::new(AtomicBool::new(false)),
+                Arc::new(move |event| {
+                    if let MeetingEvent::FellBack(event) = event {
+                        notices.lock().expect("notices").push((
+                            event.requested_model_id,
+                            event.effective_model_id,
+                            event.reason,
+                        ));
+                    }
+                }),
+            )
+            .expect("meeting job");
+            meeting_detail(temp.path(), &imported.id).expect("meeting detail")
+        };
+
+        // Not installed, without an API key, and without a connection.
+        for (model_id, reason) in [
+            ("whisper-medium", QueueIssueCode::Model),
+            ("openai-gpt-transcribe", QueueIssueCode::Authentication),
+            ("soniox-realtime-v5", QueueIssueCode::Unknown),
+        ] {
+            let detail = run(model_id, Some("local-command"));
+            assert_eq!(
+                std::mem::take(&mut *notices.lock().expect("notices")),
+                [(model_id.to_string(), "local-command".to_string(), reason)]
+            );
+            assert_eq!(detail.record.status, MeetingStatus::Completed, "{model_id}");
+            assert_eq!(detail.transcript, "회의 전사", "{model_id}");
+            assert_eq!(detail.record.model_id, model_id);
+            assert_eq!(
+                detail.record.fallback_model_id.as_deref(),
+                Some("local-command")
+            );
+
+            let detail = run(model_id, None);
+            assert_eq!(detail.record.status, MeetingStatus::Failed, "{model_id}");
+            assert_eq!(detail.record.fallback_model_id, None);
+        }
     }
 
     #[test]
@@ -1993,6 +2134,7 @@ mod tests {
             temp.path(),
             &temp.path().join("models"),
             &imported.id,
+            None,
             false,
             &DictionaryContext::default(),
             TranscriptionCredentials::default(),
@@ -2511,6 +2653,7 @@ mod tests {
             audio_file: "audio.m4a".to_string(),
             audio_format: "m4a".to_string(),
             model_id: "whisper-medium".to_string(),
+            fallback_model_id: None,
             language: TranscriptionLanguage::Ko,
             app_version: "0.0.0".to_string(),
             created_at: now,

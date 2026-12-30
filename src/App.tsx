@@ -59,8 +59,10 @@ import {
 } from "./lib/capture-controls";
 import { isComposingKey } from "./lib/composition";
 import { inRecordingOrder, latestTranscriptText } from "./lib/live-transcripts";
-import { withConnections } from "./lib/model-choice";
-import { isUsableModel } from "./lib/models";
+import { reasonTitle } from "./lib/activity-attention";
+import { fallbackNoticeDue } from "./lib/fallback-notice";
+import { isModelBusy, withConnections } from "./lib/model-choice";
+import { fallbackFor, formatModelLabel, isUsableModel } from "./lib/models";
 import type { PrimaryRoute, SettingsSection } from "./lib/navigation";
 import {
   missingPermissions,
@@ -72,7 +74,7 @@ import { textRoute } from "./lib/text-route";
 import { formatLocalTimestamp } from "./lib/transcript-history";
 import { transcriptSource } from "./lib/transcript-reading";
 import type { TranscriptEntry } from "./lib/transcript-log";
-import type { AppSnapshot, SourcePayload } from "./lib/types";
+import type { AppSnapshot, QueueJob, SourcePayload } from "./lib/types";
 import { shouldHandleFrontendHideShortcut } from "./lib/window-shortcuts";
 
 const TranscriptionCostsPage = lazy(
@@ -195,6 +197,7 @@ export default function App() {
     [openSettings],
   );
   useFocusKeeper();
+  const fallbackNoticedAt = useRef(new Map<string, number>());
 
   useAppShortcuts({
     onNavigate: navigate,
@@ -211,6 +214,18 @@ export default function App() {
     onSnapshotStale: () => void refreshQuietly(),
     onTranscriptSaved: () => void refreshTranscripts(),
     onError: reportError,
+    onModelFallback: ({ requested_model_id, effective_model_id, reason }) => {
+      const now = Date.now();
+      const shownAt = fallbackNoticedAt.current;
+      if (!fallbackNoticeDue(shownAt.get(requested_model_id), now)) return;
+      shownAt.set(requested_model_id, now);
+      toast.warning(
+        `${formatModelLabel(requested_model_id, models)} couldn't transcribe`,
+        {
+          description: `${reasonTitle(reason)}. ${formatModelLabel(effective_model_id, models)} took over.`,
+        },
+      );
+    },
     onPermissionRequired: () => {
       openSettings("audio");
       void (async () => {
@@ -406,17 +421,26 @@ export default function App() {
     [transcriptEntries],
   );
   const canProcessTranscription = useMemo(() => {
-    const usable = new Set(
-      models.filter(isUsableModel).map((model) => model.id),
-    );
+    const canStart = (job: QueueJob) => {
+      const model = models.find((model) => model.id === job.model_id);
+      if (model && isUsableModel(model)) return true;
+      // A model that is being installed is worth the wait.
+      if (model && isModelBusy(model.status)) return false;
+      const options = job.transcription_options ?? settings.transcription_options;
+      return fallbackFor(job.model_id, models, options) !== undefined;
+    };
     return (
       !settings.pause_all &&
       settings.transcription_enabled &&
-      queue.jobs.some(
-        (job) => job.status === "pending" && usable.has(job.model_id),
-      )
+      queue.jobs.some((job) => job.status === "pending" && canStart(job))
     );
-  }, [models, queue.jobs, settings.pause_all, settings.transcription_enabled]);
+  }, [
+    models,
+    queue.jobs,
+    settings.pause_all,
+    settings.transcription_enabled,
+    settings.transcription_options,
+  ]);
 
   const settingsActions = useMemo<SettingsActions>(() => {
     const run = (action: () => Promise<AppSnapshot>) => () =>

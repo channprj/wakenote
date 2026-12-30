@@ -100,7 +100,7 @@
 
 ## 녹음과 글은 Mac에 남습니다
 
-기본 설정에서는 녹음도 전사도 Mac 안에서 끝나고, 결과는 직접 고른 폴더에 파일로 저장됩니다. 클라우드 모델과 AI 기능은 직접 고르거나 켤 때만 씁니다.
+기본 설정에서는 녹음도 전사도 Mac 안에서 끝나고, 결과는 직접 고른 폴더에 파일로 저장됩니다. 기본 모델인 Tiny ASR이 앱에 들어 있어 모델을 따로 내려받지 않아도 됩니다. 클라우드 모델과 AI 기능은 직접 고르거나 켤 때만 씁니다.
 
 <p>
   <picture>
@@ -111,9 +111,11 @@
 
 | 전사하는 곳 | 고를 수 있는 모델 |
 | --- | --- |
-| **내 Mac** | Whisper Small · **Medium(기본값)** · Turbo · Large<br>Parakeet TDT 0.6B V3 · SenseVoice Small · Nemotron 3.5 ASR Streaming 0.6B<br>Qwen3-ASR 0.6B · 1.7B |
+| **내 Mac** | **Tiny ASR(기본값, 앱에 포함)**<br>Whisper Small · Medium · Turbo · Large<br>Parakeet TDT 0.6B V3 · SenseVoice Small · Nemotron 3.5 ASR Streaming 0.6B<br>Qwen3-ASR 0.6B · 1.7B |
 | **클라우드** (API 키 필요) | OpenAI GPT Transcribe · GPT Live Transcribe · GPT-4o Transcribe Diarize<br>Soniox Async V6 · Real-time V6<br>OpenRouter Qwen3 ASR Flash |
 | **내 서버** | [OpenAI 호환 전사 서버](USAGE.md#openai-compatible-endpoint) |
+
+고른 모델이 전사하지 못하면 **Fallback model**로 정한 모델이 대신합니다. 서버에 연결되지 않거나, 요금 한도에 걸리거나, 모델을 아직 내려받지 않았을 때입니다. 기본값은 Tiny ASR이고 끌 수도 있습니다. 자세한 조건은 [대체 모델](USAGE.md#fallback-model)에 있습니다.
 
 모델마다 할 수 있는 일은 [모델 표](USAGE.md#model-capabilities)에서, 클라우드로 보내는 내용은 [네트워크 동작](USAGE.md#cloud-credentials-and-network-behavior)에서 확인할 수 있습니다.
 
@@ -162,7 +164,7 @@ macOS는 웹 브라우저로 내려받은 앱에 표시를 남기고, Apple 공�
 
 1. **마이크** — **Settings › Audio**에서 마이크 접근을 허용하고 쓸 마이크를 고르세요.
 2. **저장 폴더** — **Settings › Storage**에서 **Use this folder**를 누르거나 <strong>Change…</strong>로 다른 폴더를 고르세요. 기본 폴더는 `~/Documents/WakeNote`입니다.
-3. **모델** — **Settings › Transcription**에서 모델을 내려받으세요. 기본 모델인 Whisper Medium은 약 1.5 GB입니다. 전사 언어의 기본값은 한국어입니다.
+3. **모델** — 기본 모델인 Tiny ASR로 바로 전사할 수 있습니다. 다른 모델을 쓰려면 **Settings › Transcription**에서 내려받거나 고르세요. 전사 언어의 기본값은 한국어입니다.
 4. **녹음** — **Capture**로 돌아가 말해 보세요. 입력이 꺼져 있다면 **Start input**을 누르세요. 회색 파형이 청록색으로 바뀌면 녹음 중입니다.
 5. **확인** — 결과는 **Transcripts**에, 처리 중이거나 실패한 작업은 **Activity**에 있습니다.
 
@@ -181,6 +183,8 @@ Node.js 20.19 이상 또는 22.12 이상, `pnpm` 10, stable Rust, Xcode Command 
 pnpm install
 pnpm tauri dev
 ```
+
+처음 빌드할 때는 앱에 넣을 Tiny ASR 모델 파일(약 242 MB)을 내려받아 `~/.cache/wakenote/tinyasr`에 보관합니다.
 
 macOS 권한, 모델별 추가 준비, 앱 설치와 DMG 만들기는 [사용법](USAGE.md#installation)에 있습니다.
 
@@ -211,4 +215,4 @@ pnpm release:publish
 
 ## 라이선스
 
-[MIT 라이선스](LICENSE)로 배포합니다. 포함된 외부 구성 요소에는 각각의 라이선스가 적용됩니다.
+[MIT 라이선스](LICENSE)로 배포합니다. 포함된 외부 구성 요소에는 각각의 라이선스가 적용됩니다. [Tiny ASR](https://github.com/dkaraush/tinyasr)과 그 [모델](https://huggingface.co/TelegramMessenger/TinyASR)은 [Apache-2.0](src-tauri/resources/tinyasr/LICENSE-tinyasr.txt), 함께 쓰는 Silero VAD와 언어 감지 모델의 바탕이 된 OpenAI Whisper는 MIT 라이선스입니다([Silero VAD](src-tauri/resources/tinyasr/LICENSE-silero-vad.txt), [Whisper](src-tauri/resources/tinyasr/LICENSE-whisper.txt)).

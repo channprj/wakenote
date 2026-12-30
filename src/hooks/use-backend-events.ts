@@ -16,6 +16,7 @@ import {
 import type {
   DictationStatePayload,
   ManualMeetingRecordingStatus,
+  ModelFallbackPayload,
 } from "@/lib/types";
 
 type EventFields<Type extends TranscriptEvent["type"]> = Omit<
@@ -74,6 +75,7 @@ export interface BackendEventHandlers {
   onTranscriptSaved: () => void;
   onError: (message: string) => void;
   onPermissionRequired: () => void;
+  onModelFallback: (payload: ModelFallbackPayload) => void;
 }
 
 /**
@@ -135,6 +137,10 @@ export function useBackendEvents(handlers: BackendEventHandlers) {
       for (const name of ERROR_EVENTS) {
         await on(name, (payload) => current.current.onError(String(payload)));
       }
+      await on<ModelFallbackPayload>(
+        "transcription-model-fallback",
+        (payload) => current.current.onModelFallback(payload),
+      );
       await on<DictationStatePayload>("dictation-state", (next) => {
         setDictation(next);
         if (next.state !== "idle") return;

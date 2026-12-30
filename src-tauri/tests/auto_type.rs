@@ -40,6 +40,26 @@ fn stable_partials_type_before_final_without_repeating_prefix() {
 }
 
 #[test]
+fn a_repeated_partial_does_not_type_its_closing_mark() {
+    let mut session = AutoTypeSession::default();
+    session.start(1).unwrap();
+    let mut output = String::new();
+    let mut flush = |session: &mut AutoTypeSession| {
+        session.flush(false, |text| {
+            output.push_str(text);
+            Ok(())
+        })
+    };
+    for partial in ["今日は...", "今日は...", "今日は会議です。"] {
+        session.partial(1, partial);
+        flush(&mut session).unwrap();
+    }
+    session.finish(1, "今日は会議です。");
+    flush(&mut session).unwrap();
+    assert_eq!(output, "今日は会議です。");
+}
+
+#[test]
 fn later_chunk_waits_for_earlier_final_and_failures_do_not_acknowledge_input() {
     let mut session = AutoTypeSession::default();
     session.start(1).unwrap();

@@ -100,7 +100,7 @@ Notes are written only when you ask. Connect OpenRouter or an [OpenAI-compatible
 
 ## Recordings and text stay on your Mac
 
-By default, recording and transcription both happen on the Mac, and the results are saved as files in a folder you choose. Cloud models and AI features are used only when you pick them or turn them on.
+By default, recording and transcription both happen on the Mac, and the results are saved as files in a folder you choose. The default model, Tiny ASR, ships inside the app, so there is no model to download. Cloud models and AI features are used only when you pick them or turn them on.
 
 <p>
   <picture>
@@ -111,9 +111,11 @@ By default, recording and transcription both happen on the Mac, and the results 
 
 | Where it runs | Models you can pick |
 | --- | --- |
-| **Your Mac** | Whisper Small · **Medium (default)** · Turbo · Large<br>Parakeet TDT 0.6B V3 · SenseVoice Small · Nemotron 3.5 ASR Streaming 0.6B<br>Qwen3-ASR 0.6B · 1.7B |
+| **Your Mac** | **Tiny ASR (default, built in)**<br>Whisper Small · Medium · Turbo · Large<br>Parakeet TDT 0.6B V3 · SenseVoice Small · Nemotron 3.5 ASR Streaming 0.6B<br>Qwen3-ASR 0.6B · 1.7B |
 | **Cloud** (API key required) | OpenAI GPT Transcribe · GPT Live Transcribe · GPT-4o Transcribe Diarize<br>Soniox Async V6 · Real-time V6<br>OpenRouter Qwen3 ASR Flash |
 | **Your server** | [OpenAI-compatible transcription server](USAGE.md#openai-compatible-endpoint) |
+
+When the model you picked cannot transcribe, because its server is unreachable, a billing limit is reached, or it is not downloaded yet, the **Fallback model** takes over. It is Tiny ASR unless you choose another or turn it off. [Fallback model](USAGE.md#fallback-model) has the details.
 
 The [model table](USAGE.md#model-capabilities) lists what each one can do, and [Network behavior](USAGE.md#cloud-credentials-and-network-behavior) lists what goes to the cloud.
 
@@ -162,7 +164,7 @@ macOS marks apps downloaded in a web browser and blocks the first launch if Appl
 
 1. **Microphone** — In **Settings › Audio**, allow microphone access and pick the microphone to use.
 2. **Save folder** — In **Settings › Storage**, choose **Use this folder** or pick another with **Change…**. The default is `~/Documents/WakeNote`.
-3. **Model** — In **Settings › Transcription**, download a model. The default, Whisper Medium, is about 1.5 GB. The default transcription language is Korean, so change it if you speak another one.
+3. **Model** — The default, Tiny ASR, is ready to use. To use another one, download or pick it in **Settings › Transcription**. The default transcription language is Korean, so change it if you speak another one.
 4. **Record** — Go back to **Capture** and talk. If input is off, press **Start input**. When the gray waveform turns teal, it is recording.
 5. **Check** — Results are in **Transcripts**. Work that is running or has failed is in **Activity**.
 
@@ -181,6 +183,8 @@ You need Node.js 20.19 or later (or 22.12 or later), `pnpm` 10, stable Rust, the
 pnpm install
 pnpm tauri dev
 ```
+
+The first build downloads the Tiny ASR model files that go into the app (about 242 MB) and keeps them in `~/.cache/wakenote/tinyasr`.
 
 [Usage](USAGE.md#installation) covers macOS permissions, extra steps for some models, installing the app, and building a DMG.
 
@@ -211,4 +215,4 @@ The app screens show the real app recording sample conversations spoken by synth
 
 ## License
 
-[MIT License](LICENSE). Bundled third-party components keep their own licenses.
+[MIT License](LICENSE). Bundled third-party components keep their own licenses. [Tiny ASR](https://github.com/dkaraush/tinyasr) and its [models](https://huggingface.co/TelegramMessenger/TinyASR) are [Apache-2.0](src-tauri/resources/tinyasr/LICENSE-tinyasr.txt); [Silero VAD](src-tauri/resources/tinyasr/LICENSE-silero-vad.txt) and OpenAI [Whisper](src-tauri/resources/tinyasr/LICENSE-whisper.txt), from which the language detector is derived, are MIT.

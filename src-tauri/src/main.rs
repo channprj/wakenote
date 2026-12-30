@@ -35,7 +35,7 @@ use wakenote::commands::{
     MicrophoneDevice, RecentTranscript, StartedTranscriptionJob, TrashActivityJobsResult,
     TrashTranscriptsResult, TrayMenuPresentation, TrayRuntimePresentation, TrayState,
     UploadedAudio, live_preview_model_id, main_window_close_action,
-    microphone_devices_from_input_devices, open_containing_folder_request,
+    microphone_devices_from_input_devices, model_registry_snapshot, open_containing_folder_request,
     recorded_at_for_audio_path, refresh_transcript_day_index_for_recording_path,
     reveal_save_folder_request, tray_icon_image_for_presentation, tray_level_color,
     tray_level_replaces_icon, tray_level_title, tray_menu_presentation,
@@ -97,7 +97,7 @@ use wakenote::permissions::{
     PermissionGuidancePayload,
 };
 use wakenote::persistence::{ListVisibilityState, SetListVisibilityRequest};
-use wakenote::queue::QueueSnapshot;
+use wakenote::queue::{QueueIssueCode, QueueSnapshot};
 use wakenote::recorder::{ChunkMetadata, TranscriptionSidecar};
 use wakenote::settings::{
     AppSettings, CaptureMicrophoneEntry, DictationCueSound, DictationCueVolume,
@@ -116,9 +116,9 @@ use wakenote::source_watcher::{
 use wakenote::sources::source_definitions;
 use wakenote::system_audio::{PIPELINE_SAMPLE_RATE, SystemAudioInput, enumerate_windows};
 use wakenote::transcription::{
-    FallbackTranscriber, RuntimeTranscriber, TranscriptionJobOutcome, TranscriptionJobStatus,
-    TranscriptionPartialCallback, TranscriptionWorker, TranscriptionWorkerOptions,
-    model_supports_live_partials,
+    FallbackNotice, FallbackTranscriber, RuntimeTranscriber, TranscriptionJobOutcome,
+    TranscriptionJobStatus, TranscriptionPartialCallback, TranscriptionWorker,
+    TranscriptionWorkerOptions, model_supports_live_partials,
 };
 use wakenote::transcription_cost::{
     TranscriptionCostDetails, TranscriptionCostEntry, TranscriptionCostLedger,
@@ -647,6 +647,7 @@ struct MeetingJobSpec {
     save_root: PathBuf,
     model_directory: PathBuf,
     model_id: String,
+    fallback_model_id: Option<String>,
     suppress_low_confidence: bool,
     dictionary: DictionaryContext,
 }
@@ -939,9 +940,37 @@ struct LiveFailedPayload {
 }
 
 #[derive(Debug, Clone, Serialize)]
-struct TranscriptionModelFallbackPayload {
-    requested_model_id: String,
-    effective_model_id: String,
+struct TranscriptionModelFallbackPayload<'a> {
+    requested_model_id: &'a str,
+    effective_model_id: &'a str,
+    reason: QueueIssueCode,
+}
+
+fn emit_transcription_model_fallback(
+    app: &AppHandle,
+    requested_model_id: &str,
+    effective_model_id: &str,
+    reason: QueueIssueCode,
+) {
+    log_event!(
+        "[wakenote] model fallback requested={requested_model_id} effective={effective_model_id} reason={reason:?}"
+    );
+    if let Err(error) = app.emit(
+        EVENT_TRANSCRIPTION_MODEL_FALLBACK,
+        TranscriptionModelFallbackPayload {
+            requested_model_id,
+            effective_model_id,
+            reason,
+        },
+    ) {
+        log_error!("[wakenote] WARN emit model fallback failed: {error}");
+    }
+}
+
+fn fallback_notice(app: AppHandle) -> FallbackNotice {
+    Arc::new(move |requested, effective, reason| {
+        emit_transcription_model_fallback(&app, requested, effective, reason);
+    })
 }
 
 /// Requests to show the overlay window. A delayed hide compares this count, so
@@ -2742,13 +2771,11 @@ fn process_dictation_recording(
                 publish_dictation_partial(&callback_app, operation_id, text, &callback_settings);
             }) as TranscriptionPartialCallback
         });
-    let transcriber =
-        transcriber.with_file_streaming(transcription_options.streaming_enabled, partial_callback);
-    let fallback_model_id = if transcription_options.cost_limit_fallback_enabled {
-        transcription_options.cost_limit_fallback_model_id.clone()
-    } else {
-        None
-    };
+    let realtime_result_key = PathBuf::from(format!("dictation-{operation_id}"));
+    let transcriber = transcriber
+        .with_file_streaming(transcription_options.streaming_enabled, partial_callback)
+        .with_realtime_result_key(realtime_result_key.clone());
+    let fallback_model_id = transcription_options.fallback_model_id;
     let fallback_supports_diarization = fallback_model_id
         .as_deref()
         .and_then(|model_id| models.iter().find(|model| model.id == model_id))
@@ -2767,7 +2794,8 @@ fn process_dictation_recording(
     )
     .with_cancellation(Arc::new(move || {
         !dictation_operation_is_active(&cancel_app, operation_id)
-    }));
+    }))
+    .with_notice(fallback_notice(app.clone()));
     let dictionary = DictionaryContext::from_settings(&settings);
     let ((archive_result, archive_elapsed), result, transcription_elapsed) = if matches!(
         dictation_model.as_str(),
@@ -2779,7 +2807,7 @@ fn process_dictation_recording(
         let archive_elapsed = archive_started.elapsed();
         let transcription_started = Instant::now();
         let result = match &archive_result {
-            Ok(archive) => {
+            Ok(_) => {
                 let source_key = "dictation".to_string();
                 let chunk_id = operation_id;
                 let request = RealtimeSamplesRequest {
@@ -2799,13 +2827,13 @@ fn process_dictation_recording(
                     "openai-gpt-live-transcribe" => {
                         app.try_state::<OpenAiRealtimeManager>().map(|manager| {
                             manager.submit_samples(request);
-                            manager.commit(source_key, chunk_id, archive.audio_path.clone());
+                            manager.commit(source_key, chunk_id, realtime_result_key);
                         })
                     }
                     "soniox-realtime-v5" => {
                         app.try_state::<SonioxRealtimeManager>().map(|manager| {
                             manager.submit_samples(request);
-                            manager.commit(source_key, chunk_id, archive.audio_path.clone());
+                            manager.commit(source_key, chunk_id, realtime_result_key);
                         })
                     }
                     _ => None,
@@ -2926,7 +2954,14 @@ fn process_dictation_recording(
             }
             let flagged = execution.issue.is_some();
             let text = execution.text;
-            if let Err(error) = TranscriptionSidecar::write_success(&archive, &text) {
+            if let Err(error) = TranscriptionSidecar::write_success_with_provenance(
+                &archive,
+                &text,
+                &execution.requested_model_id,
+                &execution.effective_model_id,
+                execution.fallback_from_model_id.as_deref(),
+                None,
+            ) {
                 show_dictation_operation_error(
                     app,
                     operation_id,
@@ -4482,7 +4517,9 @@ fn verify_model(
 
 #[tauri::command]
 fn download_model(
+    app: AppHandle,
     state: State<'_, BackendState>,
+    transcription_state: State<'_, AutoTranscriptionState>,
     model_id: String,
 ) -> Result<Vec<ModelDescriptor>, String> {
     let update_activity = RESTART_GATE.long_activity()?;
@@ -4492,6 +4529,8 @@ fn download_model(
     };
     let model_directory = prepared.model_directory.clone();
     let model = prepared.model.clone();
+    let backend_state = state.inner().clone();
+    let transcription_state = transcription_state.inner().clone();
     thread::spawn(move || {
         let _update_activity = update_activity;
         let store = ModelStore::new(model_directory);
@@ -4507,6 +4546,8 @@ fn download_model(
         if let Err(error) = result {
             log_error!("[models] download {} failed: {error}", model.id);
         }
+        // Recordings wait while their model downloads, whichever way that ends.
+        kick_transcription_worker_if_needed(app, backend_state, transcription_state);
     });
 
     Ok(prepared.registry)
@@ -5427,6 +5468,8 @@ fn record_meeting_transcription_cost(app: &AppHandle, save_root: &Path, id: &str
     if record.api_request_count == 0 {
         return;
     }
+    // ponytail: a meeting has one total, so what an API fallback charged counts
+    // under the chosen model. Split the record's counters if that matters.
     let provider = if record.model_id.starts_with("openai-") {
         "OpenAI"
     } else if record.model_id.starts_with("openrouter-") {
@@ -5713,6 +5756,12 @@ fn meeting_event_emitter(app: AppHandle) -> wakenote::meeting::MeetingEventCallb
         MeetingEvent::SegmentCommitted(payload) => {
             let _ = app.emit(EVENT_MEETING_SEGMENT, payload);
         }
+        MeetingEvent::FellBack(payload) => emit_transcription_model_fallback(
+            &app,
+            &payload.requested_model_id,
+            &payload.effective_model_id,
+            payload.reason,
+        ),
         MeetingEvent::Finished(payload) => {
             let _ = app.emit(EVENT_MEETING_FINISHED, payload);
         }
@@ -5762,6 +5811,7 @@ fn schedule_and_spawn_meeting_job(
                 &current_job.save_root,
                 &current_job.model_directory,
                 &current_job.id,
+                current_job.fallback_model_id.as_deref(),
                 current_job.suppress_low_confidence,
                 &current_job.dictionary,
                 credentials,
@@ -5874,11 +5924,19 @@ fn meeting_job_spec_for_saved_record(
 ) -> Result<MeetingJobSpec, String> {
     let save_root = expand_user_path(&settings.save_root);
     let detail = wakenote::meeting::meeting_detail(&save_root, &id)?;
+    let model_directory = expand_user_path(&settings.model_directory);
+    let fallback_model_id = validate_model_options(
+        &model_registry_snapshot(&model_directory),
+        &detail.record.model_id,
+        &settings.transcription_options,
+    )
+    .fallback_model_id;
     Ok(MeetingJobSpec {
         id,
         save_root,
-        model_directory: expand_user_path(&settings.model_directory),
+        model_directory,
         model_id: detail.record.model_id,
+        fallback_model_id,
         suppress_low_confidence: settings.suppress_low_confidence_transcripts,
         dictionary: DictionaryContext::from_settings(settings),
     })
@@ -7125,6 +7183,7 @@ fn pending_meeting_job_actions_with_cutoff(
             .cmp(&right.created_at)
             .then_with(|| left.id.cmp(&right.id))
     });
+    let models = model_registry_snapshot(&model_directory);
 
     meetings
         .into_iter()
@@ -7133,6 +7192,12 @@ fn pending_meeting_job_actions_with_cutoff(
                 id: meeting.id,
                 save_root: save_root.clone(),
                 model_directory: model_directory.clone(),
+                fallback_model_id: validate_model_options(
+                    &models,
+                    &meeting.model_id,
+                    &settings.transcription_options,
+                )
+                .fallback_model_id,
                 model_id: meeting.model_id,
                 suppress_low_confidence: settings.suppress_low_confidence_transcripts,
                 dictionary: DictionaryContext::from_settings(settings),
@@ -7142,7 +7207,7 @@ fn pending_meeting_job_actions_with_cutoff(
                     job,
                     reason: "transcription_disabled",
                 }
-            } else if !meeting_job_model_is_ready(&job) {
+            } else if job.fallback_model_id.is_none() && !meeting_job_model_is_ready(&job) {
                 FinishedSystemMeetingJobAction::Pending {
                     job,
                     reason: "model_not_ready",
@@ -8064,6 +8129,18 @@ fn wire_live_transcription(
                 "[wakenote] handler: submit live partial chunk_id={chunk_id} preview_model={preview_model_id} final_model={model_id} samples={} rate={sample_rate}",
                 samples.len()
             );
+            let (dictionary, language_hints) = app_for_handler
+                .try_state::<BackendState>()
+                .and_then(|state| {
+                    state.lock().ok().map(|backend| {
+                        let settings = backend.settings();
+                        (
+                            DictionaryContext::from_settings(&settings),
+                            settings.transcription_language_hints,
+                        )
+                    })
+                })
+                .unwrap_or_default();
             service_for_handler.submit(LivePartialRequest {
                 source_key,
                 source_label,
@@ -8071,16 +8148,9 @@ fn wire_live_transcription(
                 chunk_id,
                 model_id: preview_model_id,
                 language,
+                language_hints,
                 suppress_low_confidence_transcripts,
-                dictionary: app_for_handler
-                    .try_state::<BackendState>()
-                    .and_then(|state| {
-                        state
-                            .lock()
-                            .ok()
-                            .map(|backend| DictionaryContext::from_settings(&backend.settings()))
-                    })
-                    .unwrap_or_default(),
+                dictionary,
                 sample_rate,
                 samples,
             });
@@ -8339,18 +8409,12 @@ fn spawn_transcription_job(
         let fallback = FallbackTranscriber::configured(
             transcriber.clone(),
             transcriber,
-            if started.transcription_options.cost_limit_fallback_enabled {
-                started
-                    .transcription_options
-                    .cost_limit_fallback_model_id
-                    .clone()
-            } else {
-                None
-            },
+            started.transcription_options.fallback_model_id,
             started.fallback_supports_diarization,
             started.diarization_required,
         )
-        .with_cancellation(is_cancelled.clone());
+        .with_cancellation(is_cancelled.clone())
+        .with_notice(fallback_notice(app.clone()));
         let worker = TranscriptionWorker::with_options_and_dictionary(
             fallback,
             TranscriptionWorkerOptions {
@@ -8485,22 +8549,6 @@ fn emit_outcome_to_frontend(
     let recorded_at = recorded_at_for_audio_path(audio_path);
     let source_identity =
         capture_source_identity_from_metadata(audio_path, &settings_for_log.capture_microphones);
-
-    if outcome.fallback_from_model_id.is_some()
-        && let (Some(requested_model_id), Some(effective_model_id)) = (
-            outcome.requested_model_id.clone(),
-            outcome.effective_model_id.clone(),
-        )
-        && let Err(error) = app.emit(
-            EVENT_TRANSCRIPTION_MODEL_FALLBACK,
-            TranscriptionModelFallbackPayload {
-                requested_model_id,
-                effective_model_id,
-            },
-        )
-    {
-        log_error!("[wakenote] WARN emit model fallback failed: {error}");
-    }
 
     match &outcome.status {
         TranscriptionJobStatus::Completed => {
@@ -11650,6 +11698,7 @@ mod tests {
             save_root: PathBuf::from("/tmp/meetings"),
             model_directory: PathBuf::from("/tmp/models"),
             model_id: "whisper-medium".into(),
+            fallback_model_id: None,
             suppress_low_confidence: false,
             dictionary: DictionaryContext::default(),
         };
@@ -11687,6 +11736,7 @@ mod tests {
                 save_root: tmp.path().to_path_buf(),
                 model_directory: tmp.path().join("models"),
                 model_id: model_id.into(),
+                fallback_model_id: None,
                 suppress_low_confidence: true,
                 dictionary: DictionaryContext::default(),
             };
@@ -11888,6 +11938,7 @@ mod tests {
             save_root: PathBuf::from("/tmp/first-root"),
             model_directory: PathBuf::from("/tmp/first-models"),
             model_id: "first-model".into(),
+            fallback_model_id: None,
             suppress_low_confidence: false,
             dictionary: DictionaryContext::default(),
         };
@@ -11896,6 +11947,7 @@ mod tests {
             save_root: PathBuf::from("/tmp/second-root"),
             model_directory: PathBuf::from("/tmp/second-models"),
             model_id: "second-model".into(),
+            fallback_model_id: None,
             suppress_low_confidence: true,
             dictionary: DictionaryContext::default(),
         };
@@ -11919,6 +11971,7 @@ mod tests {
             save_root: PathBuf::from("/tmp/meetings"),
             model_directory: PathBuf::from("/tmp/models"),
             model_id: "whisper-medium".into(),
+            fallback_model_id: None,
             suppress_low_confidence: false,
             dictionary: DictionaryContext::default(),
         };
@@ -11991,6 +12044,10 @@ mod tests {
             model_directory: model_dir.to_string_lossy().to_string(),
             selected_model: "different-selected-model".into(),
             transcription_enabled: true,
+            transcription_options: wakenote::settings::TranscriptionOptions {
+                fallback_model_id: None,
+                ..Default::default()
+            },
             ..AppSettings::default()
         };
 
@@ -12002,6 +12059,7 @@ mod tests {
                     save_root: tmp.path().to_path_buf(),
                     model_directory: model_dir.clone(),
                     model_id: "record-model".into(),
+                    fallback_model_id: None,
                     suppress_low_confidence: settings.suppress_low_confidence_transcripts,
                     dictionary: DictionaryContext::default(),
                 }),
@@ -12010,6 +12068,7 @@ mod tests {
                     save_root: tmp.path().to_path_buf(),
                     model_directory: model_dir,
                     model_id: "record-model".into(),
+                    fallback_model_id: None,
                     suppress_low_confidence: settings.suppress_low_confidence_transcripts,
                     dictionary: DictionaryContext::default(),
                 }),

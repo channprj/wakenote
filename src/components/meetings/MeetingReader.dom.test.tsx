@@ -77,6 +77,19 @@ const playAt = (seconds: number) =>
 const playing = () =>
   document.querySelector("[aria-current=true]")?.textContent ?? null;
 
+describe("MeetingReader facts", () => {
+  it("names the fallback model that stood in where the chosen one failed", () => {
+    render(
+      <MeetingReader
+        {...props({}, undefined, { fallback_model_id: "tiny-asr" })}
+      />,
+    );
+    expect(
+      screen.getByText(/· Whisper Medium, or Tiny ASR where it failed$/),
+    ).toBeTruthy();
+  });
+});
+
 describe("MeetingReader playback", () => {
   it("plays from a timestamp and from the text itself", async () => {
     render(<MeetingReader {...props()} />);

@@ -544,8 +544,18 @@ function meetingFacts(
     // Until it is transcribed, the saved model and language are only defaults.
     ...(record.status === "recorded"
       ? []
-      : [languages(record), formatModelLabel(record.model_id, models)]),
+      : [languages(record), meetingModels(record, models)]),
   ].join(" · ");
+}
+
+function meetingModels(
+  { model_id, fallback_model_id }: MeetingRecord,
+  models: ModelDescriptor[],
+): string {
+  const model = formatModelLabel(model_id, models);
+  return fallback_model_id
+    ? `${model}, or ${formatModelLabel(fallback_model_id, models)} where it failed`
+    : model;
 }
 
 function languages(record: MeetingRecord): string {

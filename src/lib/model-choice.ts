@@ -13,12 +13,23 @@ export function modelLocation(
   return model.offline ? "local" : "cloud";
 }
 
-/** Most accurate first, then fastest: an order that using a model never changes. */
+/** Ships inside the app, so there is nothing to download, check, or delete. */
+export function isBuiltInModel({
+  provider_runtime,
+}: Pick<ModelDescriptor, "provider_runtime">) {
+  return provider_runtime === "tinyasr";
+}
+
+/**
+ * The built-in model, then most accurate first, then fastest: an order that
+ * using a model never changes.
+ */
 export function modelsByQuality<T extends ModelDescriptor>(
   models: readonly T[],
 ): T[] {
   return [...models].sort(
     (a, b) =>
+      Number(isBuiltInModel(b)) - Number(isBuiltInModel(a)) ||
       b.accuracy_score - a.accuracy_score ||
       b.speed_score - a.speed_score ||
       a.display_name.localeCompare(b.display_name),

@@ -5,6 +5,7 @@ use wakenote::queue::{
     TranscriptionQueue,
 };
 use wakenote::settings::TranscriptionOptions;
+use wakenote::transcription::{TranscriptionExecution, TranscriptionJobOutcome, apply_outcome};
 
 #[test]
 fn queue_can_start_cancel_fail_retry_and_skip_jobs() {
@@ -282,8 +283,7 @@ fn queue_preserves_transcription_options_across_retry() {
     let id = queue.enqueue_file("/recordings/fallback.wav", "openai-gpt-transcribe");
     let options = TranscriptionOptions {
         streaming_enabled: true,
-        cost_limit_fallback_enabled: true,
-        cost_limit_fallback_model_id: Some("whisper-medium".to_string()),
+        fallback_model_id: Some("whisper-medium".to_string()),
     };
     queue
         .set_transcription_options(id, options.clone())
@@ -293,6 +293,44 @@ fn queue_preserves_transcription_options_across_retry() {
     queue.retry(id).expect("retry job");
 
     assert_eq!(queue.job(id).unwrap().transcription_options, Some(options));
+}
+
+#[test]
+fn queue_names_the_fallback_model_until_the_job_runs_again() {
+    let mut queue = TranscriptionQueue::new();
+    let id = queue.enqueue_file("/recordings/fallback.wav", "custom-endpoint");
+    queue.start_next().expect("start job");
+
+    let execution = |effective: &str, fallback_from: Option<&str>| TranscriptionExecution {
+        text: "text".into(),
+        speaker_turns: Vec::new(),
+        requested_model_id: "custom-endpoint".into(),
+        effective_model_id: effective.into(),
+        fallback_from_model_id: fallback_from.map(str::to_string),
+        usage: None,
+        issue: None,
+    };
+    let taken_over = execution("tiny-asr", Some("custom-endpoint"));
+    apply_outcome(
+        &mut queue,
+        TranscriptionJobOutcome::completed_with_execution(id, &taken_over),
+    )
+    .expect("fallback outcome");
+    let job = queue.job(id).expect("job");
+    assert_eq!(job.model_id, "custom-endpoint");
+    assert_eq!(job.effective_model_id.as_deref(), Some("tiny-asr"));
+    assert_eq!(job.issue, None);
+
+    queue.retry(id).expect("run again");
+    assert_eq!(queue.job(id).expect("job").effective_model_id, None);
+
+    queue.start_next().expect("start again");
+    apply_outcome(
+        &mut queue,
+        TranscriptionJobOutcome::completed_with_execution(id, &execution("custom-endpoint", None)),
+    )
+    .expect("own outcome");
+    assert_eq!(queue.job(id).expect("job").effective_model_id, None);
 }
 
 #[test]

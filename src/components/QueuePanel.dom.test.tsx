@@ -202,6 +202,18 @@ describe("what Activity shows first", () => {
     expect(screen.getByText("1 waiting · 1 needs attention")).toBeTruthy();
   });
 
+  it("names the fallback model that transcribed in place of another", async () => {
+    const { user } = mount([
+      job(1, "completed", { effective_model_id: "beta" }),
+    ]);
+    expect(
+      screen.queryByRole("region", { name: "Needs attention" }),
+    ).toBeNull();
+    expect(screen.getByText("Beta, in place of Alpha")).toBeTruthy();
+    await user.click(rowToggle(1));
+    expect(screen.getAllByText("Beta, in place of Alpha")).toHaveLength(2);
+  });
+
   it("explains a problem in words with its actions beside it", async () => {
     const { user, onRetry, onSkip } = mount([
       job(1, "failed", {

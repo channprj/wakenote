@@ -20,7 +20,8 @@ const OPENAI_TRANSCRIPTIONS_URL: &str = "https://api.openai.com/v1/audio/transcr
 const CLOUD_TRANSCRIPTION_TIMEOUT: Duration = Duration::from_secs(55);
 /// A self-hosted server can queue a request and then run slower than real time.
 const CUSTOM_ENDPOINT_TIMEOUT: Duration = Duration::from_secs(600);
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// A dictation waits this long for an unreachable server before the fallback starts.
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Long enough to reuse a connection within one job, short enough that the next
 /// job never waits on one that died while the Mac slept.
 pub(crate) const POOL_IDLE_TIMEOUT: Duration = Duration::from_secs(5);

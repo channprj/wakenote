@@ -212,7 +212,7 @@ fn default_settings_match_prd_mvp_defaults() {
     assert_eq!(settings.post_roll_ms, 400);
     assert_eq!(settings.min_chunk_ms, 800);
     assert_eq!(settings.max_chunk_ms, 180_000);
-    assert_eq!(settings.selected_model, "whisper-medium");
+    assert_eq!(settings.selected_model, "tiny-asr");
     assert_eq!(settings.save_root, "~/Documents/WakeNote");
     assert_eq!(
         settings.model_directory,

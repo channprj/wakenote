@@ -837,6 +837,7 @@ fn live_partial_support_is_limited_to_whisper_runtimes() {
     .expect("registry");
 
     assert!(model_supports_live_partials(tmp.path(), "whisper-medium"));
+    assert!(model_supports_live_partials(tmp.path(), "tiny-asr"));
     assert!(!model_supports_live_partials(
         tmp.path(),
         "sensevoice-small"
@@ -1111,7 +1112,7 @@ impl Transcriber for BillingLimitTranscriber {
 }
 
 #[test]
-fn cost_limit_fallback_can_retry_on_another_api_provider() {
+fn the_fallback_can_be_another_api_provider() {
     let (base_url, server) = serve_once("200 OK", r#"{"text":"from the endpoint"}"#);
     let tmp = tempfile::tempdir().expect("tempdir");
     let audio_path = tmp.path().join("sample.wav");
