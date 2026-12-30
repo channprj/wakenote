@@ -263,6 +263,18 @@ function Commands({
     </CommandGroup>
   );
   const pages = group("Go to", pageChoices);
+  const actionEntries = group("Actions", actionChoices);
+  const best = (choices: readonly Choice[]) =>
+    Math.max(
+      0,
+      ...choices.map((choice) =>
+        commandFilter(choiceValue(choice), listed, choice.keywords),
+      ),
+    );
+  // An action found by a word that it does not show must not come before a
+  // setting with that name: Enter would run it.
+  const settingsFirst =
+    listed !== "" && best(settingChoices) > best(actionChoices);
   const today = formatLocalDay(new Date());
   return (
     <Command
@@ -325,9 +337,10 @@ function Commands({
         </CommandEmpty>
         {/* A name typed here means the page first, not an action that starts. */}
         {listed ? pages : null}
-        {group("Actions", actionChoices)}
+        {settingsFirst ? null : actionEntries}
         {listed ? null : pages}
         {group("Settings", settingChoices)}
+        {settingsFirst ? actionEntries : null}
         {meetings.length > 0 ? (
           <CommandGroup heading="Meetings">
             {meetings.map((meeting) => (

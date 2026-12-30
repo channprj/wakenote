@@ -96,7 +96,7 @@ function Harness({
           id: "start",
           label: "Start input",
           icon: MicIcon,
-          keywords: "녹음",
+          keywords: "녹음 microphone",
           disabled,
           run,
         },
@@ -184,6 +184,26 @@ describe("CommandPalette", () => {
 
     expect(onNavigate).toHaveBeenCalledWith(route);
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it("puts a setting with that name before an action that only knows the word", async () => {
+    const user = userEvent.setup();
+    const run = vi.fn();
+    render(<Harness onNavigate={vi.fn()} run={run} />);
+    const first = () => screen.getAllByRole("option")[0];
+
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    const field = screen.getByRole("combobox");
+    await user.type(field, "micro");
+    expect(first().textContent).toBe("Microphone processingAudio");
+    expect(first().getAttribute("aria-selected")).toBe("true");
+    screen.getByRole("option", { name: /Start input/ });
+
+    await user.clear(field);
+    await user.type(field, "녹음");
+    expect(first().textContent).toBe("Start input");
+    await user.type(field, "{Enter}");
+    expect(run).toHaveBeenCalledOnce();
   });
 
   it("finds what was said and opens it with the words", async () => {

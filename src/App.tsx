@@ -284,7 +284,10 @@ export default function App() {
     );
 
   useAppShortcuts({
-    onNavigate: byKey(navigate),
+    onNavigate: byKey((route) => {
+      setCommandsOpen(false);
+      navigate(route);
+    }),
     onToggleCommands: () => setCommandsOpen((open) => !open),
     onZoomIn: () => void backend.zoomIn().catch(reportError),
   });

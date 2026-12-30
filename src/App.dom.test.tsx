@@ -518,6 +518,16 @@ describe("a page opened with the keyboard", () => {
     expect(heading()).toBe("Reports");
   });
 
+  it("is in front after ⌘ and a digit in the command menu", async () => {
+    const user = await start();
+    await user.keyboard("{Meta>}k{/Meta}");
+    await screen.findByRole("combobox", { name: /Search and commands/ });
+    await user.keyboard("{Meta>}[Digit3]{/Meta}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(heading()).toBe("Meetings");
+    await waitFor(() => expect(document.activeElement).toBe(body()));
+  });
+
   it("keeps the settings menu around Cloud usage", async () => {
     const user = await start();
     await user.keyboard("{Meta>}[Digit4]{/Meta}");
