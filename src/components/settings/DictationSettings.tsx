@@ -221,7 +221,7 @@ function TypedText({ snapshot, actions }: SectionProps) {
   const disabled = !settings.dictation_enabled;
   const microphones = dictationMicrophoneSummary(settings.capture_microphones);
   const modelOptions: SelectOption[] = [
-    { value: DEFAULT_DICTATION_MODEL, label: "Default transcription model" },
+    { value: DEFAULT_DICTATION_MODEL, label: "Same as transcription" },
     ...groupModelsByLocation(
       models.filter(
         (model) =>

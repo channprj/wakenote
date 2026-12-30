@@ -215,7 +215,7 @@ describe("Dictation settings", () => {
       />,
     );
 
-    await choose("Dictation model", "Default transcription model");
+    await choose("Dictation model", "Same as transcription");
     expect(actions.onPatch).toHaveBeenCalledWith({
       dictation_model: "",
     });

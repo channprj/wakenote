@@ -26,7 +26,7 @@ export function TextOutputSettings({
       ["openai-gpt-live-transcribe", "soniox-realtime-v5"].includes(model.id),
   );
   const modelOptions = [
-    { value: "__default__", label: "Default transcription model" },
+    { value: "__default__", label: "Same as transcription" },
     ...compatibleModels.map((model) => ({
       value: model.id,
       label: model.display_name,
