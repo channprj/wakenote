@@ -319,7 +319,7 @@ Settings patches are clamped or normalized by the Rust backend.
 | Recording | `on` | `on` / `off` |
 | Transcription | `on` | `on` / `off` |
 | Transcription language | `ko` | `auto`, `ko`, `en`, `ja`, `zh`, `es`, `fr`, `de` |
-| Transcription language hints | English, Korean | For Soniox models. Select several languages in Settings › Transcription. Shared with Soniox Dictation; Meetings can override them per transcription. Clear all hints for automatic detection. |
+| Transcription language hints | English, Korean | Used by Soniox models, and by Tiny ASR when it detects the language. Select several languages in Settings › Transcription. Shared with Dictation; for Soniox, Meetings can override them per transcription. Clear all hints for automatic detection. |
 | Transcripts translation language | Not set | Select a target language before turning on **Translate transcripts**. |
 | Primary microphone | `System Default` | one available input |
 | Secondary microphone | none | one input, including the same physical microphone as Primary |
@@ -393,7 +393,7 @@ The model picker filters by context. A model that is valid for a saved file is n
 | Soniox · Real-time V6 | `stt-rt-v6` | Realtime, Dictation | Soniox key; streaming required |
 | Custom endpoint · OpenAI-compatible | the model name you enter | File, Dictation, Meeting | Base URL and model in Integrations |
 
-Tiny ASR ships inside the app: there is nothing to download, it works offline, and the audio stays on your Mac. It is the default model for recordings, Dictation, and meetings, and it transcribes Korean, English, Japanese, Chinese, Spanish, French, and German. Each recording is recognized in one language. With automatic detection, the first 30 seconds of speech decide which one, and when the detector is unsure, the last language it was sure of wins. Tiny ASR can be the **Auto-type model**, and it writes the live text while someone speaks when the model in use cannot.
+Tiny ASR ships inside the app: there is nothing to download, it works offline, and the audio stays on your Mac. It is the default model for recordings, Dictation, and meetings, and it transcribes Korean, English, Japanese, Chinese, Spanish, French, and German. Each recording is recognized in one language. With automatic detection, the first 30 seconds of speech decide which one, and when the detector is unsure, it chooses among the **Transcription language hints**. Tiny ASR can be the **Auto-type model**, and it writes the live text while someone speaks when the model in use cannot.
 
 On an Apple silicon Mac, Tiny ASR had a 5.4% character error rate (13.7% word error rate) on Korean FLEURS test clips and an 8.3% word error rate on English ones, and transcribed an hour of speech in under a minute.
 
@@ -408,9 +408,9 @@ Plain `cargo test` leaves the optional `asr-sherpa` feature disabled to keep loc
 - A model that labels speakers only falls back to one that does too.
 - A queued recording whose own model is being downloaded waits for it.
 
-The list offers the ready models that transcribe files. Each job checks the choice against the model that runs it, so the same fallback can apply to one job and not to another. When it cannot take over for the model in use, a note under the row says why, with a **Set up** button if its key or server is missing.
+The list offers the ready models that transcribe files. Each job checks the choice against the model that runs it, so the same fallback can apply to one job and not to another. When it cannot take over for the model in use, or for a cloud model that Dictation or Meetings uses, a note under the row says why, with a **Set up** button if its key or server is missing.
 
-Activity shows a job the fallback transcribed as, for example, **Tiny ASR, in place of** the chosen model, and the meeting reader shows the chosen model followed by **with parts by Tiny ASR**. For recordings and Dictation, the app also shows a notice, at most once an hour per model. Transcript metadata stores the requested, effective, and fallback model IDs. If the fallback fails too, the error names it.
+Activity shows a job the fallback transcribed as, for example, **Tiny ASR, in place of** the chosen model, and the meeting reader shows the chosen model followed by **or Tiny ASR where it failed**. The app also shows a notice with the reason, at most once an hour per model. Transcript metadata stores the requested, effective, and fallback model IDs. If the fallback fails too, the error names it.
 
 ### Cloud credentials and network behavior
 

@@ -134,4 +134,4 @@ pnpm release:publish
 
 ## 라이선스
 
-WakeNote는 [MIT 라이선스](LICENSE)로 배포됩니다. 포함된 외부 구성 요소에는 각각의 라이선스가 적용됩니다. [Tiny ASR](https://github.com/dkaraush/tinyasr)과 그 [모델](https://huggingface.co/TelegramMessenger/TinyASR)은 [Apache-2.0](src-tauri/resources/tinyasr/LICENSE-tinyasr.txt), Silero VAD는 [MIT](src-tauri/resources/tinyasr/LICENSE-silero-vad.txt) 라이선스입니다.
+WakeNote는 [MIT 라이선스](LICENSE)로 배포됩니다. 포함된 외부 구성 요소에는 각각의 라이선스가 적용됩니다. [Tiny ASR](https://github.com/dkaraush/tinyasr)과 그 [모델](https://huggingface.co/TelegramMessenger/TinyASR)은 [Apache-2.0](src-tauri/resources/tinyasr/LICENSE-tinyasr.txt), 함께 쓰는 Silero VAD와 언어 감지 모델의 바탕이 된 OpenAI Whisper는 MIT 라이선스입니다([Silero VAD](src-tauri/resources/tinyasr/LICENSE-silero-vad.txt), [Whisper](src-tauri/resources/tinyasr/LICENSE-whisper.txt)).

@@ -130,4 +130,4 @@ The default save folder is `~/Documents/WakeNote`; the default model is `tiny-as
 
 ## License
 
-WakeNote is licensed under the [MIT License](LICENSE). Bundled third-party components retain their own licenses. [Tiny ASR](https://github.com/dkaraush/tinyasr) and its [models](https://huggingface.co/TelegramMessenger/TinyASR) are [Apache-2.0](src-tauri/resources/tinyasr/LICENSE-tinyasr.txt); Silero VAD is [MIT](src-tauri/resources/tinyasr/LICENSE-silero-vad.txt).
+WakeNote is licensed under the [MIT License](LICENSE). Bundled third-party components retain their own licenses. [Tiny ASR](https://github.com/dkaraush/tinyasr) and its [models](https://huggingface.co/TelegramMessenger/TinyASR) are [Apache-2.0](src-tauri/resources/tinyasr/LICENSE-tinyasr.txt); [Silero VAD](src-tauri/resources/tinyasr/LICENSE-silero-vad.txt) and OpenAI [Whisper](src-tauri/resources/tinyasr/LICENSE-whisper.txt), from which the language detector is derived, are MIT.
