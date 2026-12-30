@@ -4,7 +4,7 @@ import {
   SearchIcon,
   XIcon,
 } from "lucide-react";
-import type { RefObject } from "react";
+import { type RefObject, useEffect } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { isComposingKey } from "@/lib/composition";
@@ -33,6 +33,8 @@ export function FindBar({
   onLeave: () => void;
   onClose: () => void;
 }) {
+  // The last search is still there, and typing has to replace it.
+  useEffect(() => inputRef.current?.select(), [inputRef]);
   return (
     <div role="search" className="flex items-center gap-1">
       <div className="relative w-64 max-[900px]:w-56">

@@ -264,6 +264,15 @@ describe("MeetingReader find", () => {
     });
   });
 
+  it("replaces the last search when find opens again", async () => {
+    render(<MeetingReader {...props()} />);
+    press("KeyF");
+    await userEvent.keyboard("first{Escape}");
+    press("KeyF");
+    await userEvent.keyboard("second");
+    expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("second");
+  });
+
   it("goes on from the match with Tab, with or without closing find", async () => {
     render(<MeetingReader {...props()} />);
     const timestamp = screen.getByRole("button", { name: "Play from 1:00" });
