@@ -77,7 +77,10 @@ impl DictationFailure {
 
     pub fn microphone(error: String) -> Self {
         Self::new(
-            if error.contains("not connected") {
+            if ["not connected", "no input device", "no longer available"]
+                .iter()
+                .any(|gone| error.contains(gone))
+            {
                 "Microphone not connected"
             } else {
                 "Microphone did not start"
@@ -1205,14 +1208,35 @@ impl<B: AudioInputBackend + Default> DictationRuntime<B> {
     /// What the bubble says about this recording, or `None` before its settings
     /// and microphones are known.
     pub fn listening_message(&self) -> Option<String> {
+        self.describe_recording(None)
+    }
+
+    /// Like `listening_message`, right after a choice of mode. It then names
+    /// "As spoken" too, so the name in the bubble does not just disappear.
+    pub fn chosen_mode_message(&self) -> Option<String> {
+        let settings = self.settings_snapshot.as_ref()?;
+        let as_spoken = settings
+            .dictation_output_mode()
+            .is_none()
+            .then(|| settings.output_mode_name(&settings.dictation_mode));
+        self.describe_recording(as_spoken)
+    }
+
+    fn describe_recording(&self, as_spoken: Option<String>) -> Option<String> {
         let settings = self.settings_snapshot.as_ref()?;
         let session = self.mix_session.as_ref()?.lock().ok()?;
-        let note = match session.active_slots().as_slice() {
+        let microphone = match session.active_slots().as_slice() {
             _ if session.failures().is_empty() => None,
             [MicrophoneSlot::Primary] => Some("Primary mic only"),
             [MicrophoneSlot::Secondary] => Some("Secondary mic only"),
             _ => None,
         };
+        let notes = [microphone, as_spoken.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let note = (!notes.is_empty()).then_some(notes.as_str());
         Some(dictation_step_message("Listening", note, settings))
     }
 

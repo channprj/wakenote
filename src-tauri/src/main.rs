@@ -2435,6 +2435,14 @@ fn show_dictation_overlay(
     }
 }
 
+fn dictation_is_idle(app: &AppHandle) -> bool {
+    app.try_state::<DictationState>().is_some_and(|state| {
+        state
+            .lock()
+            .is_ok_and(|runtime| runtime.stage() == DictationStage::Idle)
+    })
+}
+
 fn dictation_operation_is_active(app: &AppHandle, operation_id: u64) -> bool {
     app.try_state::<DictationState>()
         .and_then(|state| {
@@ -2574,12 +2582,7 @@ fn show_idle_bubble(app: &AppHandle, state: overlay::DictationOverlayState, mess
     let app = app.clone();
     thread::spawn(move || {
         thread::sleep(Duration::from_millis(shown_ms));
-        let idle = app.try_state::<DictationState>().is_some_and(|state| {
-            state
-                .lock()
-                .is_ok_and(|runtime| runtime.stage() == DictationStage::Idle)
-        });
-        if idle && LATEST.load(Ordering::SeqCst) == id {
+        if dictation_is_idle(&app) && LATEST.load(Ordering::SeqCst) == id {
             restore_overlay_after_dictation(&app);
         }
     });
@@ -2635,7 +2638,7 @@ fn select_output_mode(app: &AppHandle, choose: impl FnOnce(&AppSettings) -> Stri
         .lock()
         .map(|mut runtime| {
             let applied = runtime.change_output_mode(&settings.dictation_mode);
-            (runtime.stage(), applied, runtime.listening_message())
+            (runtime.stage(), applied, runtime.chosen_mode_message())
         })
         .unwrap_or((DictationStage::Idle, false, None));
     let name = settings.output_mode_name(&settings.dictation_mode);
@@ -2666,13 +2669,6 @@ fn toggle_dictation_translation(app: &AppHandle) {
     }) else {
         return;
     };
-    let applied = app
-        .state::<DictationState>()
-        .lock()
-        .is_ok_and(|mut runtime| runtime.change_translation(&settings));
-    if applied {
-        show_dictation_listening(app);
-    }
     let missing = settings
         .dictation_translation_enabled
         .then(|| {
@@ -2688,13 +2684,22 @@ fn toggle_dictation_translation(app: &AppHandle) {
             "text-transform-error",
             format!("Translation is not set up yet. {error}."),
         );
-        if !applied {
+        // A dictation that runs now goes on as it was, so it keeps its bubble.
+        if dictation_is_idle(app) {
             show_idle_bubble(
                 app,
                 overlay::DictationOverlayState::Error,
                 "Translation is not set up".into(),
             );
         }
+        return;
+    }
+    let applied = app
+        .state::<DictationState>()
+        .lock()
+        .is_ok_and(|mut runtime| runtime.change_translation(&settings));
+    if applied {
+        show_dictation_listening(app);
     }
 }
 
@@ -2832,6 +2837,35 @@ fn transform_dictation_output(
     })
 }
 
+fn prepare_dictation_transcriber(
+    app: &AppHandle,
+    settings: &AppSettings,
+) -> Result<
+    (
+        RuntimeTranscriber,
+        TranscriptionCredentials,
+        Vec<ModelDescriptor>,
+    ),
+    String,
+> {
+    let (credentials, models) = match app.try_state::<BackendState>() {
+        Some(state) => {
+            let backend = state.lock().map_err(|error| error.to_string())?;
+            (
+                backend.transcription_credentials()?,
+                backend.model_registry(),
+            )
+        }
+        None => (TranscriptionCredentials::default(), Vec::new()),
+    };
+    let transcriber = RuntimeTranscriber::for_dictation_with_credentials(
+        &settings.model_directory,
+        credentials.clone(),
+    )
+    .map_err(|error| error.to_string())?;
+    Ok((transcriber, credentials, models))
+}
+
 fn process_dictation_recording(
     app: &AppHandle,
     operation_id: u64,
@@ -2840,32 +2874,19 @@ fn process_dictation_recording(
 ) {
     let started = Instant::now();
     let dictation_model = settings.effective_dictation_model().to_string();
-    let (credentials, models) = match app.try_state::<BackendState>() {
-        Some(state) => match state.lock() {
-            Ok(backend) => match backend.transcription_credentials() {
-                Ok(credentials) => (credentials, backend.model_registry()),
-                Err(error) => {
-                    let failure = DictationFailure::transcription(error);
-                    show_dictation_failure(app, Some(operation_id), failure);
-                    return;
-                }
-            },
-            Err(error) => {
-                let failure = DictationFailure::transcription(error.to_string());
-                show_dictation_failure(app, Some(operation_id), failure);
-                return;
-            }
-        },
-        None => (TranscriptionCredentials::default(), Vec::new()),
-    };
-    let transcriber = match RuntimeTranscriber::for_dictation_with_credentials(
-        &settings.model_directory,
-        credentials.clone(),
-    ) {
-        Ok(transcriber) => transcriber,
+    let (transcriber, credentials, models) = match prepare_dictation_transcriber(app, &settings) {
+        Ok(prepared) => prepared,
         Err(error) => {
-            let failure = DictationFailure::transcription(error.to_string());
-            show_dictation_failure(app, Some(operation_id), failure);
+            match archive_dictation_recording(&recording, &settings, env!("CARGO_PKG_VERSION")) {
+                Ok(archive) => {
+                    let failure = DictationFailure::transcription(error);
+                    fail_dictation_transcription(app, operation_id, &archive, failure);
+                }
+                Err(error) => {
+                    let failure = DictationFailure::saving(error);
+                    show_dictation_failure(app, Some(operation_id), failure);
+                }
+            }
             return;
         }
     };

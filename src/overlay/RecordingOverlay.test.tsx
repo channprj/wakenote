@@ -336,8 +336,13 @@ describe("dictation capsule", () => {
     ],
     [
       "recording",
-      "Listening · Primary mic only · Business, to English",
-      ["Primary only · Business", "to English"],
+      "Listening · Secondary mic only · Business",
+      ["Secondary only", "Business"],
+    ],
+    [
+      "recording",
+      "Listening · Primary mic only · As spoken, to English",
+      ["Primary only", "As spoken", ", to English"],
     ],
     [
       "recording",
@@ -351,7 +356,7 @@ describe("dictation capsule", () => {
       ["Rewriting · Business", "to English"],
     ],
   ])(
-    "gives the language its own line, %s, %s",
+    "keeps the microphone, the mode, and the language apart, %s, %s",
     async (state, message, lines) => {
       await open();
       dictation(state, message);
