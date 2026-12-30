@@ -307,7 +307,7 @@ export function SettingSelect<T extends string>({
     >
       <Select value={value} disabled={disabled} onValueChange={onValueChange}>
         <SelectTrigger
-          className="max-w-full min-w-40"
+          className="max-w-full min-w-48"
           aria-label={label}
           title={title}
         >
