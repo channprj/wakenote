@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { settingId } from "@/components/settings/setting-id";
 import { defaultSettings, mockSnapshot } from "@/lib/app-state";
 import {
   installSettingsDom,
@@ -109,6 +110,12 @@ describe("Subtitles settings", () => {
       subtitle_border_color: defaults.subtitle_border_color,
     });
     await waitFor(() => expect(actions.onPreviewSubtitle).toHaveBeenCalled());
+    // The button is off at the defaults. The row keeps the keyboard's place.
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("data-setting")).toBe(
+        settingId("Reset subtitle style"),
+      ),
+    );
   });
 
   it("only emits solid caption colors and both opacity boundaries", async () => {

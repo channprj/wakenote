@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { type ModelActions, ModelManager } from "@/components/ModelManager";
 import { Button } from "@/components/ui/button";
+import { withConnections } from "@/lib/model-choice";
 import {
   formatModelLabel,
   groupModelsByLocation,
@@ -78,7 +79,7 @@ export function ModelsSettings({
         />
         <MeetingModelSetting
           settings={settings}
-          models={models}
+          models={withConnections(models, snapshot)}
           onPatch={actions.onPatch}
         />
         {usesSoniox ? (

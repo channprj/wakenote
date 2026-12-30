@@ -1,18 +1,6 @@
 import { formatDbfs } from "@/components/LevelMeter";
 import { SystemAudioSettings } from "@/components/SystemAudioSettings";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
-import {
   RECORDING_DEFAULTS,
   type RecordingProfile,
   resetRecordingSettingsPatch,
@@ -22,8 +10,8 @@ import { MicrophoneSettings } from "./AudioSettingsMicrophones";
 import { PermissionSettings } from "./AudioSettingsPermissions";
 import { SensitivityRows } from "./AudioSettingsSensitivity";
 import { CustomSourceSettings } from "./CustomSourceSettings";
+import { ResetRow } from "./ResetRow";
 import {
-  SettingRow,
   SettingSlider,
   SettingSwitch,
   SettingsDisclosure,
@@ -181,49 +169,18 @@ function TimingRows({
           void onPatch({ max_chunk_ms: seconds * 1_000 })
         }
       />
-      <SettingRow
+      <ResetRow
         label="Reset to defaults"
         description={
           atDefaults
             ? "The threshold and all timing values are at their defaults."
             : "Restores the threshold and all timing values."
         }
-      >
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={atDefaults}
-            >
-              Reset
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>
-                Reset the threshold and timing?
-              </AlertDialogTitle>
-              <AlertDialogDescription>
-                The threshold goes back to{" "}
-                {formatDbfs(RECORDING_DEFAULTS.threshold_dbfs)} and the seven
-                timing values to their defaults. Your current values are not
-                kept.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                variant="destructive"
-                onClick={() => void onPatch(resetRecordingSettingsPatch())}
-              >
-                Reset values
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </SettingRow>
+        atDefaults={atDefaults}
+        question="Reset the threshold and timing?"
+        consequence={`The threshold goes back to ${formatDbfs(RECORDING_DEFAULTS.threshold_dbfs)} and the seven timing values to their defaults.`}
+        onReset={() => void onPatch(resetRecordingSettingsPatch())}
+      />
     </>
   );
 }

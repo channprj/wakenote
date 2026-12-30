@@ -1,9 +1,17 @@
 // @vitest-environment jsdom
 
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { settingId } from "@/components/settings/setting-id";
 import type { SettingsActions } from "@/components/settings/types";
 import { mockSnapshot } from "@/lib/app-state";
 import { publishLiveLevels } from "@/lib/live-levels";
@@ -509,6 +517,12 @@ describe("Audio settings", () => {
     await user.click(screen.getByRole("button", { name: "Reset values" }));
     expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith(
       resetRecordingSettingsPatch(),
+    );
+    // The button is off at the defaults. The row keeps the keyboard's place.
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("data-setting")).toBe(
+        settingId("Reset to defaults"),
+      ),
     );
   });
 

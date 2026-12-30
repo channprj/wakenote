@@ -1,21 +1,11 @@
 import { MonitorUpIcon } from "lucide-react";
 import { ToggleGroup } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { defaultSettings } from "@/lib/app-state";
 import type { AppSettings, AppSnapshot } from "@/lib/types";
+import { ResetRow } from "./ResetRow";
 import {
   SettingNumberInput,
   SettingRow,
@@ -307,52 +297,22 @@ function ResetStyleRow({
   const defaults = defaultSettings();
   const atDefaults = STYLE_KEYS.every((key) => settings[key] === defaults[key]);
   return (
-    <SettingRow
+    <ResetRow
       label="Reset subtitle style"
       description={
         atDefaults
           ? "Everything under Style is at its default."
           : "Restores everything under Style."
       }
-    >
-      <AlertDialog>
-        <AlertDialogTrigger asChild>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={atDefaults}
-          >
-            Reset
-          </Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Reset the subtitle style?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Size, colors, opacity, animation, padding, border, corners, and
-              size limits go back to their defaults. Your current values are not
-              kept.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() =>
-                onReset(
-                  Object.fromEntries(
-                    STYLE_KEYS.map((key) => [key, defaults[key]]),
-                  ),
-                )
-              }
-            >
-              Reset values
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </SettingRow>
+      atDefaults={atDefaults}
+      question="Reset the subtitle style?"
+      consequence="Size, colors, opacity, animation, padding, border, corners, and size limits go back to their defaults."
+      onReset={() =>
+        onReset(
+          Object.fromEntries(STYLE_KEYS.map((key) => [key, defaults[key]])),
+        )
+      }
+    />
   );
 }
 

@@ -244,6 +244,7 @@ describe("Transcription settings", () => {
     const meeting = inUse.getByRole("combobox", { name: "Meeting model" });
     expect(meeting.textContent).toBe("Same as transcription");
     await userEvent.click(meeting);
+    expect(screen.queryByRole("option", { name: /Soniox/ })).toBeNull();
     const [, first] = screen.getAllByRole("option");
     const name = first.textContent!;
     await userEvent.click(first);
