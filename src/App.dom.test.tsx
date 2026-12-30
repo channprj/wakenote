@@ -445,6 +445,10 @@ describe("settings sections", () => {
     ["테마", "ThemeGeneral"],
     ["다크", "ThemeGeneral"],
     ["라이트", "Use Light appearance"],
+    ["시스템", "Capture system audioAudio"],
+    ["받아쓰기", "DictationSettings"],
+    ["복사", "Copy latest transcript"],
+    ["마지막 받아쓰기", "Copy last dictation"],
   ])("answers %s with %s first in the dark theme", async (word, first) => {
     const snapshot = nativeSnapshot(true, null);
     snapshot.settings.theme_mode = "dark";
