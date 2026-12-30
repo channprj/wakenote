@@ -2414,6 +2414,12 @@ fn show_idle_bubble(app: &AppHandle, state: overlay::DictationOverlayState, mess
     });
 }
 
+/// Refreshes an open window after a change it did not make: an idle window does
+/// not poll.
+fn notify_settings_changed(app: &AppHandle) {
+    let _ = app.emit("settings-changed", ());
+}
+
 /// Selects the Dictation mode and shows its name, since this happens while
 /// another app is in front.
 fn select_output_mode(app: &AppHandle, choose: impl FnOnce(&AppSettings) -> String) {
@@ -2440,6 +2446,7 @@ fn select_output_mode(app: &AppHandle, choose: impl FnOnce(&AppSettings) -> Stri
         settings.dictation_mode
     ));
     refresh_tray_from_backend(app);
+    notify_settings_changed(app);
     let (stage, applied) = app
         .state::<DictationState>()
         .lock()
@@ -10410,6 +10417,7 @@ fn patch_from_tray(app: &tauri::AppHandle, patch: impl FnOnce(AppSettings) -> Se
     if let Some((settings, status)) = presentation {
         update_tray_presentation(app, &settings, &status);
     }
+    notify_settings_changed(app);
     kick_transcription_worker_if_needed(
         app.clone(),
         state.inner().clone(),

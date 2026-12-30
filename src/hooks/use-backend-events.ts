@@ -64,6 +64,7 @@ const SNAPSHOT_EVENTS = [
   "dictionary-file-error",
   "microphone-input-levels-changed",
   "live-input-changed",
+  "settings-changed",
 ];
 
 const ERROR_EVENTS = ["text-transform-error", "auto-type-error"];

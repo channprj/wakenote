@@ -522,6 +522,22 @@ describe("native permission guidance", () => {
   });
 });
 
+it("reads the settings again when a shortcut or the menu bar changed them", async () => {
+  const handlers = new Map<string, (event: { payload: unknown }) => void>();
+  mocks.listen.mockImplementation(async (name, handler) => {
+    handlers.set(name, handler);
+    return () => {};
+  });
+  mocks.loadSnapshot.mockResolvedValue(nativeSnapshot(true, null));
+  render(<App />);
+  await waitFor(() => expect(handlers.has("settings-changed")).toBe(true));
+  const loads = mocks.loadSnapshot.mock.calls.length;
+  await act(async () =>
+    handlers.get("settings-changed")!({ payload: null }),
+  );
+  expect(mocks.loadSnapshot.mock.calls.length).toBeGreaterThan(loads);
+});
+
 describe("transcript event privacy", () => {
   it("does not write transcript event content to the console", async () => {
     const eventNames = [
