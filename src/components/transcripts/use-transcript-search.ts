@@ -1,35 +1,45 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { reportError } from "@/hooks/use-app-snapshot";
-import { searchTranscripts } from "@/lib/tauri-client";
-import { findInText } from "@/lib/transcript-reading";
-import type { RecentTranscript } from "@/lib/types";
+import { searchTranscripts, type TranscriptSearch } from "@/lib/tauri-client";
 
 const TYPING_PAUSE_MS = 160;
+/** Longer than between two keys of someone who types a syllable. */
+const SYLLABLE_PAUSE_MS = 600;
+const NOT_LATIN = /[^\x00-\x7f]/;
 
 /**
- * Transcripts of every day that contain `query`, newest first. While a longer
- * query is looked up, what still fits of the last answer stays.
+ * Searches the transcripts of every day for `query`. The last answer stays
+ * until the one for the new text is there: 회의록 passes through 회읠, which
+ * nobody said, so that nothing was found counts only once the typing pauses.
  */
 export function useTranscriptSearch(query: string, limit: number) {
   const needle = query.trim();
   // One Latin letter is in nearly every transcript; one Hangul letter is a word.
-  const active = needle.length > 1 || /[^\x00-\x7f]/.test(needle);
+  const active = needle.length > 1 || NOT_LATIN.test(needle);
   const [answer, setAnswer] = useState<{
     needle: string;
-    entries: RecentTranscript[];
+    found: TranscriptSearch | null;
   } | null>(null);
+  if (!active && answer) setAnswer(null);
 
   useEffect(() => {
     if (!active) return;
     let wanted = true;
-    const timer = window.setTimeout(async () => {
-      let entries: RecentTranscript[] = [];
+    const typedAt = performance.now();
+    let timer = window.setTimeout(async () => {
+      let found: TranscriptSearch | null = null;
       try {
-        entries = await searchTranscripts(needle, limit);
+        found = await searchTranscripts(needle, limit);
       } catch (caught) {
         if (wanted) reportError(caught);
       }
-      if (wanted) setAnswer({ needle, entries });
+      if (!wanted) return;
+      const pause =
+        found?.total === 0 && NOT_LATIN.test(needle) ? SYLLABLE_PAUSE_MS : 0;
+      timer = window.setTimeout(
+        () => setAnswer({ needle, found }),
+        Math.max(0, typedAt + pause - performance.now()),
+      );
     }, TYPING_PAUSE_MS);
     return () => {
       wanted = false;
@@ -37,14 +47,12 @@ export function useTranscriptSearch(query: string, limit: number) {
     };
   }, [active, needle, limit]);
 
-  const found = useMemo(
-    () =>
-      active && answer
-        ? answer.entries.filter(
-            (entry) => findInText(entry.text, needle).length > 0,
-          )
-        : [],
-    [active, answer, needle],
-  );
-  return { active, found, searching: active && answer?.needle !== needle };
+  return {
+    active,
+    found: answer?.found ?? null,
+    /** The text that `found` answers. */
+    answered: answer?.needle ?? "",
+    searching: active && answer?.needle !== needle,
+    failed: answer !== null && !answer.found,
+  };
 }

@@ -636,6 +636,20 @@ pub struct TranscriptDay {
     pub count: usize,
 }
 
+/// What a search over every day found.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct TranscriptSearch {
+    /// The newest transcripts with a match, up to the limit.
+    pub transcripts: Vec<RecentTranscript>,
+    /// How many transcripts have a match, also beyond the limit.
+    pub total: usize,
+    /// Days with a match, newest first. `count` is every occurrence, as in the
+    /// find field of the open day.
+    pub days: Vec<TranscriptDay>,
+    /// Transcripts that iCloud removed from this Mac. They were not searched.
+    pub in_icloud: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct TranscriptDayIndex {
     pub schema_version: u32,
@@ -4304,48 +4318,78 @@ fn recent_transcripts_matching_from_save_root(
     transcripts
 }
 
-/// Newest transcripts whose text contains `query`, letter case ignored. Files
-/// that iCloud keeps off this Mac stay there and are not found. The search ends
-/// early with what it has once `superseded` says that nobody waits for it.
+/// Searches every day for `query`, letter case ignored. Files that iCloud
+/// removed from this Mac stay there and are only counted. The search ends early
+/// with what it has once `superseded` says that nobody waits for it.
 pub fn search_transcripts_from_save_root(
     root: &Path,
     query: &str,
     limit: usize,
     hidden: &BTreeSet<String>,
-    superseded: impl Fn() -> bool,
-) -> Vec<RecentTranscript> {
+    superseded: impl Fn() -> bool + Sync,
+) -> TranscriptSearch {
+    search_transcripts_with(root, query, limit, hidden, superseded, |path| {
+        fs::read_to_string(path)
+    })
+}
+
+fn search_transcripts_with(
+    root: &Path,
+    query: &str,
+    limit: usize,
+    hidden: &BTreeSet<String>,
+    superseded: impl Fn() -> bool + Sync,
+    read: impl Fn(&Path) -> std::io::Result<String> + Sync,
+) -> TranscriptSearch {
     let query = query.trim().to_lowercase();
+    let mut search = TranscriptSearch::default();
     if query.is_empty() {
-        return Vec::new();
+        return search;
     }
     let mut days = collect_day_keys(root);
     // Newest day first.
     days.sort_by(|left, right| right.cmp(left));
 
-    let mut found = Vec::new();
+    let search_day =
+        |day: &str| search_transcript_day(root, day, &query, hidden, &superseded, &read);
     // Reading many small files is mostly waiting, so days are read side by side.
     for days in days.chunks(8) {
-        if found.len() >= limit || superseded() {
+        if superseded() {
             break;
         }
         std::thread::scope(|scope| {
-            let query = query.as_str();
+            let search_day = &search_day;
             let readers: Vec<_> = days
                 .iter()
-                .map(|day| scope.spawn(move || transcripts_containing(root, day, query)))
+                .map(|day| (day, scope.spawn(move || search_day(day))))
                 .collect();
-            for reader in readers {
-                found.extend(reader.join().unwrap_or_default());
+            for (day, reader) in readers {
+                let (found, count, in_icloud) = reader.join().unwrap_or_default();
+                search.in_icloud += in_icloud;
+                search.total += found.len();
+                let room = limit - search.transcripts.len();
+                search.transcripts.extend(found.into_iter().take(room));
+                if count > 0
+                    && let Some(day) = dashed_day_from_compact(day)
+                {
+                    search.days.push(TranscriptDay { day, count });
+                }
             }
         });
-        found.retain(|entry: &RecentTranscript| !hidden.contains(&entry.transcript_path));
     }
-    found.truncate(limit);
-    found
+    search
 }
 
-/// One day's transcripts that contain the lower-case `query`, newest first.
-fn transcripts_containing(root: &Path, day: &str, query: &str) -> Vec<RecentTranscript> {
+/// One day's transcripts that contain the lower-case `query`, newest first, how
+/// often they contain it, and how many could not be read because of iCloud.
+fn search_transcript_day(
+    root: &Path,
+    day: &str,
+    query: &str,
+    hidden: &BTreeSet<String>,
+    superseded: impl Fn() -> bool,
+    read: impl Fn(&Path) -> std::io::Result<String>,
+) -> (Vec<RecentTranscript>, usize, usize) {
     let _dataless_guard = DatalessMaterializationGuard::disabled();
     let mut paths = Vec::new();
     collect_day_sidecar_paths(&root.join(day), &mut paths);
@@ -4353,19 +4397,37 @@ fn transcripts_containing(root: &Path, day: &str, query: &str) -> Vec<RecentTran
     paths.sort_by(|left, right| {
         transcript_path_sort_key(right).cmp(&transcript_path_sort_key(left))
     });
-    let candidates = paths
-        .iter()
-        .filter_map(|path| {
-            let text = fs::read_to_string(path).ok()?;
-            text.to_lowercase()
-                .contains(query)
-                .then(|| transcript_display_candidate_from_text(path, text.trim().to_string()))
-        })
-        .collect();
-    prefer_dictation_transcripts(candidates)
+    let mut candidates = Vec::new();
+    let mut in_icloud = 0;
+    for path in &paths {
+        if superseded() {
+            break;
+        }
+        match read(path) {
+            Ok(text) if text.to_lowercase().contains(query) => candidates.push(
+                transcript_display_candidate_from_text(path, text.trim().to_string()),
+            ),
+            // The guard makes macOS answer this for a file that is only in iCloud.
+            Err(error)
+                if error.kind() == std::io::ErrorKind::Deadlock
+                    && sidecar_has_content(path)
+                    && !hidden.contains(path.to_string_lossy().as_ref()) =>
+            {
+                in_icloud += 1;
+            }
+            _ => {}
+        }
+    }
+    let found: Vec<_> = prefer_dictation_transcripts(candidates)
         .into_iter()
         .map(|candidate| candidate.transcript)
-        .collect()
+        .filter(|entry| !hidden.contains(&entry.transcript_path))
+        .collect();
+    let count = found
+        .iter()
+        .map(|entry| entry.text.to_lowercase().matches(query).count())
+        .sum();
+    (found, count, in_icloud)
 }
 
 /// Unique compact `YYYYMMDD` day codes that have a folder under `root`
@@ -5739,6 +5801,7 @@ mod tests {
         let hidden = BTreeSet::from([hidden.to_string_lossy().to_string()]);
         let search = |query: &str, limit, superseded| {
             search_transcripts_from_save_root(root, query, limit, &hidden, || superseded)
+                .transcripts
                 .into_iter()
                 .map(|entry| {
                     let path = Path::new(&entry.transcript_path);
@@ -5767,6 +5830,111 @@ mod tests {
         );
         assert!(search("  ", 10, false).is_empty());
         assert!(search("release", 10, true).is_empty());
+    }
+
+    fn write_transcripts(root: &Path, day: &str, texts: &[&str]) {
+        let day = root.join(day);
+        std::fs::create_dir_all(&day).expect("day");
+        for (index, text) in texts.iter().enumerate() {
+            std::fs::write(day.join(format!("{index:06}.txt")), text).expect("transcript");
+        }
+    }
+
+    #[test]
+    fn search_counts_every_day_beyond_the_limit() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path();
+        write_transcripts(root, "20260512", &["회의록", "회의 회의", "a hidden 회의"]);
+        for day in 1..=10 {
+            write_transcripts(root, &format!("202604{day:02}"), &["nothing"]);
+        }
+        write_transcripts(root, "uploaded/20260510", &["회의"]);
+        write_transcripts(root, "20250101", &["회의", "회의"]);
+        let hidden = root.join("20260512/000002.txt");
+        let hidden = BTreeSet::from([hidden.to_string_lossy().to_string()]);
+        let day = |day: &str, count| TranscriptDay {
+            day: day.to_string(),
+            count,
+        };
+
+        for limit in [0, 1, 100] {
+            let search =
+                search_transcripts_from_save_root(root, "회의", limit, &hidden, || false);
+            assert_eq!(search.transcripts.len(), limit.min(5));
+            assert_eq!(search.total, 5);
+            assert_eq!(
+                search.days,
+                [
+                    day("2026-05-12", 3),
+                    day("2026-05-10", 1),
+                    day("2025-01-01", 2)
+                ]
+            );
+            assert_eq!(search.in_icloud, 0);
+        }
+    }
+
+    #[test]
+    fn search_counts_a_dictation_and_its_recording_once() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path();
+        write_transcripts(root, "20260512", &["배포 일정", "배포 일정"]);
+        for (index, label) in [(0, "Microphone"), (1, "dictation")] {
+            let mut metadata: serde_json::Value =
+                serde_json::from_str(include_str!("../tests/fixtures/live-transcript.json"))
+                    .expect("metadata");
+            metadata["source"] = "microphone".into();
+            metadata["source_label"] = label.into();
+            let path = root.join(format!("20260512/{index:06}.json"));
+            std::fs::write(path, metadata.to_string()).expect("metadata");
+        }
+
+        let search =
+            search_transcripts_from_save_root(root, "배포", 0, &BTreeSet::new(), || false);
+        assert_eq!(search.total, 1);
+        assert_eq!(search.days[0].count, 1);
+    }
+
+    #[test]
+    fn search_counts_the_transcripts_that_only_icloud_has() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path();
+        write_transcripts(root, "20260512", &["회의", "회의"]);
+        // The last two are an empty stub and a hidden transcript.
+        write_transcripts(root, "20250101", &["회의", "회의", "\n", "회의"]);
+        let hidden = root.join("20250101/000003.txt");
+        let hidden = BTreeSet::from([hidden.to_string_lossy().to_string()]);
+        let read = |path: &Path| {
+            if path.starts_with(root.join("20250101")) {
+                return Err(std::io::ErrorKind::Deadlock.into());
+            }
+            if path.ends_with("20260512/000000.txt") {
+                return Err(std::io::ErrorKind::PermissionDenied.into());
+            }
+            std::fs::read_to_string(path)
+        };
+
+        let search = search_transcripts_with(root, "회의", 10, &hidden, || false, read);
+        assert_eq!(search.total, 1);
+        assert_eq!(search.in_icloud, 2);
+    }
+
+    #[test]
+    fn search_stops_inside_a_long_day_when_it_is_superseded() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let tmp = tempfile::tempdir().expect("tempdir");
+        write_transcripts(tmp.path(), "20260512", &["회의"; 50]);
+        write_transcripts(tmp.path(), "20260511", &["회의"; 50]);
+        let reads = AtomicUsize::new(0);
+        let read = |path: &Path| {
+            reads.fetch_add(1, Ordering::Relaxed);
+            std::fs::read_to_string(path)
+        };
+
+        let superseded = || reads.load(Ordering::Relaxed) >= 3;
+        search_transcripts_with(tmp.path(), "회의", 0, &BTreeSet::new(), superseded, read);
+        assert!(reads.load(Ordering::Relaxed) <= 4);
     }
 
     #[test]

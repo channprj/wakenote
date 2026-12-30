@@ -1,10 +1,24 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MicIcon } from "lucide-react";
 import { useState } from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
 import * as client from "@/lib/tauri-client";
 import type { RecentTranscript } from "@/lib/types";
@@ -23,9 +37,18 @@ afterEach(cleanup);
 
 vi.mock("@/lib/tauri-client", async (original) => ({
   ...(await original<typeof client>()),
-  searchTranscripts: vi.fn().mockResolvedValue([]),
+  searchTranscripts: vi.fn(),
 }));
 const searchTranscripts = vi.mocked(client.searchTranscripts);
+const answer = (transcripts: RecentTranscript[] = [], in_icloud = 0) => ({
+  transcripts: transcripts.slice(0, 12),
+  total: transcripts.length,
+  days: [],
+  in_icloud,
+});
+beforeEach(() => {
+  searchTranscripts.mockReset().mockResolvedValue(answer());
+});
 
 function Harness({
   onNavigate,
@@ -137,7 +160,7 @@ describe("CommandPalette", () => {
       text: "어제 회의에서 렌더링 마무리를 이야기했다",
       transcript_path: "/WakeNote/20260509/090000.txt",
     });
-    searchTranscripts.mockResolvedValue([said]);
+    searchTranscripts.mockResolvedValue(answer([said]));
     render(
       <Harness
         onNavigate={vi.fn()}
@@ -148,7 +171,6 @@ describe("CommandPalette", () => {
 
     await user.keyboard("{Meta>}[KeyK]{/Meta}");
     await user.type(screen.getByRole("combobox"), "렌더링 마무리");
-    expect(screen.getByText("Searching transcripts…")).toBeTruthy();
     const option = await screen.findByRole("option", { name: /렌더링/ });
     expect(option.querySelector("mark")?.textContent).toBe("렌더링 마무리");
     expect(searchTranscripts).toHaveBeenCalledOnce();
@@ -159,7 +181,6 @@ describe("CommandPalette", () => {
 
   it("says that nothing matches only after the transcripts were searched", async () => {
     const user = userEvent.setup();
-    searchTranscripts.mockResolvedValue([]);
     render(<Harness onNavigate={vi.fn()} run={vi.fn()} />);
 
     await user.keyboard("{Meta>}[KeyK]{/Meta}");
@@ -168,18 +189,127 @@ describe("CommandPalette", () => {
     expect(await screen.findByText("Nothing matches")).toBeTruthy();
   });
 
+  it("keeps the list, but not Enter, while a Korean syllable is built", async () => {
+    const user = userEvent.setup();
+    const onNavigate = vi.fn();
+    const said = transcript({ text: "지난주 회의록 정리" });
+    searchTranscripts.mockImplementation(async (words) =>
+      answer(said.text.includes(words) ? [said] : []),
+    );
+    render(<Harness onNavigate={onNavigate} run={vi.fn()} />);
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    const field = screen.getByRole("combobox") as HTMLInputElement;
+    const compose = (value: string) =>
+      fireEvent.change(field, { target: { value } });
+    const options = () =>
+      screen.getAllByRole("option").map((option) => option.textContent);
+
+    compose("회의");
+    await screen.findByRole("option", { name: /회의록/ });
+    const listed = options();
+    expect(listed[0]).toBe("Meetings⌘3");
+
+    compose("회읠");
+    expect(field.value).toBe("회읠");
+    expect(options()).toEqual(listed);
+    await waitFor(() =>
+      expect(searchTranscripts).toHaveBeenLastCalledWith("회읠", 12),
+    );
+    expect(options()).toEqual(listed);
+    await user.keyboard("{Enter}");
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+
+    compose("회의록");
+    expect(options()).toEqual([expect.stringContaining("회의록")]);
+    compose("회의롣");
+    expect(options()).toHaveLength(1);
+    expect(await screen.findByText("Nothing matches")).toBeTruthy();
+    expect(screen.queryAllByRole("option")).toEqual([]);
+  });
+
+  it("leads to every match when there are more than it lists", async () => {
+    const user = userEvent.setup();
+    const onOpenTranscript = vi.fn();
+    const said = Array.from({ length: 30 }, (_, index) =>
+      transcript({ text: `roadmap ${index}` }),
+    );
+    searchTranscripts.mockResolvedValue(answer(said));
+    render(
+      <Harness
+        onNavigate={vi.fn()}
+        run={vi.fn()}
+        onOpenTranscript={onOpenTranscript}
+      />,
+    );
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.type(screen.getByRole("combobox"), "roadmap");
+    const all = await screen.findByRole("option", {
+      name: "Show all 30 transcripts",
+    });
+    expect(screen.getAllByRole("option")).toHaveLength(13);
+    expect(screen.getAllByRole("option")[12]).toBe(all);
+    await user.click(all);
+
+    expect(onOpenTranscript).toHaveBeenCalledWith(said[0], "roadmap");
+  });
+
+  it("says that transcripts in iCloud were not searched", async () => {
+    const user = userEvent.setup();
+    searchTranscripts.mockResolvedValue(answer([], 120));
+    render(<Harness onNavigate={vi.fn()} run={vi.fn()} />);
+
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.type(screen.getByRole("combobox"), "roadmap");
+
+    expect(await screen.findByText("Nothing matches on this Mac")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe(
+      "120 transcripts are in iCloud and were not searched",
+    );
+  });
+
+  it("does not say that nothing matches when the search failed", async () => {
+    const user = userEvent.setup();
+    searchTranscripts.mockRejectedValue(new Error("no folder"));
+    render(<Harness onNavigate={vi.fn()} run={vi.fn()} />);
+
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.type(screen.getByRole("combobox"), "roadmap");
+
+    expect(
+      await screen.findByText("Could not search the transcripts"),
+    ).toBeTruthy();
+  });
+
   it("offers only what the words really name", async () => {
     const user = userEvent.setup();
     render(<Harness onNavigate={vi.fn()} run={vi.fn()} />);
 
     await user.keyboard("{Meta>}[KeyK]{/Meta}");
     await user.type(screen.getByRole("combobox"), "summarize");
-    expect(screen.queryAllByRole("option")).toEqual([]);
+    await waitFor(() => expect(screen.queryAllByRole("option")).toEqual([]));
     await user.clear(screen.getByRole("combobox"));
     await user.type(screen.getByRole("combobox"), "storage");
     expect(screen.getAllByRole("option")[0].textContent).toBe(
       "StorageSettings",
     );
+  });
+
+  it("keeps the highlighted entry when the list moves under the pointer", async () => {
+    const user = userEvent.setup();
+    render(<Harness onNavigate={vi.fn()} run={vi.fn()} />);
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    const [first, second] = screen.getAllByRole("option");
+    const move = (movementX: number) =>
+      fireEvent(
+        second,
+        new MouseEvent("pointermove", { bubbles: true, movementX }),
+      );
+
+    move(0);
+    expect(first.getAttribute("aria-selected")).toBe("true");
+    move(1);
+    expect(second.getAttribute("aria-selected")).toBe("true");
   });
 
   it("does not run a disabled action", async () => {

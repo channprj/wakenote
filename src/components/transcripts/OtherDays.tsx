@@ -1,17 +1,16 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { shortDay } from "@/lib/day-label";
-import { transcriptDay } from "@/lib/transcript-history";
+import { findInTranscripts } from "@/lib/transcript-reading";
+import type { RecentTranscript } from "@/lib/types";
 import { useTranscriptSearch } from "./use-transcript-search";
 
-const SEARCH_LIMIT = 200;
 const SHOWN_DAYS = 3;
 
 /** Leads from a find in one day to the other days with the same words. */
@@ -20,6 +19,7 @@ export function OtherDays({
   day,
   todayDay,
   foundHere,
+  visibleByDay,
   onOpenDay,
 }: {
   query: string;
@@ -27,32 +27,50 @@ export function OtherDays({
   todayDay: string;
   /** The open day has a match. */
   foundHere: boolean;
+  /** The days that were read, without hidden transcripts. */
+  visibleByDay: ReadonlyMap<string, readonly RecentTranscript[]>;
   onOpenDay: (day: string) => void;
 }) {
-  const { active, found, searching } = useTranscriptSearch(query, SEARCH_LIMIT);
+  const { active, found, answered, searching, failed } = useTranscriptSearch(
+    query,
+    0,
+  );
+  const [answeredHere, setAnsweredHere] = useState(foundHere);
+  if (!searching && answeredHere !== foundHere) setAnsweredHere(foundHere);
   const days = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const entry of found) {
-      const other = transcriptDay(entry);
-      if (other !== day) counts.set(other, (counts.get(other) ?? 0) + 1);
+    if (!found) return [];
+    const counts = new Map(found.days.map((item) => [item.day, item.count]));
+    // Only a day that was read can have changed since the search, for example
+    // because a transcript was hidden or moved to the Trash.
+    for (const [read, entries] of visibleByDay) {
+      counts.set(read, findInTranscripts(entries, answered).length);
     }
-    return [...counts];
-  }, [found, day]);
+    counts.delete(day);
+    return [...counts]
+      .filter(([, count]) => count > 0)
+      .sort(([left], [right]) => right.localeCompare(left));
+  }, [found, answered, visibleByDay, day]);
   if (!active) return null;
 
+  const inCloud = found?.in_icloud ?? 0;
+  const inCloudNote = `${inCloud} in iCloud ${inCloud === 1 ? "was" : "were"} not searched`;
   const rest = days.slice(SHOWN_DAYS);
   return (
     <div className="mt-2 flex h-7 items-center gap-1 text-sm text-muted-foreground">
       <span role="status" className="mr-1 shrink-0">
         {days.length > 0
-          ? foundHere
+          ? answeredHere
             ? "Also on"
             : "Found on"
           : searching
             ? "Looking through the other days…"
-            : foundHere
-              ? "Only on this day"
-              : "Not on any other day"}
+            : failed
+              ? "Could not search the other days"
+              : inCloud > 0
+                ? "Not on any other day on this Mac"
+                : foundHere
+                  ? "Only on this day"
+                  : "Not on any other day"}
       </span>
       {days.slice(0, SHOWN_DAYS).map(([other, count]) => (
         <Button
@@ -82,13 +100,16 @@ export function OtherDays({
                 </span>
               </DropdownMenuItem>
             ))}
-            {found.length >= SEARCH_LIMIT ? (
-              <DropdownMenuLabel>
-                Only the newest {SEARCH_LIMIT} matches are listed
-              </DropdownMenuLabel>
-            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
+      ) : null}
+      {inCloud > 0 ? (
+        <span
+          title={inCloudNote}
+          className="ml-auto min-w-0 truncate pl-2 text-xs"
+        >
+          {inCloudNote}
+        </span>
       ) : null}
     </div>
   );

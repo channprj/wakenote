@@ -705,6 +705,7 @@ export function TranscriptsView({
               day={day}
               todayDay={todayDay}
               foundHere={matches.length > 0}
+              visibleByDay={visibleByDay}
               onOpenDay={openFoundDay}
             />
             <TranscriptNotices notices={notices} />

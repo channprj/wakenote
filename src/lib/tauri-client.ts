@@ -718,22 +718,47 @@ export async function loadTranscriptsForDay(
   return invoke<RecentTranscript[]>("transcripts_for_day", { day, download });
 }
 
-/** Newest transcripts of any day whose text contains `query`, hidden ones left out. */
+/** What a search over every day found, without hidden transcripts. */
+export interface TranscriptSearch {
+  /** The newest transcripts with a match, up to the limit. */
+  transcripts: RecentTranscript[];
+  /** How many transcripts have a match, also beyond the limit. */
+  total: number;
+  /** Matches per day, newest day first. */
+  days: TranscriptDay[];
+  /** Transcripts that iCloud removed from this Mac. They were not searched. */
+  in_icloud: number;
+}
+
 export async function searchTranscripts(
   query: string,
   limit: number,
-): Promise<RecentTranscript[]> {
+): Promise<TranscriptSearch> {
   if (!isTauriRuntime()) {
-    return (browserSnapshot.recent_transcripts ?? [])
-      .filter(
-        ({ text, transcript_path }) =>
-          findInText(text, query).length > 0 &&
-          !browserListVisibility.transcripts.includes(transcript_path),
-      )
-      .slice(0, limit);
+    const counts = new Map<string, number>();
+    const found = (browserSnapshot.recent_transcripts ?? []).filter((entry) => {
+      const count = findInText(entry.text, query).length;
+      if (
+        count === 0 ||
+        browserListVisibility.transcripts.includes(entry.transcript_path)
+      ) {
+        return false;
+      }
+      const day = transcriptDayFromBrowser(entry);
+      counts.set(day, (counts.get(day) ?? 0) + count);
+      return true;
+    });
+    return {
+      transcripts: found.slice(0, limit),
+      total: found.length,
+      days: [...counts]
+        .map(([day, count]) => ({ day, count }))
+        .sort((left, right) => right.day.localeCompare(left.day)),
+      in_icloud: 0,
+    };
   }
 
-  return invoke<RecentTranscript[]>("search_transcripts", { query, limit });
+  return invoke<TranscriptSearch>("search_transcripts", { query, limit });
 }
 
 export async function rebuildTranscriptDayIndex(

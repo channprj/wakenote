@@ -4711,16 +4711,18 @@ async fn transcripts_for_day(
     .map_err(|error| error.to_string())
 }
 
-/// Every new search makes the ones before it stop.
-static TRANSCRIPT_SEARCH: AtomicU64 = AtomicU64::new(0);
+/// Every new search makes the ones before it stop. The page of a day asks only
+/// for the counts and ⌘K also for transcripts, so each stops only its own.
+static TRANSCRIPT_SEARCHES: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 
 #[tauri::command]
 async fn search_transcripts(
     state: State<'_, BackendState>,
     query: String,
     limit: usize,
-) -> Result<Vec<RecentTranscript>, String> {
-    let search = TRANSCRIPT_SEARCH.fetch_add(1, Ordering::Relaxed) + 1;
+) -> Result<wakenote::commands::TranscriptSearch, String> {
+    let newest = &TRANSCRIPT_SEARCHES[usize::from(limit > 0)];
+    let search = newest.fetch_add(1, Ordering::Relaxed) + 1;
     let (save_root, hidden) = {
         let backend = state.lock().map_err(|error| error.to_string())?;
         (
@@ -4738,7 +4740,7 @@ async fn search_transcripts(
             &query,
             limit,
             &hidden,
-            || TRANSCRIPT_SEARCH.load(Ordering::Relaxed) != search,
+            || newest.load(Ordering::Relaxed) != search,
         )
     })
     .await
