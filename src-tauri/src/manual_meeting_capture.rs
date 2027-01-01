@@ -65,7 +65,9 @@ impl ManualMeetingMixer {
             .num_microseconds()
             .unwrap_or(0)
             .max(0) as u64;
-        let mut start = offset_us.saturating_mul(MANUAL_MEETING_SAMPLE_RATE as u64) / 1_000_000;
+        // A frame is stamped when it ends.
+        let end = offset_us.saturating_mul(MANUAL_MEETING_SAMPLE_RATE as u64) / 1_000_000;
+        let mut start = end.saturating_sub(samples.len() as u64);
         let mut samples = samples.as_slice();
         if start < self.cursor {
             let late = (self.cursor - start) as usize;
@@ -359,6 +361,27 @@ mod tests {
     }
 
     #[test]
+    fn manual_meeting_mixer_joins_frames_of_changing_length() {
+        let started = Utc::now();
+        let mut mixer = ManualMeetingMixer::new(started);
+        let mut mixed = Vec::new();
+        let mut end_ms = 0;
+        for length_ms in [7_i64, 3].repeat(100) {
+            end_ms += length_ms;
+            mixed.extend(mixer.push(ManualMeetingFrame {
+                source: ManualMeetingSource::Microphone,
+                captured_at: started + TimeDelta::milliseconds(end_ms),
+                sample_rate: MANUAL_MEETING_SAMPLE_RATE,
+                samples: vec![0.5; length_ms as usize * 16],
+            }));
+        }
+        mixed.extend(mixer.finish());
+
+        assert_eq!(mixed.iter().filter(|sample| **sample == 0.0).count(), 0);
+        assert_eq!(mixed.len(), 16_000);
+    }
+
+    #[test]
     fn manual_meeting_mixer_drops_frames_older_than_committed_cursor() {
         let started = Utc::now();
         let mut mixer = ManualMeetingMixer::new(started);
@@ -400,7 +423,7 @@ mod tests {
             committed += mixer
                 .push(ManualMeetingFrame {
                     source: ManualMeetingSource::Microphone,
-                    captured_at: started + TimeDelta::seconds(second),
+                    captured_at: started + TimeDelta::seconds(second + 1),
                     sample_rate: MANUAL_MEETING_SAMPLE_RATE,
                     samples: vec![0.1; one_second],
                 })

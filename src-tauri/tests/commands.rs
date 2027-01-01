@@ -4364,7 +4364,7 @@ fn meet_system_capture_writes_continuous_meeting_record_on_stop() {
     let meetings = list_meetings(tmp.path());
     assert_eq!(meetings.len(), 1);
     assert_eq!(meetings[0].status, MeetingStatus::Recorded);
-    assert_eq!(meetings[0].duration_ms, 400);
+    assert_eq!(meetings[0].duration_ms, 300);
     assert_eq!(meetings[0].source_filename, "Microphone + System Audio");
     let finished = backend.take_finished_system_meetings();
     assert_eq!(finished.len(), 1);
@@ -4376,7 +4376,7 @@ fn meet_system_capture_writes_continuous_meeting_record_on_stop() {
     assert_eq!(detail.record.audio_file, "audio.m4a");
     assert_eq!(detail.record.audio_format, "m4a");
     assert_eq!(detail.record.model_id, "tiny-asr");
-    assert_eq!(detail.record.duration_ms, 400);
+    assert_eq!(detail.record.duration_ms, 300);
     assert!(std::path::Path::new(&detail.audio_path).is_file());
 }
 
@@ -4416,7 +4416,7 @@ fn automatic_meeting_capture_accepts_primary_microphone_without_system_frames() 
     let meetings = list_meetings(tmp.path());
     assert_eq!(meetings.len(), 1);
     assert_eq!(meetings[0].status, MeetingStatus::Recorded);
-    assert_eq!(meetings[0].duration_ms, 200);
+    assert_eq!(meetings[0].duration_ms, 100);
     assert_eq!(backend.take_finished_system_meetings().len(), 1);
 }
 
