@@ -708,6 +708,13 @@ describe("dictation capsule in Korean", () => {
       ["번역 중", "영어로…"],
       "영어로 번역 중…",
     ],
+    ["transcribing", "Rewriting…", ["다듬는 중…"], "다듬는 중…"],
+    [
+      "transcribing",
+      "Rewriting · To English",
+      ["다듬는 중 · 영어로"],
+      "다듬는 중 · 영어로",
+    ],
     [
       "error",
       "Dictation failed",

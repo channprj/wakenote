@@ -462,6 +462,18 @@ fn the_bubble_names_the_mode_and_the_language_before_and_while_rewriting() {
         dictation_rewrite_message(&settings),
         "Rewriting · Business, to English"
     );
+    settings.dictation_mode = CLEAN_MODE.into();
+    assert_eq!(
+        listening(&settings, None),
+        "Listening · Clean up, to English"
+    );
+    assert_eq!(
+        dictation_rewrite_message(&settings),
+        "Rewriting · To English"
+    );
+    settings.dictation_translation_enabled = false;
+    assert_eq!(dictation_rewrite_message(&settings), "Rewriting…");
+    settings.dictation_translation_enabled = true;
     settings.dictation_enhance_prompt = true;
     assert_eq!(listening(&settings, None), "Listening · Prompt, to English");
     settings.dictation_translation_enabled = false;

@@ -203,7 +203,11 @@ pub fn dictation_types_original_on_failure(settings: &AppSettings) -> bool {
 /// What the bubble says during a step of a dictation: the output mode and the
 /// language when they change the words, and a `note` such as a lost microphone.
 pub fn dictation_step_message(step: &str, note: Option<&str>, settings: &AppSettings) -> String {
-    let mode = settings.dictation_output_mode().map(|mode| mode.name);
+    let mode = settings
+        .dictation_output_mode()
+        // "Rewriting" already says what cleaning up does.
+        .filter(|mode| step != "Rewriting" || mode.id != CLEAN_MODE)
+        .map(|mode| mode.name);
     let details = note
         .map(str::to_string)
         .into_iter()
