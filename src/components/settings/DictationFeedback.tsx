@@ -1,6 +1,7 @@
 import { RadioGroup } from "radix-ui";
 import { useEffect, useState } from "react";
 import { reportError } from "@/hooks/use-app-snapshot";
+import { t, translate } from "@/i18n";
 import { createCuePlayer, type DictationCue } from "@/lib/dictation-cues";
 import type {
   AppSettings,
@@ -73,7 +74,7 @@ export function DictationSounds({ settings, onPatch }: FeedbackProps) {
           disabled={disabled}
         >
           <RadioGroup.Root
-            aria-label={label}
+            aria-label={t(label)}
             orientation="horizontal"
             value={settings[field]}
             disabled={disabled}
@@ -90,7 +91,7 @@ export function DictationSounds({ settings, onPatch }: FeedbackProps) {
                 onClick={() => play(cue, sound, volume)}
                 className="min-w-20 rounded-md px-3 text-sm font-medium text-muted-foreground transition-[color,background-color,box-shadow] duration-120 outline-none not-disabled:hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-45 data-[state=checked]:bg-segment data-[state=checked]:text-foreground data-[state=checked]:shadow-raised"
               >
-                {sound === "alternative" ? alternative : "Beep"}
+                {t(sound === "alternative" ? alternative : "Beep")}
               </RadioGroup.Item>
             ))}
           </RadioGroup.Root>
@@ -145,15 +146,18 @@ export function DictationBubble({ settings, onPatch }: FeedbackProps) {
         disabled={disabled}
         description={
           <>
-            Shows that WakeNote is listening.
+            {t("Shows that WakeNote is listening.")}
             <span className="mt-1.5 block text-foreground">
-              {BUBBLE_POSITIONS.find(({ value }) => value === position)?.label}
+              {translate(
+                BUBBLE_POSITIONS.find(({ value }) => value === position)
+                  ?.label ?? "",
+              )}
             </span>
           </>
         }
       >
         <RadioGroup.Root
-          aria-label="Bubble position"
+          aria-label={t("Bubble position")}
           value={position}
           disabled={disabled}
           onValueChange={(value) =>
@@ -174,8 +178,8 @@ export function DictationBubble({ settings, onPatch }: FeedbackProps) {
             <RadioGroup.Item
               key={value}
               value={value}
-              aria-label={label}
-              title={label}
+              aria-label={t(label)}
+              title={t(label)}
               className={cn(
                 "group grid h-9 w-14 place-items-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-focus",
                 place,
@@ -207,7 +211,10 @@ export function DictationBubble({ settings, onPatch }: FeedbackProps) {
       </SettingRow>
       <SettingsDisclosure
         title="Bubble appearance"
-        description={`${white ? "White" : "Black"}, ${settings.dictation_bubble_background_opacity}% opaque.`}
+        description={t(
+          white ? "White, {opacity}% opaque." : "Black, {opacity}% opaque.",
+          { opacity: settings.dictation_bubble_background_opacity },
+        )}
       >
         <SettingSegmented
           label="Bubble background"

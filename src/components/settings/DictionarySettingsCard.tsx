@@ -14,6 +14,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import type {
   AppSettings,
   DictionaryEntry,
@@ -37,8 +39,7 @@ function showRow(row: HTMLElement | null) {
 }
 
 const SHORT_LIST = 6;
-const FILE_EXAMPLE = `# Canonical term = aliases
-WakeNote = wake note, wake-note
+const FILE_EXAMPLE = `WakeNote = wake note, wake-note
 Qwen3 ASR = qwen 3 asr, 큐원 ASR`;
 
 type SavePatch = (patch: Partial<AppSettings>) => void | Promise<void>;
@@ -87,7 +88,7 @@ export function DictionarySettingsCard({
       variant="outline"
       onClick={() => void perform(onOpenFile)}
     >
-      Open dictionary.txt
+      {t("Open dictionary.txt")}
     </Button>
   );
 
@@ -98,7 +99,7 @@ export function DictionarySettingsCard({
       action={
         <>
           <span role="status" className="sr-only">
-            {added ? `${added.term} added` : null}
+            {added ? t("{term} added", { term: added.term }) : null}
           </span>
           <div
             data-setting={settingId("Add Dictionary entry")}
@@ -108,11 +109,11 @@ export function DictionarySettingsCard({
               ref={addRef}
               size="sm"
               variant="outline"
-              aria-label="Add Dictionary entry"
+              aria-label={t("Add Dictionary entry")}
               onClick={() => setEditing("new")}
             >
               <PlusIcon data-icon="inline-start" />
-              Add entry
+              {t("Add entry")}
             </Button>
           </div>
         </>
@@ -128,13 +129,15 @@ export function DictionarySettingsCard({
       />
       {status.error ? (
         <SettingNotice action={openFile}>
-          dictionary.txt was not loaded: {status.error}
+          {t("dictionary.txt was not loaded: {error}", {
+            error: backendText(status.error),
+          })}
         </SettingNotice>
       ) : null}
-      {error ? <SettingNotice>{error}</SettingNotice> : null}
+      {error ? <SettingNotice>{backendText(error)}</SettingNotice> : null}
       {dictionary.length > 0 ? (
         <ul
-          aria-label="Dictionary entries"
+          aria-label={t("Dictionary entries")}
           className={cn("py-1.5", !settings.dictionary_enabled && "opacity-55")}
         >
           {visible.map((entry) => (
@@ -146,7 +149,9 @@ export function DictionarySettingsCard({
               <button
                 type="button"
                 data-entry
-                aria-label={`Edit Dictionary entry ${entry.term}`}
+                aria-label={t("Edit Dictionary entry {term}", {
+                  term: entry.term,
+                })}
                 onClick={() => setEditing(entry)}
                 className="flex min-w-0 flex-1 items-baseline gap-3 self-stretch py-2 pl-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
@@ -162,12 +167,16 @@ export function DictionarySettingsCard({
                   {entry.aliases.join(", ")}
                 </span>
                 {entry.enabled ? null : (
-                  <span className="text-xs text-muted-foreground">Off</span>
+                  <span className="text-xs text-muted-foreground">
+                    {t("Off")}
+                  </span>
                 )}
               </button>
               <IconButton
-                label={`Delete Dictionary entry ${entry.term}`}
-                tooltip="Delete"
+                label={t("Delete Dictionary entry {term}", {
+                  term: entry.term,
+                })}
+                tooltip={t("Delete")}
                 className="opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
                 onClick={(event) => {
                   openerRef.current = event.currentTarget;
@@ -192,14 +201,16 @@ export function DictionarySettingsCard({
                   setShowAll((current) => !current);
                 }}
               >
-                {showAll ? "Show fewer" : `Show all ${dictionary.length}`}
+                {showAll
+                  ? t("Show fewer")
+                  : t("Show all {count}", { count: dictionary.length })}
               </Button>
             </li>
           ) : null}
         </ul>
       ) : (
         <p className="px-4 py-3 text-sm text-muted-foreground">
-          No entries yet. Add a name or term that comes out misspelled.
+          {t("No entries yet. Add a name or term that comes out misspelled.")}
         </p>
       )}
       <SettingsDisclosure
@@ -213,11 +224,11 @@ export function DictionarySettingsCard({
         <div className="flex flex-col gap-2.5 px-4 py-3">
           <pre
             role="region"
-            aria-label="Dictionary file format example"
+            aria-label={t("Dictionary file format example")}
             tabIndex={0}
             className="overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs leading-5 text-muted-foreground"
           >
-            <code>{FILE_EXAMPLE}</code>
+            <code>{`${t("# Canonical term = aliases")}\n${FILE_EXAMPLE}`}</code>
           </pre>
           <p className="text-xs break-all text-muted-foreground">
             {status.path}
@@ -227,10 +238,10 @@ export function DictionarySettingsCard({
             <Button
               size="sm"
               variant="ghost"
-              aria-label="Reload dictionary.txt"
+              aria-label={t("Reload dictionary.txt")}
               onClick={() => void perform(onReloadFile)}
             >
-              Reload
+              {t("Reload")}
             </Button>
           </div>
         </div>
@@ -265,14 +276,17 @@ export function DictionarySettingsCard({
           }}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete “{deleting?.term}”?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t("Delete “{term}”?", { term: deleting?.term ?? "" })}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              WakeNote stops correcting this term in new text. This cannot be
-              undone. To keep the entry without using it, turn it off instead.
+              {t(
+                "WakeNote stops correcting this term in new text. This cannot be undone. To keep the entry without using it, turn it off instead.",
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               onClick={() => {
@@ -292,7 +306,7 @@ export function DictionarySettingsCard({
                 );
               }}
             >
-              Delete entry
+              {t("Delete entry")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

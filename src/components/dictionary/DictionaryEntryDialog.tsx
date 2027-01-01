@@ -11,6 +11,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import type { AppSettings, DictionaryEntry } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
@@ -116,34 +118,53 @@ export function DictionaryEntryDialog({
     if (saving.current) event.preventDefault();
   };
 
-  let termHelp = "The way it should be written.";
-  if (refused) termHelp = "This term is already in the Dictionary.";
+  let termHelp = t("The way it should be written.");
+  if (refused) termHelp = t("This term is already in the Dictionary.");
   else if (known && !known.enabled) {
-    termHelp = `${known.term} is in the Dictionary but off. Saving turns it on.`;
+    termHelp = t("{term} is in the Dictionary but off. Saving turns it on.", {
+      term: known.term,
+    });
   } else if (complete && aliases.length > 0) {
-    termHelp = `The Dictionary already corrects this to ${next.term}.`;
+    termHelp = t("The Dictionary already corrects this to {term}.", {
+      term: next.term,
+    });
   } else if (known) {
-    termHelp = `${known.term} is already in the Dictionary.`;
-    if (!complete) termHelp += " This adds what was heard.";
-    else if (known.term !== spelling) {
-      termHelp += " To change its capitals, edit it in Settings › Dictionary.";
-    }
+    termHelp = t(
+      !complete
+        ? "{term} is already in the Dictionary. This adds what was heard."
+        : known.term !== spelling
+          ? "{term} is already in the Dictionary. To change its capitals, edit it in Settings › Dictionary."
+          : "{term} is already in the Dictionary.",
+      { term: known.term },
+    );
   }
   const ending = aliases
     .map((alias) => KOREAN_ENDING.exec(alias)?.[1])
     .find((syllable) => syllable && !spelling.endsWith(syllable));
-  let heardHelp = `What WakeNote wrote instead. Separate several with commas.${correcting ? "" : " Optional."}`;
+  let heardHelp = t(
+    correcting
+      ? "What WakeNote wrote instead. Separate several with commas."
+      : "What WakeNote wrote instead. Separate several with commas. Optional.",
+  );
   if (owner) {
-    heardHelp = `“${owner.alias}” becomes ${owner.term} now. Saving changes that.`;
+    heardHelp = t("“{alias}” becomes {term} now. Saving changes that.", {
+      alias: owner.alias,
+      term: owner.term,
+    });
   } else if (ending) {
-    heardHelp = `If ${ending} at the end is not part of the word, leave it out.`;
+    heardHelp = t(
+      "If {ending} at the end is not part of the word, leave it out.",
+      { ending },
+    );
   } else if (
     correcting &&
     spelling &&
     aliases.length === 0 &&
     aliasText.trim()
   ) {
-    heardHelp = "Only capital letters differ, which not every model follows.";
+    heardHelp = t(
+      "Only capital letters differ, which not every model follows.",
+    );
   }
 
   return (
@@ -161,20 +182,26 @@ export function DictionaryEntryDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {entry
-              ? "Edit Dictionary entry"
-              : correcting
-                ? "Correct a word"
-                : "Add Dictionary entry"}
+            {t(
+              entry
+                ? "Edit Dictionary entry"
+                : correcting
+                  ? "Correct a word"
+                  : "Add Dictionary entry",
+            )}
           </DialogTitle>
           <DialogDescription className="prose-text">
-            WakeNote writes it your way in everything it transcribes from now
-            on.{correcting ? " Text you already have stays as it is." : null}
+            {t(
+              "WakeNote writes it your way in everything it transcribes from now on.",
+            )}
+            {correcting
+              ? ` ${t("Text you already have stays as it is.")}`
+              : null}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
           <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-term`}>Correct spelling</Label>
+            <Label htmlFor={`${id}-term`}>{t("Correct spelling")}</Label>
             <Input
               id={`${id}-term`}
               value={term}
@@ -199,7 +226,7 @@ export function DictionaryEntryDialog({
             </p>
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-heard`}>Heard as</Label>
+            <Label htmlFor={`${id}-heard`}>{t("Heard as")}</Label>
             <Input
               id={`${id}-heard`}
               value={aliasText}
@@ -221,14 +248,14 @@ export function DictionaryEntryDialog({
           {entry ? (
             <div className="flex items-center gap-4">
               <div className="flex-1">
-                <Label htmlFor={`${id}-enabled`}>Enabled</Label>
+                <Label htmlFor={`${id}-enabled`}>{t("Enabled")}</Label>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Turn off to keep the entry without using it.
+                  {t("Turn off to keep the entry without using it.")}
                 </p>
               </div>
               <Switch
                 id={`${id}-enabled`}
-                aria-label="Enable Dictionary entry"
+                aria-label={t("Enable Dictionary entry")}
                 checked={enabled}
                 disabled={pending}
                 onCheckedChange={setEnabled}
@@ -241,12 +268,12 @@ export function DictionaryEntryDialog({
                 aria-hidden="true"
                 className="size-4 shrink-0 text-warning"
               />
-              The Dictionary is off, so nothing is corrected yet.
+              {t("The Dictionary is off, so nothing is corrected yet.")}
             </p>
           ) : null}
           {error ? (
             <p role="alert" className="text-sm text-destructive">
-              {error}
+              {backendText(error)}
             </p>
           ) : null}
         </div>
@@ -257,7 +284,7 @@ export function DictionaryEntryDialog({
             disabled={pending}
             onClick={onClose}
           >
-            Cancel
+            {t("Cancel")}
           </Button>
           {off ? (
             <>
@@ -267,19 +294,19 @@ export function DictionaryEntryDialog({
                 disabled={pending || !ready || complete}
                 onClick={() => void save(false)}
               >
-                Save only
+                {t("Save only")}
               </Button>
               <Button type="submit" disabled={pending || !ready}>
-                Save and turn on
+                {t("Save and turn on")}
               </Button>
             </>
           ) : (
             <Button
               type="submit"
-              aria-label="Save Dictionary entry"
+              aria-label={t("Save Dictionary entry")}
               disabled={pending || !ready}
             >
-              Save
+              {t("Save")}
             </Button>
           )}
         </DialogFooter>

@@ -1,6 +1,7 @@
 import { createContext } from "react";
 import { toast } from "sonner";
 import { Dialog } from "@/components/ui/dialog";
+import { t } from "@/i18n";
 import type { AppSettings } from "@/lib/types";
 import { DictionaryEntryDialog } from "./DictionaryEntryDialog";
 
@@ -31,7 +32,9 @@ export function CorrectWordDialog({
           heard={heard}
           settings={settings}
           onPatch={onPatch}
-          onSaved={({ term }) => toast.success(`${term} is in the Dictionary`)}
+          onSaved={({ term }) =>
+            toast.success(t("{term} is in the Dictionary", { term }))
+          }
           onClose={onClose}
         />
       ) : null}

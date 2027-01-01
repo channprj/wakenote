@@ -8,9 +8,11 @@ import {
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import type { HotkeyField, HotkeyRecorder } from "@/hooks/use-hotkey-recorder";
+import { t, translate } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { formatDictationShortcut } from "@/lib/dictation-shortcut";
 import { cn } from "@/lib/utils";
-import { SettingRow } from "./settings-controls";
+import { type Label, SettingRow } from "./settings-controls";
 
 const MODIFIER_SYMBOLS: Readonly<Record<string, LucideIcon>> = {
   Control: ChevronUpIcon,
@@ -79,9 +81,9 @@ export function HotkeyRow({
   stacked = false,
 }: {
   field: HotkeyField;
-  label: string;
-  description: string;
-  recordingHint?: string;
+  label: Label;
+  description: Label;
+  recordingHint?: Label;
   value: string;
   recorder: HotkeyRecorder;
   disabled: boolean;
@@ -111,10 +113,10 @@ export function HotkeyRow({
       description={
         problem ? (
           <span role="alert" className="text-destructive">
-            {problem}
+            {backendText(problem)}
           </span>
         ) : recording ? (
-          <span role="status">{recordingHint}</span>
+          <span role="status">{translate(recordingHint)}</span>
         ) : (
           description
         )
@@ -128,14 +130,14 @@ export function HotkeyRow({
             ) : (
               <span className="inline-flex h-7 items-center gap-2 rounded-md border border-dashed border-primary px-2.5 text-sm font-medium whitespace-nowrap text-primary">
                 <span className="size-1.5 animate-pulse-dot rounded-full bg-primary" />
-                Press keys
+                {t("Press keys")}
               </span>
             )
           ) : value ? (
             <KeyCaps shortcut={value} />
           ) : (
             <span className="text-sm whitespace-nowrap text-muted-foreground">
-              Not set
+              {t("Not set")}
             </span>
           )}
         </span>
@@ -144,7 +146,14 @@ export function HotkeyRow({
           type="button"
           size="sm"
           variant="outline"
-          aria-label={`${recording ? "Cancel recording" : value ? "Change" : "Set"} ${label}`}
+          aria-label={t(
+            recording
+              ? "Cancel recording {label}"
+              : value
+                ? "Change {label}"
+                : "Set {label}",
+            { label: translate(label) },
+          )}
           aria-invalid={problem ? true : undefined}
           aria-disabled={recorder.busy || undefined}
           disabled={unavailable}
@@ -157,16 +166,17 @@ export function HotkeyRow({
             if (recording) void recorder.cancel();
           }}
         >
-          {recording ? "Cancel" : value ? "Change" : "Set"}
+          {t(recording ? "Cancel" : value ? "Change" : "Set")}
         </Button>
         {!recording && value !== resetTo ? (
           <Button
             type="button"
             size="sm"
             variant="ghost"
-            aria-label={
-              resetTo ? `Reset ${label} to default` : `Clear ${label}`
-            }
+            aria-label={t(
+              resetTo ? "Reset {label} to default" : "Clear {label}",
+              { label: translate(label) },
+            )}
             aria-disabled={recorder.busy || undefined}
             disabled={unavailable}
             onClick={() => {
@@ -175,7 +185,7 @@ export function HotkeyRow({
               void recorder.set(field, resetTo);
             }}
           >
-            {resetTo ? "Reset" : "Clear"}
+            {t(resetTo ? "Reset" : "Clear")}
           </Button>
         ) : null}
       </div>

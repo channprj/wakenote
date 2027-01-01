@@ -3,10 +3,13 @@ import { ToggleGroup } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import { t, translate } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { defaultSettings } from "@/lib/app-state";
 import type { AppSettings, AppSnapshot } from "@/lib/types";
 import { ResetRow } from "./ResetRow";
 import {
+  type Label,
   SettingNumberInput,
   SettingRow,
   SettingSegmented,
@@ -100,13 +103,15 @@ export function SubtitlesSettings({
         <div className="mt-2 flex min-h-7 items-center justify-between gap-4">
           {error ? (
             <p role="alert" className="text-xs text-destructive">
-              {error}
+              {backendText(error)}
             </p>
           ) : (
             <p className="text-xs text-muted-foreground prose-text">
-              {shown
-                ? "Real size. Changes also appear on your screen for a moment."
-                : "Subtitles are off. This is how they will look."}
+              {t(
+                shown
+                  ? "Real size. Changes also appear on your screen for a moment."
+                  : "Subtitles are off. This is how they will look.",
+              )}
             </p>
           )}
           <Button
@@ -124,7 +129,7 @@ export function SubtitlesSettings({
             }}
           >
             <MonitorUpIcon data-icon="inline-start" />
-            Show on screen
+            {t("Show on screen")}
           </Button>
         </div>
       </div>
@@ -171,7 +176,7 @@ export function SubtitlesSettings({
             saved={snapshot.settings}
             min={1}
             max={10}
-            suffix=" sec"
+            suffix={t(" sec")}
             onDraft={change}
             onCancel={settle}
             onSave={save}
@@ -328,7 +333,7 @@ function PositionRow({
     <SettingRow label="Subtitle position" description={POSITION_LABEL[value]}>
       <ToggleGroup.Root
         type="single"
-        aria-label="Subtitle position"
+        aria-label={t("Subtitle position")}
         value={value}
         onValueChange={(next) =>
           next && onValueChange(next as (typeof POSITIONS)[number])
@@ -339,8 +344,8 @@ function PositionRow({
           <ToggleGroup.Item
             key={position}
             value={position}
-            aria-label={POSITION_LABEL[position]}
-            title={POSITION_LABEL[position]}
+            aria-label={t(POSITION_LABEL[position])}
+            title={t(POSITION_LABEL[position])}
             className="group flex h-7 w-11 rounded-md px-1.5 py-1.5 transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-focus data-[position^=bottom]:items-end"
             data-position={position}
           >
@@ -371,8 +376,8 @@ function DraftSlider({
   onCancel,
   onSave,
 }: {
-  label: string;
-  description?: string;
+  label: Label;
+  description?: Label;
   setting: NumberSetting;
   settings: AppSettings;
   saved: AppSettings;
@@ -388,7 +393,7 @@ function DraftSlider({
     <SettingRow label={label} description={description}>
       <div className="flex w-64 max-w-full items-center gap-3">
         <Slider
-          aria-label={label}
+          aria-label={translate(label)}
           value={[value]}
           min={min}
           max={max}
@@ -421,7 +426,7 @@ function ColorRow({
   onDraft,
   onSave,
 }: {
-  label: string;
+  label: Label;
   value: string;
   onDraft: (value: string) => void;
   onSave: (value: string) => void;
@@ -445,7 +450,7 @@ function ColorRow({
       </span>
       <input
         type="color"
-        aria-label={label}
+        aria-label={translate(label)}
         value={value}
         className="h-7 w-10 rounded-md border border-input bg-card p-0.5 outline-none focus-visible:ring-3 focus-visible:ring-focus [&::-webkit-color-swatch]:rounded-[5px] [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
         onChange={(event) => {

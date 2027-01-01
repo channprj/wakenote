@@ -4,6 +4,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 // @ts-ignore Vitest runs this CSS assertion in Node; app tsconfig omits Node types.
 import { readFileSync } from "node:fs";
+import { verbatim } from "@/i18n";
 import { revealSetting } from "./setting-id";
 import {
   SettingRow,
@@ -20,9 +21,9 @@ describe("jumping to a setting", () => {
   it("opens the folded group, scrolls to the row, and focuses its control", () => {
     vi.useFakeTimers();
     const { container } = render(
-      <SettingsGroup title="Timing">
-        <SettingsDisclosure title="Advanced timing">
-          <SettingRow label="Silence end (ms)">
+      <SettingsGroup title={verbatim("Timing")}>
+        <SettingsDisclosure title={verbatim("Advanced timing")}>
+          <SettingRow label={verbatim("Silence end (ms)")}>
             <button type="button">Change</button>
           </SettingRow>
         </SettingsDisclosure>
@@ -48,7 +49,10 @@ describe("jumping to a setting", () => {
   it("focuses the setting's own control, not a button in its label", () => {
     vi.useFakeTimers();
     const { container } = render(
-      <SettingRow label="Threshold" help="How loud speech has to be">
+      <SettingRow
+        label="Threshold"
+        help={verbatim("How loud speech has to be")}
+      >
         <input aria-label="Threshold" />
       </SettingRow>,
     );
@@ -101,7 +105,7 @@ describe("jumping to a setting", () => {
   it("goes to the deciding setting when the one searched for is hidden", () => {
     vi.useFakeTimers();
     const { container } = render(
-      <SettingRow label="Provider">
+      <SettingRow label={verbatim("Provider")}>
         <button type="button">Chat server</button>
       </SettingRow>,
     );

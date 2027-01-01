@@ -24,7 +24,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { useSliderDraft } from "@/hooks/use-slider-draft";
-import { show, translate } from "@/i18n";
+import { type Shown, show, type Text, translate } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { SETTING_REVEAL_EVENT, settingId } from "./setting-id";
 
@@ -43,8 +43,8 @@ const NestedGroup = createContext(false);
  * The components below take English text and show it in the language of the
  * app. The English label of a row is also how search finds it.
  */
-export type Label = string;
-export type Content = ReactNode;
+export type Label = Text | Shown;
+export type Content = Text | Shown | ReactElement | false | null | undefined;
 
 /** A titled group of rows. The title sits outside, so the box holds only rows. */
 export function SettingsGroup({

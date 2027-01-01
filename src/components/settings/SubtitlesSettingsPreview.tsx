@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { t, type Text } from "@/i18n";
 import type { AppSettings } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +40,9 @@ export function SubtitlePreviewStage({ settings }: { settings: AppSettings }) {
   return (
     <div
       role="img"
-      aria-label={`Subtitle example at its real size, ${POSITION_LABEL[position]}`}
+      aria-label={t("Subtitle example at its real size, {position}", {
+        position: t(POSITION_LABEL[position]),
+      })}
       className={cn(
         "relative flex h-48 overflow-hidden rounded-xl bg-muted p-4 ring-1 ring-border [@media(max-height:760px)]:h-40",
         position.startsWith("bottom") ? "items-end" : "items-start",
@@ -89,10 +92,7 @@ export function SubtitlePreviewStage({ settings }: { settings: AppSettings }) {
   );
 }
 
-export const POSITION_LABEL: Record<
-  AppSettings["floating_overlay_position"],
-  string
-> = {
+export const POSITION_LABEL = {
   off: "Top center",
   top_left: "Top left",
   top: "Top center",
@@ -100,7 +100,7 @@ export const POSITION_LABEL: Record<
   bottom_left: "Bottom left",
   bottom: "Bottom center",
   bottom_right: "Bottom right",
-};
+} as const satisfies Record<AppSettings["floating_overlay_position"], Text>;
 
 /** Something behind the caption, so its opacity can be judged. */
 function DesktopBackdrop() {
