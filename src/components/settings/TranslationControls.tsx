@@ -1,3 +1,4 @@
+import { translate } from "@/i18n";
 import { textRoute } from "@/lib/text-route";
 import type {
   AppSettings,
@@ -22,6 +23,21 @@ export const TRANSLATION_LANGUAGES = [
   { value: "de", label: "German" },
 ] as const satisfies ReadonlyArray<SelectOption<TranscriptionLanguage>>;
 
+const TEXTS = {
+  subtitle: {
+    language: "Subtitles translation language",
+    enable: "Translate subtitles",
+  },
+  transcription: {
+    language: "Transcripts translation language",
+    enable: "Translate transcripts",
+  },
+  dictation: {
+    language: "Dictation translation language",
+    enable: "Translate dictation",
+  },
+} as const;
+
 /** Target language, then the switch that uses it. */
 export function TranslationControls({
   scope,
@@ -36,11 +52,6 @@ export function TranslationControls({
 }) {
   const { settings } = snapshot;
   const route = textRoute(snapshot, "text_transform");
-  const label = {
-    subtitle: "subtitles",
-    transcription: "transcripts",
-    dictation: "dictation",
-  }[scope];
   const enabled = `${scope}_translation_enabled` as const;
   const language = `${scope}_translation_language` as const;
   const target = settings[language];
@@ -48,7 +59,7 @@ export function TranslationControls({
   return (
     <>
       <SettingSelect
-        label={`${label[0].toUpperCase()}${label.slice(1)} translation language`}
+        label={TEXTS[scope].language}
         value={hasTarget ? target : "none"}
         disabled={disabled}
         options={
@@ -68,18 +79,23 @@ export function TranslationControls({
         }}
       />
       <SettingSwitch
-        label={`Translate ${label}`}
+        label={TEXTS[scope].enable}
         checked={settings[enabled] && hasTarget}
         disabled={disabled || !hasTarget}
         description={
-          hasTarget
-            ? `Sends text to your ${route.provider === "custom" ? "chat server" : "OpenRouter model"}. Provider charges may apply. Original transcripts are preserved.`
-            : "Choose a translation language first. Original transcripts are preserved."
+          !hasTarget
+            ? "Choose a translation language first. Original transcripts are preserved."
+            : route.provider === "custom"
+              ? "Sends text to your chat server. Provider charges may apply. Original transcripts are preserved."
+              : "Sends text to your OpenRouter model. Provider charges may apply. Original transcripts are preserved."
         }
         onCheckedChange={(value) => onPatch({ [enabled]: value })}
       />
       {settings[enabled] && hasTarget && !disabled && route.blockedReason ? (
-        <ProviderNotice feature="Translation" reason={route.blockedReason} />
+        <ProviderNotice
+          feature="Translation"
+          reason={translate(route.blockedReason)}
+        />
       ) : null}
     </>
   );

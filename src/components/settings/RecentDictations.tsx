@@ -3,7 +3,10 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { IconButton } from "@/components/ui/icon-button";
+import { t, translate } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { dayLabel } from "@/lib/day-label";
+import { modeName } from "@/lib/output-modes";
 import { loadRecentDictations } from "@/lib/tauri-client";
 import { formatLocalTimestamp } from "@/lib/transcript-history";
 import type {
@@ -18,8 +21,12 @@ import { SettingsGroup } from "./settings-controls";
 const SHORT_LIST = 5;
 
 function rewrittenAs({ mode, language }: TypedDictation): string | undefined {
-  if (!language) return mode;
-  return mode ? `${mode}, to ${language}` : `To ${language}`;
+  const name = mode && modeName({ name: mode });
+  if (!language) return name;
+  const values = { language: translate(language) };
+  return name
+    ? t("{mode}, to {language}", { mode: name, ...values })
+    : t("To {language}", values);
 }
 
 /** The last few dictations, for copying one again or checking what was typed. */
@@ -73,10 +80,10 @@ export function RecentDictations({
           <Button
             size="sm"
             variant="ghost"
-            aria-label="View all dictations"
+            aria-label={t("View all dictations")}
             onClick={() => onOpenHistory(entries?.[0])}
           >
-            View all
+            {t("View all")}
           </Button>
         ) : undefined
       }
@@ -90,15 +97,17 @@ export function RecentDictations({
               disabled={loading}
               onClick={() => setAttempt((value) => value + 1)}
             >
-              Try again
+              {t("Try again")}
             </Button>
           }
         >
-          Could not load recent dictations: {error}
+          {t("Could not load recent dictations: {error}", {
+            error: backendText(error),
+          })}
         </SettingNotice>
       ) : null}
       {entries?.length ? (
-        <ol aria-label="Recent dictations" className="divide-y">
+        <ol aria-label={t("Recent dictations")} className="divide-y">
           {entries.map((entry) => {
             const timestamp = formatLocalTimestamp(entry.recorded_at);
             const open = expanded === entry.transcript_path;
@@ -120,9 +129,7 @@ export function RecentDictations({
                   title={
                     open
                       ? undefined
-                      : typed
-                        ? "Show what you said"
-                        : "Show the full text"
+                      : t(typed ? "Show what you said" : "Show the full text")
                   }
                   onClick={() =>
                     setExpanded(open ? null : entry.transcript_path)
@@ -149,12 +156,12 @@ export function RecentDictations({
                 <span className="flex items-start gap-0.5 py-2 pl-3">
                   <CopyButton
                     iconOnly
-                    label={`Copy text from ${time}`}
+                    label={t("Copy text from {time}", { time })}
                     text={text}
                   />
                   {onOpenHistory ? (
                     <IconButton
-                      label={`View ${time} in Transcripts`}
+                      label={t("View {time} in Transcripts", { time })}
                       onClick={() => onOpenHistory(entry)}
                     >
                       <ArrowUpRightIcon />
@@ -164,7 +171,9 @@ export function RecentDictations({
                 {open && typed ? (
                   <>
                     <div className="pb-2.5 pl-4">
-                      <p className="text-xs text-muted-foreground">You said</p>
+                      <p className="text-xs text-muted-foreground">
+                        {t("You said")}
+                      </p>
                       <p className="mt-0.5 text-sm whitespace-pre-wrap text-muted-foreground prose-text">
                         {entry.text}
                       </p>
@@ -172,7 +181,7 @@ export function RecentDictations({
                     <span className="pb-2 pl-3">
                       <CopyButton
                         iconOnly
-                        label={`Copy what you said at ${time}`}
+                        label={t("Copy what you said at {time}", { time })}
                         text={entry.text}
                       />
                     </span>
@@ -184,11 +193,13 @@ export function RecentDictations({
         </ol>
       ) : error ? null : entries ? (
         <p className="px-4 py-3 text-sm text-muted-foreground">
-          No recent dictations. What you dictate appears here, ready to copy.
+          {t(
+            "No recent dictations. What you dictate appears here, ready to copy.",
+          )}
         </p>
       ) : (
         <p role="status" className="px-4 py-3 text-sm text-muted-foreground">
-          Loading recent dictations…
+          {t("Loading recent dictations…")}
         </p>
       )}
     </SettingsGroup>

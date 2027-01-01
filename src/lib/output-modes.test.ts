@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { setLanguage } from "@/i18n";
 import { defaultSettings } from "./app-state";
 import {
   addMode,
@@ -7,6 +8,7 @@ import {
   duplicateMode,
   effectivePrompt,
   findMode,
+  modeName,
   moveMode,
   normalizeModes,
   outputModes,
@@ -173,4 +175,14 @@ describe("output modes", () => {
       transcription_mode: "a",
     });
   });
+});
+
+it("shows built-in modes in Korean and the names people made as they are", () => {
+  vi.stubGlobal("document", { documentElement: {} });
+  setLanguage("ko");
+  expect(modeName({ id: "clean", name: "Clean up" })).toBe("다듬기");
+  expect(modeName({ name: "Business" })).toBe("비즈니스");
+  expect(modeName({ id: "mine", name: "Business" })).toBe("Business");
+  setLanguage("en");
+  vi.unstubAllGlobals();
 });

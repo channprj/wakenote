@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { t } from "@/i18n";
 import {
   dictationShortcutFromKeyboardEvent,
   formatDictationShortcut,
@@ -188,7 +189,7 @@ export function useHotkeyRecorder(actions: HotkeyActions) {
       field !== "dictation_toggle_shortcut"
     ) {
       hold(null);
-      fail(field, "Add a main key, such as Space.");
+      fail(field, t("Add a main key, such as Space."));
       return;
     }
     await finish(field, patchFor(field, shortcut));
@@ -246,7 +247,7 @@ export function useHotkeyRecorder(actions: HotkeyActions) {
     if (event.repeat) return;
     const shortcut = dictationShortcutFromKeyboardEvent(event);
     if (!shortcut) {
-      fail(field, "That key cannot be used. Try another one.");
+      fail(field, t("That key cannot be used. Try another one."));
     } else if (isModifierOnly(shortcut)) {
       rememberModifiers(shortcut);
     } else if (blocksTyping(shortcut)) {
@@ -254,7 +255,10 @@ export function useHotkeyRecorder(actions: HotkeyActions) {
       ignoreHeld.current = event.shiftKey;
       fail(
         field,
-        `${formatDictationShortcut(shortcut)} is needed for typing. Hold Control, Option, or Command as well.`,
+        t(
+          "{shortcut} is needed for typing. Hold Control, Option, or Command as well.",
+          { shortcut: formatDictationShortcut(shortcut) },
+        ),
       );
     } else {
       void finish(field, patchFor(field, shortcut));

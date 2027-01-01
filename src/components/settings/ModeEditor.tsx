@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { HotkeyRecorder } from "@/hooks/use-hotkey-recorder";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import {
   addMode,
   AS_SPOKEN_MODE,
@@ -19,6 +21,7 @@ import {
   effectivePrompt,
   findMode,
   isBuiltInMode,
+  modeName,
   renameMode,
   setModePrompt,
 } from "@/lib/output-modes";
@@ -122,23 +125,25 @@ function ModeForm({
       <form onSubmit={(event) => void save(event)} className="contents">
         <DialogHeader>
           <DialogTitle className="truncate pr-8">
-            {mode ? mode.name : "New mode"}
+            {mode ? modeName(mode) : t("New mode")}
           </DialogTitle>
           <DialogDescription>
-            {standard
-              ? "As spoken types your words without AI, so it has no instructions."
-              : "Every mode treats what you say as text to rewrite, never answers it, and keeps your language."}
+            {t(
+              standard
+                ? "As spoken types your words without AI, so it has no instructions."
+                : "Every mode treats what you say as text to rewrite, never answers it, and keeps your language.",
+            )}
           </DialogDescription>
         </DialogHeader>
         <div className="-mx-1 grid min-h-0 content-start gap-4 overflow-y-auto px-1 py-1">
           {builtIn ? null : (
             <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-name`}>Name</Label>
+              <Label htmlFor={`${id}-name`}>{t("Name")}</Label>
               <Input
                 id={`${id}-name`}
                 value={name}
                 disabled={pending}
-                placeholder="Meeting notes"
+                placeholder={t("Meeting notes")}
                 autoFocus={mode === null}
                 onChange={(event) => setName(event.currentTarget.value)}
               />
@@ -146,14 +151,14 @@ function ModeForm({
           )}
           {standard ? null : (
             <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-prompt`}>Instructions</Label>
+              <Label htmlFor={`${id}-prompt`}>{t("Instructions")}</Label>
               <Textarea
                 id={`${id}-prompt`}
                 rows={8}
                 className="max-h-72 resize-y"
                 value={prompt}
                 disabled={pending}
-                placeholder="Rewrite the text as short meeting notes."
+                placeholder={t("Rewrite the text as short meeting notes.")}
                 aria-invalid={error ? true : undefined}
                 aria-describedby={`${id}-prompt-help`}
                 onChange={(event) => setPrompt(event.currentTarget.value)}
@@ -163,9 +168,11 @@ function ModeForm({
                   id={`${id}-prompt-help`}
                   className="min-w-0 flex-1 text-xs text-muted-foreground"
                 >
-                  {prompt.trim() || !mode
-                    ? "How your words are rewritten."
-                    : "Instructions cannot be empty."}
+                  {t(
+                    prompt.trim() || !mode
+                      ? "How your words are rewritten."
+                      : "Instructions cannot be empty.",
+                  )}
                 </p>
                 {builtIn && prompt !== defaultPrompt ? (
                   <Button
@@ -175,7 +182,7 @@ function ModeForm({
                     disabled={pending}
                     onClick={() => setPrompt(defaultPrompt)}
                   >
-                    Reset to default
+                    {t("Reset to default")}
                   </Button>
                 ) : null}
               </div>
@@ -201,19 +208,19 @@ function ModeForm({
             </div>
           ) : (
             <p className="text-xs text-muted-foreground">
-              You can set a shortcut after adding the mode.
+              {t("You can set a shortcut after adding the mode.")}
             </p>
           )}
           {error ? (
             <p role="alert" className="text-sm text-destructive">
-              {error}
+              {backendText(error)}
             </p>
           ) : null}
         </div>
         <DialogFooter>
           {standard ? (
             <Button type="button" onClick={onClose}>
-              Done
+              {t("Done")}
             </Button>
           ) : (
             <>
@@ -223,10 +230,10 @@ function ModeForm({
                 disabled={pending}
                 onClick={onClose}
               >
-                Cancel
+                {t("Cancel")}
               </Button>
               <Button type="submit" disabled={pending || blank}>
-                {mode ? "Save" : "Add mode"}
+                {t(mode ? "Save" : "Add mode")}
               </Button>
             </>
           )}

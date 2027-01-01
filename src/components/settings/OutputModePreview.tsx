@@ -10,11 +10,14 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { t, translate } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { cancelTextTransform, transformText } from "@/lib/tauri-client";
 import {
   AS_SPOKEN_MODE,
   effectivePrompt,
   findMode,
+  modeName,
   outputModes,
 } from "@/lib/output-modes";
 import { textRoute } from "@/lib/text-route";
@@ -89,10 +92,14 @@ export function OutputModePreview({ snapshot }: { snapshot: AppSnapshot }) {
 
   const blocked =
     mode.id === AS_SPOKEN_MODE && !translating
-      ? "As spoken types your words without AI, so there is nothing to try. Pick another mode, or turn on Translate dictation."
+      ? t(
+          "As spoken types your words without AI, so there is nothing to try. Pick another mode, or turn on Translate dictation.",
+        )
       : mode.id !== AS_SPOKEN_MODE && !instructions
-        ? "This mode has no instructions yet. Add them with Edit in its menu."
-        : route.blockedReason && `${route.blockedReason}.`;
+        ? t(
+            "This mode has no instructions yet. Add them with Edit in its menu.",
+          )
+        : route.blockedReason && `${translate(route.blockedReason)}.`;
 
   return (
     <SettingsDisclosure
@@ -101,7 +108,7 @@ export function OutputModePreview({ snapshot }: { snapshot: AppSnapshot }) {
     >
       <div className="flex flex-col gap-2.5 px-4 py-3">
         <div className="flex items-center gap-3">
-          <Label htmlFor={`${id}-mode`}>Mode</Label>
+          <Label htmlFor={`${id}-mode`}>{t("Mode")}</Label>
           <Select
             value={mode.id}
             onValueChange={(next) => {
@@ -115,18 +122,18 @@ export function OutputModePreview({ snapshot }: { snapshot: AppSnapshot }) {
             <SelectContent className="max-w-96">
               {modes.map((option) => (
                 <SelectItem key={option.id} value={option.id}>
-                  <span className="truncate">{option.name}</span>
+                  <span className="truncate">{modeName(option)}</span>
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
-        <Label htmlFor={id}>Sample text</Label>
+        <Label htmlFor={id}>{t("Sample text")}</Label>
         <Textarea
           id={id}
           rows={3}
           className="max-h-96 resize-y"
-          placeholder="Um, so let's, uh, meet on Tuesday. No, Wednesday."
+          placeholder={t("Um, so let's, uh, meet on Tuesday. No, Wednesday.")}
           aria-describedby={`${id}-description`}
           value={text}
           onChange={(event) => {
@@ -140,11 +147,22 @@ export function OutputModePreview({ snapshot }: { snapshot: AppSnapshot }) {
             className="min-w-0 flex-1 text-xs text-muted-foreground prose-text"
           >
             {blocked ||
-              `Sends the sample to ${route.model || "your model"} (${route.providerLabel}). Provider charges may apply.`}
+              (route.model
+                ? t(
+                    "Sends the sample to {model} ({provider}). Provider charges may apply.",
+                    {
+                      model: route.model,
+                      provider: translate(route.providerLabel),
+                    },
+                  )
+                : t(
+                    "Sends the sample to your model ({provider}). Provider charges may apply.",
+                    { provider: translate(route.providerLabel) },
+                  ))}
           </p>
           {busy ? (
             <Button size="sm" variant="ghost" onClick={reset}>
-              Cancel preview
+              {t("Cancel preview")}
             </Button>
           ) : null}
           <Button
@@ -154,22 +172,24 @@ export function OutputModePreview({ snapshot }: { snapshot: AppSnapshot }) {
             onClick={() => void run()}
           >
             {busy ? <Spinner data-icon="inline-start" /> : null}
-            Run preview
+            {t("Run preview")}
           </Button>
         </div>
         {mode.id !== selected.id ? (
           <p className="text-xs text-muted-foreground prose-text">
-            Dictation uses {selected.name}, not this mode.
+            {t("Dictation uses {mode}, not this mode.", {
+              mode: modeName(selected),
+            })}
           </p>
         ) : null}
         {error ? (
           <p role="alert" className="text-sm text-destructive">
-            {error}
+            {backendText(error)}
           </p>
         ) : null}
         <div
           role="status"
-          aria-label="Preview result"
+          aria-label={t("Preview result")}
           className="border-l-2 border-primary pl-3 text-md prose-text whitespace-pre-wrap empty:hidden"
         >
           {busy ? null : result}

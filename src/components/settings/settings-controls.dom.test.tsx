@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { verbatim } from "@/i18n";
 import {
   SettingNumberInput,
   SettingSlider,
@@ -37,7 +38,7 @@ describe("settings input commits", () => {
     const save = vi.fn();
     render(
       <SettingNumberInput
-        label="Size"
+        label={verbatim("Size")}
         value={20}
         min={0}
         max={100}
@@ -62,7 +63,7 @@ describe("settings input commits", () => {
     const save = vi.fn();
     render(
       <SettingSlider
-        label="Size"
+        label={verbatim("Size")}
         value={20}
         min={0}
         max={100}
@@ -83,7 +84,7 @@ it("fades the name of a disabled setting but not the reason below it", () => {
   render(
     <SettingSwitch
       label="Streaming"
-      description="Whisper Medium does not support streaming."
+      description={verbatim("Whisper Medium does not support streaming.")}
       checked={false}
       disabled
       onCheckedChange={vi.fn()}

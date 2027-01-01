@@ -1,4 +1,5 @@
-import { outputModes } from "./output-modes";
+import { t, translate } from "@/i18n";
+import { modeName, outputModes } from "./output-modes";
 import type { AppSettings } from "./types";
 
 export interface DictationShortcutKeyEvent {
@@ -78,10 +79,10 @@ const NAMED_MAIN_KEYS = new Set([
 export function normalizeDictationShortcut(raw: string): string {
   const parts = raw.split("+").map((part) => part.trim().toLowerCase());
   if (parts.length === 0 || parts.some((part) => part.length === 0)) {
-    throw new Error("Dictation shortcut cannot be empty");
+    throw new Error(t("Dictation shortcut cannot be empty"));
   }
   if (parts.some((part) => part === "fn" || part === "function")) {
-    throw new Error("The fn key is not supported for dictation shortcuts");
+    throw new Error(t("The fn key is not supported for dictation shortcuts"));
   }
   if (parts.length === 1) {
     const physicalModifier = PHYSICAL_MODIFIER_ALIASES[parts[0] ?? ""];
@@ -90,7 +91,7 @@ export function normalizeDictationShortcut(raw: string): string {
     }
   }
   if (parts.some((part) => PHYSICAL_MODIFIER_ALIASES[part])) {
-    throw new Error("A physical modifier shortcut must be used alone");
+    throw new Error(t("A physical modifier shortcut must be used alone"));
   }
 
   const modifiers = new Set<(typeof MODIFIER_ORDER)[number]>();
@@ -99,7 +100,9 @@ export function normalizeDictationShortcut(raw: string): string {
     const modifier = MODIFIER_ALIASES[part];
     if (modifier) {
       if (modifiers.has(modifier)) {
-        throw new Error(`Duplicate shortcut modifier: ${modifier}`);
+        throw new Error(
+          t("Duplicate shortcut modifier: {modifier}", { modifier }),
+        );
       }
       modifiers.add(modifier);
     } else {
@@ -112,7 +115,7 @@ export function normalizeDictationShortcut(raw: string): string {
     );
   }
   if (mainKeys.length !== 1) {
-    throw new Error("Dictation shortcut must contain exactly one main key");
+    throw new Error(t("Dictation shortcut must contain exactly one main key"));
   }
 
   const mainKey = mainKeys[0] ?? "";
@@ -120,7 +123,9 @@ export function normalizeDictationShortcut(raw: string): string {
   const supportedMainKey =
     /^[a-z0-9]$/.test(mainKey) || functionKey || NAMED_MAIN_KEYS.has(mainKey);
   if (!supportedMainKey) {
-    throw new Error(`Unsupported dictation shortcut key: ${mainKey}`);
+    throw new Error(
+      t("Unsupported dictation shortcut key: {key}", { key: mainKey }),
+    );
   }
   return [
     ...MODIFIER_ORDER.filter((modifier) => modifiers.has(modifier)),
@@ -206,7 +211,11 @@ export function normalizeMainKeyShortcut(
 ): string {
   const normalized = normalizeDictationShortcut(shortcut);
   if (isModifierShortcut(normalized)) {
-    throw new Error(`${feature} requires a shortcut with a main key`);
+    throw new Error(
+      t("{feature} requires a shortcut with a main key", {
+        feature: translate(feature),
+      }),
+    );
   }
   return normalized;
 }
@@ -264,7 +273,10 @@ export function validateDictationHotkeys(
   >,
 ): void {
   if (!settings.dictation_enabled) return;
-  const hotkeys = [[HOLD_LABEL, settings.dictation_shortcut]];
+  // The English label tells the hotkeys apart; a third name is shown instead.
+  const hotkeys: Array<[string, string, string?]> = [
+    [HOLD_LABEL, settings.dictation_shortcut],
+  ];
   if (settings.dictation_toggle_shortcut) {
     hotkeys.push([
       "Toggle dictation shortcut",
@@ -287,22 +299,27 @@ export function validateDictationHotkeys(
   for (const { id, name } of outputModes(settings)) {
     const shortcut = settings.mode_shortcuts[id];
     if (shortcut) {
+      const shown = modeName({ id, name });
       hotkeys.push([
         `${name} shortcut`,
-        normalizeMainKeyShortcut(shortcut, name),
+        normalizeMainKeyShortcut(shortcut, shown),
+        t("{name} shortcut", { name: shown }),
       ]);
     }
   }
-  for (const [index, [label, shortcut]] of hotkeys.entries()) {
+  for (const [index, [label, shortcut, shown]] of hotkeys.entries()) {
     normalizeDictationShortcut(shortcut);
-    for (const [otherLabel, other] of hotkeys.slice(0, index)) {
+    for (const [otherLabel, other, otherShown] of hotkeys.slice(0, index)) {
       const enhancesHeld =
         label === ENHANCED_LABEL &&
         otherLabel === HOLD_LABEL &&
         addsMainKey(other, shortcut);
       if (!enhancesHeld && dictationShortcutsOverlap(shortcut, other)) {
         throw new Error(
-          `${label} overlaps ${otherLabel}. Choose a different key combination.`,
+          t("{first} overlaps {second}. Choose a different key combination.", {
+            first: shown ?? translate(label),
+            second: otherShown ?? translate(otherLabel),
+          }),
         );
       }
     }

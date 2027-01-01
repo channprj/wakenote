@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import type { HotkeyRecorder } from "@/hooks/use-hotkey-recorder";
+import { t, type Text, translate } from "@/i18n";
 import {
   AS_SPOKEN_MODE,
   defaultModePrompt,
@@ -18,6 +19,7 @@ import {
   duplicateMode,
   findMode,
   isBuiltInMode,
+  modeName,
   moveMode,
   outputModes,
 } from "@/lib/output-modes";
@@ -37,7 +39,7 @@ const SPOKEN =
   "Um, so can you, uh, send me the Q3 report by Friday? No wait, Thursday. I want to check the numbers before the client call.";
 
 /** Each example is what the mode's instructions make of the spoken sentence. */
-const BUILT_INS: Record<string, { description: string; example?: string }> = {
+const BUILT_INS: Record<string, { description: Text; example?: Text }> = {
   [AS_SPOKEN_MODE]: { description: "Typed as you say it, without AI." },
   clean: {
     description: "Removes fillers and repetition.",
@@ -112,17 +114,23 @@ export function OutputModeSettings({
   return (
     <SettingsGroup
       title="Output mode"
-      description={`How AI rewrites what you say before it is typed. Every mode except As spoken sends your words to ${route.provider === "custom" ? "your chat server" : "OpenRouter"}; provider charges may apply. If that fails, the original text is typed, unless translation is on.`}
+      description={t(
+        route.provider === "custom"
+          ? "How AI rewrites what you say before it is typed. Every mode except As spoken sends your words to your chat server; provider charges may apply. If that fails, the original text is typed, unless translation is on."
+          : "How AI rewrites what you say before it is typed. Every mode except As spoken sends your words to OpenRouter; provider charges may apply. If that fails, the original text is typed, unless translation is on.",
+      )}
     >
       <div
         data-setting={settingId("Output mode")}
         className="scroll-mt-24 py-2 data-[flash=true]:animate-flash"
       >
         <p className="grid grid-cols-[1rem_1fr] gap-x-3 px-4 pb-2 text-sm text-muted-foreground prose-text">
-          <span className="col-start-2">You say: “{SPOKEN}”</span>
+          <span className="col-start-2">
+            {t("You say: “{sentence}”", { sentence: t(SPOKEN) })}
+          </span>
         </p>
         <RadioGroup.Root
-          aria-label="Output mode"
+          aria-label={t("Output mode")}
           value={selected.id}
           disabled={off}
           onValueChange={(dictation_mode) =>
@@ -154,8 +162,8 @@ export function OutputModeSettings({
       </div>
       {selected.id !== AS_SPOKEN_MODE && route.blockedReason ? (
         <ProviderNotice
-          feature={`${selected.name} mode`}
-          reason={route.blockedReason}
+          feature={t("{mode} mode", { mode: modeName(selected) })}
+          reason={translate(route.blockedReason)}
         />
       ) : null}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
@@ -165,11 +173,12 @@ export function OutputModeSettings({
           onClick={(event) => onEdit({ id: null, opener: event.currentTarget })}
         >
           <PlusIcon data-icon="inline-start" />
-          Add mode
+          {t("Add mode")}
         </Button>
         <p className="min-w-60 flex-1 text-xs text-muted-foreground prose-text">
-          To have a mode write in another language, say so in its instructions,
-          such as “Write in English”.
+          {t(
+            "To have a mode write in another language, say so in its instructions, such as “Write in English”.",
+          )}
         </p>
       </div>
       <HotkeyRow
@@ -194,7 +203,9 @@ export function OutputModeSettings({
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={`Delete “${deleting.current?.mode.name}”?`}
+        title={t("Delete “{name}”?", {
+          name: deleting.current?.mode.name ?? "",
+        })}
         description="Its instructions and shortcut are removed. Anything set to this mode goes back to As spoken. This cannot be undone."
         action="Delete mode"
         onConfirm={() => {
@@ -242,10 +253,11 @@ function ModeRow({
   const edited = builtIn && mode.prompt !== defaultModePrompt(mode.id);
   const { description, example } = BUILT_INS[mode.id] ?? {};
   const line = !builtIn
-    ? mode.prompt || "No instructions yet."
+    ? mode.prompt || t("No instructions yet.")
     : edited
-      ? "Uses your edited instructions."
-      : example;
+      ? t("Uses your edited instructions.")
+      : example && translate(example);
+  const name = modeName(mode);
 
   return (
     <div
@@ -268,14 +280,14 @@ function ModeRow({
           <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
             <span
               id={`${id}-name`}
-              title={mode.name}
+              title={name}
               className="max-w-full truncate font-medium"
             >
-              {mode.name}
+              {name}
             </span>
             {description ? (
               <span className="text-xs text-muted-foreground">
-                {description}
+                {translate(description)}
               </span>
             ) : null}
           </span>
@@ -293,8 +305,8 @@ function ModeRow({
           <IconButton
             ref={menuRef}
             data-mode-menu
-            label={`${mode.name} actions`}
-            tooltip="Actions"
+            label={t("{name} actions", { name })}
+            tooltip={t("Actions")}
             className="mt-1.5"
           >
             <EllipsisIcon />
@@ -314,18 +326,18 @@ function ModeRow({
               onEdit(menuRef.current!);
             }}
           >
-            {standard ? "Set shortcut…" : "Edit…"}
+            {t(standard ? "Set shortcut…" : "Edit…")}
           </DropdownMenuItem>
           {standard ? null : (
             <DropdownMenuItem onSelect={onDuplicate}>
-              Duplicate
+              {t("Duplicate")}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem disabled={first} onSelect={() => onMove(-1)}>
-            Move up
+            {t("Move up")}
           </DropdownMenuItem>
           <DropdownMenuItem disabled={last} onSelect={() => onMove(1)}>
-            Move down
+            {t("Move down")}
           </DropdownMenuItem>
           {builtIn ? null : (
             <>
@@ -337,7 +349,7 @@ function ModeRow({
                   onDelete(menuRef.current);
                 }}
               >
-                Delete…
+                {t("Delete…")}
               </DropdownMenuItem>
             </>
           )}

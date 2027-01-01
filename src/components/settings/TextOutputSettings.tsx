@@ -1,8 +1,10 @@
 import {
+  type SelectOption,
   SettingSelect,
   SettingSwitch,
   SettingsGroup,
 } from "./settings-controls";
+import { t, verbatim } from "@/i18n";
 import { isLocalLiveModel } from "@/lib/models";
 import { AS_SPOKEN_MODE } from "@/lib/output-modes";
 import type { AppSettings, ModelDescriptor } from "@/lib/types";
@@ -25,11 +27,11 @@ export function TextOutputSettings({
       isLocalLiveModel(model) ||
       ["openai-gpt-live-transcribe", "soniox-realtime-v5"].includes(model.id),
   );
-  const modelOptions = [
+  const modelOptions: SelectOption[] = [
     { value: "__default__", label: "Same as transcription" },
     ...compatibleModels.map((model) => ({
       value: model.id,
-      label: model.display_name,
+      label: verbatim(model.display_name),
       disabled: !["ready", "installed", "unloaded"].includes(model.status),
     })),
   ];
@@ -41,7 +43,9 @@ export function TextOutputSettings({
   ) {
     modelOptions.push({
       value: settings.auto_transcript_input_model,
-      label: `${settings.auto_transcript_input_model} (Unavailable)`,
+      label: t("{model} (Unavailable)", {
+        model: settings.auto_transcript_input_model,
+      }),
     });
   }
   return (

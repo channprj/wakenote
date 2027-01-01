@@ -4,6 +4,7 @@ import {
   type HotkeyRecorder,
   useHotkeyRecorder,
 } from "@/hooks/use-hotkey-recorder";
+import { t, translate, verbatim } from "@/i18n";
 import { defaultSettings } from "@/lib/app-state";
 import {
   formatModelLabel,
@@ -62,10 +63,10 @@ export function dictationMicrophoneSummary(
 ) {
   const devices = inputs.slice(0, 2);
   return {
-    label: devices.length > 1 ? "Automatic priority" : "Primary only",
+    label: t(devices.length > 1 ? "Automatic priority" : "Primary only"),
     description:
       devices.map((device) => device.label).join(" + ") ||
-      "No microphone selected",
+      t("No microphone selected"),
   };
 }
 
@@ -173,11 +174,11 @@ function DictationShortcuts({
               variant="outline"
               onClick={actions.onRequestMicrophonePermission}
             >
-              Allow access
+              {t("Allow access")}
             </Button>
           }
         >
-          WakeNote cannot hear you without Microphone access.
+          {t("WakeNote cannot hear you without Microphone access.")}
         </SettingNotice>
       ) : null}
       {on && permissions.accessibility.status !== "granted" ? (
@@ -188,11 +189,11 @@ function DictationShortcuts({
               variant="outline"
               onClick={actions.onRequestAccessibilityPermission}
             >
-              Allow access
+              {t("Allow access")}
             </Button>
           }
         >
-          WakeNote cannot type for you without Accessibility access.
+          {t("WakeNote cannot type for you without Accessibility access.")}
         </SettingNotice>
       ) : null}
       <HotkeyRow
@@ -232,7 +233,7 @@ function TypedText({ snapshot, actions }: SectionProps) {
     ).flatMap((group) =>
       group.models.map((model) => ({
         value: model.id,
-        label: model.display_name,
+        label: verbatim(model.display_name),
         group: group.label,
       })),
     ),
@@ -273,7 +274,9 @@ function TypedText({ snapshot, actions }: SectionProps) {
         description={
           settings.dictation_model
             ? undefined
-            : `Uses ${formatModelLabel(settings.selected_model, models)}, as set in Transcription.`
+            : t("Uses {model}, as set in Transcription.", {
+                model: formatModelLabel(settings.selected_model, models),
+              })
         }
         value={settings.dictation_model || DEFAULT_DICTATION_MODEL}
         options={modelOptions}
@@ -286,11 +289,13 @@ function TypedText({ snapshot, actions }: SectionProps) {
       />
       <SettingRow
         label="Dictation microphones"
-        description={`${microphones.description} · ${microphones.label}`}
+        description={verbatim(
+          `${microphones.description} · ${microphones.label}`,
+        )}
         help="Dictation uses the Primary and optional Secondary microphone chosen in Audio. With two, it keeps the cleaner signal by itself."
       >
         <OpenSettingButton section="audio" setting="Primary microphone">
-          Change in Audio
+          {t("Change in Audio")}
         </OpenSettingButton>
       </SettingRow>
       <SettingSwitch
@@ -345,7 +350,10 @@ function EnhancedPrompt({
         }
       />
       {!disabled && settings.enhance_prompt_enabled && blockedReason ? (
-        <ProviderNotice feature="Enhanced Prompt" reason={blockedReason} />
+        <ProviderNotice
+          feature="Enhanced Prompt"
+          reason={translate(blockedReason)}
+        />
       ) : null}
       <HotkeyRow
         field="enhance_prompt_shortcut"
@@ -368,7 +376,7 @@ function EnhancedPrompt({
             onEdit({ id: PROMPT_MODE, opener: event.currentTarget })
           }
         >
-          Edit instructions
+          {t("Edit instructions")}
         </Button>
       </SettingRow>
     </SettingsGroup>

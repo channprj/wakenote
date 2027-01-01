@@ -7,6 +7,7 @@ import prompt from "../assets/modes/prompt.txt?raw";
 import robot from "../assets/modes/robot.txt?raw";
 import unslop from "../assets/modes/unslop.txt?raw";
 import writing from "../assets/modes/writing.txt?raw";
+import { type Shown, translate, verbatim } from "@/i18n";
 import type { AppSettings, OutputMode } from "./types";
 
 /** Types the words as they were said, without a language model. */
@@ -38,6 +39,17 @@ export function isBuiltInMode(id: string): boolean {
 
 export function defaultModePrompt(id: string): string {
   return BUILT_IN_MODES.find((mode) => mode.id === id)?.prompt ?? "";
+}
+
+/**
+ * The name to show: a built-in mode's in the language of the app, and one a
+ * person made as it is. Without an id, the name tells which it is.
+ */
+export function modeName({ id, name }: { id?: string; name: string }): Shown {
+  const builtIn = BUILT_IN_MODES.some((mode) =>
+    id === undefined ? mode.name === name : mode.id === id,
+  );
+  return builtIn ? translate(name) : verbatim(name);
 }
 
 /** Every mode with the user's edits, in the order the user arranged. */
@@ -133,12 +145,7 @@ export function duplicateMode(
 ): Partial<AppSettings> {
   if (id === AS_SPOKEN_MODE) return {};
   const mode = findMode(settings, id);
-  return addMode(
-    settings,
-    `${mode.name} copy`,
-    effectivePrompt(mode),
-    copyId,
-  );
+  return addMode(settings, `${mode.name} copy`, effectivePrompt(mode), copyId);
 }
 
 export function deleteMode(
