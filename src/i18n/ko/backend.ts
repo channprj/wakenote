@@ -33,9 +33,9 @@ export const backend = {
   "audio stream error: {error}": "오디오 스트림 오류: {error}",
   "capture failed: {error}": "입력에 실패했어요: {error}",
   "Voice-aware Auto Level is unavailable; using unprocessed audio":
-    "음성 인식 자동 레벨을 사용할 수 없어 처리하지 않은 소리를 사용해요.",
+    "목소리 음량 자동 조절을 사용할 수 없어 처리하지 않은 소리를 사용해요.",
   "Voice-aware Auto Level policy is unavailable":
-    "음성 인식 자동 레벨 설정을 불러오지 못했어요.",
+    "목소리 음량 자동 조절 설정을 불러오지 못했어요.",
   "audio device lookup did not finish within {seconds} seconds":
     "{seconds}초 안에 오디오 장치를 찾지 못했어요.",
   "audio device lookup disconnected": "오디오 장치를 찾다가 중단됐어요.",
@@ -106,7 +106,7 @@ export const backend = {
   "could not query shareable content elapsed_ms={elapsed}: {message}":
     "녹음할 화면 목록을 가져오지 못했어요({elapsed}ms): {message}",
   "timed out querying shareable content elapsed_ms={elapsed} (Screen Recording permission?)":
-    "녹음할 화면 목록을 제때 받지 못했어요({elapsed}ms). 화면 녹화 권한을 확인해 주세요.",
+    "녹음할 화면 목록을 제때 받지 못했어요({elapsed}ms). 화면 및 시스템 오디오 녹음 권한을 확인해 주세요.",
   "application with pid {pid} is not available for capture":
     "녹음할 수 없는 앱이에요(PID {pid}).",
   "failed to add audio stream output: {error}":
@@ -148,13 +148,13 @@ export const backend = {
   "Needed to record calls and the sound of other apps, not your microphone. Turn on WakeNote in System Settings, then restart WakeNote if it was just reinstalled.":
     "마이크가 아니라 통화와 다른 앱의 소리를 녹음할 때 필요해요. 시스템 설정에서 WakeNote를 켜고, 방금 다시 설치했다면 WakeNote를 다시 시작해 주세요.",
   "Enable Screen Recording for WakeNote in System Settings.":
-    "시스템 설정에서 WakeNote의 화면 녹화를 허용해 주세요.",
+    "시스템 설정에서 WakeNote의 화면 및 시스템 오디오 녹음을 허용해 주세요.",
   "Screen Recording access is restricted by macOS policy.":
-    "macOS 정책에 따라 화면 녹화 권한이 제한돼 있어요.",
+    "macOS 정책에 따라 화면 및 시스템 오디오 녹음 권한이 제한돼 있어요.",
   "This platform does not expose Screen Recording permission status.":
-    "이 환경에서는 화면 녹화 권한 상태를 알 수 없어요.",
+    "이 환경에서는 화면 및 시스템 오디오 녹음 권한 상태를 알 수 없어요.",
   "WakeNote could not determine Screen Recording permission status.":
-    "화면 녹화 권한 상태를 확인하지 못했어요.",
+    "화면 및 시스템 오디오 녹음 권한 상태를 확인하지 못했어요.",
   "WakeNote can use the microphone.": "WakeNote가 마이크를 사용할 수 있어요.",
   "WakeNote needs microphone access before recording can start.":
     "녹음을 시작하려면 마이크 권한이 필요해요.",
@@ -813,8 +813,6 @@ export const backend = {
   "app state needs a parent directory": "앱 상태 파일의 상위 폴더가 필요해요.",
 
   // Webhooks
-  "Enter a valid http:// or https:// webhook URL.":
-    "올바른 http:// 또는 https:// 웹훅 URL을 입력해 주세요.",
   "Webhook settings are unavailable.": "웹훅 설정을 불러올 수 없어요.",
   "Select a recent webhook event.": "최근 웹훅 이벤트를 선택해 주세요.",
   "Select between 1 and 100 recent failed webhook events.":

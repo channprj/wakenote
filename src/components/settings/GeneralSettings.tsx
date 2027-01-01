@@ -1,7 +1,7 @@
 import { ToggleGroup } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { ACCENTS, INTERFACE_ZOOMS, accentFromColor } from "@/lib/appearance";
-import { resolveLanguage, t } from "@/i18n";
+import { resolveLanguage, t, verbatim } from "@/i18n";
 import type { AppSettings } from "@/lib/types";
 import {
   SettingRow,
@@ -94,7 +94,7 @@ export function GeneralSettings({
           value={String(settings.interface_zoom)}
           options={INTERFACE_ZOOMS.map((zoom) => ({
             value: String(zoom),
-            label: `${zoom}%`,
+            label: verbatim(`${zoom}%`),
           }))}
           onValueChange={(zoom) => onPatch({ interface_zoom: Number(zoom) })}
         />

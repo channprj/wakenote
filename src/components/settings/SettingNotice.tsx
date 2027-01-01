@@ -75,7 +75,7 @@ export function ProviderNotice({
           section="integrations"
           setting="Text processing provider"
         >
-          Open Integrations
+          {t("Open Integrations")}
         </OpenSettingButton>
       }
     >

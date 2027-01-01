@@ -3,7 +3,6 @@ export const models = {
   // How good a model is
   "Very fast": "매우 빠름",
   Fast: "빠름",
-  Medium: "보통",
   Slow: "느림",
   "Very high": "매우 높음",
   High: "높음",
@@ -104,7 +103,6 @@ export const models = {
   "Set up {name}": "{name} 설정하기",
   "{name} settings": "{name} 설정",
   "Check files": "파일 확인",
-  "Delete…": "삭제…",
   "{features} use this model, so it cannot be deleted.":
     "{features}에서 이 모델을 쓰고 있어서 삭제할 수 없어요.",
   "{features} uses this model, so it cannot be deleted.":
@@ -164,9 +162,6 @@ export const models = {
     "자동 감지는 녹음마다 언어를 알아내요.",
   "Used when Soniox or Tiny ASR detects the language of a recording, a meeting, or dictation.":
     "Soniox나 Tiny ASR이 녹음, 회의, 받아쓰기의 언어를 감지할 때 써요.",
-  Translation: "번역",
-  "Translate transcripts": "전사문 번역",
-  "Transcripts translation language": "전사문 번역 언어",
   "Editing and filtering": "편집과 필터",
   "Transcript mode": "전사문 모드",
   "AI edits final recordings and imported files in this mode. Modes are described and edited in Dictation. If editing fails, the original text is kept.":
@@ -188,12 +183,8 @@ export const models = {
 
   // Cloud usage on that page
   "View usage": "사용량 보기",
-  "This week": "이번 주",
-  "This month": "이번 달",
   "Loading…": "불러오는 중…",
   "Not loaded": "불러오지 못함",
   "No requests": "요청 없음",
-  "{count} request": "요청 {count}건",
-  "{count} requests": "요청 {count}건",
   "{count} without a price": "가격 없는 요청 {count}건",
 };

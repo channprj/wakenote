@@ -24,7 +24,6 @@ export const dictation = {
   "Automatic priority": "자동 우선순위",
   "Primary only": "기본 마이크만",
   "No microphone selected": "선택한 마이크 없음",
-  "Primary microphone": "기본 마이크",
   "Change in Audio": "오디오에서 변경",
   "Copy result to clipboard": "결과를 클립보드에 복사",
   "The typed text stays on the clipboard.": "입력한 글이 클립보드에 남아요.",
@@ -41,7 +40,6 @@ export const dictation = {
     "Enhanced Prompt는 프롬프트 모드의 지시문에 따라 말한 내용을 고쳐 써요.",
   "Edit instructions": "지시문 편집",
   Translate: "번역",
-  Translation: "번역",
   "Not set": "설정 안 함",
   "Recent dictations": "최근 받아쓰기",
 
@@ -62,7 +60,6 @@ export const dictation = {
   "Cue volume": "효과음 음량",
   Muted: "음소거",
   Small: "작게",
-  Medium: "보통",
   Large: "크게",
   Bubble: "말풍선",
   "Bubble position": "말풍선 위치",
@@ -155,7 +152,6 @@ export const dictation = {
   "{name} copy": "{name} 복사본",
   "Move up": "위로 이동",
   "Move down": "아래로 이동",
-  "Delete…": "삭제…",
 
   // Mode editor
   "New mode": "새 모드",
@@ -193,11 +189,6 @@ export const dictation = {
     "예시 글을 {model} 모델({provider})에 보내요. 제공업체 요금이 부과될 수 있어요.",
   "Sends the sample to your model ({provider}). Provider charges may apply.":
     "예시 글을 내 모델({provider})에 보내요. 제공업체 요금이 부과될 수 있어요.",
-  "chat server": "채팅 서버",
-  "Add an OpenAI-compatible chat server in Settings › Integrations":
-    "설정 › 연동에서 OpenAI 호환 채팅 서버를 추가해 주세요",
-  "Add an OpenRouter API key in Settings › Integrations":
-    "설정 › 연동에서 OpenRouter API 키를 추가해 주세요",
   "Cancel preview": "미리 보기 취소",
   "Run preview": "미리 보기 실행",
   "Dictation uses {mode}, not this mode.":
@@ -207,8 +198,6 @@ export const dictation = {
   // Translation
   "Subtitles translation language": "자막 번역 언어",
   "Translate subtitles": "자막 번역",
-  "Transcripts translation language": "전사문 번역 언어",
-  "Translate transcripts": "전사문 번역",
   "Dictation translation language": "받아쓰기 번역 언어",
   "Translate dictation": "받아쓰기 번역",
   "Choose a translation language first. Original transcripts are preserved.":
@@ -314,7 +303,6 @@ export const dictation = {
   "Minimum subtitle duration": "자막 최소 표시 시간",
   "Longer text stays until it can be read, up to 30 seconds.":
     "긴 글은 읽을 수 있을 때까지, 최대 30초 동안 남아요.",
-  " sec": "초",
   Style: "스타일",
   "Subtitle font size": "자막 글자 크기",
   "Subtitle background": "자막 배경",

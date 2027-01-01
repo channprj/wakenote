@@ -42,6 +42,7 @@ export const common = {
   "Copy transcript": "전사문 복사",
   "Correct a word…": "낱말 고치기…",
   Delete: "삭제",
+  "Delete…": "삭제…",
   Done: "완료",
   Download: "다운로드",
   Edit: "편집",
@@ -116,11 +117,13 @@ export const common = {
   "Detailed reports": "상세 보고서",
   Meeting: "회의",
   Microphone: "마이크",
+  Medium: "보통",
   Model: "모델",
   Name: "이름",
   Order: "정렬",
   Page: "페이지",
   Period: "기간",
+  "Primary microphone": "기본 마이크",
   Recorded: "녹음 시각",
   Recording: "녹음",
   "Recording|now": "녹음 중",
@@ -134,6 +137,9 @@ export const common = {
   "Text only": "텍스트만",
   Threshold: "기준선",
   Transcript: "전사문",
+  Translation: "번역",
+  "Translate transcripts": "전사문 번역",
+  "Transcripts translation language": "전사문 번역 언어",
   "Transcription model": "전사 모델",
   "Same as transcription": "전사와 같음",
   Calibrate: "보정",
@@ -151,15 +157,27 @@ export const common = {
   "No model can transcribe meetings yet.":
     "회의를 전사할 수 있는 모델이 아직 없어요.",
 
+  // Where text is processed
+  "chat server": "채팅 서버",
+  "Add an OpenAI-compatible chat server in Settings › Integrations":
+    "설정 › 연동에서 OpenAI 호환 채팅 서버를 추가해 주세요",
+  "Add an OpenRouter API key in Settings › Integrations":
+    "설정 › 연동에서 OpenRouter API 키를 추가해 주세요",
+
   // Counts
   "{position} of {total}": "{total}개 중 {position}번째",
   "{start}–{end} of {total}": "{total}개 중 {start}–{end}",
+  "{count} request": "요청 {count}건",
+  "{count} requests": "요청 {count}건",
 
   // Time
   "{count} min": "{count}분",
+  " sec": "초",
   "{day} at {time}": "{day} {time}",
   Today: "오늘",
   Yesterday: "어제",
+  "This week": "이번 주",
+  "This month": "이번 달",
   "Last 7 days": "최근 7일",
   "Last 30 days": "최근 30일",
   "Newest first": "최신순",

@@ -84,16 +84,15 @@ export const settings = {
   "macOS asks you to allow these before WakeNote can use them.":
     "WakeNote가 쓰려면 먼저 macOS에서 허용해야 해요.",
   "Microphone, Accessibility, and Screen Recording are allowed.":
-    "마이크, 손쉬운 사용, 화면 녹음 권한이 모두 허용되어 있어요.",
+    "마이크, 손쉬운 사용, 화면 및 시스템 오디오 녹음 권한이 모두 허용되어 있어요.",
   "Microphone permission": "마이크 권한",
   "Allow Microphone": "마이크 허용",
   "Accessibility permission": "손쉬운 사용 권한",
-  "Screen Recording permission": "화면 녹음 권한",
+  "Screen Recording permission": "화면 및 시스템 오디오 녹음 권한",
   "Allow Screen Recording": "화면 녹음 허용",
   "Open System Settings": "시스템 설정 열기",
 
   // Audio: microphones
-  "Primary microphone": "기본 마이크",
   "Secondary microphone": "보조 마이크",
   "Primary microphone level": "기본 마이크 음량",
   "Secondary microphone level": "보조 마이크 음량",
@@ -188,7 +187,6 @@ export const settings = {
     "더 긴 녹음은 다음 파일에 이어서 저장해요. 지금은 {count}분이에요.",
   "A longer recording continues in another file. Now {count} sec.":
     "더 긴 녹음은 다음 파일에 이어서 저장해요. 지금은 {count}초예요.",
-  " sec": "초",
   "Reset to defaults": "기본값으로 되돌리기",
   "The threshold and all timing values are at their defaults.":
     "기준선과 타이밍 값이 모두 기본값이에요.",
@@ -216,12 +214,6 @@ export const settings = {
   "Auto capture {name}": "{name} 자동 캡처",
   "{description}. Records your microphone too, and saves the call in Meetings.":
     "{description}. 마이크도 함께 녹음하고 통화를 회의에 저장해요.",
-  "Google Meet tabs and floating meet.google.com call windows":
-    "Google Meet 탭과 떠 있는 meet.google.com 통화 창",
-  "Zoom desktop app or windows titled Zoom Meeting":
-    "Zoom 데스크톱 앱 또는 제목이 Zoom Meeting인 창",
-  "YouTube tabs, videos, and YouTube Music windows":
-    "YouTube 탭, 동영상, YouTube Music 창",
   "Custom sources": "사용자 지정 소스",
   "Capture other apps and sites by the words in their window title.":
     "창 제목에 있는 낱말로 다른 앱과 사이트를 캡처해요.",
@@ -340,11 +332,6 @@ export const settings = {
   "A fast model shortens the wait before typing. Leave blank to use the report model.":
     "빠른 모델을 쓰면 입력하기까지 덜 기다려요. 비워 두면 보고서 모델을 써요.",
   "Chat server": "채팅 서버",
-  "chat server": "채팅 서버",
-  "Add an OpenAI-compatible chat server in Settings › Integrations":
-    "설정 › 연동에서 OpenAI 호환 채팅 서버를 추가해 주세요",
-  "Add an OpenRouter API key in Settings › Integrations":
-    "설정 › 연동에서 OpenRouter API 키를 추가해 주세요",
   "Uses {model}.": "{model} 모델을 써요.",
   "Needs an OpenRouter key. Add it above.":
     "OpenRouter 키가 필요해요. 위에서 추가해 주세요.",

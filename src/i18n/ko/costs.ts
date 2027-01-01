@@ -11,8 +11,6 @@ export const costs = {
   "{count}m": "{count}분",
   "{hours}h": "{hours}시간",
   "{hours}h {minutes}m": "{hours}시간 {minutes}분",
-  "{count} request": "요청 {count}건",
-  "{count} requests": "요청 {count}건",
   "{period} includes {cost} for {count} Soniox request, estimated from audio length.":
     "{period} 금액에는 음성 길이로 추정한 Soniox 요청 {count}건의 비용 {cost}도 들어 있어요.",
   "{period} includes {cost} for {count} Soniox requests, estimated from audio length.":
@@ -21,8 +19,6 @@ export const costs = {
     "음성 길이로 추정한 Soniox 요청 {count}건의 비용 {cost}도 들어 있어요.",
   "Includes {cost} for {count} Soniox requests, estimated from audio length.":
     "음성 길이로 추정한 Soniox 요청 {count}건의 비용 {cost}도 들어 있어요.",
-  "This week": "이번 주",
-  "This month": "이번 달",
   "Could not load the usage recorded on this Mac. Try again.":
     "이 Mac에 기록한 사용량을 불러오지 못했어요. 다시 시도해 주세요.",
   "New usage will not appear by itself. Refresh to see the latest.":

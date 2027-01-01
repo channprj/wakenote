@@ -13,7 +13,7 @@ import {
 import {
   AS_SPOKEN_MODE,
   findMode,
-  isBuiltInMode,
+  modeName,
   outputModes,
 } from "@/lib/output-modes";
 import { textRoute } from "@/lib/text-route";
@@ -47,9 +47,6 @@ export function ModelsSettings({
   const { settings, models } = snapshot;
   const editing = textRoute(snapshot, "text_transform");
   const transcriptMode = findMode(settings, settings.transcription_mode);
-  // A built-in mode has a name in every language; the user's own has one.
-  const modeName = ({ id, name }: { id: string; name: string }) =>
-    isBuiltInMode(id) ? translate(name) : verbatim(name);
   const usesSoniox = modelSupportsMultipleLanguageHints(
     settings.selected_model,
   );
