@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultPermissions, defaultSettings } from "@/lib/app-state";
 import { setLanguage } from "@/i18n";
+import { primaryModifierEventInit } from "@/lib/primary-modifier";
 import type { AppPermissions, AppSettings } from "@/lib/types";
 import WelcomeTour from "./WelcomeTour";
 
@@ -135,7 +136,7 @@ describe("WelcomeTour", () => {
   it("finds words in the sample from ⌘K", () => {
     open();
     press(/^Step 5/);
-    fireEvent.keyDown(document.body, { code: "KeyK", metaKey: true });
+    fireEvent.keyDown(document.body, { code: "KeyK", ...primaryModifierEventInit() });
     const field = screen.getByRole("textbox", { name: "Search the sample" });
     expect(document.activeElement).toBe(field);
 

@@ -26,9 +26,17 @@ fn microphone_permission_state_requests_before_decision_and_opens_settings_after
 }
 
 #[test]
-fn microphone_permission_settings_request_targets_macos_microphone_privacy() {
+fn microphone_permission_settings_request_targets_microphone_privacy() {
     let request = microphone_permission_settings_request();
 
-    assert_eq!(request.program, std::path::PathBuf::from("/usr/bin/open"));
-    assert!(request.target.contains("Privacy_Microphone"));
+    #[cfg(target_os = "macos")]
+    {
+        assert_eq!(request.program, std::path::PathBuf::from("/usr/bin/open"));
+        assert!(request.target.contains("Privacy_Microphone"));
+    }
+    #[cfg(windows)]
+    {
+        assert_eq!(request.program, std::path::PathBuf::from("explorer"));
+        assert!(request.target.contains("privacy-microphone"));
+    }
 }

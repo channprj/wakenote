@@ -9,6 +9,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { t } from "@/i18n";
+import { showInFileManagerLabel } from "@/lib/primary-modifier";
 import { backendText } from "@/i18n/backend";
 import { activityIssue, activityReason } from "@/lib/activity-attention";
 import {
@@ -130,7 +131,7 @@ export function ActivityDetails({
           onClick={() => actions.reveal(job.audio_path)}
         >
           <FolderOpenIcon data-icon="inline-start" />
-          {t("Show in Finder")}
+          {t(showInFileManagerLabel())}
         </Button>
         <Button
           type="button"

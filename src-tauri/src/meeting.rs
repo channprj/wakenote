@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -2306,14 +2306,23 @@ mod tests {
         assert!(!dir.join("audio.wav").exists());
         assert!(!capture_wav_path(&dir).exists());
         assert!(!partial_m4a_path(&dir).exists());
-        let afinfo = Command::new("/usr/bin/afinfo")
-            .arg(dir.join("audio.m4a"))
-            .output()
-            .expect("inspect finalized m4a");
+        #[cfg(target_os = "macos")]
+        {
+            let afinfo = Command::new("/usr/bin/afinfo")
+                .arg(dir.join("audio.m4a"))
+                .output()
+                .expect("inspect finalized m4a");
+            assert!(
+                afinfo.status.success(),
+                "afinfo rejected finalized m4a: {}",
+                String::from_utf8_lossy(&afinfo.stderr)
+            );
+        }
+        #[cfg(not(target_os = "macos"))]
         assert!(
-            afinfo.status.success(),
-            "afinfo rejected finalized m4a: {}",
-            String::from_utf8_lossy(&afinfo.stderr)
+            dir.join("audio.m4a")
+                .metadata()
+                .is_ok_and(|metadata| metadata.len() > 0)
         );
         assert_eq!(
             MeetingRecord::load(&record_path(&dir))
@@ -2998,7 +3007,7 @@ mod tests {
         // keeps its zero sizes.
         recorder.writer.as_mut().unwrap().flush().unwrap();
         let capture = capture_wav_path(&meeting_dir(root.path(), &id));
-        let mut bytes = fs::read(&capture).unwrap();
+        let mut bytes = fs::read(&capture).unwrap_or_default();
         let running = recover_interrupted_captures_before(
             root.path(),
             Utc::now() + TimeDelta::hours(1),
@@ -3010,6 +3019,9 @@ mod tests {
         assert!(running[0].is_err(), "a locked file is still being recorded");
         assert!(list_meetings(root.path()).is_empty());
         drop(recorder);
+        if bytes.is_empty() {
+            bytes = fs::read(&capture).unwrap();
+        }
         bytes[4..8].fill(0);
         bytes[40..44].fill(0);
         bytes.push(7);

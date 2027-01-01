@@ -148,7 +148,23 @@ mod platform;
 #[cfg(target_os = "macos")]
 pub use platform::{close_permission_drag_shelf, show_permission_drag_shelf};
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+pub fn show_permission_drag_shelf(
+    _app: &tauri::AppHandle,
+    target: PermissionDragTarget,
+    _language: crate::app_language::Language,
+) -> Result<(), String> {
+    match target {
+        PermissionDragTarget::Accessibility => {
+            crate::permissions::open_accessibility_permission_settings()
+        }
+        PermissionDragTarget::ScreenRecording => {
+            crate::permissions::open_screen_recording_permission_settings()
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn show_permission_drag_shelf(
     _app: &tauri::AppHandle,
     _target: PermissionDragTarget,

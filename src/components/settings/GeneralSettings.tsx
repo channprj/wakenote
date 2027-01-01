@@ -2,6 +2,7 @@ import { ToggleGroup } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { ACCENTS, INTERFACE_ZOOMS, accentFromColor } from "@/lib/appearance";
 import { resolveLanguage, t, verbatim } from "@/i18n";
+import { textSizeShortcutHint } from "@/lib/primary-modifier";
 import type { AppSettings } from "@/lib/types";
 import {
   SettingRow,
@@ -89,7 +90,7 @@ export function GeneralSettings({
         </SettingRow>
         <SettingSelect
           label="Text size"
-          description="Makes everything in the window larger. ⌘+, ⌘− and ⌘0 do the same."
+          description={textSizeShortcutHint()}
           help="A narrow window uses the largest size that fits and grows with it."
           value={String(settings.interface_zoom)}
           options={INTERFACE_ZOOMS.map((zoom) => ({

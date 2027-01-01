@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { type ReactNode, useRef, useState } from "react";
+import { shortcutHint } from "@/lib/primary-modifier";
 import { AppUpdateButton } from "@/components/shell/AppUpdates";
 import {
   NavHighlight,
@@ -133,7 +134,7 @@ export function SettingsSidebar({
             </button>
           ) : query === "" ? (
             <Kbd className="pointer-events-none absolute top-1.5 right-2">
-              ⌘F
+              {shortcutHint("F")}
             </Kbd>
           ) : null}
         </div>

@@ -9,20 +9,48 @@ pub fn convert_to_pcm_wav(
     channels: Option<u16>,
 ) -> Result<(), String> {
     let _ = fs::remove_file(destination_path);
-    let mut native = Command::new("/usr/bin/afconvert");
-    native
-        .args(["-f", "WAVE", "-d"])
-        .arg(format!("LEI16@{sample_rate}"));
-    if let Some(channels) = channels {
-        native.arg("-c").arg(channels.to_string());
-    }
-    let native_output = native.arg(source_path).arg(destination_path).output();
-    if output_succeeded(&native_output, destination_path) {
-        return Ok(());
+    #[cfg(target_os = "macos")]
+    {
+        let mut native = Command::new("/usr/bin/afconvert");
+        native
+            .args(["-f", "WAVE", "-d"])
+            .arg(format!("LEI16@{sample_rate}"));
+        if let Some(channels) = channels {
+            native.arg("-c").arg(channels.to_string());
+        }
+        let native_output = native.arg(source_path).arg(destination_path).output();
+        if output_succeeded(&native_output, destination_path) {
+            return Ok(());
+        }
+
+        let native_error = command_failure_message("afconvert", &native_output);
+        let _ = fs::remove_file(destination_path);
+        return convert_to_pcm_wav_with_ffmpeg(
+            source_path,
+            destination_path,
+            sample_rate,
+            channels,
+            native_error,
+        );
     }
 
-    let native_error = command_failure_message("afconvert", &native_output);
-    let _ = fs::remove_file(destination_path);
+    #[cfg(not(target_os = "macos"))]
+    convert_to_pcm_wav_with_ffmpeg(
+        source_path,
+        destination_path,
+        sample_rate,
+        channels,
+        "native decoder is unavailable on this platform".to_string(),
+    )
+}
+
+fn convert_to_pcm_wav_with_ffmpeg(
+    source_path: &Path,
+    destination_path: &Path,
+    sample_rate: u32,
+    channels: Option<u16>,
+    native_error: String,
+) -> Result<(), String> {
 
     let mut fallback = ffmpeg_command();
     fallback
@@ -51,19 +79,24 @@ pub fn encode_wav_to_m4a(
     bitrate_kbps: u32,
 ) -> Result<(), String> {
     let _ = fs::remove_file(destination_path);
-    let bitrate_bps = bitrate_kbps.saturating_mul(1_000).to_string();
-    let native_output = Command::new("/usr/bin/afconvert")
-        .args(["-f", "m4af", "-d", "aac@44100", "-b"])
-        .arg(&bitrate_bps)
-        .arg(source_path)
-        .arg(destination_path)
-        .output();
-    if output_succeeded(&native_output, destination_path) {
-        return Ok(());
-    }
-
-    let native_error = command_failure_message("afconvert", &native_output);
-    let _ = fs::remove_file(destination_path);
+    #[cfg(target_os = "macos")]
+    let native_error = {
+        let bitrate_bps = bitrate_kbps.saturating_mul(1_000).to_string();
+        let native_output = Command::new("/usr/bin/afconvert")
+            .args(["-f", "m4af", "-d", "aac@44100", "-b"])
+            .arg(&bitrate_bps)
+            .arg(source_path)
+            .arg(destination_path)
+            .output();
+        if output_succeeded(&native_output, destination_path) {
+            return Ok(());
+        }
+        let native_error = command_failure_message("afconvert", &native_output);
+        let _ = fs::remove_file(destination_path);
+        native_error
+    };
+    #[cfg(not(target_os = "macos"))]
+    let native_error = "native encoder is unavailable on this platform".to_string();
 
     // Some macOS releases expose afconvert while its AudioToolbox AAC
     // component is unavailable. WakeNote already supports FFmpeg for MP3, so
@@ -94,10 +127,17 @@ pub(crate) fn ffmpeg_command() -> Command {
             return Command::new(candidate);
         }
     }
-    if let Some(home) = std::env::var_os("HOME") {
-        let candidate = std::path::PathBuf::from(home).join(".local/bin/ffmpeg");
+    if let Some(home) = crate::host::user_home_dir() {
+        let candidate = home.join(".local/bin/ffmpeg");
         if candidate.exists() {
             return Command::new(candidate);
+        }
+        #[cfg(windows)]
+        {
+            let candidate = home.join("scoop/apps/ffmpeg/current/bin/ffmpeg.exe");
+            if candidate.exists() {
+                return Command::new(candidate);
+            }
         }
     }
     Command::new("ffmpeg")

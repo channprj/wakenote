@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { errorMessage, reportError } from "@/hooks/use-app-snapshot";
 import { useLlmReportRuns } from "@/hooks/use-llm-report-runs";
 import { t } from "@/i18n";
+import { showInFileManagerLabel } from "@/lib/primary-modifier";
 import { backendText } from "@/i18n/backend";
 import {
   type AudioMergeUiState,
@@ -295,7 +296,7 @@ function exportNotice(
           { count: transcript_count, days: day_count },
         ),
         action: {
-          label: t("Show in Finder"),
+          label: t(showInFileManagerLabel()),
           onSelect: () => onOpenFolder(destination_path),
         },
         onDismiss,
@@ -349,7 +350,7 @@ function mergeNotice(
         ),
         detail: state.destination_path,
         action: {
-          label: t("Show in Finder"),
+          label: t(showInFileManagerLabel()),
           onSelect: () => onOpenFolder(state.destination_path),
         },
         onDismiss,

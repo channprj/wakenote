@@ -20,6 +20,7 @@ import {
   vi,
 } from "vitest";
 import { forgetScroll } from "@/hooks/use-kept-scroll";
+import { primaryModifierEventInit } from "@/lib/primary-modifier";
 import { mockModels } from "@/lib/app-state";
 import type {
   ListVisibilityState,
@@ -702,7 +703,7 @@ describe("the meeting list", () => {
     const field = await screen.findByRole("searchbox", {
       name: "Search meetings",
     });
-    fireEvent.keyDown(document.body, { code: "KeyF", metaKey: true });
+    fireEvent.keyDown(document.body, { code: "KeyF", ...primaryModifierEventInit() });
     expect(document.activeElement).toBe(field);
     await userEvent.keyboard("sync 11");
     expect(screen.getAllByRole("listitem")).toHaveLength(1);

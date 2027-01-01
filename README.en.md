@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>The note that wakes when you speak.</strong><br>
-  A macOS app that starts recording when you talk, stops when you pause, and writes it down.
+  A macOS and Windows app that starts recording when you talk, stops when you pause, and writes it down.
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <sub>Free and open source · macOS 15.5 or later · Apple Silicon</sub>
+  <sub>Free and open source · macOS 15.5 or later · Apple Silicon · Windows 11</sub>
 </p>
 
 <p>
@@ -146,7 +146,7 @@ You can open the save folder in Finder at any time.
 | [Dictionary](USAGE.md#shared-dictionary) | List a name or term with its common misspellings, and transcripts use the right one. |
 | [Webhook](USAGE.md#live-transcription-webhook) | Send each new transcript to an address you choose. |
 | [Command+K](USAGE.md#workspace) | Open any page or setting, record a meeting, or start a note. |
-| [Trash](USAGE.md#history-navigation-and-trash) | Move a recording, its text, and its metadata to the macOS Trash together. |
+| [Trash](USAGE.md#history-navigation-and-trash) | Move a recording, its text, and its metadata to the macOS Trash or the Windows Recycle Bin together. |
 
 ## Installation
 
@@ -159,6 +159,8 @@ xattr -dr com.apple.quarantine /Applications/WakeNote.app
 ```
 
 macOS marks apps downloaded in a web browser and blocks the first launch if Apple has not notarized them. WakeNote is ad-hoc signed and not notarized, so the command above removes that mark. Updates installed inside the app do not need it again. To check the download against its checksum, see [Install a published release](USAGE.md#install-a-published-release).
+
+On Windows 11, use an NSIS or MSI installer built from source. See the [Windows section of Usage](USAGE.md#windows).
 
 ## Quick start
 
@@ -179,7 +181,7 @@ Tauri 2 and Rust handle recording, storage, and transcription. The interface is 
 
 <br>
 
-You need Node.js 20.19 or later (or 22.12 or later), `pnpm` 10, stable Rust, the Xcode Command Line Tools, and CMake. Install CMake with `brew install cmake`.
+On macOS you need Node.js 20.19 or later (or 22.12 or later), `pnpm` 10, stable Rust, the Xcode Command Line Tools, and CMake. Install CMake with `brew install cmake`. On Windows 11 you need the same Node.js and `pnpm`, the MSVC Rust toolchain, Visual Studio Build Tools with the C++ workload, LLVM, CMake, and WebView2.
 
 ```bash
 pnpm install

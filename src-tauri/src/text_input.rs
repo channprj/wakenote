@@ -1,7 +1,7 @@
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 use std::sync::{Mutex, OnceLock};
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 use enigo::{Enigo, Keyboard, Settings};
 #[cfg(target_os = "macos")]
 use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
@@ -238,7 +238,117 @@ fn copy_dictation_text_to_clipboard_platform(text: &str) -> Result<(), String> {
     with_mac_text_input(|backend| copy_dictation_text_with_backend(text, backend))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+struct WindowsTextInputBackend;
+
+#[cfg(windows)]
+impl TextInputBackend for WindowsTextInputBackend {
+    fn copy_to_clipboard(&mut self, text: &str) -> Result<(), String> {
+        windows_set_clipboard_text(text)
+    }
+
+    fn can_type(&self) -> bool {
+        true
+    }
+
+    fn request_type_access(&mut self) {}
+
+    fn type_text(&mut self, text: &str) -> Result<(), String> {
+        static INPUT: OnceLock<Mutex<Option<Enigo>>> = OnceLock::new();
+        let mut input = INPUT
+            .get_or_init(|| Mutex::new(None))
+            .lock()
+            .map_err(|error| format!("Could not lock the native text input: {error}"))?;
+        if input.is_none() {
+            *input = Some(
+                Enigo::new(&Settings::default())
+                    .map_err(|error| format!("Could not initialize native text input: {error}"))?,
+            );
+        }
+        input
+            .as_mut()
+            .expect("native text input initialized")
+            .text(text)
+            .map_err(|error| format!("Could not type Dictation text: {error}"))
+    }
+}
+
+#[cfg(windows)]
+fn type_text_into_focused_cursor_platform(
+    text: &str,
+    clipboard_after_input: ClipboardAfterInput,
+) -> Result<(), String> {
+    with_windows_text_input(|backend| input_text_with_backend(text, clipboard_after_input, backend))
+}
+
+#[cfg(windows)]
+fn type_dictation_text_into_focused_cursor_platform(
+    text: &str,
+    clipboard_after_input: ClipboardAfterInput,
+) -> Result<(), String> {
+    with_windows_text_input(|backend| {
+        input_text_without_access_request_with_backend(text, clipboard_after_input, backend)
+    })
+}
+
+#[cfg(windows)]
+fn with_windows_text_input<T>(
+    operation: impl FnOnce(&mut WindowsTextInputBackend) -> Result<T, String>,
+) -> Result<T, String> {
+    static TEXT_INPUT: OnceLock<Mutex<()>> = OnceLock::new();
+    let _operation = TEXT_INPUT
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .map_err(|error| format!("Could not lock the native text input: {error}"))?;
+    operation(&mut WindowsTextInputBackend)
+}
+
+#[cfg(windows)]
+fn copy_dictation_text_to_clipboard_platform(text: &str) -> Result<(), String> {
+    with_windows_text_input(|backend| copy_dictation_text_with_backend(text, backend))
+}
+
+#[cfg(windows)]
+fn windows_set_clipboard_text(text: &str) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+
+    use windows::Win32::Foundation::{HANDLE, HWND};
+    use windows::Win32::System::DataExchange::{
+        CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+    };
+    use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
+    use windows::Win32::System::Ole::CF_UNICODETEXT;
+
+    let mut wide: Vec<u16> = std::ffi::OsStr::new(text).encode_wide().collect();
+    wide.push(0);
+    unsafe {
+        OpenClipboard(Some(HWND::default())).map_err(|error| {
+            format!("Could not open the Windows clipboard: {error}")
+        })?;
+        let result = (|| {
+            EmptyClipboard().map_err(|error| {
+                format!("Could not clear the Windows clipboard: {error}")
+            })?;
+            let bytes = wide.len() * 2;
+            let handle = GlobalAlloc(GMEM_MOVEABLE, bytes).map_err(|error| {
+                format!("Could not allocate clipboard memory: {error}")
+            })?;
+            let locked = GlobalLock(handle);
+            if locked.is_null() {
+                return Err("Could not lock clipboard memory".to_string());
+            }
+            std::ptr::copy_nonoverlapping(wide.as_ptr(), locked as *mut u16, wide.len());
+            let _ = GlobalUnlock(handle);
+            SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(handle.0)))
+                .map_err(|error| format!("Could not copy Dictation text to the clipboard: {error}"))?;
+            Ok(())
+        })();
+        let _ = CloseClipboard();
+        result
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn type_text_into_focused_cursor_platform(
     _text: &str,
     _clipboard_after_input: ClipboardAfterInput,
@@ -246,7 +356,7 @@ fn type_text_into_focused_cursor_platform(
     Err("automatic transcript input is only supported on macOS".to_string())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn type_dictation_text_into_focused_cursor_platform(
     _text: &str,
     _clipboard_after_input: ClipboardAfterInput,
@@ -254,7 +364,7 @@ fn type_dictation_text_into_focused_cursor_platform(
     Err("automatic transcript input is only supported on macOS".to_string())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn copy_dictation_text_to_clipboard_platform(_text: &str) -> Result<(), String> {
     Err("copying Dictation text is only supported on macOS".to_string())
 }

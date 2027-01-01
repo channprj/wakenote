@@ -31,6 +31,7 @@ import { useKeptScroll } from "@/hooks/use-kept-scroll";
 import { t, useLanguage } from "@/i18n";
 import { backendText } from "@/i18n/backend";
 import { isComposingKey } from "@/lib/composition";
+import { shortcutHint } from "@/lib/primary-modifier";
 import { dayLabel } from "@/lib/day-label";
 import {
   filterReportEntries,
@@ -301,7 +302,7 @@ export function ReportHistoryView({
                 />
                 {query === "" ? (
                   <Kbd className="pointer-events-none absolute top-1.5 right-2">
-                    ⌘F
+                    {shortcutHint("F")}
                   </Kbd>
                 ) : null}
               </div>

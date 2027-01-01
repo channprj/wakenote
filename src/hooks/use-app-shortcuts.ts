@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { PRIMARY_NAV, type PrimaryRoute } from "@/lib/navigation";
+import { isPrimaryModifier } from "@/lib/primary-modifier";
 
 export interface AppShortcutHandlers {
   onNavigate: (route: PrimaryRoute) => void;
@@ -13,8 +14,7 @@ export function useAppShortcuts(handlers: AppShortcutHandlers) {
   current.current = handlers;
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
-      if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
-        return;
+      if (!isPrimaryModifier(event) || event.altKey || event.shiftKey) return;
       // Physical keys: with a Korean layout `event.key` is a Hangul letter.
       const digit = event.code.match(/^Digit([1-9])$/);
       if (event.code === "KeyK") {

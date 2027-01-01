@@ -1289,7 +1289,7 @@ fn source_id_is_known(settings: &AppSettings, source_id: &str) -> bool {
 
 pub fn expand_user_path(path: impl AsRef<str>) -> PathBuf {
     let path = path.as_ref();
-    let Some(home) = std::env::var_os("HOME") else {
+    let Some(home) = crate::host::user_home_dir() else {
         return PathBuf::from(path);
     };
 
@@ -1302,6 +1302,17 @@ pub fn expand_user_path(path: impl AsRef<str>) -> PathBuf {
     }
 
     PathBuf::from(path)
+}
+
+fn default_model_directory() -> String {
+    #[cfg(windows)]
+    {
+        "~/AppData/Roaming/WakeNote/models".to_string()
+    }
+    #[cfg(not(windows))]
+    {
+        "~/Library/Application Support/WakeNote/models".to_string()
+    }
 }
 
 fn clamp_threshold_dbfs(value: f32) -> f32 {
@@ -2053,7 +2064,7 @@ impl Default for AppSettings {
             selected_model: TINY_ASR_MODEL_ID.to_string(),
             meeting_model: String::new(),
             transcription_options: TranscriptionOptions::default(),
-            model_directory: "~/Library/Application Support/WakeNote/models".to_string(),
+            model_directory: default_model_directory(),
             dictionary_enabled: true,
             dictionary: Vec::new(),
             vad_enabled: false,

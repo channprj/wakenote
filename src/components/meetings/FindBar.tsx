@@ -9,6 +9,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { t } from "@/i18n";
 import { isComposingKey } from "@/lib/composition";
+import { shortcutHint, usesMetaModifier } from "@/lib/primary-modifier";
 
 /** Finds text in the open page. Enter and Shift+Enter move between the matches. */
 export function FindBar({
@@ -72,7 +73,7 @@ export function FindBar({
       </div>
       <IconButton
         label={t("Previous match")}
-        shortcut="⇧⌘G"
+        shortcut={usesMetaModifier() ? "⇧⌘G" : "Ctrl+Shift+G"}
         disabled={total === 0}
         onClick={() => onMove(-1)}
       >
@@ -80,7 +81,7 @@ export function FindBar({
       </IconButton>
       <IconButton
         label={t("Next match")}
-        shortcut="⌘G"
+        shortcut={shortcutHint("G")}
         disabled={total === 0}
         onClick={() => onMove(1)}
       >

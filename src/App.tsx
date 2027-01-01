@@ -77,6 +77,7 @@ import {
 } from "./i18n";
 import { backendText } from "./i18n/backend";
 import { appearanceFromSettings, applyAppearance } from "./lib/appearance";
+import { showRecordingsInFileManagerLabel } from "./lib/primary-modifier";
 import {
   inputAvailability,
   isInputRunning,
@@ -773,7 +774,7 @@ export default function App() {
     },
     {
       id: "reveal",
-      label: "Show recordings in Finder",
+      label: showRecordingsInFileManagerLabel(),
       icon: FolderOpenIcon,
       keywords: "folder save 폴더 파인더",
       run: () => void runAction(backend.revealSaveFolder),

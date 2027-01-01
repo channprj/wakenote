@@ -480,6 +480,9 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("worker invariant broken"), "{text}");
-        assert!(text.contains("src/debug_log.rs"), "{text}");
+        assert!(
+            text.contains("src/debug_log.rs") || text.contains("src\\debug_log.rs"),
+            "{text}"
+        );
     }
 }

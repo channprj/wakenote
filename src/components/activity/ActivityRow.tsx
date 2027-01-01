@@ -33,6 +33,7 @@ import {
 import { IconButton } from "@/components/ui/icon-button";
 import { Spinner } from "@/components/ui/spinner";
 import { t, translate, useLanguage } from "@/i18n";
+import { showInFileManagerLabel } from "@/lib/primary-modifier";
 import { activityIssue, activityReason } from "@/lib/activity-attention";
 import {
   ACTIVITY_KIND_LABELS,
@@ -425,7 +426,7 @@ function RowControls({
           )}
           <DropdownMenuItem onSelect={() => actions.reveal(job.audio_path)}>
             <FolderOpenIcon />
-            {t("Show in Finder")}
+            {t(showInFileManagerLabel())}
           </DropdownMenuItem>
           {canRetry(job) && !attention ? (
             <DropdownMenuItem onSelect={() => actions.retry(job.id)}>

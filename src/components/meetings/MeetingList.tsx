@@ -48,6 +48,7 @@ import { useFindShortcut } from "@/hooks/use-find-shortcut";
 import { useKeptScroll } from "@/hooks/use-kept-scroll";
 import { t, translate, useLanguage } from "@/i18n";
 import { isComposingKey } from "@/lib/composition";
+import { shortcutHint } from "@/lib/primary-modifier";
 import { groupMeetingsByDay } from "@/lib/meeting-days";
 import {
   canStartMeetingTranscription,
@@ -339,7 +340,7 @@ export function MeetingList({
               ) : null}
               {query === "" ? (
                 <Kbd className="pointer-events-none absolute top-1.5 right-2">
-                  ⌘F
+                  {shortcutHint("F")}
                 </Kbd>
               ) : null}
             </div>

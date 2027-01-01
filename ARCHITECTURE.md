@@ -2,7 +2,7 @@
 
 ## Overview
 
-WakeNote is a macOS Tauri 2 application with two user interfaces and one Rust backend:
+WakeNote is a Tauri 2 application for macOS and Windows, with two user interfaces and one Rust backend:
 
 - the main React workspace for capture, history, reports, queue activity, and settings;
 - a separate click-through React overlay for live Subtitle text and dictation feedback;
@@ -62,12 +62,12 @@ On macOS, `permission_drag/macos.rs` validates the running `.app` ancestor befor
 | `audio.rs` | Speech gate, level monitoring, calibration inputs, and capture timing |
 | `live_capture.rs` | CPAL input runtime and bounded frame dispatch |
 | `multi_capture.rs` | Independent Primary/Secondary streams, recovery, resampling, blending of two inputs that hear a voice at different times, and clearest-input selection |
-| `system_audio.rs` | ScreenCaptureKit-backed system-audio capture |
+| `system_audio.rs` | ScreenCaptureKit on macOS, WASAPI loopback on Windows |
 | `source_watcher.rs` / `sources.rs` | Recognized application/window sources and lifecycle detection |
 | `capture.rs` | Converts gated frames into completed chunks |
-| `recorder.rs` | Writes WAV directly, M4A through `afconvert`, MP3 through `ffmpeg`, plus metadata and sidecars |
+| `recorder.rs` | Writes WAV directly, M4A through `afconvert` or `ffmpeg`, MP3 through `ffmpeg`, plus metadata and sidecars |
 | `storage.rs` | Allocates dated, collision-safe output paths and uploaded-audio paths |
-| `trash.rs` | Stages exact-stem artifact bundles, moves them to recoverable macOS Trash, and rolls back partial failures |
+| `trash.rs` | Stages exact-stem artifact bundles, moves them to recoverable macOS Trash or the Windows Recycle Bin, and rolls back partial failures |
 | `audio_analysis.rs` / `audio_merge.rs` | Waveform analysis and non-destructive audio merge operations |
 
 Live callbacks push frames into bounded queues so filesystem or inference work does not block the audio callback. Each selected microphone has its own stream and health state. **Keep separate** preserves both streams. **Blend both** holds 220 ms of sound and compares all pitches of the last two seconds of both inputs to find out how much later the second microphone hears the same voices, and whether it is wired the other way round. It lines the two up and mixes each by how loud it is, so a voice comes from where it is heard. Two microphones that hear different people are mixed as they are. Until it is clear which of the two applies, one microphone is recorded, because a mix that is not lined up sounds like an echo. **Use the clearest** records one microphone and stays with it: it compares windows of 100 ms, skips pauses, and changes only after the other microphone was clearly better, 1.5 times, in four compared windows in a row. The change is a 50 ms linear crossfade. Metadata retains both physical devices.
@@ -274,6 +274,7 @@ wakenote/
 └── src-tauri/
     ├── Cargo.toml              Rust dependencies and optional asr-sherpa feature
     ├── tauri.conf.json         Window, bundle, resources, and macOS minimum version
+    ├── tauri.windows.conf.json Windows decorations and NSIS/MSI bundle targets
     ├── src/                    Backend domains and Tauri runtime
     ├── resources/              Dictation cues and the Tiny ASR model files
     ├── tests/                  Rust integration tests
@@ -302,7 +303,7 @@ The OpenAI-compatible transcription endpoint reuses the OpenAI multipart request
 
 ### Recoverable history controls
 
-Resolved Activity outcomes and hidden transcripts, meetings, or reports remain stored. Deletion is explicit and separate from acknowledgement or visibility state. Transcript and Activity deletion operates on exact-stem bundles, moves audio plus `.txt`, `.json`, and `.error.txt` siblings to macOS Trash, rolls back on failure, and rebuilds the affected per-day index. Running Activity deletion also waits for worker acknowledgement so late output cannot recreate the bundle.
+Resolved Activity outcomes and hidden transcripts, meetings, or reports remain stored. Deletion is explicit and separate from acknowledgement or visibility state. Transcript and Activity deletion operates on exact-stem bundles, moves audio plus `.txt`, `.json`, and `.error.txt` siblings to macOS Trash or the Windows Recycle Bin, rolls back on failure, and rebuilds the affected per-day index. Running Activity deletion also waits for worker acknowledgement so late output cannot recreate the bundle.
 
 Transcripts and Activity both navigate at the existing local-day index boundary and default to newest-first with an oldest-first option. Transcripts renders one page of results, 50 rows unless the user picks another size, and clears the selection when the day, source, order, or page size changes. This bounds DOM and audio-control work; `all.json` still loads one day at a time, so the design does not claim backend cursor pagination.
 

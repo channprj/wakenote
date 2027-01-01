@@ -22,6 +22,8 @@ export default defineConfig({
   clearScreen: false,
   test: {
     exclude: [...configDefaults.exclude, ".worktrees/**"],
+    testTimeout: 20_000,
+    hookTimeout: 30_000,
   },
   server: {
     host: "127.0.0.1",

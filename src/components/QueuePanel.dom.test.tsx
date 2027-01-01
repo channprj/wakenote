@@ -21,6 +21,7 @@ import {
   vi,
 } from "vitest";
 import type { SettingsSection } from "@/lib/navigation";
+import { showInFileManagerLabel } from "@/lib/primary-modifier";
 import type {
   ModelDescriptor,
   QueueJob,
@@ -459,7 +460,7 @@ describe("history", () => {
     );
     expect(row.getByText("/recordings/20260804/000001.wav")).toBeTruthy();
     expect(row.getByText("/recordings/20260804/000001.txt")).toBeTruthy();
-    await user.click(row.getByRole("button", { name: "Show in Finder" }));
+    await user.click(row.getByRole("button", { name: showInFileManagerLabel() }));
     expect(onOpenFolder).toHaveBeenCalledWith(
       "/recordings/20260804/000001.wav",
     );
@@ -875,7 +876,7 @@ describe("row menu and playback", () => {
     expect(screen.getByText("The audio was not kept")).toBeTruthy();
     expect(
       screen.getAllByRole("menuitem").map((item) => item.textContent),
-    ).toEqual(["Show in Finder", "Move to Trash…"]);
+    ).toEqual([showInFileManagerLabel(), "Move to Trash…"]);
   });
 
   it("transcribes one recording again with another model", async () => {
@@ -897,7 +898,7 @@ describe("row menu and playback", () => {
       await user.click(screen.getByRole("menuitem", { name }));
     };
     await choose("Retry");
-    await choose("Show in Finder");
+    await choose(showInFileManagerLabel());
     await choose("Skip");
     expect(onRetry).toHaveBeenCalledWith(1);
     expect(onOpenFolder).toHaveBeenCalledWith(job(1).audio_path);

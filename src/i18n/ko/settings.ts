@@ -17,6 +17,8 @@ export const settings = {
   "Text size": "글자 크기",
   "Makes everything in the window larger. ⌘+, ⌘− and ⌘0 do the same.":
     "창 안의 모든 것을 크게 보여 줘요. ⌘+, ⌘−, ⌘0으로도 바꿀 수 있어요.",
+  "Makes everything in the window larger. Ctrl++, Ctrl+− and Ctrl+0 do the same.":
+    "창 안의 모든 것을 크게 보여 줘요. Ctrl++, Ctrl+−, Ctrl+0으로도 바꿀 수 있어요.",
   "A narrow window uses the largest size that fits and grows with it.":
     "창이 좁으면 들어가는 크기까지만 커지고, 창을 넓히면 따라서 커져요.",
   Density: "밀도",

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { t, type Text, tx, verbatim } from "@/i18n";
+import { showInFileManagerLabel } from "@/lib/primary-modifier";
 import { isComposingKey } from "@/lib/composition";
 import type { AppSettings } from "@/lib/types";
 import {
@@ -181,7 +182,7 @@ function SaveFolderRow({
             variant="ghost"
             onClick={actions.onRevealSaveFolder}
           >
-            {t("Show in Finder")}
+            {t(showInFileManagerLabel())}
           </Button>
         )}
       </div>

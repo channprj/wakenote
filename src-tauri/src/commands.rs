@@ -541,7 +541,7 @@ pub fn reconcile_device_id_in_settings(
 
 pub fn reveal_save_folder_request(settings: &AppSettings) -> RevealSaveFolderRequest {
     RevealSaveFolderRequest {
-        program: PathBuf::from("/usr/bin/open"),
+        program: crate::host::file_manager_program(),
         path: expand_user_path(&settings.save_root),
         reveal: false,
     }
@@ -568,7 +568,7 @@ pub fn open_containing_folder_request(
         return Err("containing folder does not exist".to_string());
     }
     Ok(RevealSaveFolderRequest {
-        program: PathBuf::from("/usr/bin/open"),
+        program: crate::host::file_manager_program(),
         path,
         reveal,
     })
@@ -4500,7 +4500,7 @@ fn search_transcript_day(
             Err(error)
                 if error.kind() == std::io::ErrorKind::Deadlock
                     && sidecar_has_content(path)
-                    && !hidden.contains(path.to_string_lossy().as_ref()) =>
+                    && !hidden_contains(hidden, path) =>
             {
                 in_icloud += 1;
             }
@@ -4510,13 +4510,27 @@ fn search_transcript_day(
     let found: Vec<_> = prefer_dictation_transcripts(candidates)
         .into_iter()
         .map(|candidate| candidate.transcript)
-        .filter(|entry| !hidden.contains(&entry.transcript_path))
+        .filter(|entry| !hidden_contains_str(hidden, &entry.transcript_path))
         .collect();
     let count = found
         .iter()
         .map(|entry| entry.text.to_lowercase().matches(query).count())
         .sum();
     (found, count, in_icloud)
+}
+
+fn hidden_contains(hidden: &BTreeSet<String>, path: &Path) -> bool {
+    hidden_contains_str(hidden, &path.to_string_lossy())
+}
+
+fn hidden_contains_str(hidden: &BTreeSet<String>, path: &str) -> bool {
+    if hidden.contains(path) {
+        return true;
+    }
+    let normalized = path.replace('\\', "/");
+    hidden
+        .iter()
+        .any(|item| item.replace('\\', "/") == normalized)
 }
 
 /// Unique compact `YYYYMMDD` day codes that have a folder under `root`
@@ -5890,7 +5904,7 @@ mod tests {
                 .map(|entry| {
                     let path = Path::new(&entry.transcript_path);
                     let path = path.strip_prefix(root).expect("inside the archive");
-                    path.to_string_lossy().to_string()
+                    path.to_string_lossy().replace('\\', "/")
                 })
                 .collect::<Vec<_>>()
         };
@@ -5992,7 +6006,7 @@ mod tests {
             if path.starts_with(root.join("20250101")) {
                 return Err(std::io::ErrorKind::Deadlock.into());
             }
-            if path.ends_with("20260512/000000.txt") {
+            if path.ends_with(Path::new("20260512").join("000000.txt")) {
                 return Err(std::io::ErrorKind::PermissionDenied.into());
             }
             std::fs::read_to_string(path)

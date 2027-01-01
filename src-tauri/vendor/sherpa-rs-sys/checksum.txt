@@ -1,4 +1,6 @@
 sherpa-onnx-v1.13.3-osx-universal2-shared.tar.bz2	2317b975f42f5edf3e69068809dec456c068b68e48d091e6b578e7a977227361
+sherpa-onnx-v1.13.3-win-x64-shared-MD-Release.tar.bz2	6491877a599a4c5a33e5568c8a22f86fc376dc25a2bc49b95373bbf0dd0a12c8
+sherpa-onnx-v1.13.3-win-x64-static-MD-Release.tar.bz2	8a0e11200277eb525a682b51975c52ebfa3f5958ae2a9abd2a6b3b8c14695bf6
 sherpa-onnx-1.12.9-rknn.aar	598053d3b4a4ffa0c154ec7dc7e81a6072816a78d2498dac0d5043cb2f31fdb6
 sherpa-onnx-1.12.9.aar	509a29272301da15dd8ac170656bf31d0af0e1957cfabf338a01ddc56b30d90a
 sherpa-onnx-non-streaming-asr-x64-v1.12.9.exe	53bd2f07dded5323b036f8c0f193f23cf50d29a4d2bf411a818c444a41d107f3

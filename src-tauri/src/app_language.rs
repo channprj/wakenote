@@ -41,7 +41,23 @@ impl Language {
         })
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    pub fn of_system() -> Self {
+        static SYSTEM: std::sync::OnceLock<Language> = std::sync::OnceLock::new();
+        *SYSTEM.get_or_init(|| {
+            let mut buffer = [0u16; 85];
+            let written = unsafe {
+                windows::Win32::Globalization::GetUserDefaultLocaleName(&mut buffer)
+            };
+            if written > 1 {
+                let tag = String::from_utf16_lossy(&buffer[..(written as usize - 1)]);
+                return Self::of_tag(&tag);
+            }
+            Self::English
+        })
+    }
+
+    #[cfg(not(any(target_os = "macos", windows)))]
     pub fn of_system() -> Self {
         Self::of_tag(&std::env::var("LANG").unwrap_or_default())
     }

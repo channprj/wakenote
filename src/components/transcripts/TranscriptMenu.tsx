@@ -30,6 +30,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import { t } from "@/i18n";
+import { showInFileManagerLabel } from "@/lib/primary-modifier";
 import { eligibleAudioMergeEntries } from "@/lib/audio-merge";
 import type { LlmReportKind, RecentTranscript } from "@/lib/types";
 
@@ -166,7 +167,7 @@ export function RowMenuItems({
       <MenuAction
         parts={parts}
         icon={FolderOpenIcon}
-        label={t("Show in Finder")}
+        label={t(showInFileManagerLabel())}
         onSelect={() => commands.onOpenFolder(entry)}
       />
       <parts.Separator />

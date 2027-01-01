@@ -1,5 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useFindShortcut } from "@/hooks/use-find-shortcut";
+import { isPrimaryModifier } from "@/lib/primary-modifier";
 import {
   findInTranscript,
   type TranscriptLine,
@@ -63,7 +64,7 @@ export function useFind(
     const handle = (event: KeyboardEvent) => {
       const { open, move } = latest.current;
       if (event.code !== "KeyG" || !open) return;
-      if (!event.metaKey || event.ctrlKey || event.altKey) return;
+      if (!isPrimaryModifier(event) || event.altKey) return;
       move(event.shiftKey ? -1 : 1);
       event.preventDefault();
     };

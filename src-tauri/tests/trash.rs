@@ -1,11 +1,11 @@
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 #[test]
-fn macos_trash_moves_a_file_out_of_place_and_returns_its_recoverable_location() {
+fn os_trash_moves_a_file_out_of_place_and_returns_its_recoverable_location() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let source = tmp.path().join("wakenote-trash-test.wav");
     std::fs::write(&source, b"temporary audio").expect("audio fixture");
 
-    let trashed = wakenote::trash::move_to_trash(&source).expect("move to macOS Trash");
+    let trashed = wakenote::trash::move_to_trash(&source).expect("move to the OS Trash");
 
     assert!(!source.exists());
     assert!(trashed.exists());

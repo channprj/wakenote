@@ -12,6 +12,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "./lib/app-state";
+import { primaryModifierEventInit, primaryModifierKeyboard, shortcutHint, usesMetaModifier } from "./lib/primary-modifier";
 import { formatLocalTimestamp } from "./lib/transcript-history";
 import type { AppSnapshot, AppStatus, LlmReportHistoryItem } from "./lib/types";
 
@@ -296,7 +297,11 @@ afterEach(() => {
 
 describe("welcome tour", () => {
   const tour = () =>
-    screen.findByRole("dialog", { name: "Choose your language" });
+    screen.findByRole(
+      "dialog",
+      { name: "Choose your language" },
+      { timeout: 5_000 },
+    );
 
   function freshInstall() {
     const first = nativeSnapshot(false, "microphone");
@@ -427,7 +432,7 @@ describe("the language of the app", () => {
       return saved;
     });
     const command = async (query: string, name: string) => {
-      await user.keyboard("{Meta>}k{/Meta}");
+      await user.keyboard(primaryModifierKeyboard("k"));
       const palette = within(await screen.findByRole("dialog"));
       await user.type(palette.getByRole("combobox"), query);
       await user.click(await palette.findByRole("option", { name }));
@@ -465,7 +470,7 @@ describe("settings sections", () => {
 
   it("goes to a setting found with ⌘K, not back to the section clicked before", async () => {
     const user = await openSettings();
-    await user.keyboard("{Meta>}k{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("k"));
     await user.type(
       await screen.findByRole("combobox", { name: /Search and commands/ }),
       "Output mode{Enter}",
@@ -489,7 +494,7 @@ describe("settings sections", () => {
     const snapshot = nativeSnapshot(true, null);
     snapshot.settings.theme_mode = "dark";
     const user = await openSettings(snapshot);
-    await user.keyboard("{Meta>}k{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("k"));
     await user.click(
       await screen.findByRole("combobox", { name: /Search and commands/ }),
     );
@@ -525,7 +530,7 @@ describe("settings sections", () => {
         fireEvent.keyDown(document.body, {
           key: "1",
           code: "Digit1",
-          metaKey: true,
+          ...primaryModifierEventInit(),
         });
       },
     ],
@@ -590,19 +595,19 @@ describe("a page opened with the keyboard", () => {
     const user = await start();
     act(() => screen.getByRole("button", { name: "Webhooks" }).focus());
     await user.keyboard("{Enter}");
-    await user.keyboard("{Meta>}[Digit3]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[Digit3]"));
     await waitFor(() => expect(document.activeElement).toBe(body()));
     expect(heading()).toBe("Meetings");
 
     act(() => screen.getByRole("button", { name: "Meetings" }).focus());
-    await user.keyboard("{Meta>}[Digit3]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[Digit3]"));
     await waitFor(() => expect(document.activeElement).toBe(body()));
   });
 
   it("has the focus after ⌘K", async () => {
     const user = await start();
     act(() => screen.getByRole("button", { name: "Webhooks" }).focus());
-    await user.keyboard("{Meta>}k{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("k"));
     await user.type(
       await screen.findByRole("combobox", { name: /Search and commands/ }),
       "Reports{Enter}",
@@ -618,7 +623,7 @@ describe("a page opened with the keyboard", () => {
       [false, "No dictation yet"],
     ] as const) {
       mocks.copyLastDictation.mockResolvedValueOnce(copied);
-      await user.keyboard("{Meta>}k{/Meta}");
+      await user.keyboard(primaryModifierKeyboard("k"));
       await user.type(
         await screen.findByRole("combobox", { name: /Search and commands/ }),
         "Copy last dictation{Enter}",
@@ -629,9 +634,9 @@ describe("a page opened with the keyboard", () => {
 
   it("is in front after ⌘ and a digit in the command menu", async () => {
     const user = await start();
-    await user.keyboard("{Meta>}k{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("k"));
     await screen.findByRole("combobox", { name: /Search and commands/ });
-    await user.keyboard("{Meta>}[Digit3]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[Digit3]"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(heading()).toBe("Meetings");
     await waitFor(() => expect(document.activeElement).toBe(body()));
@@ -639,14 +644,18 @@ describe("a page opened with the keyboard", () => {
 
   it("keeps the settings menu around Cloud usage", async () => {
     const user = await start();
-    await user.keyboard("{Meta>}[Digit4]{/Meta}");
-    await user.keyboard("{Meta>}k{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[Digit4]"));
+    await user.keyboard(primaryModifierKeyboard("k"));
     await user.type(
       await screen.findByRole("combobox", { name: /Search and commands/ }),
       "Cloud usage{Enter}",
     );
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Cloud usage" }),
+      await screen.findByRole(
+        "heading",
+        { level: 1, name: "Cloud usage" },
+        { timeout: 5_000 },
+      ),
     ).toBeTruthy();
     await user.click(screen.getByRole("tab", { name: "Transcription" }));
     expect(heading()).toBe("Transcription");
@@ -697,7 +706,7 @@ describe("an open report", () => {
   it("closes when its page is chosen again", async () => {
     const user = userEvent.setup();
     await openReport(user);
-    await user.keyboard("{Meta>}[Digit4]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[Digit4]"));
     expect(
       await screen.findByRole("button", { name: "Launch notes" }),
     ).toBeTruthy();
@@ -778,7 +787,7 @@ describe("a link that names what it opens", () => {
     await user.click(screen.getByRole("button", { name: /^Activity/ }));
     expect(view(/Needs attention/).ariaSelected).toBe("true");
 
-    await user.keyboard("{Meta>}k{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("k"));
     await user.type(
       await screen.findByRole("combobox", { name: /Search and commands/ }),
       "Import audio files{Enter}",

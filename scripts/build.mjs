@@ -51,12 +51,19 @@ function fail(message, exitCode = 1) {
   process.exit(exitCode);
 }
 
-function run(command, args, options = {}) {
-  const result = spawnSync(command, args, {
+function spawnOptions(options = {}) {
+  return {
     cwd: options.cwd ?? projectRoot,
     env: options.env ?? process.env,
     stdio: options.stdio ?? 'inherit',
-  });
+    // Windows command shims such as pnpm.cmd are not found unless the shell
+    // resolves them.
+    shell: process.platform === 'win32',
+  };
+}
+
+function run(command, args, options = {}) {
+  const result = spawnSync(command, args, spawnOptions(options));
 
   if (result.error) {
     if (options.allowFailure) {
@@ -73,11 +80,7 @@ function run(command, args, options = {}) {
 }
 
 function runOrThrow(command, args, options = {}) {
-  const result = spawnSync(command, args, {
-    cwd: options.cwd ?? projectRoot,
-    env: options.env ?? process.env,
-    stdio: options.stdio ?? 'inherit',
-  });
+  const result = spawnSync(command, args, spawnOptions(options));
 
   if (result.error) {
     throw new Error(`error: failed to run '${command}': ${result.error.message}`);

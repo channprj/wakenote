@@ -275,7 +275,21 @@ fn model_directory() -> &'static PathBuf {
     DIRECTORY.get_or_init(|| {
         let bundled = std::env::current_exe()
             .ok()
-            .and_then(|executable| Some(executable.parent()?.parent()?.join("Resources/tinyasr")))
+            .and_then(|executable| {
+                let parent = executable.parent()?;
+                #[cfg(windows)]
+                {
+                    let beside = parent.join("tinyasr");
+                    if beside.is_dir() {
+                        return Some(beside);
+                    }
+                    let resources = parent.join("resources").join("tinyasr");
+                    if resources.is_dir() {
+                        return Some(resources);
+                    }
+                }
+                Some(parent.parent()?.join("Resources/tinyasr"))
+            })
             .unwrap_or_default();
         // `cargo test` and `tauri dev` run outside an app bundle.
         #[cfg(debug_assertions)]

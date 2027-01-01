@@ -677,7 +677,7 @@ fn list_visibility_rejects_blank_targets_without_changing_registry() {
 
 #[test]
 fn list_visibility_normalizes_tilde_and_relative_segments() {
-    let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
+    let Some(home) = wakenote::host::user_home_dir() else {
         return;
     };
     let tmp = tempfile::tempdir().expect("tempdir");
@@ -699,7 +699,8 @@ fn list_visibility_normalizes_tilde_and_relative_segments() {
     )
     .expect("registry json");
     let expected = home
-        .join("WakeNote/recordings")
+        .join("WakeNote")
+        .join("recordings")
         .to_string_lossy()
         .into_owned();
 

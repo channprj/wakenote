@@ -595,8 +595,7 @@ pub fn open_release(release_version: Option<&str>) -> Result<(), String> {
     } else {
         RELEASES.into()
     };
-    Command::new("/usr/bin/open")
-        .arg(url)
+    crate::host::open_url_command(&url)
         .status()
         .map_err(|_| "Could not open the GitHub release page.".to_string())?
         .success()

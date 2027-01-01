@@ -31,7 +31,119 @@ pub fn move_to_trash(path: &Path) -> Result<PathBuf, String> {
     })
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+pub fn move_to_trash(path: &Path) -> Result<PathBuf, String> {
+    windows_recycle(path)
+}
+
+#[cfg(windows)]
+fn windows_recycle(path: &Path) -> Result<PathBuf, String> {
+    use std::os::windows::ffi::OsStrExt;
+
+    use windows::Win32::UI::Shell::{
+        FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHFILEOPSTRUCTW,
+        SHFileOperationW,
+    };
+    use windows::core::PCWSTR;
+
+    let original = normalize_windows_path(path);
+    let mut from: Vec<u16> = path.as_os_str().encode_wide().collect();
+    from.push(0);
+    from.push(0);
+    let mut operation = SHFILEOPSTRUCTW {
+        wFunc: FO_DELETE,
+        pFrom: PCWSTR(from.as_ptr()),
+        fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT).0 as u16,
+        ..Default::default()
+    };
+    let result = unsafe { SHFileOperationW(&mut operation) };
+    if result != 0 || operation.fAnyOperationsAborted.as_bool() {
+        return Err(format!(
+            "Windows could not move {} to the Recycle Bin",
+            path.display()
+        ));
+    }
+    find_recycled_path(&original).ok_or_else(|| {
+        format!(
+            "Windows moved {} to the Recycle Bin but did not report its new location",
+            path.display()
+        )
+    })
+}
+
+#[cfg(windows)]
+fn normalize_windows_path(path: &Path) -> PathBuf {
+    let absolute = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let text = absolute.to_string_lossy();
+    PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text).to_string())
+}
+
+#[cfg(windows)]
+fn find_recycled_path(original: &Path) -> Option<PathBuf> {
+    let drive = original.components().next()?;
+    let recycle_root = PathBuf::from(format!("{}\\$Recycle.Bin", drive.as_os_str().to_string_lossy()));
+    let wanted = original.to_string_lossy().replace('/', "\\").to_lowercase();
+    let sid_dirs = fs::read_dir(&recycle_root).ok()?;
+    for sid in sid_dirs.flatten() {
+        let entries = match fs::read_dir(sid.path()) {
+            Ok(entries) => entries,
+            Err(_) => continue,
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if !name.starts_with("$I") && !name.starts_with("$i") {
+                continue;
+            }
+            let Ok(bytes) = fs::read(entry.path()) else {
+                continue;
+            };
+            let Some(recorded) = recycle_info_original_path(&bytes) else {
+                continue;
+            };
+            if recorded.replace('/', "\\").to_lowercase() != wanted {
+                continue;
+            }
+            let recycled_name = format!("$R{}", &name[2..]);
+            let recycled = sid.path().join(recycled_name);
+            if recycled.exists() {
+                return Some(recycled);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(windows)]
+fn recycle_info_original_path(bytes: &[u8]) -> Option<String> {
+    if bytes.len() < 24 {
+        return None;
+    }
+    let version = u64::from_le_bytes(bytes[0..8].try_into().ok()?);
+    let utf16 = if version >= 2 {
+        if bytes.len() < 28 {
+            return None;
+        }
+        let chars = u32::from_le_bytes(bytes[24..28].try_into().ok()?) as usize;
+        let start: usize = 28;
+        let end = start.checked_add(chars.saturating_mul(2))?;
+        bytes.get(start..end.min(bytes.len()))?
+    } else {
+        bytes.get(24..)?
+    };
+    let mut units = Vec::with_capacity(utf16.len() / 2);
+    for chunk in utf16.chunks_exact(2) {
+        let unit = u16::from_le_bytes([chunk[0], chunk[1]]);
+        if unit == 0 {
+            break;
+        }
+        units.push(unit);
+    }
+    let text = String::from_utf16_lossy(&units);
+    (!text.is_empty()).then_some(text)
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn move_to_trash(_path: &Path) -> Result<PathBuf, String> {
     Err("moving recording bundles to the OS Trash is only supported on macOS".to_string())
 }

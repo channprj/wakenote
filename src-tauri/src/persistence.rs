@@ -468,7 +468,7 @@ fn normalize_save_root(path: &Path) -> Result<String, PersistenceError> {
 }
 
 fn expand_leading_tilde(path: &Path) -> PathBuf {
-    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+    let Some(home) = crate::host::user_home_dir() else {
         return path.to_path_buf();
     };
     if path == Path::new("~") {

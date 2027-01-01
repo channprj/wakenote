@@ -8,6 +8,7 @@ import {
   RotateCcwIcon,
   SearchIcon,
 } from "lucide-react";
+import { shortcutHint } from "@/lib/primary-modifier";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -72,7 +73,7 @@ export function ReportMenu({
           <DropdownMenuItem onSelect={find.show}>
             <SearchIcon />
             {t("Find in report")}
-            <DropdownMenuShortcut>⌘F</DropdownMenuShortcut>
+            <DropdownMenuShortcut>{shortcutHint("F")}</DropdownMenuShortcut>
           </DropdownMenuItem>
         ) : null}
         {report ? (
