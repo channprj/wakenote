@@ -5,6 +5,31 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 /* "Density" in Settings › General. */
 @custom-variant compact (&:where([data-density="compact"] *));
+/* Compact rows that hold one line of columns. */
+@custom-variant columns {
+  @media (width >= 600px) {
+    &:where([data-density="compact"] *) {
+      @slot;
+    }
+  }
+}
+/* A page narrower than a phone on its side: large text in a small window. */
+@custom-variant narrow (@media (width < 600px));
+@custom-variant short (@media (height < 480px));
+/* Only icons are left of a sidebar in a page narrower than its `data-rail`.
+   Also matches the button before the sidebar, which hides it. */
+@custom-variant rail {
+  @media (width < 900px) {
+    &:where([data-rail="900"], [data-rail="900"] *, :has(~ [data-rail="900"])) {
+      @slot;
+    }
+  }
+  @media (width < 600px) {
+    &:where([data-rail="600"], [data-rail="600"] *, :has(~ [data-rail="600"])) {
+      @slot;
+    }
+  }
+}
 
 :root {
   color-scheme: light;
@@ -97,6 +122,21 @@
   }
 }
 
+/* Gaps, controls, icons and lines all come from these, so Compact tightens the
+   whole window at one ratio. */
+[data-density="compact"] {
+  --spacing: 3.5px;
+  --text-xs--line-height: 16px;
+  --text-sm--line-height: 18px;
+  --text-base--line-height: 20px;
+  --text-md: 14px;
+  --text-md--line-height: 21px;
+  --text-lg--line-height: 23px;
+  --text-xl--line-height: 25px;
+  --text-2xl--line-height: 29px;
+  --text-3xl--line-height: 35px;
+}
+
 [data-accent="teal"] {
   --accent-hue: 188;
   --accent-chroma: 0.1;
@@ -123,6 +163,10 @@
 }
 
 :root {
+  /* One point of the window in page pixels. "Text size" scales the page but not
+     the window buttons, which span 17 to 79 points across and 16 to 32 down.
+     What avoids them is measured in this. */
+  --pt: 1px;
   --radius: 10px;
   --card-foreground: var(--foreground);
   --popover-foreground: var(--foreground);
@@ -205,6 +249,15 @@
 }
 
 @theme {
+  --spacing: 4px;
+  /* The top strip of the window and the sidebar without its labels. Neither is
+     ever smaller than the window buttons need. */
+  --spacing-title-bar: max(calc(var(--spacing) * 13), 48 * var(--pt));
+  --spacing-rail: max(calc(var(--spacing) * 16), 96 * var(--pt));
+
+  /* The smallest a control may be, in Compact too. */
+  --spacing-target: 24px;
+
   /* UI base is text-sm. text-md is the reading size for transcripts. */
   --text-2xs: 11px;
   --text-2xs--line-height: 16px;

@@ -89,6 +89,7 @@ function Harness({
   useAppShortcuts({
     onNavigate,
     onToggleCommands: () => setOpen((value) => !value),
+    onToggleSidebar: () => {},
     onZoomIn,
   });
   return (

@@ -51,9 +51,14 @@ export function showRecordingsInFileManagerLabel():
 }
 
 export function textSizeShortcutHint():
-  | "Makes everything in the window larger. ⌘+, ⌘− and ⌘0 do the same."
-  | "Makes everything in the window larger. Ctrl++, Ctrl+− and Ctrl+0 do the same." {
+  | "Scales everything in the window. ⌘+, ⌘− and ⌘0 do the same."
+  | "Scales everything in the window. Ctrl++, Ctrl+− and Ctrl+0 do the same." {
   return usesMetaModifier()
-    ? "Makes everything in the window larger. ⌘+, ⌘− and ⌘0 do the same."
-    : "Makes everything in the window larger. Ctrl++, Ctrl+− and Ctrl+0 do the same.";
+    ? "Scales everything in the window. ⌘+, ⌘− and ⌘0 do the same."
+    : "Scales everything in the window. Ctrl++, Ctrl+− and Ctrl+0 do the same.";
+}
+
+/** Sidebar toggle: Control-Command-S on a Mac, Ctrl+Alt+S elsewhere. */
+export function sidebarShortcutHint(): string {
+  return usesMetaModifier() ? "⌃⌘S" : "Ctrl+Alt+S";
 }

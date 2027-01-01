@@ -6,7 +6,12 @@ import { Page } from "./Page";
 describe("AppFrame", () => {
   it("puts the page beside the sidebar in the main landmark", () => {
     const markup = renderToStaticMarkup(
-      <AppFrame sidebar={<nav>Places</nav>}>
+      <AppFrame
+        sidebar={<nav>Places</nav>}
+        sidebarHidden={false}
+        onToggleSidebar={() => {}}
+        capsule={<p>Recording</p>}
+      >
         <p>Archive</p>
       </AppFrame>,
     );
@@ -14,6 +19,7 @@ describe("AppFrame", () => {
     expect(markup).toMatch(
       /<nav>Places<\/nav><main[^>]*><p>Archive<\/p><\/main>/,
     );
+    expect(markup).not.toContain("Recording");
   });
 });
 

@@ -163,15 +163,15 @@ function TranscriptRow({
             entering && "animate-row-in",
           )}
         >
-          <div className="min-w-0 flex-1 compact:flex">
+          <div className="min-w-0 flex-1 columns:flex">
             <p
               className={cn(
-                "flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums compact:h-5 compact:shrink-0 compact:pr-3 compact:whitespace-nowrap",
+                "flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums columns:h-5 columns:shrink-0 columns:pr-3 columns:whitespace-nowrap",
                 !showSource
-                  ? "compact:w-24"
+                  ? "columns:w-28"
                   : showDay
-                    ? "compact:w-38"
-                    : "compact:w-30",
+                    ? "columns:w-45"
+                    : "columns:w-35",
               )}
             >
               {inProgress ? (
@@ -184,10 +184,10 @@ function TranscriptRow({
                 <time dateTime={entry.recorded_at} title={recorded}>
                   {day === today ? null : (
                     <>
-                      <span className="compact:hidden">
+                      <span className="columns:hidden">
                         {dayLabel(day, today).title}{" "}
                       </span>
-                      <span className="hidden compact:inline">
+                      <span className="hidden columns:inline">
                         {formatDate(
                           new Date(`${day}T12:00:00`),
                           MONTH_DAY,
@@ -216,7 +216,7 @@ function TranscriptRow({
             </p>
             <p
               className={cn(
-                "mt-0.5 max-w-[68ch] text-md prose-text transition-colors duration-180 compact:mt-0 compact:max-w-none compact:min-w-0 compact:text-base/5",
+                "mt-0.5 max-w-[68ch] text-md prose-text transition-colors duration-180 columns:mt-0 compact:max-w-none columns:min-w-0 compact:text-sm/5",
                 (inProgress || !text) && "text-muted-foreground",
                 entry.status === "partial" && text && "text-foreground",
               )}
@@ -235,7 +235,7 @@ function TranscriptRow({
               label={t("Copy transcript from {time}", {
                 time: recorded.slice(11, 16),
               })}
-              className="opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 compact:-my-0.5 compact:size-6 compact:focus-visible:ring-inset"
+              className="opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 compact:-my-1 compact:size-target compact:focus-visible:ring-inset"
             />
           ) : null}
         </div>

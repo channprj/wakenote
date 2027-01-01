@@ -208,10 +208,18 @@ export function SettingRow({
         "flex min-h-12 min-w-0 gap-x-6 gap-y-2.5 px-4 py-2.5 data-[flash=true]:animate-flash",
         stacked === true ? "flex-col" : "items-center justify-between",
         stacked === "narrow" && "max-[920px]:flex-col max-[920px]:items-start",
+        // What has no room beside the name goes underneath.
+        stacked === false && "narrow:flex-wrap",
         className,
       )}
     >
-      <div className={cn("min-w-0", stacked !== true && "flex-1")}>
+      <div
+        className={cn(
+          "min-w-0",
+          stacked !== true && "flex-1",
+          stacked === false && "narrow:basis-40",
+        )}
+      >
         <div className="flex items-center gap-1">
           <Label
             htmlFor={htmlFor}
@@ -235,7 +243,7 @@ export function SettingRow({
             "min-w-0",
             stacked === true
               ? "w-full"
-              : "flex max-w-[60%] shrink-0 items-center gap-2",
+              : "flex max-w-[60%] shrink-0 items-center gap-2 narrow:max-w-full",
             stacked === "narrow" && "max-w-[75%] max-[920px]:max-w-full",
           )}
         >

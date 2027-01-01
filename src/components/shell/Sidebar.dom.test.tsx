@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, expect, it } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { AppSidebar } from "./AppSidebar";
 
 beforeAll(() => {
@@ -52,4 +52,33 @@ it("shows a hint for the keyboard but not for focus that the app moved", async (
   expect((await screen.findByRole("tooltip")).textContent).toContain(
     "Webhooks",
   );
+});
+
+it("keeps the highlight on its item when the density changes", () => {
+  const resized: Array<() => void> = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        resized.push(callback);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  let top = 102;
+  Object.defineProperty(HTMLElement.prototype, "offsetTop", {
+    configurable: true,
+    get: () => top,
+  });
+  render(sidebar("reports"));
+  const highlight = document.querySelector<HTMLElement>("nav > span");
+  expect(highlight?.style.transform).toBe("translateY(102px)");
+
+  top = 90;
+  act(() => resized.forEach((changed) => changed()));
+  vi.unstubAllGlobals();
+
+  expect(highlight?.style.transform).toBe("translateY(90px)");
 });

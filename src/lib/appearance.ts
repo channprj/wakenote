@@ -18,8 +18,8 @@ export interface Appearance {
   density: InterfaceDensity;
 }
 
-/** Percentages of the "Text size" setting, as in `INTERFACE_ZOOMS` of settings.rs. */
-export const INTERFACE_ZOOMS = [100, 110, 125, 150] as const;
+/** Percentages of the "Text size" setting, as `INTERFACE_ZOOM_*` in settings.rs. */
+export const INTERFACE_ZOOM = { min: 50, max: 300, step: 10 } as const;
 
 const STORAGE_KEY = "wakenote.appearance";
 const DEFAULT_APPEARANCE: Appearance = {

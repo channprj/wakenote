@@ -135,7 +135,7 @@ export function ReportComposer({
           <div className="-mx-5 flex min-h-0 flex-col gap-5 overflow-y-auto px-5 pb-1">
             <fieldset className="min-w-0">
               <Legend>{t("What to write")}</Legend>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 narrow:grid-cols-1">
                 {REPORT_KINDS.map((entry) => (
                   <label
                     key={entry.kind}
@@ -222,7 +222,7 @@ export function ReportComposer({
                       }
                       onClear={() => select(new Set())}
                       // The first line of the list, in line with its boxes.
-                      className="mr-0 h-9 gap-3 rounded-none border-b px-3 compact:h-8"
+                      className="mr-0 h-9 gap-3 rounded-none border-b px-3 compact:h-8 narrow:[&>span]:not-sr-only"
                     />
                     <ul className="max-h-51 divide-y overflow-y-auto overscroll-contain">
                       {orderedDays.map((day) => {
@@ -285,10 +285,10 @@ export function ReportComposer({
             ) : null}
           </div>
 
-          <DialogFooter className="flex-nowrap items-center gap-3">
+          <DialogFooter className="min-[600px]:flex-nowrap items-center gap-3">
             <div
               role="status"
-              className="min-w-0 flex-1 text-xs text-muted-foreground"
+              className="min-w-0 flex-1 text-xs text-muted-foreground narrow:basis-full"
             >
               {route.blockedReason ? (
                 <p className="flex items-start gap-2 text-warning">

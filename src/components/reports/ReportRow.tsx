@@ -155,13 +155,13 @@ export const ReportRow = memo(
           ) : (
             <p className={cn(ROW_DETAILS, ROW_COLUMNS)}>
               {run ? (
-                <span className={cn("compact:order-1", ROW_TRUNCATE)}>
+                <span className={cn("columns:order-1", ROW_TRUNCATE)}>
                   <RunOutcome run={run} />
                 </span>
               ) : null}
               {run && (covers || madeFrom) ? <Dot /> : null}
               {covers ? (
-                <span className={cn("compact:order-2", ROW_TRUNCATE)}>
+                <span className={cn("columns:order-2", ROW_TRUNCATE)}>
                   {covers}
                 </span>
               ) : null}
@@ -170,16 +170,16 @@ export const ReportRow = memo(
                   one: it needs more room, and an empty column follows it. */}
               <span
                 className={cn(
-                  "compact:order-3",
+                  "columns:order-3",
                   source?.meeting
                     ? ROW_TRUNCATE
-                    : cn("compact:truncate", ROW_AMOUNT),
+                    : cn("columns:truncate", ROW_AMOUNT),
                 )}
               >
                 {madeFrom}
               </span>
               {source?.meeting ? (
-                <span className={cn("compact:order-4", ROW_AMOUNT)} />
+                <span className={cn("columns:order-4", ROW_AMOUNT)} />
               ) : null}
             </p>
           )}

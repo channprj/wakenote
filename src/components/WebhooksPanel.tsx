@@ -235,6 +235,7 @@ const WebhooksScreen = memo(function WebhooksScreen({
         total > 0 ? (
           <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-2">
             <Tabs
+              className="narrow:min-w-0 narrow:flex-1"
               value={filter}
               onValueChange={(next) => show(next as WebhookFilter, 1)}
             >

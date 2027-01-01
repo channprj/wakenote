@@ -1,8 +1,7 @@
 import { ToggleGroup } from "radix-ui";
 import { Button } from "@/components/ui/button";
-import { ACCENTS, INTERFACE_ZOOMS, accentFromColor } from "@/lib/appearance";
-import { resolveLanguage, t, verbatim } from "@/i18n";
-import { textSizeShortcutHint } from "@/lib/primary-modifier";
+import { ACCENTS, accentFromColor } from "@/lib/appearance";
+import { resolveLanguage, t } from "@/i18n";
 import type { AppSettings } from "@/lib/types";
 import {
   SettingRow,
@@ -12,6 +11,7 @@ import {
   SettingsGroup,
   SettingsStack,
 } from "./settings-controls";
+import { TextSizeSetting } from "./TextSizeSetting";
 
 /** In their own language, so people find theirs whatever the app shows. */
 const LANGUAGE_NAMES = {
@@ -88,20 +88,13 @@ export function GeneralSettings({
             ))}
           </ToggleGroup.Root>
         </SettingRow>
-        <SettingSelect
-          label="Text size"
-          description={textSizeShortcutHint()}
-          help="A narrow window uses the largest size that fits and grows with it."
-          value={String(settings.interface_zoom)}
-          options={INTERFACE_ZOOMS.map((zoom) => ({
-            value: String(zoom),
-            label: verbatim(`${zoom}%`),
-          }))}
-          onValueChange={(zoom) => onPatch({ interface_zoom: Number(zoom) })}
+        <TextSizeSetting
+          value={settings.interface_zoom}
+          onValueChange={(interface_zoom) => onPatch({ interface_zoom })}
         />
         <SettingSegmented
           label="Density"
-          description="Compact shows more on Capture, Transcripts, and the other lists at once."
+          description="Compact tightens every screen, so lists show more at once."
           value={settings.interface_density}
           options={[
             { value: "comfortable", label: "Comfortable" },

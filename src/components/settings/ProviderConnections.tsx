@@ -275,8 +275,8 @@ function ConnectionRow({
       data-setting={settingId(name)}
       className="data-[flash=true]:animate-flash"
     >
-      <div className="flex min-h-14 items-center gap-4 px-4 py-2.5">
-        <div className="min-w-0 flex-1">
+      <div className="flex min-h-14 items-center gap-4 px-4 py-2.5 narrow:flex-wrap narrow:gap-y-2">
+        <div className="min-w-0 flex-1 narrow:basis-full">
           <h3 className="text-sm font-medium">{shownName}</h3>
           <p className="mt-0.5 text-xs text-muted-foreground prose-text">
             {description}
@@ -345,7 +345,7 @@ function ConnectionRow({
             if (!pending) close();
           }}
         >
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 narrow:grid-cols-1">
             {fields.map((field) => (
               <label
                 key={field.name}

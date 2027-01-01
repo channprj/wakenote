@@ -40,7 +40,7 @@ export function SelectAll({
           checked === true ? onSelectAll() : onClear()
         }
       />
-      {t("Select all")}
+      <span className="narrow:sr-only">{t("Select all")}</span>
     </label>
   );
 }

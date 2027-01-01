@@ -799,7 +799,7 @@ export function TranscriptsView({
         toolbar={
           <>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              <div className="-ml-1.5 shrink-0">
+              <div className="-ml-1.5 shrink-0 narrow:mr-[-6px] narrow:w-full narrow:flex-1">
                 <DatePagePicker
                   activeDay={day}
                   availableDays={availableDays}
@@ -825,7 +825,7 @@ export function TranscriptsView({
                 <Select value={source} onValueChange={setChosenSource}>
                   <SelectTrigger
                     aria-label={t("Transcript source")}
-                    className="max-w-44"
+                    className="max-w-44 narrow:max-w-30 compact:narrow:max-w-32 narrow:shrink-0"
                   >
                     <SelectValue />
                   </SelectTrigger>

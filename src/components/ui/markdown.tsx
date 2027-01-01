@@ -67,7 +67,7 @@ const COMPONENTS: Components = {
       aria-disabled="true"
       aria-label={checked ? t("Done") : t("To do")}
       className={cn(
-        "absolute top-[5px] left-0 grid size-4 place-items-center rounded-[4px] border",
+        "absolute top-[calc((var(--text-md--line-height)-var(--spacing)*4)/2)] left-0 grid size-4 place-items-center rounded-[4px] border",
         checked
           ? "border-primary bg-primary text-primary-foreground"
           : "border-control",

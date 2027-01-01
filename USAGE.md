@@ -48,7 +48,7 @@ pnpm install
 pnpm tauri dev
 ```
 
-`tauri.windows.conf.json` turns on the native title bar and builds NSIS and MSI installers. MSI ProductVersion cannot store a HeadVer2 year-week in the minor field, because WiX caps that field at 255, so the MSI uses `head.0.yearweek.patch` (`1.0.2653.16` for app version `1.2653.16`). Update `bundle.windows.wix.version` when the app version changes. A release build is:
+`tauri.windows.conf.json` turns on the native title bar and builds NSIS and MSI installers. MSI ProductVersion cannot store a HeadVer2 year-week in the minor field, because WiX caps that field at 255, so the MSI uses `head.0.yearweek.patch` (`1.0.2653.17` for app version `1.2653.17`). Update `bundle.windows.wix.version` when the app version changes. A release build is:
 
 ```powershell
 pnpm tauri build
@@ -206,13 +206,17 @@ The shelf follows System Settings and closes when the permission is granted, Sys
 
 **Search** at the top of the sidebar (**Command+K**) opens the command palette. It opens any page or setting, finds meetings by title and both meetings and transcripts by what was said on any day, and runs actions such as **New report**, **Record meeting**, and **Start input** or **Stop input**. Inside Settings, **Search settings** finds a section or an option by its name or by what it is about, in English or Korean, and jumps to it. You can also type what you want to do, such as `change microphone`.
 
-The status at the bottom of the sidebar shows the recording state on every screen, with a button to start or stop input. Outside Capture it also shows the latest text. **Settings › General › Theme** offers **Light**, **Dark**, and **System**, which follows macOS.
+The status at the bottom of the sidebar shows the recording state on every screen, with a button to start or stop input. Outside Capture it also shows the latest text.
+
+To give the page the whole window, hide the sidebar with the button beside the window buttons or with **Control+Command+S**; the same button or keys bring it back. While it is hidden, the recording state and its button stand beside the window buttons. It stays hidden in Settings, at every window width, and the next time WakeNote opens. In a window narrower than 900 points the sidebar shows only icons, and its button is below the window buttons.
+
+**Settings › General › Theme** offers **Light**, **Dark**, and **System**, which follows macOS.
 
 **App language**, at the top of **Settings › General**, switches the whole app between English and Korean: its pages, menus, menu bar menu, dictation bubble, and messages. It applies at once. **System** follows the first language in the macOS settings and uses English when that is neither of the two. What you say, your transcripts and your reports keep their own language, which **Transcription language** and **Dictation language** set. Names in this guide are the English ones. macOS shows its own file dialogs and the items it adds to menus in the language of your Mac.
 
-**Text size**, under **Appearance**, shows the whole window at 100, 110, 125, or 150%. **Command++** and **Command+-** step through the sizes on any screen, and **Command+0** returns to 100%; the **View** menu has the same three. A narrow window uses the largest size that still fits and grows when you widen it. Subtitles and the dictation bubble keep their own sizes. With **Increase contrast** turned on in the Accessibility settings of macOS, borders, fields, and quiet text become stronger.
+**Text size**, under **Appearance**, shows the whole window at 50 to 300% in steps of 10. Drag the slider, press the small or the large **A** beside it, or click the percentage to return to 100%. **Command++**, **Command+-**, and **Command+0** do the same on any screen, and so does the **View** menu. The default window has room for 300%. A narrower one shows the largest size that fits, says so in the setting, and grows when you widen it. Subtitles and the dictation bubble keep their own sizes. With **Increase contrast** turned on in the Accessibility settings of macOS, borders, fields, and quiet text become stronger.
 
-**Density**, right below, switches between **Comfortable** and **Compact**. Compact takes space from the margins and gaps, so Capture, Transcripts, and the other lists show more rows at once. **Capture › Latest** then lists the newest 20 phrases instead of 5; **Command+K** finds it as **Use compact layout**.
+**Density**, right below, switches between **Comfortable** and **Compact**. Compact tightens the margins, gaps, and controls of the whole window and gives each row of a list less height, so more of it shows at once. **Capture › Latest** then lists the newest 20 phrases instead of 5; **Command+K** finds it as **Use compact layout**.
 
 Every list with checkboxes has **Select all** above it: Transcripts, Meetings, Reports, Activity, Webhooks, and the days in **New report**. It takes every row that matches the current search and filters, on all pages. In Webhooks it takes the rows of the page that can be retried. A dash in its box means that only some rows are selected; one click completes the selection and the next clears it.
 
@@ -413,10 +417,10 @@ Settings patches are clamped or normalized by the Rust backend.
 | Minimum subtitle duration | `5 sec` | `1 … 10 sec` |
 | Subtitle animation | fade | instant / fade / dissolve |
 | Theme | dark | light / dark / system |
-| Text size | `100%` | 100 / 110 / 125 / 150% |
+| Text size | `100%` | 50–300% |
 | Density | comfortable | comfortable / compact |
 | Text processing, summary, and detailed report providers | OpenRouter | OpenRouter or Chat server, selected independently |
-| OpenRouter report model | `z-ai/glm-5.2` | provider model ID |
+| OpenRouter report model | `deepseek/deepseek-v4.1-flash-1214` | provider model ID |
 | Maximum report passes | `3` | `1 … 30` |
 
 ### Model capabilities

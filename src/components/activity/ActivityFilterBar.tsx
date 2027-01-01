@@ -98,7 +98,7 @@ export function ActivityFilterBar({
       <Tabs
         value={view}
         onValueChange={(next) => onView(next as ActivityView)}
-        className="shrink-0"
+        className="shrink-0 narrow:max-w-full narrow:shrink"
       >
         <TabsList aria-label={t("Activity view")}>
           <TabsTrigger value="all" aria-controls={listId}>

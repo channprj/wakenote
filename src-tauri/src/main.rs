@@ -106,11 +106,12 @@ use wakenote::queue::{QueueIssueCode, QueueJobIssue, QueueSnapshot};
 use wakenote::recorder::{ChunkMetadata, RecordedChunk, TranscriptionSidecar};
 use wakenote::settings::{
     AppSettings, CaptureMicrophoneEntry, DictationCueSound, DictationCueVolume,
-    FloatingOverlayPosition, LaunchAtLoginAction, LiveCaptureRuntimeAction, MicrophoneSlot,
-    SettingsPatch, SubtitleAnimation, TranscriptionLanguage, TrayClickAction,
-    clamp_llm_max_iterations, expand_user_path, launch_at_login_action_for_patch,
-    live_capture_runtime_action_for_patch, live_capture_should_start_on_launch,
-    microphone_source_key, resolve_auto_prompt, stepped_interface_zoom,
+    FloatingOverlayPosition, INTERFACE_ZOOM_MAX, INTERFACE_ZOOM_MIN, LaunchAtLoginAction,
+    LiveCaptureRuntimeAction, MicrophoneSlot, SettingsPatch, SubtitleAnimation,
+    TranscriptionLanguage, TrayClickAction, clamp_llm_max_iterations, expand_user_path,
+    launch_at_login_action_for_patch, live_capture_runtime_action_for_patch,
+    live_capture_should_start_on_launch, microphone_source_key, resolve_auto_prompt,
+    stepped_interface_zoom,
 };
 use wakenote::soniox_realtime::SonioxRealtimeManager;
 use wakenote::source_watcher::{
@@ -861,8 +862,8 @@ const CLOSE_SETTINGS_WINDOW_MENU_ID: &str = "close-settings-window";
 const ZOOM_IN_MENU_ID: &str = "zoom-in";
 const ZOOM_OUT_MENU_ID: &str = "zoom-out";
 const ACTUAL_SIZE_MENU_ID: &str = "actual-size";
-/// The narrowest page every row still fits in.
-const MAIN_WINDOW_NARROWEST_PAGE: f64 = 600.0;
+/// The narrowest page every row still fits in. The default window shows 300%.
+const MAIN_WINDOW_NARROWEST_PAGE: f64 = 340.0;
 const MAIN_WINDOW_WIDTH: f64 = 1040.0;
 const MAIN_WINDOW_HEIGHT: f64 = 922.0;
 const MAIN_WINDOW_MIN_WIDTH: f64 = 760.0;
@@ -9647,7 +9648,7 @@ static INTERFACE_ZOOM: AtomicU16 = AtomicU16::new(100);
 
 /// The largest percentage at which a window this wide still shows whole rows.
 fn widest_interface_zoom(window_width: f64) -> u16 {
-    (window_width / MAIN_WINDOW_NARROWEST_PAGE * 100.0).max(100.0) as u16
+    ((window_width / MAIN_WINDOW_NARROWEST_PAGE * 100.0) as u16).clamp(100, INTERFACE_ZOOM_MAX)
 }
 
 fn main_window_widest_zoom(window: &tauri::WebviewWindow) -> tauri::Result<u16> {
@@ -9661,11 +9662,47 @@ fn apply_interface_zoom(app: &AppHandle) {
         return;
     };
     let chosen = INTERFACE_ZOOM.load(Ordering::Relaxed);
-    if let Err(error) = main_window_widest_zoom(&window)
-        .and_then(|widest| window.set_zoom(f64::from(chosen.clamp(100, widest)) / 100.0))
-    {
+    if let Err(error) = main_window_widest_zoom(&window).and_then(|widest| {
+        let scale = f64::from(chosen.clamp(INTERFACE_ZOOM_MIN, widest)) / 100.0;
+        show_main_window_at(&window, scale)
+    }) {
         log_error!("[window] could not change the text size: {error}");
     }
+}
+
+/// The zoom of WebKit never draws text below 9 points, while everything around
+/// it goes on shrinking. Below the actual size the whole view is scaled instead.
+#[cfg(target_os = "macos")]
+fn show_main_window_at(window: &tauri::WebviewWindow, scale: f64) -> tauri::Result<()> {
+    use objc2::{msg_send, runtime::AnyObject, sel};
+
+    window.with_webview(move |webview| {
+        // `_WKLayoutModeViewSize` and `_WKLayoutModeDynamicSizeComputedFromViewScale`.
+        let layout_mode: usize = if scale < 1.0 { 2 } else { 0 };
+        // SAFETY: tauri hands over its live WKWebView on the main thread. The two
+        // private setters are called only where they exist, with the types WebKit
+        // declares: NSUInteger and CGFloat.
+        unsafe {
+            let webview = &*webview.inner().cast::<AnyObject>();
+            let scales: bool = msg_send![webview, respondsToSelector: sel!(_setViewScale:)];
+            let lays_out: bool = msg_send![webview, respondsToSelector: sel!(_setLayoutMode:)];
+            let (zoom, view_scale) = if scales && lays_out {
+                (scale.max(1.0), scale.min(1.0))
+            } else {
+                (scale, 1.0)
+            };
+            let _: () = msg_send![webview, setPageZoom: zoom];
+            if scales && lays_out {
+                let _: () = msg_send![webview, _setLayoutMode: layout_mode];
+                let _: () = msg_send![webview, _setViewScale: view_scale];
+            }
+        }
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn show_main_window_at(window: &tauri::WebviewWindow, scale: f64) -> tauri::Result<()> {
+    window.set_zoom(scale)
 }
 
 fn step_interface_zoom(app: &AppHandle, step: InterfaceZoomStep) {
@@ -13325,7 +13362,7 @@ mod tests {
 
     #[test]
     fn text_size_never_outgrows_the_window() {
-        for (width, widest) in [(507.0, 100), (760.0, 126), (900.0, 150), (1600.0, 266)] {
+        for (width, widest) in [(300.0, 100), (760.0, 223), (1040.0, 300), (1600.0, 300)] {
             assert_eq!(widest_interface_zoom(width), widest, "{width}");
         }
     }

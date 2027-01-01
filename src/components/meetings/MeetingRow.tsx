@@ -43,7 +43,7 @@ import type { LiveMeeting } from "./use-meetings";
 /** A row of a page's list: a 16 px icon, then the text. */
 export const LIST_ROW = cn(
   "group/row relative -mx-3 flex min-h-14 items-center gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-accent has-aria-expanded:bg-accent data-selected:bg-primary/10 data-selected:hover:bg-primary/14",
-  "compact:min-h-8.5 compact:py-0.75",
+  "compact:min-h-7.5 compact:py-0.5",
   // Hairlines start at the text and step aside for a highlighted row.
   "before:absolute before:inset-x-3 before:top-0 before:left-10 before:h-px before:bg-border first:before:hidden hover:before:opacity-0 data-selected:before:opacity-0 [:hover+&]:before:opacity-0 [[data-selected]+&]:before:opacity-0",
 );
@@ -51,24 +51,24 @@ export const LIST_ROW = cn(
 // In compact, title and details share one line, and the details of rows that
 // have ended form columns counted from the right.
 export const ROW_TEXT =
-  "min-w-0 flex-1 compact:flex compact:flex-wrap compact:items-center compact:gap-x-3";
-export const ROW_TITLE = "compact:min-w-0 compact:flex-1";
+  "min-w-0 flex-1 columns:flex columns:flex-wrap columns:items-center columns:gap-x-3";
+export const ROW_TITLE = "columns:min-w-0 columns:flex-1";
 export const ROW_DETAILS =
-  "truncate text-xs text-muted-foreground tabular-nums compact:max-w-[70%]";
-export const ROW_COLUMNS = "compact:flex compact:justify-end compact:gap-3";
-export const ROW_TRUNCATE = "compact:min-w-0 compact:truncate";
+  "truncate text-xs text-muted-foreground tabular-nums columns:max-w-[70%]";
+export const ROW_COLUMNS = "columns:flex columns:justify-end columns:gap-3";
+export const ROW_TRUNCATE = "columns:min-w-0 columns:truncate";
 /** A length or a count, the column before the time. */
-export const ROW_AMOUNT = "compact:w-24 compact:shrink-0 compact:text-right";
+export const ROW_AMOUNT = "columns:w-24 columns:shrink-0 columns:text-right";
 /** The last column. In compact the actions take the place of the time. */
-export const ROW_ACTIONS = "compact:w-10 compact:grid-cols-[100%]";
+export const ROW_ACTIONS = "columns:w-10 columns:grid-cols-[100%]";
 
 /** Gives way to the actions of a compact row. */
 const YIELDS =
-  "compact:transition-opacity compact:group-hover/row:opacity-0 compact:group-has-focus-visible/row:opacity-0 compact:group-has-aria-expanded/row:opacity-0";
+  "columns:transition-opacity columns:group-hover/row:opacity-0 columns:group-has-focus-visible/row:opacity-0 columns:group-has-aria-expanded/row:opacity-0";
 
 /** Separates details in one line of text. Columns need none. */
 export function Dot() {
-  return <span className="compact:hidden"> · </span>;
+  return <span className="columns:hidden"> · </span>;
 }
 
 /** What a row can ask for. Every callback keeps its identity between renders. */
@@ -137,7 +137,7 @@ export const MeetingRow = memo(function MeetingRow({
         <Title meeting={meeting} words={words} onOpen={actions.onOpen} />
         <p className={cn(ROW_DETAILS, ROW_COLUMNS)}>
           {resumable ? (
-            <span className="compact:order-1">
+            <span className="columns:order-1">
               <span
                 className={cn(
                   status === "failed" && "font-medium text-destructive",
@@ -150,19 +150,19 @@ export const MeetingRow = memo(function MeetingRow({
           ) : null}
           <span
             className={cn(
-              "compact:order-5 compact:w-10 compact:shrink-0 compact:text-right",
+              "columns:order-5 columns:w-10 columns:shrink-0 columns:text-right",
               YIELDS,
             )}
           >
             {meetingTime(meeting.created_at)}
           </span>
           <Dot />
-          <span className={cn(ROW_AMOUNT, "compact:order-4", wide && YIELDS)}>
+          <span className={cn(ROW_AMOUNT, "columns:order-4", wide && YIELDS)}>
             {formatDuration(meeting.duration_ms)}
           </span>
           {/* Until it is transcribed, the saved model is only a default. */}
           {status === "recorded" ? (
-            <span className="hidden compact:order-3 compact:inline">
+            <span className="hidden columns:order-3 columns:inline">
               {meetingStatusLabel(status)}
             </span>
           ) : null}
@@ -170,7 +170,7 @@ export const MeetingRow = memo(function MeetingRow({
           {resumable && meeting.model_id ? (
             <>
               <Dot />
-              <span className={cn("compact:order-3", ROW_TRUNCATE)}>
+              <span className={cn("columns:order-3", ROW_TRUNCATE)}>
                 {modelLabel}
               </span>
             </>
@@ -178,13 +178,13 @@ export const MeetingRow = memo(function MeetingRow({
           {summary ? (
             <>
               <Dot />
-              <span className={cn("compact:order-3", ROW_TRUNCATE)}>
+              <span className={cn("columns:order-3", ROW_TRUNCATE)}>
                 {summary}
               </span>
             </>
           ) : null}
           {meeting.capture_warning ? (
-            <span className="text-warning compact:order-2">
+            <span className="text-warning columns:order-2">
               <Dot />
               {t("Partial audio")}
             </span>
@@ -197,11 +197,11 @@ export const MeetingRow = memo(function MeetingRow({
           "grid shrink-0 items-center justify-items-end *:col-start-1 *:row-start-1",
           ROW_ACTIONS,
           // The time is in the text here, so the actions lie over it.
-          "compact:-ml-13",
+          "columns:-ml-13",
         )}
       >
         {status === "recorded" ? (
-          <span className="text-xs text-muted-foreground transition-opacity compact:hidden group-hover/row:opacity-0 group-has-focus-visible/row:opacity-0 group-has-aria-expanded/row:opacity-0">
+          <span className="text-xs text-muted-foreground transition-opacity columns:hidden group-hover/row:opacity-0 group-has-focus-visible/row:opacity-0 group-has-aria-expanded/row:opacity-0">
             {meetingStatusLabel(status)}
           </span>
         ) : null}
@@ -273,7 +273,7 @@ export const ActiveMeetingRow = memo(function ActiveMeetingRow({
                 .join(" · ")}
         </p>
         {run.queued || onePiece ? null : (
-          <div className="mt-1.5 flex items-center gap-3 compact:mt-1 compact:basis-full">
+          <div className="mt-1.5 flex items-center gap-3 columns:mt-1 columns:basis-full">
             <Progress
               value={run.percent}
               aria-label={t("{title} progress", { title: meeting.title })}
@@ -285,7 +285,7 @@ export const ActiveMeetingRow = memo(function ActiveMeetingRow({
         )}
         <Passage passage={passage} words={words} />
         {live?.latestText && !passage ? (
-          <p className="mt-1 truncate text-xs text-muted-foreground compact:mt-0.5 compact:basis-full">
+          <p className="mt-1 truncate text-xs text-muted-foreground columns:mt-0.5 columns:basis-full">
             {live.latestText}
           </p>
         ) : null}
@@ -372,7 +372,7 @@ function Passage({
 }: Pick<MeetingRowProps, "passage" | "words">) {
   if (!passage || !words) return null;
   return (
-    <p className="mt-0.5 truncate text-xs compact:mt-0 compact:basis-full">
+    <p className="mt-0.5 truncate text-xs columns:mt-0 columns:basis-full">
       <MatchPreview text={passage} words={words} />
     </p>
   );

@@ -6,6 +6,7 @@ import { currentLanguage, setLanguage } from "./i18n";
 import { applyAppearance, rememberedAppearance } from "./lib/appearance";
 import { devFixtures } from "./lib/dev-fixtures";
 import { installDiagnosticErrorLogging } from "./lib/diagnostic-log";
+import { followPageZoom } from "./lib/page-zoom";
 import { isTauriRuntime, seedBrowserFixtures } from "./lib/tauri-client";
 import { seedBrowserWebhookHistory } from "./lib/webhook-history";
 import "./styles.css";
@@ -15,6 +16,8 @@ import "./styles.css";
 if (!isTauriRuntime()) {
   seedBrowserFixtures(devFixtures());
   seedBrowserWebhookHistory();
+} else {
+  void followPageZoom();
 }
 
 installDiagnosticErrorLogging();

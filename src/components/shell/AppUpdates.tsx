@@ -41,7 +41,6 @@ import { currentLanguage, t, tx } from "@/i18n";
 import { backendText } from "@/i18n/backend";
 import type { StatusTone } from "@/lib/status-summary";
 import { cn } from "@/lib/utils";
-import { railHiddenClass } from "./Sidebar";
 
 interface UpdateSummary {
   label: string;
@@ -345,15 +344,13 @@ export function AppUpdateButton() {
             version: __APP_VERSION__,
             label,
           })}
-          className="flex h-7 w-full items-center gap-2 rounded-md px-2.5 text-xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus max-[900px]:group-data-[rail=true]/sidebar:justify-center max-[900px]:group-data-[rail=true]/sidebar:px-0"
+          className="flex h-7 w-full items-center gap-2 rounded-md px-2.5 text-xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus rail:justify-center rail:px-0 rail:short:hidden"
         >
-          <span className={cn("tabular-nums", railHiddenClass)}>
-            v{__APP_VERSION__}
-          </span>
+          <span className="tabular-nums rail:hidden">v{__APP_VERSION__}</span>
           <StatusBadge
             tone={tone}
             className={cn(
-              "ml-auto max-[900px]:group-data-[rail=true]/sidebar:ml-0",
+              "ml-auto rail:ml-0",
               tone === "primary"
                 ? ""
                 : "border-transparent bg-transparent px-0 font-normal",
@@ -363,7 +360,7 @@ export function AppUpdateButton() {
               className={busy ? "animate-spin" : undefined}
               aria-hidden="true"
             />
-            <span className={railHiddenClass}>{label}</span>
+            <span className="rail:hidden">{label}</span>
           </StatusBadge>
         </button>
       </TooltipTrigger>

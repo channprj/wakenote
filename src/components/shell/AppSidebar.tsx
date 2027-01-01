@@ -22,13 +22,7 @@ import { shortcutHint } from "@/lib/primary-modifier";
 import { PRIMARY_NAV, type PrimaryRoute } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { AppUpdateButton } from "./AppUpdates";
-import {
-  NavHighlight,
-  NavItem,
-  railHiddenClass,
-  Sidebar,
-  useNavHighlight,
-} from "./Sidebar";
+import { NavHighlight, NavItem, Sidebar, useNavHighlight } from "./Sidebar";
 
 export const NAV_ICONS: Record<(typeof PRIMARY_NAV)[number]["id"], LucideIcon> =
   {
@@ -77,15 +71,11 @@ export function AppSidebar({
         type="button"
         aria-label={t("Search and commands")}
         onClick={onOpenCommands}
-        className="mb-3 flex h-8 shrink-0 items-center gap-2.5 rounded-md bg-foreground/5 px-2.5 text-sm text-muted-foreground transition-colors outline-none select-none hover:bg-foreground/8 hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus max-[900px]:justify-center max-[900px]:px-0"
+        className="mb-3 flex h-8 shrink-0 items-center gap-2.5 rounded-md bg-foreground/5 px-2.5 text-sm text-muted-foreground transition-colors outline-none select-none hover:bg-foreground/8 hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus rail:justify-center rail:px-0"
       >
         <SearchIcon className="size-4 shrink-0" aria-hidden="true" />
-        <span className={cn("flex-1 text-left", railHiddenClass)}>
-          {t("Search")}
-        </span>
-        <Kbd className={cn("bg-transparent px-0", railHiddenClass)}>
-          {shortcutHint("K")}
-        </Kbd>
+        <span className="flex-1 text-left rail:hidden">{t("Search")}</span>
+        <Kbd className="bg-transparent px-0 rail:hidden">{shortcutHint("K")}</Kbd>
       </button>
       <nav
         ref={listRef}
@@ -128,17 +118,14 @@ export function AppSidebar({
                         <>
                           <StatusBadge
                             tone={queueAttentionTone}
-                            className={cn(
-                              "h-4.5 min-w-4.5 px-1.5 text-2xs tabular-nums",
-                              railHiddenClass,
-                            )}
+                            className="h-4.5 min-w-4.5 px-1.5 text-2xs tabular-nums rail:hidden"
                           >
                             {attentionCountLabel(queueAttentionCount)}
                           </StatusBadge>
                           <span
                             aria-hidden="true"
                             className={cn(
-                              "absolute top-1 left-1/2 ml-1 size-2 rounded-full ring-2 ring-sidebar min-[900px]:hidden",
+                              "absolute top-1 left-1/2 ml-1 hidden size-2 rounded-full ring-2 ring-sidebar rail:block",
                               queueAttentionTone === "danger"
                                 ? "bg-destructive"
                                 : "bg-warning",

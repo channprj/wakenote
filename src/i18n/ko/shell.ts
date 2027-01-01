@@ -2,6 +2,8 @@
 export const shell = {
   // Sidebar
   Sidebar: "사이드바",
+  "Hide sidebar": "사이드바 접기",
+  "Show sidebar": "사이드바 펴기",
   Search: "검색",
   "Search and commands": "검색 및 명령",
   "Primary navigation": "주 메뉴",
