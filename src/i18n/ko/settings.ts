@@ -15,10 +15,15 @@ export const settings = {
   Orange: "주황",
   Graphite: "흑연",
   "Text size": "글자 크기",
-  "Makes everything in the window larger. ⌘+, ⌘− and ⌘0 do the same.":
-    "창 안의 모든 것을 크게 보여 줘요. ⌘+, ⌘−, ⌘0으로도 바꿀 수 있어요.",
-  "A narrow window uses the largest size that fits and grows with it.":
-    "창이 좁으면 들어가는 크기까지만 커지고, 창을 넓히면 따라서 커져요.",
+  "Scales everything in the window. ⌘+, ⌘− and ⌘0 do the same.":
+    "창 안의 모든 것을 줄이거나 키워요. ⌘+, ⌘−, ⌘0으로도 바꿀 수 있어요.",
+  "This window has room for {widest}%. Make it wider to see {chosen}%.":
+    "이 창에는 {widest}%까지 들어가요. 창을 넓히면 {chosen}%로 보여요.",
+  "Smaller text": "글자 작게",
+  "Larger text": "글자 크게",
+  "Actual size": "실제 크기",
+  "{size}%, back to 100%": "{size}%, 100%로 되돌리기",
+  "A|text size": "가",
   Density: "밀도",
   "Compact tightens every screen, so lists show more at once.":
     "촘촘하게 하면 화면 전체의 간격이 줄어 목록이 한 번에 더 많이 보여요.",

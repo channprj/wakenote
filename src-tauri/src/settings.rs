@@ -1140,12 +1140,14 @@ pub fn default_tray_left_click_action() -> TrayClickAction {
     TrayClickAction::OpenMenu
 }
 
-/// Percentages the main window can be shown at. Below 100 the window buttons
-/// would cover the sidebar.
-pub const INTERFACE_ZOOMS: [u16; 4] = [100, 110, 125, 150];
+/// Percentages the main window can be shown at. The menu and its shortcuts move
+/// by `INTERFACE_ZOOM_STEP`.
+pub const INTERFACE_ZOOM_MIN: u16 = 50;
+pub const INTERFACE_ZOOM_MAX: u16 = 300;
+const INTERFACE_ZOOM_STEP: u16 = 10;
 
 pub fn default_interface_zoom() -> u16 {
-    INTERFACE_ZOOMS[0]
+    100
 }
 
 /// The next size up or down from what a window with room for `widest` percent
@@ -1153,16 +1155,11 @@ pub fn default_interface_zoom() -> u16 {
 pub fn stepped_interface_zoom(current: u16, widest: u16, larger: bool) -> u16 {
     let shown = current.min(widest);
     if larger {
-        INTERFACE_ZOOMS
-            .into_iter()
-            .find(|zoom| (shown + 1..=widest).contains(zoom))
-            .unwrap_or(current)
+        let next = (shown / INTERFACE_ZOOM_STEP + 1) * INTERFACE_ZOOM_STEP;
+        if next <= widest { next } else { current }
     } else {
-        INTERFACE_ZOOMS
-            .into_iter()
-            .rev()
-            .find(|zoom| *zoom < shown)
-            .unwrap_or_else(default_interface_zoom)
+        (shown.saturating_sub(1) / INTERFACE_ZOOM_STEP * INTERFACE_ZOOM_STEP)
+            .max(INTERFACE_ZOOM_MIN)
     }
 }
 
@@ -1963,7 +1960,7 @@ impl AppSettings {
             self.theme_primary_color = value;
         }
         if let Some(value) = patch.interface_zoom
-            && INTERFACE_ZOOMS.contains(&value)
+            && (INTERFACE_ZOOM_MIN..=INTERFACE_ZOOM_MAX).contains(&value)
         {
             self.interface_zoom = value;
         }
@@ -2674,15 +2671,19 @@ mod tests {
     #[test]
     fn text_size_steps_through_the_sizes_that_fit() {
         for (current, widest, larger, expected) in [
-            (100, 200, true, 110),
-            (125, 200, true, 150),
-            (150, 200, true, 150),
-            (125, 126, true, 125),
-            (110, 200, false, 100),
-            (100, 200, false, 100),
-            // A narrow window shows 126% of the chosen 150%.
-            (150, 126, false, 125),
-            (150, 126, true, 150),
+            (100, 300, true, 110),
+            (290, 300, true, 300),
+            (300, 300, true, 300),
+            (100, 300, false, 90),
+            (60, 300, false, 50),
+            (50, 300, false, 50),
+            // Any other size moves to the next multiple of ten.
+            (125, 300, true, 130),
+            (125, 300, false, 120),
+            // A narrow window shows 223% of the chosen 260%.
+            (220, 223, true, 220),
+            (260, 223, false, 220),
+            (260, 223, true, 260),
         ] {
             assert_eq!(
                 stepped_interface_zoom(current, widest, larger),
@@ -2692,16 +2693,13 @@ mod tests {
         }
 
         let mut settings = AppSettings::default();
-        settings.apply_patch(SettingsPatch {
-            interface_zoom: Some(125),
-            ..SettingsPatch::default()
-        });
-        assert_eq!(settings.interface_zoom, 125);
-        settings.apply_patch(SettingsPatch {
-            interface_zoom: Some(37),
-            ..SettingsPatch::default()
-        });
-        assert_eq!(settings.interface_zoom, 125);
+        for (chosen, kept) in [(50, 50), (300, 300), (49, 300), (301, 300)] {
+            settings.apply_patch(SettingsPatch {
+                interface_zoom: Some(chosen),
+                ..SettingsPatch::default()
+            });
+            assert_eq!(settings.interface_zoom, kept, "{chosen}");
+        }
     }
 
     #[test]

@@ -193,7 +193,7 @@ To give the page the whole window, hide the sidebar with the button beside the w
 
 **App language**, at the top of **Settings › General**, switches the whole app between English and Korean: its pages, menus, menu bar menu, dictation bubble, and messages. It applies at once. **System** follows the first language in the macOS settings and uses English when that is neither of the two. What you say, your transcripts and your reports keep their own language, which **Transcription language** and **Dictation language** set. Names in this guide are the English ones. macOS shows its own file dialogs and the items it adds to menus in the language of your Mac.
 
-**Text size**, under **Appearance**, shows the whole window at 100, 110, 125, or 150%. **Command++** and **Command+-** step through the sizes on any screen, and **Command+0** returns to 100%; the **View** menu has the same three. A narrow window uses the largest size that still fits and grows when you widen it. Subtitles and the dictation bubble keep their own sizes. With **Increase contrast** turned on in the Accessibility settings of macOS, borders, fields, and quiet text become stronger.
+**Text size**, under **Appearance**, shows the whole window at 50 to 300% in steps of 10. Drag the slider, press the small or the large **A** beside it, or click the percentage to return to 100%. **Command++**, **Command+-**, and **Command+0** do the same on any screen, and so does the **View** menu. The default window has room for 300%. A narrower one shows the largest size that fits, says so in the setting, and grows when you widen it. Subtitles and the dictation bubble keep their own sizes. With **Increase contrast** turned on in the Accessibility settings of macOS, borders, fields, and quiet text become stronger.
 
 **Density**, right below, switches between **Comfortable** and **Compact**. Compact tightens the margins, gaps, and controls of the whole window and gives each row of a list less height, so more of it shows at once. **Capture › Latest** then lists the newest 20 phrases instead of 5; **Command+K** finds it as **Use compact layout**.
 
@@ -396,7 +396,7 @@ Settings patches are clamped or normalized by the Rust backend.
 | Minimum subtitle duration | `5 sec` | `1 … 10 sec` |
 | Subtitle animation | fade | instant / fade / dissolve |
 | Theme | dark | light / dark / system |
-| Text size | `100%` | 100 / 110 / 125 / 150% |
+| Text size | `100%` | 50–300% |
 | Density | comfortable | comfortable / compact |
 | Text processing, summary, and detailed report providers | OpenRouter | OpenRouter or Chat server, selected independently |
 | OpenRouter report model | `z-ai/glm-5.2` | provider model ID |

@@ -1,11 +1,18 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "@/lib/app-state";
 import type { AppSettings } from "@/lib/types";
 import { GeneralSettings } from "./GeneralSettings";
 
+beforeAll(() => {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as typeof ResizeObserver;
+});
 afterEach(cleanup);
 
 function renderGeneral(overrides: Partial<AppSettings> = {}) {

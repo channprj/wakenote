@@ -43,7 +43,7 @@ export const generalEntries: readonly SettingEntry[] = [
   {
     label: "Text size",
     keywords:
-      "zoom font larger bigger scale 글자 크기 글자크기 글씨 확대 배율 글꼴 폰트 interface",
+      "zoom font larger bigger smaller shrink scale 글자 크기 글자크기 글씨 확대 축소 배율 글꼴 폰트 interface",
   },
   {
     label: "Density",
