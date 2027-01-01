@@ -597,7 +597,7 @@ const ActivityScreen = memo(function ActivityScreen({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="compact:h-6"
+                    className="compact:h-target"
                     onClick={() => changeView("attention")}
                   >
                     {t("Show all {count}", {
@@ -646,7 +646,7 @@ const ActivityScreen = memo(function ActivityScreen({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="compact:h-6"
+                    className="compact:h-target"
                     onClick={() => changeFilters({ status: "pending" })}
                   >
                     {t("Show all {count} waiting", { count: waiting.length })}

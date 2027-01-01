@@ -255,6 +255,9 @@
   --spacing-title-bar: max(calc(var(--spacing) * 13), 48 * var(--pt));
   --spacing-rail: max(calc(var(--spacing) * 16), 96 * var(--pt));
 
+  /* The smallest a control may be, in Compact too. */
+  --spacing-target: 24px;
+
   /* UI base is text-sm. text-md is the reading size for transcripts. */
   --text-2xs: 11px;
   --text-2xs--line-height: 16px;

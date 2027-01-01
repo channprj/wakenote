@@ -235,7 +235,7 @@ function TranscriptRow({
               label={t("Copy transcript from {time}", {
                 time: recorded.slice(11, 16),
               })}
-              className="opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 compact:-my-0.5 compact:size-6 compact:focus-visible:ring-inset"
+              className="opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 compact:-my-1 compact:size-target compact:focus-visible:ring-inset"
             />
           ) : null}
         </div>

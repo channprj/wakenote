@@ -13,7 +13,7 @@ export function FieldHelp({
     <Popover>
       <PopoverTrigger
         aria-label={t("About {label}", { label })}
-        className="-mx-0.5 -my-0.5 grid size-6 shrink-0 place-items-center rounded-full text-faint transition-colors hover:text-foreground aria-expanded:text-foreground"
+        className="-mx-0.5 -my-0.5 grid size-target shrink-0 place-items-center rounded-full text-faint transition-colors hover:text-foreground aria-expanded:text-foreground"
       >
         <InfoIcon className="size-3.5" aria-hidden="true" />
       </PopoverTrigger>

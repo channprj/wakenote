@@ -136,7 +136,7 @@ export function SettingsSidebar({
               onClick={clear}
               // The list around this button opens its first result on Enter.
               onKeyDown={(event) => event.stopPropagation()}
-              className="absolute top-1 right-1 grid size-6 place-items-center rounded-md text-muted-foreground hover:text-foreground"
+              className="absolute top-1 right-1 grid size-target place-items-center rounded-md text-muted-foreground hover:text-foreground"
             >
               <XIcon className="size-3.5" aria-hidden="true" />
             </button>

@@ -347,7 +347,7 @@ function RowControls({
           type="button"
           size="sm"
           variant="ghost"
-          className="compact:h-6"
+          className="columns:-my-0.5 compact:h-target"
           aria-label={t("Skip {file}", { file })}
           onClick={once(() => actions.skip(job.id))}
         >
@@ -359,7 +359,7 @@ function RowControls({
           type="button"
           size="sm"
           variant="outline"
-          className="compact:h-6"
+          className="columns:-my-0.5 compact:h-target"
           aria-label={t(settingsFix.labelFor, { file })}
           onClick={() => actions.openSettings(settingsFix.section, setting)}
         >
@@ -371,7 +371,7 @@ function RowControls({
           type="button"
           size="sm"
           variant="outline"
-          className="compact:h-6"
+          className="columns:-my-0.5 compact:h-target"
           aria-label={t("Retry {file}", { file })}
           onClick={once(() => actions.retry(job.id))}
         >
@@ -383,7 +383,7 @@ function RowControls({
           type="button"
           size="sm"
           variant="outline"
-          className="compact:h-6"
+          className="columns:-my-0.5 compact:h-target"
           aria-label={t("Cancel {file}", { file })}
           onClick={() => actions.cancel(job.id)}
         >
@@ -397,7 +397,7 @@ function RowControls({
           side="top"
           onClick={() => actions.play(job.id)}
           className={cn(
-            "transition-opacity group-has-focus-visible/row:opacity-100 group-hover/row:opacity-100 compact:size-6 narrow:over-text",
+            "transition-opacity group-has-focus-visible/row:opacity-100 group-hover/row:opacity-100 columns:-my-0.5 compact:size-target narrow:over-text",
             playing ? "text-primary" : "opacity-0",
           )}
         >
@@ -412,7 +412,7 @@ function RowControls({
             variant="ghost"
             aria-label={t("More actions for {file}", { file })}
             className={cn(
-              "transition-opacity group-has-focus-visible/row:opacity-100 group-hover/row:opacity-100 aria-expanded:opacity-100 compact:size-6",
+              "transition-opacity group-has-focus-visible/row:opacity-100 group-hover/row:opacity-100 aria-expanded:opacity-100 columns:-my-0.5 compact:size-target",
               quiet && "opacity-0 narrow:over-text",
             )}
           >

@@ -78,7 +78,7 @@ export function FindField({
               <IconButton
                 label={t("Previous match")}
                 shortcut="⇧↵"
-                className="size-6"
+                className="size-target"
                 onClick={() => onStep(-1)}
               >
                 <ChevronUpIcon className="size-3.5" />
@@ -86,7 +86,7 @@ export function FindField({
               <IconButton
                 label={t("Next match")}
                 shortcut="↵"
-                className="size-6"
+                className="size-target"
                 onClick={() => onStep(1)}
               >
                 <ChevronDownIcon className="size-3.5" />
@@ -95,7 +95,7 @@ export function FindField({
           ) : null}
           <IconButton
             label={t("Clear find")}
-            className="size-6"
+            className="size-target"
             onClick={() => {
               onQueryChange("");
               inputRef.current?.focus();

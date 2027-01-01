@@ -189,7 +189,7 @@ export function LiveCapsule({
               state={state.waveform}
               barWidth={2}
               gap={2}
-              className="h-6 px-3"
+              className="h-target px-3"
             />
           </div>
         </div>
@@ -229,8 +229,8 @@ export function LiveCapsule({
           className={cn(
             "flex items-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-focus",
             compact
-              ? "size-6 justify-center"
-              : "min-w-0 flex-1 gap-2 text-left text-sm font-medium rail:size-6 rail:flex-none rail:justify-center rail:short:hidden",
+              ? "size-target justify-center"
+              : "min-w-0 flex-1 gap-2 text-left text-sm font-medium rail:size-target rail:flex-none rail:justify-center rail:short:hidden",
           )}
         >
           <span

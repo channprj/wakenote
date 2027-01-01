@@ -174,7 +174,7 @@ export const TranscriptRow = memo(function TranscriptRow({
       <div
         className={cn(
           "narrow:absolute narrow:top-1 narrow:right-1 narrow:over-text narrow:pl-0",
-          "flex h-6.5 items-center justify-end gap-0.5 pl-3 opacity-0 transition-opacity compact:h-5 compact:gap-0 compact:pl-1 compact:**:[button]:size-6 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-[[aria-expanded=true]]:opacity-100",
+          "flex h-6.5 items-center justify-end gap-0.5 pl-3 opacity-0 transition-opacity compact:h-5 compact:gap-0 compact:pl-1 compact:**:[button]:size-target group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-[[aria-expanded=true]]:opacity-100",
           playback && "min-[600px]:opacity-100",
         )}
       >

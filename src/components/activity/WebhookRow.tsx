@@ -161,7 +161,7 @@ export const WebhookRow = memo(function WebhookRow({
               type="button"
               size="sm"
               variant="outline"
-              className="compact:h-6"
+              className="columns:-my-0.5 compact:h-target"
               aria-label={t("Retry {item}", { item: described })}
               disabled={busy}
               onClick={() => onRetry(id)}
