@@ -49,7 +49,7 @@ const PROCESSING = {
   },
   priority: {
     label: "Use the clearest",
-    effect: "Records whichever microphone sounds clearest at each moment.",
+    effect: "Records whichever microphone sounds clearer.",
   },
   separate: {
     label: "Keep separate",

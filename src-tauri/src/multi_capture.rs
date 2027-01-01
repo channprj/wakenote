@@ -29,8 +29,19 @@ const ALIGNMENT_ESTIMATE_HISTORY: usize = 80;
 const ALIGNMENT_MAX_DRIFT_PPM: f64 = 2_500.0;
 const ALIGNMENT_PROMINENCE_THRESHOLD: f64 = 0.012;
 const PRIORITY_CROSSFADE_MS: u64 = 50;
-const PRIORITY_SWITCH_MARGIN: f32 = 0.05;
-const PRIORITY_SWITCH_WINDOWS: u8 = 3;
+const PRIORITY_WINDOW_MS: u64 = 100;
+/// Windows the other microphone has to stay better. Longer than one voice can
+/// take to reach both microphones, a wireless one included.
+const PRIORITY_SWITCH_WINDOWS: u8 = 4;
+const PRIORITY_SWITCH_RATIO: f32 = 1.5;
+/// Windows back to the best sound of the selected microphone, so that a word
+/// fading out there first does not count against it.
+const PRIORITY_RECENT_WINDOWS: usize = 3;
+/// Below this share of its own speech, a microphone hears only the room.
+const PRIORITY_SPEECH_RATIO: f32 = 0.4;
+/// One decibel per second, so that a voice that became quieter counts again. In
+/// a long pause, background noise comes to count as well.
+const PRIORITY_SPEECH_DECAY: f32 = 0.988_6;
 const TIMELINE_JITTER_TOLERANCE_MS: u64 = 20;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -86,56 +97,101 @@ struct DuplicateSignalTracker {
     drift_anchor: Option<(i64, f64)>,
 }
 
+/// Picks the microphone that hears the voice better and stays with it. The same
+/// words reach the two microphones at different times, so every change repeats
+/// or drops a piece of sound, and changes within a sentence sound like an echo.
 #[derive(Debug, Default)]
 struct PrioritySignalTracker {
     selected_slot: Option<MicrophoneSlot>,
-    candidate_slot: Option<MicrophoneSlot>,
-    candidate_windows: u8,
+    window: Vec<PreparedMixSample>,
+    recent_qualities: VecDeque<[f32; 2]>,
+    speech_quality: [f32; 2],
+    better_windows: u8,
 }
 
 impl PrioritySignalTracker {
-    fn observe(&mut self, pending: &[PreparedMixSample]) -> Option<MicrophoneSlot> {
-        let primary = slot_quality(pending.iter().filter_map(|sample| sample.primary));
-        let secondary = slot_quality(pending.iter().filter_map(|sample| sample.secondary));
-        let best = match (primary.is_finite(), secondary.is_finite()) {
-            (false, false) => return self.selected_slot,
-            (true, false) => MicrophoneSlot::Primary,
-            (false, true) => MicrophoneSlot::Secondary,
-            (true, true) if secondary > primary => MicrophoneSlot::Secondary,
-            (true, true) => MicrophoneSlot::Primary,
-        };
-        let selected = self.selected_slot.get_or_insert(best);
-        if *selected == best {
-            self.candidate_slot = None;
-            self.candidate_windows = 0;
-            return Some(*selected);
+    /// The frames follow the buffers of the devices, so the comparison keeps its
+    /// own windows: a few milliseconds only tell which microphone heard a
+    /// syllable first.
+    fn observe(
+        &mut self,
+        pending: &[PreparedMixSample],
+        sample_rate: u32,
+    ) -> Option<MicrophoneSlot> {
+        let mut window = std::mem::take(&mut self.window);
+        window.extend_from_slice(pending);
+        if self
+            .selected_slot
+            .is_none_or(|slot| self.speech_quality[slot as usize] < DUPLICATE_MIN_RMS)
+        {
+            self.choose_first(slot_qualities(&window));
         }
+        let windows = window.chunks_exact(duration_samples(sample_rate, PRIORITY_WINDOW_MS));
+        let rest = windows.remainder().to_vec();
+        for window in windows {
+            self.compare(slot_qualities(window));
+        }
+        self.window = rest;
+        self.selected_slot
+    }
 
-        let (selected_quality, best_quality) = match (*selected, best) {
-            (MicrophoneSlot::Primary, MicrophoneSlot::Secondary) => (primary, secondary),
-            (MicrophoneSlot::Secondary, MicrophoneSlot::Primary) => (secondary, primary),
-            _ => unreachable!("microphone slots are exhaustive"),
-        };
-        // Keep hysteresis proportional to quiet inputs. An absolute 0.05
-        // advantage would leave startup static selected over quieter speech.
-        let switch_margin = (selected_quality.abs() * 0.25).clamp(0.002, PRIORITY_SWITCH_MARGIN);
-        if !selected_quality.is_finite() || best_quality > selected_quality + switch_margin {
-            if self.candidate_slot == Some(best) {
-                self.candidate_windows = self.candidate_windows.saturating_add(1);
-            } else {
-                self.candidate_slot = Some(best);
-                self.candidate_windows = 1;
-            }
-            if self.candidate_windows >= PRIORITY_SWITCH_WINDOWS {
-                *selected = best;
-                self.candidate_slot = None;
-                self.candidate_windows = 0;
-            }
-        } else {
-            self.candidate_slot = None;
-            self.candidate_windows = 0;
+    /// Free to change until the chosen microphone has heard more than noise.
+    fn choose_first(&mut self, [primary, secondary]: [f32; 2]) {
+        let best = primary.max(secondary);
+        if best == f32::NEG_INFINITY || (self.selected_slot.is_some() && best < DUPLICATE_MIN_RMS) {
+            return;
         }
-        Some(*selected)
+        self.selected_slot = Some(if secondary > primary {
+            MicrophoneSlot::Secondary
+        } else {
+            MicrophoneSlot::Primary
+        });
+        self.speech_quality = [primary.max(0.0), secondary.max(0.0)];
+    }
+
+    fn compare(&mut self, qualities: [f32; 2]) {
+        self.recent_qualities.push_front(qualities);
+        self.recent_qualities.truncate(PRIORITY_RECENT_WINDOWS);
+        for (slot, speech) in self.speech_quality.iter_mut().enumerate() {
+            // A bump is louder than speech, but it does not last.
+            let lasting = self
+                .recent_qualities
+                .iter()
+                .map(|qualities| qualities[slot])
+                .fold(f32::INFINITY, f32::min);
+            // Speech stays speech in the longest pause.
+            let heard = speech.min(DUPLICATE_MIN_RMS);
+            *speech = (*speech * PRIORITY_SPEECH_DECAY).max(lasting).max(heard);
+        }
+        let Some(selected) = self.selected_slot else {
+            return;
+        };
+        let other = match selected {
+            MicrophoneSlot::Primary => MicrophoneSlot::Secondary,
+            MicrophoneSlot::Secondary => MicrophoneSlot::Primary,
+        };
+        let quality = qualities[other as usize];
+        // A pause tells nothing about who hears the voice better. Without this,
+        // the microphone with more background noise would win every pause.
+        if quality
+            < (self.speech_quality[other as usize] * PRIORITY_SPEECH_RATIO).max(DUPLICATE_MIN_RMS)
+        {
+            return;
+        }
+        let selected_quality = self
+            .recent_qualities
+            .iter()
+            .map(|qualities| qualities[selected as usize])
+            .fold(0.0, f32::max);
+        if quality <= selected_quality * PRIORITY_SWITCH_RATIO {
+            self.better_windows = 0;
+            return;
+        }
+        self.better_windows += 1;
+        if self.better_windows == PRIORITY_SWITCH_WINDOWS {
+            self.selected_slot = Some(other);
+            self.better_windows = 0;
+        }
     }
 }
 
@@ -592,7 +648,9 @@ impl MicrophoneMixer {
                     MicrophoneSlot::Secondary
                 })
             }
-            MicrophoneMixMode::Priority => self.priority_signal.observe(pending),
+            MicrophoneMixMode::Priority => self
+                .priority_signal
+                .observe(pending, self.target_sample_rate),
         };
         let target_primary_weight = match (self.mode, self.alignment.confident, preferred_slot) {
             (MicrophoneMixMode::Merge, true, _) => 0.5,
@@ -937,6 +995,13 @@ fn slot_rms(samples: impl Iterator<Item = f32>) -> f32 {
     } else {
         (energy / count as f64).sqrt() as f32
     }
+}
+
+fn slot_qualities(window: &[PreparedMixSample]) -> [f32; 2] {
+    [
+        slot_quality(window.iter().filter_map(|sample| sample.primary)),
+        slot_quality(window.iter().filter_map(|sample| sample.secondary)),
+    ]
 }
 
 fn slot_quality(samples: impl Iterator<Item = f32>) -> f32 {

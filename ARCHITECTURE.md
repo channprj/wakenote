@@ -70,7 +70,7 @@ On macOS, `permission_drag/macos.rs` validates the running `.app` ancestor befor
 | `trash.rs` | Stages exact-stem artifact bundles, moves them to recoverable macOS Trash, and rolls back partial failures |
 | `audio_analysis.rs` / `audio_merge.rs` | Waveform analysis and non-destructive audio merge operations |
 
-Live callbacks push frames into bounded queues so filesystem or inference work does not block the audio callback. Each selected microphone has its own stream and health state. **Keep separate** preserves both streams. **Blend both** uses a 220 ms bounded buffer to track fractional delay, gain, polarity, and clock drift; it blends coherent inputs and falls back toward the cleaner source when confidence drops. **Use the clearest** never sums room responses: it scores sufficiently voiced input quality, requires three windows before switching, and changes source through a 50 ms equal-power crossfade. Metadata retains both physical devices.
+Live callbacks push frames into bounded queues so filesystem or inference work does not block the audio callback. Each selected microphone has its own stream and health state. **Keep separate** preserves both streams. **Blend both** uses a 220 ms bounded buffer to track fractional delay, gain, polarity, and clock drift; it blends coherent inputs and falls back toward the cleaner source when confidence drops. **Use the clearest** records one microphone and stays with it: it compares windows of 100 ms, skips pauses, and changes only after the other microphone was clearly better, 1.5 times, in four compared windows in a row. The change is a 50 ms linear crossfade. Metadata retains both physical devices.
 
 ### Transcription runtimes
 

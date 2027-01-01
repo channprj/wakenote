@@ -127,8 +127,8 @@ export const settings = {
   "Blends both microphones into one recording.":
     "두 마이크의 소리를 녹음 하나로 섞어요.",
   "Use the clearest": "또렷한 쪽 쓰기",
-  "Records whichever microphone sounds clearest at each moment.":
-    "그때그때 더 또렷하게 들리는 마이크를 녹음해요.",
+  "Records whichever microphone sounds clearer.":
+    "더 또렷하게 들리는 마이크로 녹음해요.",
   "Keep separate": "따로 저장",
   "Saves one recording for each microphone.":
     "마이크마다 녹음을 따로 저장해요.",

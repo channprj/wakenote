@@ -1008,7 +1008,7 @@ fn dictation_mix_session_switches_to_the_sustained_cleaner_microphone() {
     for chunk in 1..=4 {
         output.extend(push_dictation_pair(&mut session, chunk, 0.36, 0.08));
     }
-    for chunk in 5..=7 {
+    for chunk in 5..=11 {
         output.extend(push_dictation_pair(&mut session, chunk, 0.08, 0.36));
     }
     output.extend(flatten_samples(session.finish()));

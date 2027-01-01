@@ -456,7 +456,7 @@ fn priority_audio_uses_the_stronger_clean_microphone_without_blending() {
 }
 
 #[test]
-fn priority_audio_requires_three_better_windows_before_crossfading_sources() {
+fn priority_audio_requires_a_lasting_advantage_before_crossfading_sources() {
     let base_time = Utc.timestamp_millis_opt(0).single().unwrap();
     let mut mixer = MicrophoneMixer::with_mode(1_000, base_time, MicrophoneMixMode::Priority);
     let active = [MicrophoneSlot::Primary, MicrophoneSlot::Secondary];
@@ -489,12 +489,12 @@ fn priority_audio_requires_three_better_windows_before_crossfading_sources() {
     for chunk in 1..=4 {
         let _ = push_chunk(chunk, 0.36, 0.08);
     }
-    for chunk in 5..=6 {
+    for chunk in 5..=9 {
         let output = push_chunk(chunk, 0.08, 0.36);
         let mean = output.iter().copied().sum::<f32>() / output.len() as f32;
         assert!(mean < 0.1, "priority switched before hysteresis: {mean}");
     }
-    let switched = push_chunk(7, 0.08, 0.36);
+    let switched = push_chunk(10, 0.08, 0.36);
     let tail = &switched[switched.len() - 20..];
     let tail_mean = tail.iter().copied().sum::<f32>() / tail.len() as f32;
     assert!(
@@ -792,7 +792,7 @@ fn priority_audio_crossfade_does_not_clip_correlated_loud_inputs() {
     let active = [MicrophoneSlot::Primary, MicrophoneSlot::Secondary];
     let mut output = Vec::new();
     for chunk in 1..=12 {
-        let (primary, secondary) = if chunk <= 4 { (0.8, 0.2) } else { (0.4, 0.95) };
+        let (primary, secondary) = if chunk <= 4 { (0.8, 0.2) } else { (0.3, 0.95) };
         for (slot, value) in [
             (MicrophoneSlot::Primary, primary),
             (MicrophoneSlot::Secondary, secondary),
@@ -1005,4 +1005,251 @@ fn priority_audio_preserves_a_dropped_callback_gap_instead_of_shifting_later_aud
         output.last().unwrap().captured_at.timestamp_millis()
     });
     assert_eq!(ends, [10, 30, 40]);
+}
+
+/// One loud spoken phrase, repeated with the given pause after it.
+fn speech(repetitions: usize, pause_ms: usize) -> Vec<f32> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/quiet-voice-48khz.wav");
+    let phrase = hound::WavReader::open(path)
+        .unwrap()
+        .samples::<i16>()
+        .map(|sample| f32::from(sample.unwrap()) / f32::from(i16::MAX))
+        .collect::<Vec<_>>();
+    let peak = phrase
+        .iter()
+        .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+    let mut phrase = phrase
+        .into_iter()
+        .take(105_600)
+        .map(|sample| sample * 0.6 / peak)
+        .collect::<Vec<_>>();
+    phrase.extend(vec![0.0; 48 * pause_ms]);
+    phrase.repeat(repetitions)
+}
+
+/// The voice at one microphone, over a low rumble with this effective level.
+fn heard(voice: &[f32], delay_ms: usize, gain: f32, noise: f32, mut seed: u32) -> Vec<f32> {
+    let mut rumble = 0.0_f32;
+    (0..voice.len())
+        .map(|index| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            rumble += 0.05 * ((seed as f32 / u32::MAX as f32 - 0.5) - rumble);
+            let noise = rumble / 0.046 * noise;
+            let voice = index
+                .checked_sub(48 * delay_ms)
+                .map_or(0.0, |index| voice[index]);
+            voice * gain + noise
+        })
+        .collect()
+}
+
+fn mix(
+    mode: MicrophoneMixMode,
+    sample_rate: u32,
+    primary: &[f32],
+    secondary: &[f32],
+    chunk_samples: usize,
+) -> Vec<f32> {
+    let mut mixer =
+        MicrophoneMixer::with_mode(sample_rate, Utc.timestamp_millis_opt(0).unwrap(), mode);
+    let mut output = feed_pair(&mut mixer, sample_rate, primary, secondary, chunk_samples);
+    output.extend(mixer.flush().into_iter().flat_map(|frame| frame.samples));
+    assert_eq!(output.len(), primary.len());
+    output
+}
+
+fn priority_mix(primary: &[f32], secondary: &[f32], chunk_samples: usize) -> Vec<f32> {
+    mix(
+        MicrophoneMixMode::Priority,
+        48_000,
+        primary,
+        secondary,
+        chunk_samples,
+    )
+}
+
+/// The microphones that were recorded one after the other, each with the
+/// millisecond at which it took over.
+fn recorded_microphones(
+    output: &[f32],
+    primary: &[f32],
+    secondary: &[f32],
+) -> Vec<(MicrophoneSlot, usize)> {
+    let mut recorded: Vec<(MicrophoneSlot, usize)> = Vec::new();
+    for start in (0..output.len()).step_by(240) {
+        let range = start..(start + 240).min(output.len());
+        let slot = if output[range.clone()] == primary[range.clone()] {
+            MicrophoneSlot::Primary
+        } else if output[range.clone()] == secondary[range] {
+            MicrophoneSlot::Secondary
+        } else {
+            continue;
+        };
+        if recorded.last().is_none_or(|(last, _)| *last != slot) {
+            recorded.push((slot, start / 48));
+        }
+    }
+    recorded
+}
+
+#[test]
+fn priority_audio_stays_on_one_microphone_while_both_hear_the_same_voice() {
+    let voice = speech(3, 200);
+    for (delay_ms, chunk_samples) in [(3, 480), (52, 480), (120, 480), (52, 240), (52, 4_800)] {
+        let early = heard(&voice, 0, 1.0, 0.001, 7);
+        let late = heard(&voice, delay_ms, 0.9, 0.001, 11);
+        for (label, primary, secondary) in [
+            ("primary first", &early, &late),
+            ("secondary first", &late, &early),
+        ] {
+            let output = priority_mix(primary, secondary, chunk_samples);
+            let recorded = recorded_microphones(&output, primary, secondary);
+            assert_eq!(
+                recorded.len(),
+                1,
+                "{label}, {delay_ms} ms apart, {chunk_samples} samples at a time: {recorded:?}",
+            );
+        }
+    }
+}
+
+#[test]
+fn priority_audio_does_not_follow_the_background_noise_between_phrases() {
+    let voice = speech(5, 1_500);
+    let noisy = heard(&voice, 0, 0.35, 0.0115, 7);
+    let clear = heard(&voice, 52, 1.0, 0.001, 11);
+
+    let output = priority_mix(&noisy, &clear, 480);
+    let recorded = recorded_microphones(&output, &noisy, &clear);
+
+    assert!(
+        recorded.len() <= 2,
+        "a pause brought the noisy microphone back: {recorded:?}"
+    );
+    let (slot, since_ms) = *recorded.last().unwrap();
+    assert_eq!(slot, MicrophoneSlot::Secondary, "{recorded:?}");
+    assert!(since_ms < 2_000, "{recorded:?}");
+}
+
+#[test]
+fn priority_audio_leaves_a_microphone_that_goes_silent_in_the_middle_of_speech() {
+    const LOST_MS: usize = 3_000;
+    let voice = speech(4, 100);
+    for other_gain in [0.7, 0.15] {
+        let mut lost = heard(&voice, 0, 1.0, 0.001, 7);
+        let other = heard(&voice, 52, other_gain, 0.001, 11);
+        lost[48 * LOST_MS..].fill(0.0);
+
+        let output = priority_mix(&other, &lost, 480);
+        let recorded = recorded_microphones(&output, &other, &lost);
+
+        let (slot, since_ms) = *recorded.last().unwrap();
+        assert_eq!(
+            slot,
+            MicrophoneSlot::Primary,
+            "gain {other_gain}: {recorded:?}"
+        );
+        assert!(
+            (LOST_MS..LOST_MS + 1_500).contains(&since_ms),
+            "gain {other_gain}: {recorded:?}"
+        );
+    }
+}
+
+#[test]
+fn priority_audio_forgets_a_bump_when_the_selected_microphone_goes_silent() {
+    const LOST_MS: usize = 3_000;
+    let voice = speech(3, 100);
+    let mut other = heard(&voice, 52, 0.25, 0.001, 7);
+    for (index, sample) in other[48 * 2_500..][..48 * 200].iter_mut().enumerate() {
+        *sample = 0.5 * (index as f32 * 0.02).sin();
+    }
+    let mut lost = heard(&voice, 0, 1.0, 0.001, 11);
+    lost[48 * LOST_MS..].fill(0.0);
+
+    let output = priority_mix(&other, &lost, 480);
+    let recorded = recorded_microphones(&output, &other, &lost);
+
+    let (slot, since_ms) = *recorded.last().unwrap();
+    assert_eq!(slot, MicrophoneSlot::Primary, "{recorded:?}");
+    assert!(since_ms < LOST_MS + 1_500, "{recorded:?}");
+}
+
+#[test]
+fn priority_audio_does_not_change_between_two_hissing_microphones() {
+    let mut seed = 7_u32;
+    let mut hiss = || {
+        (0..48_000 * 3)
+            .map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed as f32 / u32::MAX as f32 - 0.5) * 0.04
+            })
+            .collect::<Vec<_>>()
+    };
+    let (primary, secondary) = (hiss(), hiss());
+
+    let output = priority_mix(&primary, &secondary, 480);
+    let recorded = recorded_microphones(&output, &primary, &secondary);
+
+    assert_eq!(recorded.len(), 1, "{recorded:?}");
+}
+
+/// Steady sounds at the two microphones, 100 ms for each pair of levels.
+fn priority_levels(levels: &[(f32, f32)]) -> Vec<f32> {
+    let steady = |level: fn(&(f32, f32)) -> f32| {
+        levels
+            .iter()
+            .flat_map(|pair| [level(pair); 100])
+            .collect::<Vec<_>>()
+    };
+    let (primary, secondary) = (steady(|pair| pair.0), steady(|pair| pair.1));
+    mix(MicrophoneMixMode::Priority, 1_000, &primary, &secondary, 10)
+        .chunks(100)
+        .map(|window| window[99])
+        .collect()
+}
+
+#[test]
+fn priority_audio_changes_only_for_a_clearly_and_steadily_better_microphone() {
+    let start = vec![(0.3, 0.1); 5];
+
+    let slightly_better = [start.clone(), vec![(0.3, 0.4); 20]].concat();
+    assert_eq!(priority_levels(&slightly_better), vec![0.3; 25]);
+
+    let now_and_then = [start.clone(), [(0.2, 0.4), (0.2, 0.15)].repeat(10)].concat();
+    assert!(
+        priority_levels(&now_and_then)[5..]
+            .iter()
+            .all(|level| *level == 0.2)
+    );
+
+    let much_better = [start, vec![(0.2, 0.4); 20]].concat();
+    assert_eq!(priority_levels(&much_better).last(), Some(&0.4));
+}
+
+#[test]
+fn priority_audio_keeps_its_microphone_over_a_long_pause() {
+    // The weaker microphone hears the next word first.
+    let levels = [
+        vec![(0.07, 0.1); 10],
+        vec![(0.0, 0.0); 600],
+        vec![(0.07, 0.0)],
+        vec![(0.07, 0.1); 10],
+    ]
+    .concat();
+
+    assert_eq!(priority_levels(&levels).last(), Some(&0.1));
+}
+
+#[test]
+fn priority_audio_accepts_a_voice_that_became_quieter() {
+    let levels = [
+        vec![(0.5, 0.4); 10],
+        vec![(0.5, 0.1); 10],
+        vec![(0.0, 0.1); 100],
+    ]
+    .concat();
+
+    assert_eq!(priority_levels(&levels).last(), Some(&0.1));
 }
