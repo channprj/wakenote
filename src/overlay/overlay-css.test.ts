@@ -59,8 +59,9 @@ describe("overlay css", () => {
 
   it("draws glass with the system material, or with a blur without it", () => {
     expect(ruleBody(".overlay-glass")).toContain("backdrop-filter: blur(");
+    expect(ruleBody(".overlay-glass")).toContain("light-dark(");
     expect(css).toMatch(
-      /@supports \(-apple-visual-effect: -apple-system-glass-material\) \{\s*\.overlay-glass \{[^}]*backdrop-filter: none;[^}]*-apple-visual-effect: -apple-system-glass-material;/,
+      /@supports \(-apple-visual-effect: -apple-system-glass-material\) \{\s*\.overlay-glass \{[^}]*background-image: none;[^}]*backdrop-filter: none;[^}]*-apple-visual-effect: -apple-system-glass-material;/,
     );
   });
 

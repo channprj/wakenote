@@ -147,7 +147,14 @@ impl AppPersistence {
         if legacy_permission_onboarding {
             settings.permission_onboarding_seen = true;
         }
+        let no_subtitle_outline_color = patch.subtitle_text_outline_color.is_none();
         settings.apply_patch(patch);
+        // The color of the box stands out from the text; black text on a white box
+        // would otherwise get a black outline.
+        if no_subtitle_outline_color {
+            settings.subtitle_text_outline_color =
+                settings.floating_overlay_background_color.clone();
+        }
         if predates_built_in_model {
             replace_missing_default_model(&mut settings);
         }

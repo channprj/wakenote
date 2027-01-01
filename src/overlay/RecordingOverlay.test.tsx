@@ -256,6 +256,12 @@ describe("captions", () => {
     expect(text().style.webkitTextStroke).toBe("6px #12abef");
     expect(text().style.margin).toBe("-3px");
     expect(text().style.padding).toBe("3px");
+
+    // Small lines are too close to each other for a wide outline.
+    caption("outlined", {
+      style: { font_size_px: 12, text_outline_width_px: 6 },
+    });
+    expect(text().style.webkitTextStroke).toBe("6px #000000");
   });
 
   it("clamps settings, swaps inverted heights, and fills missing ones", async () => {

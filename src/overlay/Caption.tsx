@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { boxAlpha, textOutline } from "@/lib/overlay-box";
+import { boxAlpha, captionOutlineWidth, textOutline } from "@/lib/overlay-box";
 import type {
   OverlayCaptionSnapshot,
   OverlayCaptionStyle,
@@ -66,7 +66,10 @@ function glassStyle(style: OverlayCaptionStyle): CSSProperties {
 function captionTextStyle(
   style: OverlayCaptionStyle,
 ): CSSProperties | undefined {
-  const width = clamp(style.text_outline_width_px, 0, 6);
+  const width = captionOutlineWidth(
+    style.text_outline_width_px,
+    clamp(style.font_size_px, 10, 48),
+  );
   if (width === 0) return undefined;
   return {
     ...textOutline(width, style.text_outline_color),

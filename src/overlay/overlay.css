@@ -43,14 +43,18 @@ body {
 
 /* The material bends the screen behind the window and follows `color-scheme`.
    Both need the setup in `overlay.rs`. Where WebKit does not know the material,
-   the blur stands in. */
+   a blur stands in, with a tint of its own because a blur alone does not dim. */
 .overlay-glass {
+  background-image: linear-gradient(
+    light-dark(rgb(255 255 255 / 0.35), rgb(0 0 0 / 0.35)) 0 0
+  );
   -webkit-backdrop-filter: blur(14px) saturate(1.6);
   backdrop-filter: blur(14px) saturate(1.6);
 }
 
 @supports (-apple-visual-effect: -apple-system-glass-material) {
   .overlay-glass {
+    background-image: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     -apple-visual-effect: -apple-system-glass-material;
@@ -104,7 +108,9 @@ body {
 .overlay-caption__glass {
   position: absolute;
   z-index: -1;
+  border: inherit;
   border-radius: inherit;
+  box-sizing: border-box;
 }
 
 .overlay-caption__text {

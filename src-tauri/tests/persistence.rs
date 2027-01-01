@@ -249,6 +249,7 @@ fn persistence_migrates_legacy_settings_with_missing_fields() {
         OverlayBackgroundStyle::Translucent
     );
     assert_eq!(loaded.subtitle_text_outline_width_px, 0);
+    assert_eq!(loaded.subtitle_text_outline_color, "#000000");
     assert_eq!(loaded.dictation_bubble_background_color, "#ffffff");
     assert_eq!(loaded.dictation_bubble_background_opacity, 41);
     assert_eq!(

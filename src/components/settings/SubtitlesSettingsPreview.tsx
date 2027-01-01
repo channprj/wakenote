@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { t, type Text } from "@/i18n";
-import { textOutline } from "@/lib/overlay-box";
+import { captionOutlineWidth, textOutline } from "@/lib/overlay-box";
 import type { AppSettings } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { DesktopBackdrop, exampleBox, withAlpha } from "./overlay-box-controls";
@@ -15,7 +15,10 @@ const SAMPLE_TEXT = "Subtitle preview · 자막 미리보기";
 export function SubtitlePreviewStage({ settings }: { settings: AppSettings }) {
   const captionRef = useRef<HTMLDivElement>(null);
   const position = settings.floating_overlay_position;
-  const outline = settings.subtitle_text_outline_width_px;
+  const outline = captionOutlineWidth(
+    settings.subtitle_text_outline_width_px,
+    settings.floating_overlay_font_size_px,
+  );
   const animation = settings.subtitle_animation;
   // The overlay accepts the two heights in either order.
   const heights = [
