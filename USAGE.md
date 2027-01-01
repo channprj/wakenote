@@ -152,7 +152,7 @@ It should return `false`. The setting is managed under **Settings → Actions �
 
 ### First launch
 
-A short tour opens the first time you start WakeNote. Until you finish or skip it, the window opens at every start; after that WakeNote starts in the menu bar. Choose English or Korean, then try each main feature: speaking, dictation, meetings, and search. It also sets the theme and density, and its last step asks for permissions. The menus of the app stay in English. **Continue** and the arrow keys move between steps, and **Skip** or **Escape** leaves. If WakeNote restarts before that, for example after you allow Screen Recording, the tour continues at the same step. Open the tour again with **Show tour** in **Settings › General**, or find **Show welcome tour** with **Command+K**.
+A short tour opens the first time you start WakeNote. Until you finish or skip it, the window opens at every start; after that WakeNote starts in the menu bar. Choose English or Korean for the app, then try each main feature: speaking, dictation, meetings, and search. It also sets the theme and density, and its last step asks for permissions. **Continue** and the arrow keys move between steps, and **Skip** or **Escape** leaves. If WakeNote restarts before that, for example after you allow Screen Recording, the tour continues at the same step. Open the tour again with **Show tour** in **Settings › General**, or find **Show welcome tour** with **Command+K**.
 
 To set up WakeNote:
 
@@ -187,7 +187,9 @@ The shelf follows System Settings and closes when the permission is granted, Sys
 
 The status at the bottom of the sidebar shows the recording state on every screen, with a button to start or stop input. Outside Capture it also shows the latest text. **Settings › General › Theme** offers **Light**, **Dark**, and **System**, which follows macOS.
 
-**Text size**, in the same place, shows the whole window at 100, 110, 125, or 150%. **Command++** and **Command+-** step through the sizes on any screen, and **Command+0** returns to 100%; the **View** menu has the same three. A narrow window uses the largest size that still fits and grows when you widen it. Subtitles and the dictation bubble keep their own sizes. With **Increase contrast** turned on in the Accessibility settings of macOS, borders, fields, and quiet text become stronger.
+**App language**, at the top of **Settings › General**, switches the whole app between English and Korean: its pages, menus, menu bar menu, dictation bubble, and messages. It applies at once. **System** follows the first language in the macOS settings and uses English when that is neither of the two. What you say, your transcripts and your reports keep their own language, which **Transcription language** and **Dictation language** set. Names in this guide are the English ones. macOS shows its own file dialogs and the items it adds to menus in the language of your Mac.
+
+**Text size**, under **Appearance**, shows the whole window at 100, 110, 125, or 150%. **Command++** and **Command+-** step through the sizes on any screen, and **Command+0** returns to 100%; the **View** menu has the same three. A narrow window uses the largest size that still fits and grows when you widen it. Subtitles and the dictation bubble keep their own sizes. With **Increase contrast** turned on in the Accessibility settings of macOS, borders, fields, and quiet text become stronger.
 
 **Density**, right below, switches between **Comfortable** and **Compact**. Compact takes space from the margins and gaps, so Capture, Transcripts, and the other lists show more rows at once. **Capture › Latest** then lists the newest 20 phrases instead of 5; **Command+K** finds it as **Use compact layout**.
 
@@ -330,6 +332,7 @@ Settings patches are clamped or normalized by the Rust backend.
 
 | Setting | Default | Supported range or values |
 | --- | --- | --- |
+| App language | System | System / English / 한국어; menus and messages only |
 | Recording | `on` | `on` / `off` |
 | Transcription | `on` | `on` / `off` |
 | Transcription language | `ko` | `auto`, `ko`, `en`, `ja`, `zh`, `es`, `fr`, `de` |

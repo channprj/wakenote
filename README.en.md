@@ -162,7 +162,7 @@ macOS marks apps downloaded in a web browser and blocks the first launch if Appl
 
 ## Quick start
 
-The first launch opens a tour that lets you try the main features, in English or Korean. If you skip it, **Show tour** in **Settings › General** opens it again.
+The first launch opens a tour that lets you try the main features, in English or Korean. If you skip it, **Show tour** in **Settings › General** opens it again. **App language**, in the same place, switches the whole app between English and Korean at any time.
 
 1. **Microphone** — In the last step of the tour or in **Settings › Audio**, allow microphone access and pick the microphone to use.
 2. **Save folder** — In **Settings › Storage**, choose **Use this folder** or pick another with **Change…**. The default is `~/Documents/WakeNote`.
