@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { webhookUrlError } from "./live-webhook";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { t } from "@/i18n";
 import {
   normalizeDictationShortcut,
   normalizeMainKeyShortcut,
@@ -850,7 +851,7 @@ export async function exportAllTranscriptDays(): Promise<TranscriptExportResult 
   const destinationParent = await open({
     directory: true,
     multiple: false,
-    title: "Export all transcript days",
+    title: t("Export all transcript days"),
   });
   if (typeof destinationParent !== "string") return null;
   return invoke<TranscriptExportResult>("export_all_transcript_days", {
@@ -877,7 +878,7 @@ export async function exportTranscriptDay(
 
   const destinationPath = await save({
     defaultPath: `WakeNote-${day}.txt`,
-    filters: [{ name: "Text", extensions: ["txt"] }],
+    filters: [{ name: t("Text"), extensions: ["txt"] }],
   });
   if (!destinationPath) return null;
   return invoke<TranscriptExportResult>("export_transcript_day", {
@@ -1798,10 +1799,10 @@ export async function chooseAudioFiles(): Promise<AppSnapshot> {
 
   const selected = await open({
     multiple: true,
-    title: "Choose Audio Files",
+    title: t("Choose Audio Files"),
     filters: [
       {
-        name: "Audio",
+        name: t("Audio"),
         extensions: ["m4a", "mp3", "wav"],
       },
     ],
@@ -2067,7 +2068,7 @@ export async function cancelCurrentTranscription(): Promise<AppSnapshot> {
 
 export async function cancelActivityJob(id: number): Promise<AppSnapshot> {
   if (!Number.isSafeInteger(id)) {
-    throw new Error("A valid Activity job id is required.");
+    throw new Error(t("A valid Activity job id is required."));
   }
   if (!isTauriRuntime()) {
     const target = browserSnapshot.queue.jobs.find((job) => job.id === id);
@@ -2389,7 +2390,7 @@ export async function trashTranscripts(
     ),
   ];
   if (transcriptPaths.length === 0) {
-    throw new Error("Select at least one Transcript item to move to Trash.");
+    throw new Error(t("Select at least one Transcript item to move to Trash."));
   }
 
   if (!isTauriRuntime()) {
@@ -2441,7 +2442,7 @@ export async function mergeTranscriptAudio(
 ): Promise<AudioMergeResult | null> {
   const eligible = eligibleAudioMergeEntries(entries);
   if (eligible.length < 2) {
-    throw new Error("Select at least two transcripts with audio to merge.");
+    throw new Error(t("Select at least two transcripts with audio to merge."));
   }
   const defaultFileName = audioMergeDefaultFileName(eligible);
 
@@ -2488,7 +2489,7 @@ export async function mergeTranscriptAudio(
 
   const destinationPath = await save({
     defaultPath: defaultFileName,
-    filters: [{ name: "M4A Audio", extensions: ["m4a"] }],
+    filters: [{ name: t("M4A Audio"), extensions: ["m4a"] }],
   });
   if (!destinationPath) {
     return null;
@@ -2602,7 +2603,7 @@ export async function chooseSaveRoot(): Promise<AppSnapshot> {
   const selected = await open({
     directory: true,
     multiple: false,
-    title: "Choose WakeNote Save Folder",
+    title: t("Choose WakeNote Save Folder"),
   });
   if (typeof selected !== "string") {
     return loadSnapshot();
@@ -2622,7 +2623,7 @@ export async function chooseModelDirectory(): Promise<AppSnapshot> {
   const selected = await open({
     directory: true,
     multiple: false,
-    title: "Choose Model Directory",
+    title: t("Choose Model Directory"),
   });
   if (typeof selected !== "string") {
     return loadSnapshot();
@@ -2979,8 +2980,8 @@ export async function importMeetingRecording(): Promise<MeetingSummary | null> {
   }
   const selected = await open({
     multiple: false,
-    title: "Choose meeting recording",
-    filters: [{ name: "Audio", extensions: ["mp3", "m4a", "wav"] }],
+    title: t("Choose meeting recording"),
+    filters: [{ name: t("Audio"), extensions: ["mp3", "m4a", "wav"] }],
   });
   if (typeof selected !== "string") {
     return null;
