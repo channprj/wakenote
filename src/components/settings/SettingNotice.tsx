@@ -1,8 +1,10 @@
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { show, t, translate } from "@/i18n";
 import type { SettingsSection } from "@/lib/navigation";
 import { useOpenSetting } from "./open-setting";
+import type { Content, Label } from "./settings-controls";
 
 /** Goes to a setting on another settings page. */
 export function OpenSettingButton({
@@ -11,8 +13,8 @@ export function OpenSettingButton({
   children,
 }: {
   section: SettingsSection;
-  setting: string;
-  children: ReactNode;
+  setting: Label;
+  children: Label | ReactElement;
 }) {
   const openSetting = useOpenSetting();
   return (
@@ -22,7 +24,7 @@ export function OpenSettingButton({
       variant="outline"
       onClick={() => openSetting(section, setting)}
     >
-      {children}
+      {show(children)}
     </Button>
   );
 }
@@ -35,7 +37,7 @@ export function SettingNotice({
 }: {
   tone?: "warning" | "danger";
   action?: ReactNode;
-  children: ReactNode;
+  children: Content;
 }) {
   return (
     <div className="flex min-h-12 items-center gap-2.5 px-4 py-2.5">
@@ -51,7 +53,7 @@ export function SettingNotice({
         />
       )}
       <p role="alert" className="min-w-0 flex-1 text-sm prose-text">
-        {children}
+        {show(children)}
       </p>
       {action}
     </div>
@@ -63,8 +65,8 @@ export function ProviderNotice({
   feature,
   reason,
 }: {
-  feature: string;
-  reason: string;
+  feature: Label;
+  reason: Label;
 }) {
   return (
     <SettingNotice
@@ -77,7 +79,10 @@ export function ProviderNotice({
         </OpenSettingButton>
       }
     >
-      {feature} is on but cannot run. {reason}.
+      {t("{feature} is on but cannot run. {reason}.", {
+        feature: translate(feature),
+        reason: translate(reason),
+      })}
     </SettingNotice>
   );
 }

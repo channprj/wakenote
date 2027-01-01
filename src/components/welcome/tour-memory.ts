@@ -1,6 +1,3 @@
-import type { TourLanguage } from "./tour-copy";
-
-const LANGUAGE_KEY = "wakenote.tour-language";
 const STEP_KEY = "wakenote.tour-step";
 
 // Without storage the tour starts over, and works all the same.
@@ -19,17 +16,6 @@ function write(key: string, value: string | null) {
   } catch {
     // See above.
   }
-}
-
-/** The language chosen last, or else the one of the Mac. */
-export function initialTourLanguage(): TourLanguage {
-  const stored = read(LANGUAGE_KEY);
-  if (stored === "en" || stored === "ko") return stored;
-  return navigator.language.toLowerCase().startsWith("ko") ? "ko" : "en";
-}
-
-export function rememberTourLanguage(language: TourLanguage) {
-  write(LANGUAGE_KEY, language);
 }
 
 /**

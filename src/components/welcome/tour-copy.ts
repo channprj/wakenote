@@ -1,6 +1,6 @@
-export type TourLanguage = "en" | "ko";
+import type { Language } from "@/i18n";
 
-/** Names of menus, buttons and settings stay in English, as the app shows them. */
+/** Names of menus, buttons and settings are those of `src/i18n`. */
 const en = {
   name: "Welcome to WakeNote",
   skip: "Skip",
@@ -10,7 +10,7 @@ const en = {
   skipped: "The tour is in Settings › General whenever you want it.",
   language: {
     title: "Choose your language",
-    body: "This tour uses it.\nThe menus of WakeNote are in English.",
+    body: "Menus and messages use it.\nYou can change it any time in Settings › General.",
   },
   capture: {
     title: "Speak, and WakeNote wakes up",
@@ -136,10 +136,10 @@ const ko: TourCopy = {
   back: "이전",
   next: "계속",
   step: (number, total) => `${total}단계 중 ${number}단계`,
-  skipped: "Settings › General에서 언제든 다시 볼 수 있어요.",
+  skipped: "설정 › 일반에서 언제든 다시 볼 수 있어요.",
   language: {
     title: "언어를 골라 주세요",
-    body: "이 안내를 고른 언어로 보여 드려요.\nWakeNote의 메뉴는 영어예요.",
+    body: "메뉴와 안내를 고른 언어로 보여 드려요.\n설정 › 일반에서 언제든 바꿀 수 있어요.",
   },
   capture: {
     title: "말하면 깨어나요",
@@ -174,7 +174,7 @@ const ko: TourCopy = {
   },
   meetings: {
     title: "회의는 양쪽 소리를 함께 담아요",
-    body: "Meetings에서 Record meeting을 누르면 내 마이크와 상대방 소리를 함께 녹음해요.\n글로 옮긴 뒤에는 문장을 눌러 그 부분부터 다시 들을 수 있어요.",
+    body: "회의에서 회의 녹음을 누르면 내 마이크와 상대방 소리를 함께 녹음해요.\n글로 옮긴 뒤에는 문장을 눌러 그 부분부터 다시 들을 수 있어요.",
     meeting: "주간 회의",
     microphone: "내 마이크",
     call: "상대방 소리",
@@ -187,12 +187,12 @@ const ko: TourCopy = {
       "그럼 마지막 테스트를 하고 목요일에 공개하죠.",
     ],
     automatic:
-      "Settings › Audio에서 Capture system audio를 켜면 통화를 알아서 녹음해요.",
+      "설정 › 오디오에서 시스템 오디오 캡처를 켜면 통화를 알아서 녹음해요.",
     decisions: "결정한 일",
     decision: "마지막 테스트를 마치고 목요일에 공개한다.",
     tasks: "할 일",
     task: "배포 안내문을 써서 정오까지 공유한다.",
-    provider: "요약은 Settings › Integrations에서 연결한 AI가 만들어요.",
+    provider: "요약은 설정 › 연동에서 연결한 AI가 만들어요.",
   },
   find: {
     title: "했던 말은 ⌘K로 찾아요",
@@ -220,7 +220,7 @@ const ko: TourCopy = {
   },
   look: {
     title: "보기 편하게 골라 보세요",
-    body: "고르면 바로 바뀌어요.\n나중에 Settings › General에서 다시 고를 수 있어요.",
+    body: "고르면 바로 바뀌어요.\n나중에 설정 › 일반에서 다시 고를 수 있어요.",
     theme: "테마",
     light: "라이트",
     dark: "다크",
@@ -240,11 +240,11 @@ const ko: TourCopy = {
     screen_recordingUse: "회의 상대방 소리를 녹음할 때 필요해요",
     allow: "허용",
     allowed: "허용됨",
-    again: "이 안내는 Settings › General에서 다시 볼 수 있어요.",
+    again: "이 안내는 설정 › 일반에서 다시 볼 수 있어요.",
     start: "입력 시작",
     later: "먼저 둘러보기",
     done: "완료",
   },
 };
 
-export const TOUR_COPY: Record<TourLanguage, TourCopy> = { en, ko };
+export const TOUR_COPY: Record<Language, TourCopy> = { en, ko };

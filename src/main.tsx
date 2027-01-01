@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { TooltipProvider } from "./components/ui/tooltip";
+import { currentLanguage, setLanguage } from "./i18n";
 import { applyAppearance, rememberedAppearance } from "./lib/appearance";
 import { devFixtures } from "./lib/dev-fixtures";
 import { installDiagnosticErrorLogging } from "./lib/diagnostic-log";
@@ -19,6 +20,7 @@ if (!isTauriRuntime()) {
 installDiagnosticErrorLogging();
 // Before the first paint; the settings arrive later and follow macOS from there.
 applyAppearance(rememberedAppearance())();
+setLanguage(currentLanguage());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

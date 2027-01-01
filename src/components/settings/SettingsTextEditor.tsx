@@ -4,8 +4,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { t, translate } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { isComposingKey } from "@/lib/composition";
 import { cn } from "@/lib/utils";
+import type { Label as LabelText } from "./settings-controls";
 
 /** Unsaved drafts by label, for as long as the app runs. */
 const keptDrafts = new Map<string, { draft: string; baseline: string }>();
@@ -30,8 +33,8 @@ export function SettingsTextEditor({
   allowEmpty = false,
   onSave,
 }: {
-  label: string;
-  description?: string;
+  label: LabelText;
+  description?: LabelText;
   value: string;
   defaultValue?: string;
   multiline?: boolean;
@@ -40,6 +43,7 @@ export function SettingsTextEditor({
   onSave: (value: string) => void | Promise<void>;
 }) {
   const id = useId();
+  const name = translate(label);
   const [kept] = useState(() => keptDrafts.get(label));
   const [draft, setDraft] = useState(kept?.draft ?? value);
   const [baseline, setBaseline] = useState(
@@ -101,13 +105,13 @@ export function SettingsTextEditor({
   return (
     <div className="flex min-w-0 flex-col gap-2.5 px-4 py-3">
       <div>
-        <Label htmlFor={id}>{label}</Label>
+        <Label htmlFor={id}>{name}</Label>
         {description ? (
           <p
             id={`${id}-description`}
             className="mt-0.5 text-xs text-muted-foreground prose-text"
           >
-            {description}
+            {translate(description)}
           </p>
         ) : null}
       </div>
@@ -125,12 +129,12 @@ export function SettingsTextEditor({
       )}
       {dirty && value !== baseline ? (
         <p className="text-xs text-muted-foreground">
-          The saved value changed elsewhere. Your draft is preserved.
+          {t("The saved value changed elsewhere. Your draft is preserved.")}
         </p>
       ) : null}
       {error ? (
         <p role="alert" className="text-sm text-destructive">
-          {error}
+          {backendText(error)}
         </p>
       ) : null}
       <div
@@ -144,17 +148,17 @@ export function SettingsTextEditor({
             <Button
               size="sm"
               disabled={saving || (!allowEmpty && !draft.trim())}
-              aria-label={`Save ${label}`}
+              aria-label={t("Save {label}", { label: name })}
               onClick={() => void save()}
             >
               {saving ? <Spinner data-icon="inline-start" /> : null}
-              {saving ? "Saving…" : "Save"}
+              {saving ? t("Saving…") : t("Save")}
             </Button>
             <Button
               size="sm"
               variant="outline"
               disabled={saving}
-              aria-label={`Cancel ${label} changes`}
+              aria-label={t("Cancel {label} changes", { label: name })}
               onClick={() => {
                 setDraft(value);
                 setBaseline(value);
@@ -162,7 +166,7 @@ export function SettingsTextEditor({
                 setSaved(false);
               }}
             >
-              Cancel
+              {t("Cancel")}
             </Button>
           </>
         ) : null}
@@ -172,18 +176,18 @@ export function SettingsTextEditor({
             variant="ghost"
             className={cn(!dirty && "-ml-2.5")}
             disabled={saving}
-            aria-label={`Reset ${label} to default`}
+            aria-label={t("Reset {label} to default", { label: name })}
             onClick={() => {
               setDraft(defaultValue);
               setError(null);
               setSaved(false);
             }}
           >
-            Reset to default
+            {t("Reset to default")}
           </Button>
         ) : null}
         <p role="status" className="text-xs text-muted-foreground">
-          {dirty ? "Unsaved changes" : saved ? "Saved" : ""}
+          {dirty ? t("Unsaved changes") : saved ? t("Saved") : ""}
         </p>
       </div>
     </div>

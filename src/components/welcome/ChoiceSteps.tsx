@@ -5,12 +5,13 @@ import {
   MonitorSpeakerIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { Language } from "@/i18n";
 import type { PermissionKind } from "@/lib/permission-guidance";
 import type { AppPermissions, AppSettings } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import appIcon from "../../../src-tauri/icons/128x128@2x.png";
 import { ChoiceCards } from "./ChoiceCards";
-import type { TourCopy, TourLanguage } from "./tour-copy";
+import type { TourCopy } from "./tour-copy";
 
 export function LanguageStep({
   copy,
@@ -18,8 +19,8 @@ export function LanguageStep({
   onLanguage,
 }: {
   copy: TourCopy["language"];
-  language: TourLanguage;
-  onLanguage: (language: TourLanguage) => void;
+  language: Language;
+  onLanguage: (language: Language) => void;
 }) {
   const greeting = (hello: string, tagline: string) => (
     <span className="grid h-32 content-center gap-1 border-b bg-muted/40 px-5">
@@ -31,11 +32,7 @@ export function LanguageStep({
   );
   return (
     <div className="mx-auto grid max-w-140 gap-8">
-      <img
-        src={appIcon}
-        alt=""
-        className="mx-auto size-22 rounded-[1.25rem]"
-      />
+      <img src={appIcon} alt="" className="mx-auto size-22 rounded-[1.25rem]" />
       <ChoiceCards
         hideLabel
         label={copy.title}

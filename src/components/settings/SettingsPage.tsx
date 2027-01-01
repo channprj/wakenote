@@ -1,6 +1,7 @@
 import { Tabs } from "radix-ui";
 import { useEffect, useRef } from "react";
 import { Page } from "@/components/shell/Page";
+import { t } from "@/i18n";
 import type { SettingsSection } from "@/lib/navigation";
 import type { AppSnapshot } from "@/lib/types";
 import { AudioSettings } from "./AudioSettings";
@@ -50,7 +51,7 @@ export function SettingsPage({
         key={section}
         slot="settings"
         width="narrow"
-        title={settingsSectionLabel(section)}
+        title={t(settingsSectionLabel(section))}
         bodyRef={bodyRef}
       >
         <div data-slot="settings-section" data-section={section}>

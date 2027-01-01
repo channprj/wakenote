@@ -11,7 +11,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TRANSCRIPTION_LANGUAGE_OPTIONS } from "@/lib/transcription-languages";
 import type { TranscriptionLanguage } from "@/lib/types";
-import { SettingRow } from "./settings-controls";
+import { t, translate } from "@/i18n";
+import { backendText } from "@/i18n/backend";
+import { type Label, SettingRow } from "./settings-controls";
 
 /** Languages to expect while detecting. Several can be chosen at once. */
 export function LanguageHintsRow({
@@ -23,8 +25,8 @@ export function LanguageHintsRow({
 }: {
   value: readonly TranscriptionLanguage[];
   onChange: (languages: TranscriptionLanguage[]) => void | Promise<void>;
-  label?: string;
-  description?: string;
+  label?: Label;
+  description?: Label;
   disabled?: boolean;
 }) {
   const [saving, setSaving] = useState(false);
@@ -51,7 +53,7 @@ export function LanguageHintsRow({
       description={
         error ? (
           <span role="alert" className="text-destructive">
-            {error}
+            {backendText(error)}
           </span>
         ) : (
           description
@@ -63,18 +65,18 @@ export function LanguageHintsRow({
           <Button
             type="button"
             variant="outline"
-            aria-label={label}
+            aria-label={translate(label)}
             disabled={disabled || saving}
             className="max-w-56 min-w-40 sm:min-w-48 justify-between"
           >
             <span className="truncate">
-              {selected.map((option) => option.label).join(", ") ||
-                "Auto-detect"}
+              {selected.map((option) => t(option.label)).join(", ") ||
+                t("Auto-detect")}
             </span>
             <ChevronDownIcon className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" aria-label={label}>
+        <DropdownMenuContent align="end" aria-label={translate(label)}>
           {TRANSCRIPTION_LANGUAGE_OPTIONS.map((option) => (
             <DropdownMenuCheckboxItem
               key={option.value}
@@ -89,7 +91,7 @@ export function LanguageHintsRow({
                 )
               }
             >
-              {option.label}
+              {t(option.label)}
             </DropdownMenuCheckboxItem>
           ))}
           <DropdownMenuSeparator />
@@ -97,7 +99,7 @@ export function LanguageHintsRow({
             disabled={disabled || saving || selected.length === 0}
             onSelect={() => void change([])}
           >
-            Auto-detect (no hints)
+            {t("Auto-detect (no hints)")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

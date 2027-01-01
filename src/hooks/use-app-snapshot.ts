@@ -6,6 +6,7 @@ import {
   pollPlan,
   settleStatus,
 } from "@/lib/app-state";
+import { currentLanguage } from "@/i18n";
 import { publishLiveLevels } from "@/lib/live-levels";
 import { reconcile } from "@/lib/reconcile";
 import {
@@ -71,7 +72,12 @@ export function useAppSnapshot({
   /** Input may still start by itself after launch; keep looking until it does. */
   awaitingAutoStart: boolean;
 }) {
-  const [snapshot, setSnapshot] = useState<AppSnapshot>(mockSnapshot);
+  const [snapshot, setSnapshot] = useState<AppSnapshot>(() => {
+    const initial = mockSnapshot();
+    // Until the saved settings arrive, the window keeps the language it had.
+    initial.settings.app_language = currentLanguage();
+    return initial;
+  });
   const [busy, setBusy] = useState(false);
   const [hidden, setHidden] = useState(
     () =>

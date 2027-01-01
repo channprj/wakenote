@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { keepWhileComposing } from "@/components/ui/dialog";
+import { useLanguage } from "@/i18n";
 import { isComposingKey } from "@/lib/composition";
 import {
   missingPermissions,
@@ -16,12 +17,7 @@ import { DictationDemo, shortcutKeys } from "./DictationDemo";
 import { FindDemo } from "./FindDemo";
 import { MeetingDemo } from "./MeetingDemo";
 import { TOUR_COPY } from "./tour-copy";
-import {
-  initialTourLanguage,
-  rememberTourLanguage,
-  rememberTourStep,
-  unfinishedTourStep,
-} from "./tour-memory";
+import { rememberTourStep, unfinishedTourStep } from "./tour-memory";
 
 interface WelcomeTourProps {
   settings: AppSettings;
@@ -67,7 +63,7 @@ function Tour({
   onStartInput,
   onClose,
 }: WelcomeTourProps) {
-  const [language, setLanguage] = useState(initialTourLanguage);
+  const language = useLanguage();
   const [{ index, forward }, setPlace] = useState(() => {
     const unfinished = unfinishedTourStep();
     const index = STEPS.findIndex((id) => id === unfinished);
@@ -128,10 +124,7 @@ function Tour({
       <LanguageStep
         copy={copy.language}
         language={language}
-        onLanguage={(next) => {
-          setLanguage(next);
-          rememberTourLanguage(next);
-        }}
+        onLanguage={(app_language) => onPatch({ app_language })}
       />
     ),
     capture: () => <CaptureDemo copy={copy.capture} />,

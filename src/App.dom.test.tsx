@@ -295,7 +295,8 @@ afterEach(() => {
 });
 
 describe("welcome tour", () => {
-  const tour = () => screen.findByRole("dialog", { name: "Choose your language" });
+  const tour = () =>
+    screen.findByRole("dialog", { name: "Choose your language" });
 
   function freshInstall() {
     const first = nativeSnapshot(false, "microphone");
@@ -413,6 +414,41 @@ describe("dictation history navigation", () => {
     expect(
       screen.getByRole("combobox", { name: "Transcript source" }).textContent,
     ).toContain("Dictations (1)");
+  });
+});
+
+describe("the language of the app", () => {
+  it("changes at once and leaves the open page as it is", async () => {
+    const user = userEvent.setup();
+    let saved = nativeSnapshot(true, null);
+    mocks.loadSnapshot.mockImplementation(async () => saved);
+    mocks.saveSettingsPatch.mockImplementation(async (patch) => {
+      saved = { ...saved, settings: { ...saved.settings, ...patch } };
+      return saved;
+    });
+    const command = async (query: string, name: string) => {
+      await user.keyboard("{Meta>}k{/Meta}");
+      const palette = within(await screen.findByRole("dialog"));
+      await user.type(palette.getByRole("combobox"), query);
+      await user.click(await palette.findByRole("option", { name }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    };
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("tab", { name: "Storage" }));
+    const page = document.querySelector('[data-slot="page-body"]');
+
+    await command("한국어", "한국어로 바꾸기");
+    expect(mocks.saveSettingsPatch).toHaveBeenCalledWith({
+      app_language: "ko",
+    });
+    expect(
+      await screen.findByText("저장 공간", { selector: "h1" }),
+    ).toBeTruthy();
+    expect(document.querySelector('[data-slot="page-body"]')).toBe(page);
+
+    await command("english", "Switch to English");
+    expect(await screen.findByText("Storage", { selector: "h1" })).toBeTruthy();
   });
 });
 
@@ -872,7 +908,8 @@ describe("explicit action permission guidance", () => {
 describe("native permission guidance", () => {
   it("shows WakeNote and selects Audio for a typed Dictation event", async () => {
     let guidanceHandler:
-      ((event: { payload: unknown }) => void | Promise<void>) | undefined;
+      | ((event: { payload: unknown }) => void | Promise<void>)
+      | undefined;
     mocks.listen.mockImplementation(async (eventName, handler) => {
       if (eventName === "permission-guidance-required") {
         guidanceHandler = handler;

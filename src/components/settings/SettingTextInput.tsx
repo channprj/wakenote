@@ -3,8 +3,10 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/hooks/use-app-snapshot";
+import { t, translate } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { isComposingKey } from "@/lib/composition";
-import { SettingRow } from "./settings-controls";
+import { type Content, type Label, SettingRow } from "./settings-controls";
 
 /**
  * One line of text saved with Enter or by leaving the field. Escape puts the
@@ -20,12 +22,12 @@ export function SettingTextInput({
   action,
   onSave,
 }: {
-  label: string;
-  description?: ReactNode;
+  label: Label;
+  description?: Content;
   value: string;
   /** Offers a reset while another value is saved. */
   defaultValue?: string;
-  placeholder?: string;
+  placeholder?: Label;
   allowEmpty?: boolean;
   action?: ReactNode;
   onSave: (value: string) => void | Promise<void>;
@@ -75,7 +77,7 @@ export function SettingTextInput({
       description={
         error ? (
           <span role="alert" className="text-destructive">
-            {error}
+            {backendText(error)}
           </span>
         ) : (
           description
@@ -85,7 +87,7 @@ export function SettingTextInput({
     >
       {defaultValue !== undefined && value !== defaultValue ? (
         <IconButton
-          label={`Reset ${label} to default`}
+          label={t("Reset {label} to default", { label: translate(label) })}
           onClick={() => void commit(defaultValue)}
         >
           <RotateCcwIcon />
@@ -95,7 +97,7 @@ export function SettingTextInput({
         id={id}
         value={draft ?? value}
         title={draft ?? value}
-        placeholder={placeholder}
+        placeholder={placeholder && translate(placeholder)}
         aria-invalid={error !== null}
         autoComplete="off"
         spellCheck={false}

@@ -3,6 +3,7 @@ import {
   CopyIcon,
   FileTextIcon,
   FolderOpenIcon,
+  LanguagesIcon,
   MessagesSquareIcon,
   MicIcon,
   MonitorIcon,
@@ -21,6 +22,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -66,6 +68,7 @@ import { useBackendEvents } from "./hooks/use-backend-events";
 import { useFinishedNotices } from "./hooks/use-finished-notices";
 import { LAYER, useFocusKeeper, usePageFocus } from "./hooks/use-focus-keeper";
 import { isCallSource, useSourceCapture } from "./hooks/use-source-capture";
+import { resolveLanguage, setLanguage, useLanguage } from "./i18n";
 import { appearanceFromSettings, applyAppearance } from "./lib/appearance";
 import {
   inputAvailability,
@@ -382,6 +385,10 @@ export default function App() {
     window.addEventListener("keydown", hideWindow);
     return () => window.removeEventListener("keydown", hideWindow);
   }, []);
+
+  const language = resolveLanguage(settings.app_language);
+  useLayoutEffect(() => setLanguage(language), [language]);
+  useLanguage();
 
   const appearance = appearanceFromSettings(settings);
   useEffect(
@@ -760,6 +767,22 @@ export default function App() {
         behindSettings: mode === "system",
         run: () => void patchSettings({ theme_mode: mode }),
       })),
+    // Each in its own language, for whoever cannot read the one on screen.
+    ...(
+      [
+        ["en", "Switch to English"],
+        ["ko", "한국어로 바꾸기"],
+      ] as const
+    )
+      .filter(([id]) => id !== language)
+      .map(([id, label]) => ({
+        id: `language-${id}`,
+        label,
+        icon: LanguagesIcon,
+        keywords: "app language english korean 앱 언어 영어 한국어",
+        behindSettings: true,
+        run: () => void patchSettings({ app_language: id }),
+      })),
     {
       id: "density",
       label: `Use ${otherDensity} layout`,
@@ -771,7 +794,8 @@ export default function App() {
       id: "welcome-tour",
       label: "Show welcome tour",
       icon: CompassIcon,
-      keywords: "onboarding intro guide tutorial help 온보딩 둘러보기 안내 튜토리얼 도움말",
+      keywords:
+        "onboarding intro guide tutorial help 온보딩 둘러보기 안내 튜토리얼 도움말",
       run: () => setTouring(true),
     },
   ];

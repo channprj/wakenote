@@ -2,6 +2,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { ToggleGroup } from "radix-ui";
 import {
   createContext,
+  type ReactElement,
   type ReactNode,
   useContext,
   useEffect,
@@ -23,6 +24,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { useSliderDraft } from "@/hooks/use-slider-draft";
+import { show, translate } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { SETTING_REVEAL_EVENT, settingId } from "./setting-id";
 
@@ -37,6 +39,13 @@ export function SettingsStack({ children }: { children: ReactNode }) {
 
 const NestedGroup = createContext(false);
 
+/**
+ * The components below take English text and show it in the language of the
+ * app. The English label of a row is also how search finds it.
+ */
+export type Label = string;
+export type Content = ReactNode;
+
 /** A titled group of rows. The title sits outside, so the box holds only rows. */
 export function SettingsGroup({
   title,
@@ -45,8 +54,8 @@ export function SettingsGroup({
   children,
   className,
 }: {
-  title?: string;
-  description?: ReactNode;
+  title?: Label;
+  description?: Content;
   /** One small control for the whole group, beside the title. */
   action?: ReactNode;
   children: ReactNode;
@@ -63,11 +72,11 @@ export function SettingsGroup({
         <div className="mb-2 flex items-end gap-3">
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-sm font-semibold">
-              {title}
+              {translate(title)}
             </h2>
             {description ? (
               <p className="mt-0.5 text-xs text-muted-foreground prose-text">
-                {description}
+                {show(description)}
               </p>
             ) : null}
           </div>
@@ -93,8 +102,8 @@ export function SettingsDisclosure({
   children,
   defaultOpen = false,
 }: {
-  title: string;
-  description?: ReactNode;
+  title: Label;
+  description?: Content;
   children: ReactNode;
   defaultOpen?: boolean;
 }) {
@@ -128,10 +137,10 @@ export function SettingsDisclosure({
         className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium">{title}</span>
+          <span className="block text-sm font-medium">{translate(title)}</span>
           {description ? (
             <span className="mt-0.5 block text-xs text-muted-foreground prose-text">
-              {description}
+              {show(description)}
             </span>
           ) : null}
         </span>
@@ -168,10 +177,10 @@ export function SettingRow({
   children,
   className,
 }: {
-  label: string;
-  description?: ReactNode;
+  label: Label;
+  description?: Content;
   /** Longer background that would crowd the row. */
-  help?: string;
+  help?: Label;
   htmlFor?: string;
   disabled?: boolean;
   stacked?: boolean | "narrow";
@@ -197,13 +206,15 @@ export function SettingRow({
             htmlFor={htmlFor}
             className={cn("text-sm font-medium", disabled && "opacity-55")}
           >
-            {label}
+            {translate(label)}
           </Label>
-          {help ? <FieldHelp label={label} description={help} /> : null}
+          {help ? (
+            <FieldHelp label={translate(label)} description={translate(help)} />
+          ) : null}
         </div>
         {description ? (
           <div className="mt-0.5 text-xs text-muted-foreground prose-text">
-            {description}
+            {show(description)}
           </div>
         ) : null}
       </div>
@@ -233,13 +244,13 @@ export function SettingSwitch({
   title,
   onCheckedChange,
 }: {
-  label: string;
-  description?: ReactNode;
-  help?: string;
+  label: Label;
+  description?: Content;
+  help?: Label;
   checked: boolean;
   disabled?: boolean;
   /** Says why the switch is disabled. */
-  title?: string;
+  title?: Label;
   onCheckedChange: (checked: boolean) => void;
 }) {
   return (
@@ -250,10 +261,10 @@ export function SettingSwitch({
       disabled={disabled}
     >
       <Switch
-        aria-label={label}
+        aria-label={translate(label)}
         checked={checked}
         disabled={disabled}
-        title={title}
+        title={title && translate(title)}
         onCheckedChange={onCheckedChange}
       />
     </SettingRow>
@@ -262,8 +273,8 @@ export function SettingSwitch({
 
 export interface SelectOption<T extends string = string> {
   value: T;
-  label: string;
-  group?: string;
+  label: Label | ReactElement;
+  group?: Label;
   disabled?: boolean;
 }
 
@@ -277,17 +288,17 @@ export function SettingSelect<T extends string>({
   title,
   onValueChange,
 }: {
-  label: string;
-  description?: ReactNode;
-  help?: string;
+  label: Label;
+  description?: Content;
+  help?: Label;
   value: T;
   options: ReadonlyArray<SelectOption<T>>;
   disabled?: boolean;
-  title?: string;
+  title?: Label;
   onValueChange: (value: T) => void;
 }) {
   const optionGroups = options.reduce<
-    Array<{ label: string | undefined; options: SelectOption<T>[] }>
+    Array<{ label: Label | undefined; options: SelectOption<T>[] }>
   >((groups, option) => {
     const existing = groups.find((group) => group.label === option.group);
     if (existing) {
@@ -308,15 +319,17 @@ export function SettingSelect<T extends string>({
       <Select value={value} disabled={disabled} onValueChange={onValueChange}>
         <SelectTrigger
           className="max-w-full min-w-40 sm:min-w-48"
-          aria-label={label}
-          title={title}
+          aria-label={translate(label)}
+          title={title && translate(title)}
         >
           <SelectValue />
         </SelectTrigger>
         <SelectContent className="max-w-96">
           {optionGroups.map((group) => (
             <SelectGroup key={group.label ?? "ungrouped"}>
-              {group.label ? <SelectLabel>{group.label}</SelectLabel> : null}
+              {group.label ? (
+                <SelectLabel>{translate(group.label)}</SelectLabel>
+              ) : null}
               {group.options.map((option) => (
                 <SelectItem
                   key={option.value}
@@ -324,7 +337,7 @@ export function SettingSelect<T extends string>({
                   disabled={option.disabled}
                 >
                   {/* A long name ends in an ellipsis instead of being cut. */}
-                  <span className="truncate">{option.label}</span>
+                  <span className="truncate">{show(option.label)}</span>
                 </SelectItem>
               ))}
             </SelectGroup>
@@ -346,13 +359,13 @@ export function SettingSegmented<T extends string>({
   title,
   onValueChange,
 }: {
-  label: string;
-  description?: ReactNode;
-  help?: string;
+  label: Label;
+  description?: Content;
+  help?: Label;
   value: T;
-  options: ReadonlyArray<{ value: T; label: string }>;
+  options: ReadonlyArray<{ value: T; label: Label }>;
   disabled?: boolean;
-  title?: string;
+  title?: Label;
   onValueChange: (value: T) => void;
 }) {
   return (
@@ -366,8 +379,8 @@ export function SettingSegmented<T extends string>({
     >
       <ToggleGroup.Root
         type="single"
-        aria-label={label}
-        title={title}
+        aria-label={translate(label)}
+        title={title && translate(title)}
         value={value}
         disabled={disabled}
         // Pressing the current choice reports an empty value.
@@ -380,7 +393,7 @@ export function SettingSegmented<T extends string>({
             value={option.value}
             className="rounded-md px-3 text-sm font-medium text-muted-foreground transition-[color,background-color,box-shadow] duration-120 outline-none not-disabled:hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-45 data-[state=on]:bg-segment data-[state=on]:text-foreground data-[state=on]:shadow-raised contrast-more:data-[state=on]:inset-ring contrast-more:data-[state=on]:inset-ring-control"
           >
-            {option.label}
+            {translate(option.label)}
           </ToggleGroup.Item>
         ))}
       </ToggleGroup.Root>
@@ -401,9 +414,9 @@ export function SettingSlider({
   valueLabel,
   onValueChange,
 }: {
-  label: string;
-  description?: ReactNode;
-  help?: string;
+  label: Label;
+  description?: Content;
+  help?: Label;
   value: number;
   min: number;
   max: number;
@@ -424,7 +437,7 @@ export function SettingSlider({
     >
       <div className="flex w-64 max-w-full items-center gap-3">
         <Slider
-          aria-label={label}
+          aria-label={translate(label)}
           aria-disabled={disabled}
           min={min}
           max={max}
@@ -452,9 +465,9 @@ export function SettingNumberInput({
   disabled = false,
   onValueChange,
 }: {
-  label: string;
-  description?: ReactNode;
-  help?: string;
+  label: Label;
+  description?: Content;
+  help?: Label;
   value: number;
   min: number;
   max: number;
@@ -499,7 +512,7 @@ export function SettingNumberInput({
     >
       <Input
         id={inputId}
-        aria-label={label}
+        aria-label={translate(label)}
         type="number"
         inputMode="numeric"
         className="w-24 text-right tabular-nums [&::-webkit-inner-spin-button]:-mr-1 [&::-webkit-inner-spin-button]:ml-1.5"

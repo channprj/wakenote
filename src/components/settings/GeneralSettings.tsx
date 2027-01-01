@@ -1,6 +1,7 @@
 import { ToggleGroup } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { ACCENTS, INTERFACE_ZOOMS, accentFromColor } from "@/lib/appearance";
+import { resolveLanguage, t } from "@/i18n";
 import type { AppSettings } from "@/lib/types";
 import {
   SettingRow,
@@ -10,6 +11,12 @@ import {
   SettingsGroup,
   SettingsStack,
 } from "./settings-controls";
+
+/** In their own language, so people find theirs whatever the app shows. */
+const LANGUAGE_NAMES = {
+  en: <span lang="en">English</span>,
+  ko: <span lang="ko">한국어</span>,
+};
 
 export function GeneralSettings({
   settings,
@@ -23,6 +30,27 @@ export function GeneralSettings({
   const levelShown = settings.show_tray_icon && settings.show_menu_bar_level;
   return (
     <SettingsStack>
+      <SettingsGroup title="Language">
+        <SettingSelect
+          label="App language"
+          description="For menus and messages. What you speak is set in Transcription and Dictation."
+          value={settings.app_language}
+          options={[
+            {
+              value: "system",
+              label: (
+                <>
+                  {t("System")} · {LANGUAGE_NAMES[resolveLanguage("system")]}
+                </>
+              ),
+            },
+            { value: "en", label: LANGUAGE_NAMES.en },
+            { value: "ko", label: LANGUAGE_NAMES.ko },
+          ]}
+          onValueChange={(app_language) => onPatch({ app_language })}
+        />
+      </SettingsGroup>
+
       <SettingsGroup title="Appearance">
         <SettingSegmented
           label="Theme"
@@ -37,7 +65,7 @@ export function GeneralSettings({
         <SettingRow label="Accent color">
           <ToggleGroup.Root
             type="single"
-            aria-label="Accent color"
+            aria-label={t("Accent color")}
             value={accentFromColor(settings.theme_primary_color)}
             onValueChange={(id) => {
               const accent = ACCENTS.find((choice) => choice.id === id);
@@ -49,8 +77,8 @@ export function GeneralSettings({
               <ToggleGroup.Item
                 key={accent.id}
                 value={accent.id}
-                aria-label={accent.label}
-                title={accent.label}
+                aria-label={t(accent.label)}
+                title={t(accent.label)}
                 data-accent={accent.id}
                 className="group grid size-7 place-items-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-focus"
               >
@@ -136,7 +164,7 @@ export function GeneralSettings({
         />
         <SettingRow
           label="Welcome tour"
-          description="Shows the main features step by step, in English or Korean."
+          description="Shows the main features step by step."
         >
           <Button
             type="button"
@@ -144,7 +172,7 @@ export function GeneralSettings({
             variant="outline"
             onClick={onOpenTour}
           >
-            Show tour
+            {t("Show tour")}
           </Button>
         </SettingRow>
       </SettingsGroup>

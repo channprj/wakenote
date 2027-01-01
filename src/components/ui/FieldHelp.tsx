@@ -1,4 +1,5 @@
 import { InfoIcon } from "lucide-react";
+import { t } from "@/i18n";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
 export function FieldHelp({
@@ -11,7 +12,7 @@ export function FieldHelp({
   return (
     <Popover>
       <PopoverTrigger
-        aria-label={`About ${label}`}
+        aria-label={t("About {label}", { label })}
         className="-mx-0.5 -my-0.5 grid size-6 shrink-0 place-items-center rounded-full text-faint transition-colors hover:text-foreground aria-expanded:text-foreground"
       >
         <InfoIcon className="size-3.5" aria-hidden="true" />

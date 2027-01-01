@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useState,
 } from "react";
+import { rememberedLanguage, setLanguage } from "@/i18n";
 import { rememberedAppearance } from "@/lib/appearance";
 import {
   type LevelMeter,
@@ -223,7 +224,10 @@ export function DictationCapsule({
   meter: LevelMeter;
 }) {
   const { state, style, leaving } = dictation;
-  const [accent] = useState(() => rememberedAppearance().accent);
+  const [accent] = useState(() => {
+    setLanguage(rememberedLanguage());
+    return rememberedAppearance().accent;
+  });
   const label = labelFor(dictation, useSlowStart(dictation));
 
   // The label before this one stays mounted, transparent, until the next

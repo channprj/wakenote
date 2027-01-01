@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -9,6 +8,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { show, t, translate } from "@/i18n";
+import type { Content, Label } from "./settings-controls";
 
 /** Asks before something is removed. `action` names it: "Remove key". */
 export function ConfirmDialog({
@@ -22,9 +23,9 @@ export function ConfirmDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  title: string;
-  description: ReactNode;
-  action: string;
+  title: Label;
+  description: Content;
+  action: Label;
   onConfirm: () => void;
   /** Takes over where focus goes when there is no trigger to return to. */
   onCloseAutoFocus?: (event: Event) => void;
@@ -33,13 +34,13 @@ export function ConfirmDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
+          <AlertDialogTitle>{translate(title)}</AlertDialogTitle>
+          <AlertDialogDescription>{show(description)}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={onConfirm}>
-            {action}
+            {translate(action)}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultPermissions, defaultSettings } from "@/lib/app-state";
+import { setLanguage } from "@/i18n";
 import type { AppPermissions, AppSettings } from "@/lib/types";
 import WelcomeTour from "./WelcomeTour";
 
@@ -56,24 +57,22 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  act(() => setLanguage("en"));
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 describe("WelcomeTour", () => {
-  it("asks for the language first and keeps the choice", () => {
-    open();
+  it("asks for the language of the app first and speaks it", () => {
+    const { onPatch } = open();
     expect(title()).toBe("Choose your language");
 
     fireEvent.click(screen.getByRole("radio", { name: /한국어/ }));
+    expect(onPatch).toHaveBeenCalledExactlyOnceWith({ app_language: "ko" });
+    act(() => setLanguage("ko"));
     expect(title()).toBe("언어를 골라 주세요");
     press("계속");
     expect(title()).toBe("말하면 깨어나요");
-    press("건너뛰기");
-    cleanup();
-
-    open();
-    expect(title()).toBe("언어를 골라 주세요");
   });
 
   it("walks through every feature with the arrow keys", () => {
@@ -95,7 +94,9 @@ describe("WelcomeTour", () => {
     press("Continue");
     const line = "Let's ship the new version on Thursday.";
 
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Hold to speak" }));
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "Hold to speak" }),
+    );
     expect(screen.getByText("Recording")).toBeTruthy();
     act(() => vi.advanceTimersByTime(2000));
     expect(screen.queryByText(line)).toBeNull();
@@ -119,7 +120,9 @@ describe("WelcomeTour", () => {
       "Sure, you will have them by four.",
     );
 
-    fireEvent.click(screen.getByRole("switch", { name: "Turn on this shortcut" }));
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Turn on this shortcut" }),
+    );
     expect(onPatch).toHaveBeenCalledWith({ dictation_enabled: true });
     cleanup();
 

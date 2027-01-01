@@ -20,6 +20,22 @@ function renderGeneral(overrides: Partial<AppSettings> = {}) {
 }
 
 describe("GeneralSettings", () => {
+  it("offers each language in its own words, and the one of the Mac", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    Element.prototype.hasPointerCapture = vi.fn();
+    const user = userEvent.setup();
+    const onPatch = renderGeneral();
+
+    const language = screen.getByRole("combobox", { name: "App language" });
+    expect(language.textContent).toBe("System · English");
+    await user.click(language);
+    expect(
+      screen.getAllByRole("option").map(({ textContent }) => textContent),
+    ).toEqual(["System · English", "English", "한국어"]);
+    await user.click(screen.getByRole("option", { name: "한국어" }));
+    expect(onPatch).toHaveBeenCalledExactlyOnceWith({ app_language: "ko" });
+  });
+
   it("switches the theme, accent and density with one click each", async () => {
     const user = userEvent.setup();
     const onPatch = renderGeneral();

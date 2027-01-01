@@ -162,6 +162,7 @@ describe("settings search index", () => {
 
   it.each(["english", "영어"])("finds every language setting by %j", (text) => {
     expect(found(text).sort()).toEqual([
+      "App language",
       "Dictation language",
       "Dictation translation language",
       "Subtitles translation language",
@@ -173,8 +174,8 @@ describe("settings search index", () => {
   // Words added for one setting must not push an obvious one down.
   it.each([
     ["모델", "Transcription model"],
-    ["language", "Transcription language"],
-    ["언어", "Transcription language"],
+    ["language", "App language"],
+    ["언어", "App language"],
     ["save", "Save folder"],
     ["background", "Bubble background"],
     ["배경", "Bubble background"],

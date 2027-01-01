@@ -24,6 +24,7 @@ import {
 } from "@/components/shell/Sidebar";
 import { Kbd } from "@/components/ui/kbd";
 import { useFindShortcut } from "@/hooks/use-find-shortcut";
+import { t, translate } from "@/i18n";
 import { isComposingKey } from "@/lib/composition";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/navigation";
 import {
@@ -74,7 +75,7 @@ export function SettingsSidebar({
   return (
     <Sidebar
       rail={false}
-      label="Settings sidebar"
+      label={t("Settings sidebar")}
       // The same footer as beside the pages, so the capsule stays where it is.
       footer={
         <>
@@ -92,10 +93,10 @@ export function SettingsSidebar({
           className="size-4 text-muted-foreground"
           aria-hidden="true"
         />
-        Settings
+        {t("Settings")}
       </button>
       <Command
-        label="Search settings"
+        label={t("Search settings")}
         // Its own filter leaves results that appear together unsorted.
         shouldFilter={false}
         className="flex min-h-0 flex-1 flex-col"
@@ -109,7 +110,7 @@ export function SettingsSidebar({
             ref={inputRef}
             value={query}
             onValueChange={setQuery}
-            placeholder="Search settings"
+            placeholder={t("Search settings")}
             className="h-8 w-full rounded-md bg-foreground/5 pr-8 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-focus"
             onKeyDown={(event) => {
               if (isComposingKey(event.nativeEvent)) return;
@@ -122,7 +123,7 @@ export function SettingsSidebar({
           {searching ? (
             <button
               type="button"
-              aria-label="Clear search"
+              aria-label={t("Clear search")}
               onClick={clear}
               // The list around this button opens its first result on Enter.
               onKeyDown={(event) => event.stopPropagation()}
@@ -139,7 +140,7 @@ export function SettingsSidebar({
         {searching ? (
           <Command.List className="min-h-0 flex-1 overflow-y-auto pb-3">
             <Command.Empty className="px-2.5 py-6 text-center text-sm text-muted-foreground">
-              No matching setting
+              {t("No matching setting")}
             </Command.Empty>
             {searchSettings(query).map((entry) => (
               <Command.Item
@@ -151,11 +152,13 @@ export function SettingsSidebar({
                 }}
                 className="rounded-md px-2.5 py-1.5 data-[selected=true]:bg-foreground/8"
               >
-                <span className="block text-sm font-medium">{entry.label}</span>
+                <span className="block text-sm font-medium">
+                  {translate(entry.label)}
+                </span>
                 <span className="block text-xs text-muted-foreground">
                   {isSettingsSection(entry)
-                    ? "Section"
-                    : settingsSectionLabel(entry.section)}
+                    ? t("Section")
+                    : t(settingsSectionLabel(entry.section))}
                 </span>
               </Command.Item>
             ))}
@@ -163,7 +166,7 @@ export function SettingsSidebar({
         ) : (
           <Tabs.List
             ref={listRef}
-            aria-label="Settings sections"
+            aria-label={t("Settings sections")}
             // Radix would open the first or last section with these keys.
             onKeyDownCapture={(event) => {
               const page = document.querySelector('[data-slot="page-body"]');
@@ -202,7 +205,7 @@ export function SettingsSidebar({
               >
                 <NavItem
                   icon={SECTION_ICONS[item.id]}
-                  label={item.label}
+                  label={t(item.label)}
                   active={section === item.id}
                 />
               </Tabs.Trigger>

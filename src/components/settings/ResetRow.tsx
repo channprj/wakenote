@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from "react";
+import { useRef } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -11,7 +11,8 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { SettingRow } from "./settings-controls";
+import { show, t, translate } from "@/i18n";
+import { type Content, type Label, SettingRow } from "./settings-controls";
 
 /** Puts a group of settings back to their defaults, after a question. */
 export function ResetRow({
@@ -22,11 +23,11 @@ export function ResetRow({
   consequence,
   onReset,
 }: {
-  label: string;
-  description: string;
+  label: Label;
+  description: Label;
   atDefaults: boolean;
-  question: string;
-  consequence: ReactNode;
+  question: Label;
+  consequence: Content;
   onReset: () => void;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -42,7 +43,7 @@ export function ResetRow({
             variant="outline"
             disabled={atDefaults}
           >
-            Reset
+            {t("Reset")}
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent
@@ -59,13 +60,13 @@ export function ResetRow({
           }}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>{question}</AlertDialogTitle>
+            <AlertDialogTitle>{translate(question)}</AlertDialogTitle>
             <AlertDialogDescription>
-              {consequence} Your current values are not kept.
+              {show(consequence)} {t("Your current values are not kept.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               onClick={() => {
@@ -73,7 +74,7 @@ export function ResetRow({
                 onReset();
               }}
             >
-              Reset values
+              {t("Reset values")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

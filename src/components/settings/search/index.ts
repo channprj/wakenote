@@ -1,3 +1,5 @@
+import { translate } from "@/i18n";
+import type { Label } from "../settings-controls";
 import { commandFilter } from "@/lib/command-filter";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/navigation";
 import { audioEntries } from "./audio";
@@ -11,11 +13,11 @@ import { subtitlesEntries } from "./subtitles";
 
 export interface SettingEntry {
   /** Exactly the label of the `SettingRow`; it is how a jump finds the row. */
-  label: string;
+  label: Label;
   /** Words people may type instead, separated by spaces. Korean is welcome. */
   keywords?: string;
   /** The setting that decides whether this one is shown, when one does. */
-  fallback?: string;
+  fallback?: Label;
 }
 
 export interface SettingsSearchEntry extends SettingEntry {
@@ -71,14 +73,18 @@ export function searchSettings(query: string): SettingsSearchEntry[] {
 function match(query: string): SettingsSearchEntry[] {
   return SETTINGS_INDEX.map((entry) => ({
     entry,
-    rank: commandFilter(entry.label, query, entry.keywords?.split(" ")),
+    // The English name keeps finding the setting in every language.
+    rank: commandFilter(translate(entry.label), query, [
+      entry.label,
+      entry.keywords ?? "",
+    ]),
   }))
     .filter(({ rank }) => rank > 0)
     .sort((a, b) => b.rank - a.rank)
     .map(({ entry }) => entry);
 }
 
-export function settingsSectionLabel(section: SettingsSection): string {
+export function settingsSectionLabel(section: SettingsSection) {
   return SETTINGS_SECTIONS.find(({ id }) => id === section)!.label;
 }
 

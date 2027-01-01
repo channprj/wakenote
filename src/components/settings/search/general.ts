@@ -2,6 +2,11 @@ import type { SettingEntry } from ".";
 
 export const generalEntries: readonly SettingEntry[] = [
   {
+    label: "App language",
+    keywords:
+      "interface display locale translation english korean 표시 언어 화면 메뉴 한국어 한글 영어 영문",
+  },
+  {
     label: "Recording",
     keywords: "capture microphone 녹음",
   },

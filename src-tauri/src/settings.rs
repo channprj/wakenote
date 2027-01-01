@@ -362,6 +362,17 @@ pub enum ThemeMode {
     System,
 }
 
+/// The language of the menus and messages, not of what people say.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AppLanguage {
+    /// Follow the language of macOS.
+    #[default]
+    System,
+    En,
+    Ko,
+}
+
 /// How much room the lists and pages of the main window give each row.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -791,6 +802,8 @@ pub struct AppSettings {
     pub interface_zoom: u16,
     #[serde(default)]
     pub interface_density: InterfaceDensity,
+    #[serde(default)]
+    pub app_language: AppLanguage,
     /// Master switch for system-audio (Google Meet / YouTube …) capture.
     #[serde(default)]
     pub system_audio_enabled: bool,
@@ -928,6 +941,7 @@ pub struct SettingsPatch {
     pub theme_primary_color: Option<String>,
     pub interface_zoom: Option<u16>,
     pub interface_density: Option<InterfaceDensity>,
+    pub app_language: Option<AppLanguage>,
     pub system_audio_enabled: Option<bool>,
     pub autoplay_next_transcript: Option<bool>,
     pub openrouter_model: Option<String>,
@@ -1888,6 +1902,9 @@ impl AppSettings {
         if let Some(value) = patch.interface_density {
             self.interface_density = value;
         }
+        if let Some(value) = patch.app_language {
+            self.app_language = value;
+        }
         if let Some(value) = patch.system_audio_enabled {
             self.system_audio_enabled = value;
         }
@@ -2043,6 +2060,7 @@ impl Default for AppSettings {
             theme_primary_color: "#000".to_string(),
             interface_zoom: default_interface_zoom(),
             interface_density: InterfaceDensity::default(),
+            app_language: AppLanguage::default(),
             system_audio_enabled: false,
             autoplay_next_transcript: false,
             openrouter_model: default_openrouter_model(),
@@ -3045,6 +3063,7 @@ mod tests {
         assert_eq!(settings.lead_in_padding_ms, 200);
         assert!(!settings.system_audio_enabled);
         assert_eq!(settings.interface_density, InterfaceDensity::Comfortable);
+        assert_eq!(settings.app_language, AppLanguage::System);
         assert!(!settings.diagnostic_logging_enabled);
         assert!(!settings.discard_transcript_audio);
         assert!(!settings.show_menu_bar_level);
