@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Duration, Utc};
+use sonora_fft::pffft::{FftType, Pffft, PffftBuffer};
 
 use crate::live_capture::{
     AudioFrame, AudioInputBackend, AudioInputConfig, LiveCaptureError, LiveCaptureRuntime,
@@ -11,23 +12,33 @@ use crate::voice_leveling::AudioFrameProcessor;
 
 pub const MICROPHONE_MIX_REORDER_MS: u64 = 100;
 pub const MICROPHONE_MIX_BUFFER_MS: u64 = 220;
-const DUPLICATE_ANALYSIS_RATE_HZ: u32 = 2_000;
-const DUPLICATE_ANALYSIS_INTERVAL_MS: u64 = 50;
-const DUPLICATE_ANALYSIS_MIN_HISTORY_MS: u64 = 80;
-const DUPLICATE_ANALYSIS_MAX_HISTORY_MS: u64 = 500;
-const DUPLICATE_ANALYSIS_MAX_DELAY_MS: u64 = 200;
-const DUPLICATE_ANALYSIS_MIN_OVERLAP_MS: u64 = 60;
-const DUPLICATE_MIN_RMS: f32 = 0.004;
-const DUPLICATE_CORRELATION_THRESHOLD: f64 = 0.78;
-const DUPLICATE_RELEASE_THRESHOLD: f64 = 0.55;
-const ALIGNMENT_BLEND_CORRELATION_THRESHOLD: f64 = 0.93;
-const ALIGNMENT_CONFIDENCE_WINDOWS: u8 = 3;
-const ALIGNMENT_TRACKING_RADIUS_MS: u64 = 20;
-const DUPLICATE_RELEASE_WINDOWS: u8 = 2;
-const DUPLICATE_CROSSFADE_MS: u64 = 20;
-const ALIGNMENT_ESTIMATE_HISTORY: usize = 80;
-const ALIGNMENT_MAX_DRIFT_PPM: f64 = 2_500.0;
-const ALIGNMENT_PROMINENCE_THRESHOLD: f64 = 0.012;
+/// Below this level a microphone hears nobody.
+const SPEECH_MIN_RMS: f32 = 0.004;
+const DELAY_ANALYSIS_RATE_HZ: u32 = 16_000;
+/// Half a second at that rate, longer than any delay and the echo of a room.
+const DELAY_WINDOW: usize = 8_192;
+const DELAY_STEP: usize = DELAY_WINDOW / 4;
+const DELAY_MAX_MS: u64 = 200;
+/// Steps with sound that the delay is taken from: about two seconds.
+const DELAY_MEMORY_STEPS: f32 = 16.0;
+/// Steps with sound before anything is said about the two microphones.
+const DELAY_MIN_STEPS: u32 = 4;
+/// A gap in one input after which its delay is found out anew. Shorter ones are
+/// lost callbacks, longer ones may be a new connection.
+const DELAY_MAX_GAP_MS: u64 = 100;
+/// The range of a voice, without the hum of a room.
+const VOICE_HZ: (f32, f32) = (200.0, 7_000.0);
+/// How far a delay has to stand out from every other one. In simulated rooms, a
+/// reflection never led by more than 1.77.
+const DELAY_CLEAR_LEAD: f32 = 1.8;
+/// Height of the best delay over the average one. Two people in two rooms stay
+/// below the first value, one voice in any room is above it. Past the second
+/// one, the microphones have something in common after all.
+const SEPARATE_PROMINENCE: (f32, f32) = (5.3, 7.5);
+const BLEND_CROSSFADE_MS: u64 = 20;
+/// Hears a word before it is played, so that its first sound is kept.
+const BLEND_LOOKAHEAD_MS: u64 = 20;
+const BLEND_RELEASE_MS: u64 = 200;
 const PRIORITY_CROSSFADE_MS: u64 = 50;
 const PRIORITY_WINDOW_MS: u64 = 100;
 /// Windows the other microphone has to stay better. Longer than one voice can
@@ -57,44 +68,241 @@ struct PendingMixSample {
     secondary: Option<f32>,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
-struct PreparedMixSample {
-    primary: Option<f32>,
-    secondary: Option<f32>,
-    aligned_secondary: Option<f32>,
-}
-
-#[derive(Debug, Clone, Copy, Default)]
-struct AlignmentState {
-    lag_samples: f64,
-    drift_ppm: f64,
-    correlation: f64,
-    confident: bool,
-    secondary_gain: f32,
-    secondary_polarity: f32,
-    observed_at_sample: i64,
-}
-
+/// What the two microphones have in common.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct MicrophoneAlignmentSnapshot {
-    pub lag_samples: f64,
-    pub drift_ppm: f64,
-    pub correlation: f64,
-    pub confident: bool,
-    pub secondary_gain: f32,
-    pub secondary_polarity: f32,
+enum SharedSound {
+    /// Too little or too unclear to mix them without an echo.
+    #[default]
+    Unknown,
+    /// Each hears its own people.
+    Separate,
+    /// The secondary hears the same voices this many samples later. The sign is
+    /// negative when it is wired the other way round.
+    Delayed { samples: i64, sign: f32 },
 }
 
+/// Finds out how much later the secondary microphone hears the same voices. A
+/// wireless link alone takes some 50 ms. Two microphones never record the same
+/// waveform, so single moments say little; several seconds together do.
 #[derive(Debug, Default)]
-struct DuplicateSignalTracker {
-    primary: VecDeque<f32>,
-    secondary: VecDeque<f32>,
-    samples_since_analysis: usize,
-    confident_windows: u8,
-    uncorrelated_windows: u8,
-    alignment: AlignmentState,
-    lag_observations: VecDeque<(i64, f64)>,
-    drift_anchor: Option<(i64, f64)>,
+struct DelayTracker {
+    partial: [f32; 2],
+    partial_samples: usize,
+    missing_samples: usize,
+    /// Both inputs at the analysis rate, up to one window long.
+    history: [Vec<f32>; 2],
+    spectra: Option<SharedSpectrum>,
+    heard_steps: u32,
+    shared: SharedSound,
+}
+
+/// Compares two sounds at every delay at once. All pitches count the same: the
+/// loud ones of a voice repeat every few milliseconds and look like a delay.
+#[derive(Debug)]
+struct SharedSpectrum {
+    fft: Pffft,
+    time: PffftBuffer,
+    bins: [PffftBuffer; 2],
+    cross: Vec<[f32; 2]>,
+    power: Vec<[f32; 2]>,
+}
+
+impl SharedSpectrum {
+    fn new() -> Self {
+        let fft = Pffft::new(DELAY_WINDOW, FftType::Real);
+        let buffer = || fft.create_buffer();
+        Self {
+            time: buffer(),
+            bins: [buffer(), buffer()],
+            cross: vec![[0.0; 2]; DELAY_WINDOW / 2],
+            power: vec![[0.0; 2]; DELAY_WINDOW / 2],
+            fft,
+        }
+    }
+
+    fn add(&mut self, sounds: &[Vec<f32>; 2]) {
+        for (sound, bins) in sounds.iter().zip(&mut self.bins) {
+            for (index, (value, sample)) in
+                self.time.as_mut_slice().iter_mut().zip(sound).enumerate()
+            {
+                let turn = std::f32::consts::TAU * index as f32 / DELAY_WINDOW as f32;
+                *value = sample * (0.5 - 0.5 * turn.cos());
+            }
+            self.fft.forward(&self.time, bins, true);
+        }
+        let keep = 1.0 - 1.0 / DELAY_MEMORY_STEPS;
+        // The real and the imaginary part of each pitch. The first pair holds the
+        // lowest and the highest one, neither of them a voice.
+        let [primary, secondary] =
+            [&self.bins[0], &self.bins[1]].map(|bins| bins.as_slice().as_chunks::<2>().0);
+        let pitches = primary.iter().zip(secondary);
+        for (index, (a, b)) in pitches.enumerate().skip(1) {
+            let (cross, power) = (&mut self.cross[index], &mut self.power[index]);
+            cross[0] = cross[0] * keep + a[0] * b[0] + a[1] * b[1];
+            cross[1] = cross[1] * keep + a[0] * b[1] - a[1] * b[0];
+            power[0] = power[0] * keep + a[0] * a[0] + a[1] * a[1];
+            power[1] = power[1] * keep + b[0] * b[0] + b[1] * b[1];
+        }
+    }
+
+    /// How alike the sounds are when the second one is this many samples later.
+    /// Negative delays count from the end.
+    fn likeness(&mut self, rate: u32) -> &[f32] {
+        let bins = self.bins[0].as_mut_slice();
+        bins.fill(0.0);
+        for (index, bin) in bins.as_chunks_mut::<2>().0.iter_mut().enumerate().skip(1) {
+            let pitch = index as f32 * rate as f32 / DELAY_WINDOW as f32;
+            let scale = (self.power[index][0] * self.power[index][1]).sqrt();
+            if (VOICE_HZ.0..VOICE_HZ.1).contains(&pitch) && scale > 0.0 {
+                bin[0] = self.cross[index][0] / scale;
+                bin[1] = self.cross[index][1] / scale;
+            }
+        }
+        self.fft.backward(&self.bins[0], &mut self.time, true);
+        self.time.as_slice()
+    }
+}
+
+impl DelayTracker {
+    fn observe(&mut self, samples: &[PendingMixSample], sample_rate: u32) -> SharedSound {
+        let stride = (sample_rate / DELAY_ANALYSIS_RATE_HZ).max(1) as usize;
+        for sample in samples {
+            let (Some(primary), Some(secondary)) = (sample.primary, sample.secondary) else {
+                self.missing_samples += 1;
+                if self.missing_samples > duration_samples(sample_rate, DELAY_MAX_GAP_MS) {
+                    *self = Self {
+                        missing_samples: self.missing_samples,
+                        ..Self::default()
+                    };
+                }
+                continue;
+            };
+            self.missing_samples = 0;
+            self.partial[0] += primary;
+            self.partial[1] += secondary;
+            self.partial_samples += 1;
+            if self.partial_samples < stride {
+                continue;
+            }
+            for (history, sum) in self.history.iter_mut().zip(&mut self.partial) {
+                history.push(std::mem::take(sum) / stride as f32);
+            }
+            self.partial_samples = 0;
+            if self.history[0].len() == DELAY_WINDOW {
+                self.finish_step(sample_rate / stride as u32, stride);
+                for history in &mut self.history {
+                    history.drain(..DELAY_STEP);
+                }
+            }
+        }
+        self.shared
+    }
+
+    fn finish_step(&mut self, rate: u32, stride: usize) {
+        let newest =
+            |history: &Vec<f32>| slot_rms(history[DELAY_WINDOW - DELAY_STEP..].iter().copied());
+        if newest(&self.history[0]).max(newest(&self.history[1])) < SPEECH_MIN_RMS {
+            return;
+        }
+        self.heard_steps += 1;
+        let spectra = self.spectra.get_or_insert_with(SharedSpectrum::new);
+        spectra.add(&self.history);
+        if self.heard_steps < DELAY_MIN_STEPS {
+            return;
+        }
+        let likeness = spectra.likeness(rate);
+        let strength = |delay: i64| likeness[delay.rem_euclid(DELAY_WINDOW as i64) as usize].abs();
+        let longest = duration_samples(rate, DELAY_MAX_MS) as i64;
+        let best = (-longest..=longest)
+            .max_by(|left, right| strength(*left).total_cmp(&strength(*right)))
+            .expect("at least one delay");
+        // Delays of the same peak, three milliseconds to each side.
+        let near = duration_samples(rate, 3) as i64;
+        // Two people in one room have a delay each, so the one that is known
+        // does not make the other one doubtful.
+        let known = match self.shared {
+            SharedSound::Delayed { samples, .. } => samples / stride as i64,
+            _ => best,
+        };
+        let second = (-longest..=longest)
+            .filter(|delay| (delay - best).abs() > near && (delay - known).abs() > near)
+            .map(strength)
+            .fold(f32::MIN_POSITIVE, f32::max);
+        let average = slot_rms((-longest..=longest).map(strength)).max(f32::MIN_POSITIVE);
+        let clear = strength(best) >= second * DELAY_CLEAR_LEAD;
+        let prominence = strength(best) / average;
+        // The true delay lies between two samples of the analysis.
+        let (before, peak, after) = (strength(best - 1), strength(best), strength(best + 1));
+        let bend = before - 2.0 * peak + after;
+        let offset = if bend < 0.0 {
+            0.5 * (before - after) / bend
+        } else {
+            0.0
+        };
+        let samples = ((best as f32 + offset) * stride as f32).round() as i64;
+        let sign = likeness[best.rem_euclid(DELAY_WINDOW as i64) as usize].signum();
+        let found = SharedSound::Delayed { samples, sign };
+        match self.shared {
+            SharedSound::Delayed {
+                samples: known,
+                sign: known_sign,
+            } if sign == known_sign && samples.abs_diff(known) as i64 <= near * stride as i64 => {
+                let change = samples.abs_diff(known) as usize;
+                // Follows two clocks that drift apart, not the noise.
+                if change * 3 > stride && (clear || change <= near as usize * stride / 6) {
+                    self.shared = found;
+                }
+            }
+            _ if clear => self.shared = found,
+            SharedSound::Separate if prominence < SEPARATE_PROMINENCE.1 => {}
+            _ if prominence < SEPARATE_PROMINENCE.0 => self.shared = SharedSound::Separate,
+            // A delay that nobody has any more would be an echo.
+            _ => self.shared = SharedSound::Unknown,
+        }
+    }
+}
+
+/// Mixes both microphones by how loud each one is, so a voice is taken from
+/// where it is heard, and two people who talk at once are both kept.
+#[derive(Debug)]
+struct Blend {
+    delays: DelayTracker,
+    shared: SharedSound,
+    /// Where the secondary is read, and where it was before the last change.
+    shift: (i64, f32),
+    old_shift: (i64, f32),
+    shift_fade: usize,
+    power: [f32; 2],
+}
+
+impl Default for Blend {
+    fn default() -> Self {
+        Self {
+            delays: DelayTracker::default(),
+            shared: SharedSound::default(),
+            shift: (0, 1.0),
+            old_shift: (0, 1.0),
+            shift_fade: 0,
+            power: [0.0; 2],
+        }
+    }
+}
+
+impl Blend {
+    fn observe(&mut self, samples: &[PendingMixSample], sample_rate: u32, both_active: bool) {
+        self.shared = self.delays.observe(samples, sample_rate);
+        let shift = match self.shared {
+            // Alone, a microphone is played as it arrives, with no later sound to read.
+            _ if !both_active => (0, 1.0),
+            SharedSound::Delayed { samples, sign } => (samples, sign),
+            _ => self.shift,
+        };
+        if shift != self.shift && self.shift_fade == 0 {
+            self.old_shift = self.shift;
+            self.shift = shift;
+            self.shift_fade = duration_samples(sample_rate, PRIORITY_CROSSFADE_MS);
+        }
+    }
 }
 
 /// Picks the microphone that hears the voice better and stays with it. The same
@@ -103,7 +311,7 @@ struct DuplicateSignalTracker {
 #[derive(Debug, Default)]
 struct PrioritySignalTracker {
     selected_slot: Option<MicrophoneSlot>,
-    window: Vec<PreparedMixSample>,
+    window: Vec<PendingMixSample>,
     recent_qualities: VecDeque<[f32; 2]>,
     speech_quality: [f32; 2],
     better_windows: u8,
@@ -115,14 +323,14 @@ impl PrioritySignalTracker {
     /// syllable first.
     fn observe(
         &mut self,
-        pending: &[PreparedMixSample],
+        pending: &[PendingMixSample],
         sample_rate: u32,
     ) -> Option<MicrophoneSlot> {
         let mut window = std::mem::take(&mut self.window);
         window.extend_from_slice(pending);
         if self
             .selected_slot
-            .is_none_or(|slot| self.speech_quality[slot as usize] < DUPLICATE_MIN_RMS)
+            .is_none_or(|slot| self.speech_quality[slot as usize] < SPEECH_MIN_RMS)
         {
             self.choose_first(slot_qualities(&window));
         }
@@ -138,7 +346,7 @@ impl PrioritySignalTracker {
     /// Free to change until the chosen microphone has heard more than noise.
     fn choose_first(&mut self, [primary, secondary]: [f32; 2]) {
         let best = primary.max(secondary);
-        if best == f32::NEG_INFINITY || (self.selected_slot.is_some() && best < DUPLICATE_MIN_RMS) {
+        if best == f32::NEG_INFINITY || (self.selected_slot.is_some() && best < SPEECH_MIN_RMS) {
             return;
         }
         self.selected_slot = Some(if secondary > primary {
@@ -160,7 +368,7 @@ impl PrioritySignalTracker {
                 .map(|qualities| qualities[slot])
                 .fold(f32::INFINITY, f32::min);
             // Speech stays speech in the longest pause.
-            let heard = speech.min(DUPLICATE_MIN_RMS);
+            let heard = speech.min(SPEECH_MIN_RMS);
             *speech = (*speech * PRIORITY_SPEECH_DECAY).max(lasting).max(heard);
         }
         let Some(selected) = self.selected_slot else {
@@ -174,7 +382,7 @@ impl PrioritySignalTracker {
         // A pause tells nothing about who hears the voice better. Without this,
         // the microphone with more background noise would win every pause.
         if quality
-            < (self.speech_quality[other as usize] * PRIORITY_SPEECH_RATIO).max(DUPLICATE_MIN_RMS)
+            < (self.speech_quality[other as usize] * PRIORITY_SPEECH_RATIO).max(SPEECH_MIN_RMS)
         {
             return;
         }
@@ -195,170 +403,22 @@ impl PrioritySignalTracker {
     }
 }
 
-impl DuplicateSignalTracker {
-    fn observe(
-        &mut self,
-        pending: &[PendingMixSample],
-        sample_rate: u32,
-        observed_at_sample: i64,
-    ) -> AlignmentState {
-        if pending
-            .iter()
-            .any(|sample| sample.primary.is_none() || sample.secondary.is_none())
-        {
-            self.reset();
-            return self.alignment;
-        }
-
-        for sample in pending {
-            self.primary
-                .push_back(sample.primary.expect("paired primary sample"));
-            self.secondary
-                .push_back(sample.secondary.expect("paired secondary sample"));
-        }
-        let max_history_samples = duration_samples(sample_rate, DUPLICATE_ANALYSIS_MAX_HISTORY_MS);
-        while self.primary.len() > max_history_samples {
-            self.primary.pop_front();
-            self.secondary.pop_front();
-        }
-        self.samples_since_analysis = self.samples_since_analysis.saturating_add(pending.len());
-
-        let analysis_interval = duration_samples(sample_rate, DUPLICATE_ANALYSIS_INTERVAL_MS);
-        let minimum_history = duration_samples(sample_rate, DUPLICATE_ANALYSIS_MIN_HISTORY_MS);
-        if self.primary.len() < minimum_history || self.samples_since_analysis < analysis_interval {
-            return self.alignment;
-        }
-        self.samples_since_analysis = 0;
-
-        let predicted_lag = (!self.lag_observations.is_empty()).then(|| {
-            let elapsed =
-                observed_at_sample.saturating_sub(self.alignment.observed_at_sample) as f64;
-            self.alignment.lag_samples + elapsed * self.alignment.drift_ppm / 1_000_000.0
-        });
-        match estimate_alignment(&self.primary, &self.secondary, sample_rate, predicted_lag) {
-            DuplicateAnalysis::Correlated {
-                lag_samples,
-                correlation,
-                prominence,
-                secondary_gain,
-            } => {
-                let first = self.lag_observations.is_empty();
-                self.alignment.lag_samples = if first {
-                    lag_samples
-                } else {
-                    self.alignment.lag_samples * 0.72 + lag_samples * 0.28
-                };
-                self.alignment.correlation = correlation;
-                self.alignment.secondary_gain = if first {
-                    secondary_gain
-                } else {
-                    self.alignment.secondary_gain * 0.85 + secondary_gain * 0.15
-                };
-                self.alignment.secondary_polarity = if correlation < 0.0 { -1.0 } else { 1.0 };
-                let strong_alignment = correlation.abs() >= ALIGNMENT_BLEND_CORRELATION_THRESHOLD
-                    && prominence >= ALIGNMENT_PROMINENCE_THRESHOLD;
-                if strong_alignment {
-                    self.confident_windows = self.confident_windows.saturating_add(1);
-                    self.uncorrelated_windows = 0;
-                    if self.confident_windows >= ALIGNMENT_CONFIDENCE_WINDOWS {
-                        self.alignment.confident = true;
-                    }
-                } else {
-                    self.confident_windows = 0;
-                    self.release_confidence();
-                }
-                self.alignment.observed_at_sample = observed_at_sample;
-                self.lag_observations
-                    .push_back((observed_at_sample, lag_samples));
-                while self.lag_observations.len() > ALIGNMENT_ESTIMATE_HISTORY {
-                    self.lag_observations.pop_front();
-                }
-                let anchored_drift = match self.drift_anchor {
-                    Some((anchor_sample, anchor_lag))
-                        if observed_at_sample.saturating_sub(anchor_sample)
-                            >= i64::from(sample_rate) / 2 =>
-                    {
-                        Some(
-                            (lag_samples - anchor_lag)
-                                / observed_at_sample.saturating_sub(anchor_sample).max(1) as f64
-                                * 1_000_000.0,
-                        )
-                    }
-                    Some(_) => None,
-                    None => {
-                        self.drift_anchor = Some((observed_at_sample, lag_samples));
-                        None
-                    }
-                };
-                if let Some(drift_ppm) =
-                    anchored_drift.or_else(|| estimate_drift_ppm(&self.lag_observations))
-                {
-                    self.alignment.drift_ppm = if first {
-                        drift_ppm
-                    } else {
-                        self.alignment.drift_ppm * 0.75 + drift_ppm * 0.25
-                    }
-                    .clamp(-ALIGNMENT_MAX_DRIFT_PPM, ALIGNMENT_MAX_DRIFT_PPM);
-                }
-            }
-            DuplicateAnalysis::Uncorrelated => {
-                self.confident_windows = 0;
-                self.release_confidence();
-            }
-            DuplicateAnalysis::Silent => {}
-        }
-        self.alignment
-    }
-
-    fn reset(&mut self) {
-        self.primary.clear();
-        self.secondary.clear();
-        self.samples_since_analysis = 0;
-        self.confident_windows = 0;
-        self.uncorrelated_windows = 0;
-        self.alignment.confident = false;
-        self.lag_observations.clear();
-        self.drift_anchor = None;
-    }
-
-    fn release_confidence(&mut self) {
-        self.uncorrelated_windows = self.uncorrelated_windows.saturating_add(1);
-        if self.uncorrelated_windows >= DUPLICATE_RELEASE_WINDOWS {
-            self.alignment.confident = false;
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum DuplicateAnalysis {
-    Correlated {
-        lag_samples: f64,
-        correlation: f64,
-        prominence: f64,
-        secondary_gain: f32,
-    },
-    Uncorrelated,
-    Silent,
-}
-
 #[derive(Debug)]
 pub struct MicrophoneMixer {
     mode: MicrophoneMixMode,
     target_sample_rate: u32,
     base_time: DateTime<Utc>,
     reorder_samples: i64,
-    alignment_buffer_samples: i64,
-    alignment_history_samples: i64,
+    blend_ahead_samples: i64,
     pending: BTreeMap<i64, PendingMixSample>,
     latest_end_by_slot: BTreeMap<MicrophoneSlot, i64>,
     latest_capture_at_by_slot: BTreeMap<MicrophoneSlot, DateTime<Utc>>,
     resamplers: BTreeMap<MicrophoneSlot, StreamingMonoResampler>,
     last_active_slots: Vec<MicrophoneSlot>,
     next_output_sample: Option<i64>,
-    duplicate_signal: DuplicateSignalTracker,
+    blend: Blend,
     priority_signal: PrioritySignalTracker,
     primary_mix_weight: Option<f32>,
-    alignment: AlignmentState,
 }
 
 impl MicrophoneMixer {
@@ -374,47 +434,27 @@ impl MicrophoneMixer {
         assert!(target_sample_rate > 0, "mixer sample rate must be non-zero");
         let reorder_samples =
             ((target_sample_rate as u64 * MICROPHONE_MIX_REORDER_MS).div_ceil(1_000)) as i64;
-        let alignment_buffer_samples =
-            duration_samples(target_sample_rate, MICROPHONE_MIX_BUFFER_MS) as i64;
-        let alignment_history_samples =
-            duration_samples(target_sample_rate, DUPLICATE_ANALYSIS_MAX_DELAY_MS) as i64 + 2;
+        let blend_ahead_samples = duration_samples(target_sample_rate, MICROPHONE_MIX_BUFFER_MS);
         Self {
             mode,
             target_sample_rate,
             base_time,
             reorder_samples: reorder_samples.max(1),
-            alignment_buffer_samples: alignment_buffer_samples.max(1),
-            alignment_history_samples: alignment_history_samples.max(2),
+            blend_ahead_samples: blend_ahead_samples as i64,
             pending: BTreeMap::new(),
             latest_end_by_slot: BTreeMap::new(),
             latest_capture_at_by_slot: BTreeMap::new(),
             resamplers: BTreeMap::new(),
             last_active_slots: Vec::new(),
             next_output_sample: None,
-            duplicate_signal: DuplicateSignalTracker::default(),
+            blend: Blend::default(),
             priority_signal: PrioritySignalTracker::default(),
             primary_mix_weight: None,
-            alignment: AlignmentState {
-                secondary_gain: 1.0,
-                secondary_polarity: 1.0,
-                ..AlignmentState::default()
-            },
         }
     }
 
     pub fn target_sample_rate(&self) -> u32 {
         self.target_sample_rate
-    }
-
-    pub fn alignment_snapshot(&self) -> MicrophoneAlignmentSnapshot {
-        MicrophoneAlignmentSnapshot {
-            lag_samples: self.alignment.lag_samples,
-            drift_ppm: self.alignment.drift_ppm,
-            correlation: self.alignment.correlation,
-            confident: self.alignment.confident,
-            secondary_gain: self.alignment.secondary_gain,
-            secondary_polarity: self.alignment.secondary_polarity,
-        }
     }
 
     pub fn push_frame(
@@ -513,7 +553,7 @@ impl MicrophoneMixer {
             timeout_end
         };
         let ready_end = if self.mode == MicrophoneMixMode::Merge && active_slots.len() > 1 {
-            ready_end.saturating_sub(self.alignment_buffer_samples)
+            ready_end.saturating_sub(self.blend_ahead_samples)
         } else {
             ready_end
         };
@@ -573,131 +613,40 @@ impl MicrophoneMixer {
         }
 
         if self.mode == MicrophoneMixMode::Merge {
-            let raw = ready.iter().map(|(_, sample)| *sample).collect::<Vec<_>>();
-            self.alignment =
-                self.duplicate_signal
-                    .observe(&raw, self.target_sample_rate, end_sample);
+            let samples = ready.iter().map(|(_, sample)| *sample).collect::<Vec<_>>();
+            self.blend.observe(
+                &samples,
+                self.target_sample_rate,
+                self.last_active_slots.len() > 1,
+            );
         }
-        let prepared = ready
-            .iter()
-            .map(|(index, sample)| PreparedMixSample {
-                primary: sample.primary,
-                secondary: sample.secondary,
-                aligned_secondary: self
-                    .alignment
-                    .confident
-                    .then(|| {
-                        let elapsed =
-                            index.saturating_sub(self.alignment.observed_at_sample) as f64;
-                        let predicted_lag = self.alignment.lag_samples
-                            + elapsed * self.alignment.drift_ppm / 1_000_000.0;
-                        sample_at_slot(
-                            &self.pending,
-                            MicrophoneSlot::Secondary,
-                            *index as f64 + predicted_lag,
-                        )
-                        .map(|value| {
-                            value
-                                * self.alignment.secondary_gain
-                                * self.alignment.secondary_polarity
-                        })
-                    })
-                    .flatten(),
-            })
-            .collect::<Vec<_>>();
 
         let mut frames = Vec::new();
         let mut group_start = ready[0].0;
-        let mut previous = group_start;
-        let mut group = vec![prepared[0]];
-        for ((index, _), sample) in ready.into_iter().zip(prepared).skip(1) {
-            if index != previous.saturating_add(1) {
-                frames.push(self.mixed_frame(group_start, previous.saturating_add(1), &group));
+        let mut group = Vec::with_capacity(ready.len());
+        for (index, sample) in ready {
+            if index != group_start + group.len() as i64 {
+                frames.push(self.mixed_frame(group_start, &group));
                 group_start = index;
                 group.clear();
             }
             group.push(sample);
-            previous = index;
         }
-        frames.push(self.mixed_frame(group_start, previous.saturating_add(1), &group));
-        let retain_from = end_sample.saturating_sub(self.alignment_history_samples);
+        frames.push(self.mixed_frame(group_start, &group));
+        // The blend reads the secondary up to this far behind the primary.
+        let retain_from = end_sample.saturating_sub(self.blend_ahead_samples);
         self.pending.retain(|index, _| *index >= retain_from);
         frames
     }
 
-    fn mixed_frame(
-        &mut self,
-        _start_sample: i64,
-        end_sample: i64,
-        pending: &[PreparedMixSample],
-    ) -> AudioFrame {
-        let primary_rms = slot_rms(pending.iter().filter_map(|sample| sample.primary));
-        let secondary_rms = slot_rms(pending.iter().filter_map(|sample| sample.secondary));
-        let total_rms = primary_rms + secondary_rms;
-        let energy_weight = if total_rms > f32::EPSILON {
-            primary_rms / total_rms
-        } else {
-            0.5
+    fn mixed_frame(&mut self, start_sample: i64, pending: &[PendingMixSample]) -> AudioFrame {
+        let samples = match self.mode {
+            MicrophoneMixMode::Merge => self.blended_samples(start_sample, pending),
+            MicrophoneMixMode::Priority => self.prioritized_samples(pending),
         };
-        let preferred_slot = match self.mode {
-            MicrophoneMixMode::Merge if self.alignment.confident => None,
-            MicrophoneMixMode::Merge => {
-                Some(if pending.iter().any(|sample| sample.primary.is_some()) {
-                    MicrophoneSlot::Primary
-                } else {
-                    MicrophoneSlot::Secondary
-                })
-            }
-            MicrophoneMixMode::Priority => self
-                .priority_signal
-                .observe(pending, self.target_sample_rate),
-        };
-        let target_primary_weight = match (self.mode, self.alignment.confident, preferred_slot) {
-            (MicrophoneMixMode::Merge, true, _) => 0.5,
-            (_, _, Some(MicrophoneSlot::Primary)) => 1.0,
-            (_, _, Some(MicrophoneSlot::Secondary)) => 0.0,
-            (_, _, None) => energy_weight,
-        };
-        let mut primary_weight = self.primary_mix_weight.unwrap_or(target_primary_weight);
-        let crossfade_ms = match self.mode {
-            MicrophoneMixMode::Merge => DUPLICATE_CROSSFADE_MS,
-            MicrophoneMixMode::Priority => PRIORITY_CROSSFADE_MS,
-        };
-        let maximum_weight_step =
-            1.0 / duration_samples(self.target_sample_rate, crossfade_ms).max(1) as f32;
-        let samples = pending
-            .iter()
-            .map(|sample| {
-                let secondary = if self.mode == MicrophoneMixMode::Merge && self.alignment.confident
-                {
-                    sample.aligned_secondary
-                } else {
-                    sample.secondary
-                };
-                match (sample.primary, secondary) {
-                    (Some(primary), Some(secondary)) => {
-                        primary_weight =
-                            move_toward(primary_weight, target_primary_weight, maximum_weight_step);
-                        // A convex crossfade cannot amplify correlated inputs
-                        // beyond either source or introduce hard clipping.
-                        let (primary_gain, secondary_gain) = (primary_weight, 1.0 - primary_weight);
-                        (primary * primary_gain + secondary * secondary_gain).clamp(-1.0, 1.0)
-                    }
-                    (Some(primary), None) => {
-                        primary_weight = 1.0;
-                        primary.clamp(-1.0, 1.0)
-                    }
-                    (None, Some(secondary)) => {
-                        primary_weight = 0.0;
-                        secondary.clamp(-1.0, 1.0)
-                    }
-                    (None, None) => 0.0,
-                }
-            })
-            .collect::<Vec<_>>();
-        self.primary_mix_weight = Some(primary_weight);
         let duration_ms =
             ((samples.len() as f64 / self.target_sample_rate as f64) * 1_000.0).round() as u64;
+        let end_sample = start_sample + samples.len() as i64;
         let captured_at = self.base_time
             + Duration::microseconds(
                 ((end_sample as i128 * 1_000_000) / self.target_sample_rate as i128)
@@ -709,28 +658,146 @@ impl MicrophoneMixer {
             captured_at,
         }
     }
+
+    fn prioritized_samples(&mut self, pending: &[PendingMixSample]) -> Vec<f32> {
+        let target_primary_weight = match self
+            .priority_signal
+            .observe(pending, self.target_sample_rate)
+        {
+            Some(MicrophoneSlot::Primary) => 1.0,
+            Some(MicrophoneSlot::Secondary) => 0.0,
+            None => {
+                let primary = slot_rms(pending.iter().filter_map(|sample| sample.primary));
+                let secondary = slot_rms(pending.iter().filter_map(|sample| sample.secondary));
+                if primary + secondary > f32::EPSILON {
+                    primary / (primary + secondary)
+                } else {
+                    0.5
+                }
+            }
+        };
+        let mut primary_weight = self.primary_mix_weight.unwrap_or(target_primary_weight);
+        let step = 1.0 / duration_samples(self.target_sample_rate, PRIORITY_CROSSFADE_MS) as f32;
+        let samples = pending
+            .iter()
+            .map(|sample| {
+                mix_sample(
+                    sample.primary,
+                    sample.secondary,
+                    &mut primary_weight,
+                    target_primary_weight,
+                    step,
+                )
+            })
+            .collect();
+        self.primary_mix_weight = Some(primary_weight);
+        samples
+    }
+
+    /// One recording of everyone that either microphone hears. The secondary is
+    /// moved to the time of the primary first, or a voice would be heard twice.
+    fn blended_samples(&mut self, start_sample: i64, pending: &[PendingMixSample]) -> Vec<f32> {
+        let rate = self.target_sample_rate;
+        // Always listens, so that an old choice does not come back.
+        let choice = self.priority_signal.observe(pending, rate);
+        let only = choice.filter(|_| self.blend.shared == SharedSound::Unknown);
+        let same_voices = matches!(self.blend.shared, SharedSound::Delayed { .. });
+        let (step, attack, release) = (
+            1.0 / duration_samples(rate, BLEND_CROSSFADE_MS) as f32,
+            1.0 / duration_samples(rate, BLEND_CROSSFADE_MS / 4) as f32,
+            1.0 / duration_samples(rate, BLEND_RELEASE_MS) as f32,
+        );
+        let fade_samples = duration_samples(rate, PRIORITY_CROSSFADE_MS);
+        let ahead = duration_samples(rate, BLEND_LOOKAHEAD_MS) as i64;
+        let blend = &mut self.blend;
+        let (shift, old_shift) = (blend.shift, blend.old_shift);
+        let first = start_sample + shift.0.min(old_shift.0).min(0);
+        let last = start_sample + pending.len() as i64 + ahead + shift.0.max(old_shift.0).max(0);
+        let mut window = vec![PendingMixSample::default(); (last - first) as usize];
+        for (index, sample) in self.pending.range(first..last) {
+            window[(index - first) as usize] = *sample;
+        }
+        let secondary_at = |index: i64, (samples, sign): (i64, f32)| {
+            window[(index + samples - first) as usize]
+                .secondary
+                .map(|sample| sample * sign)
+        };
+        let mut primary_weight = self.primary_mix_weight;
+        let samples = (start_sample..)
+            .zip(pending)
+            .map(|(index, sample)| {
+                let secondary = match (secondary_at(index, old_shift), secondary_at(index, shift)) {
+                    (Some(old), Some(new)) if blend.shift_fade > 0 => {
+                        let old_weight = blend.shift_fade as f32 / fade_samples as f32;
+                        Some(old * old_weight + new * (1.0 - old_weight))
+                    }
+                    (_, Some(new)) => Some(new),
+                    (_, None) => None,
+                };
+                blend.shift_fade = blend.shift_fade.saturating_sub(1);
+                let heard = [
+                    window[(index + ahead - first) as usize].primary,
+                    secondary_at(index + ahead, shift),
+                ];
+                for (power, heard) in blend.power.iter_mut().zip(heard) {
+                    let now = heard.unwrap_or(0.0).powi(2);
+                    *power += (now - *power) * if now > *power { attack } else { release };
+                }
+                let quiet = SPEECH_MIN_RMS * SPEECH_MIN_RMS;
+                let target = match (heard, only) {
+                    // Gone in a moment: fades out of it before it breaks off.
+                    ([None, Some(_)], _) => 0.0,
+                    ([Some(_), None], _) => 1.0,
+                    (_, Some(MicrophoneSlot::Primary)) => 1.0,
+                    (_, Some(MicrophoneSlot::Secondary)) => 0.0,
+                    (_, None) => {
+                        // A voice that both hear comes mostly from the closer
+                        // one: for everyone else in the room, the delay is off.
+                        let [primary, secondary] = blend
+                            .power
+                            .map(|power| (power + quiet).powi(if same_voices { 2 } else { 1 }));
+                        primary / (primary + secondary)
+                    }
+                };
+                mix_sample(
+                    sample.primary,
+                    secondary,
+                    primary_weight.get_or_insert(target),
+                    target,
+                    step,
+                )
+            })
+            .collect();
+        self.primary_mix_weight = primary_weight;
+        samples
+    }
 }
 
-fn sample_at_slot(
-    timeline: &BTreeMap<i64, PendingMixSample>,
-    slot: MicrophoneSlot,
-    position: f64,
-) -> Option<f32> {
-    let left_index = position.floor() as i64;
-    let right_index = position.ceil() as i64;
-    let value = |index| {
-        timeline.get(&index).and_then(|sample| match slot {
-            MicrophoneSlot::Primary => sample.primary,
-            MicrophoneSlot::Secondary => sample.secondary,
-        })
+/// Moves `primary_weight` a step towards its target and mixes with it. The
+/// weights add up to one, so equal sounds neither get louder nor clip.
+fn mix_sample(
+    primary: Option<f32>,
+    secondary: Option<f32>,
+    primary_weight: &mut f32,
+    target: f32,
+    step: f32,
+) -> f32 {
+    let (primary, secondary) = match (primary, secondary) {
+        (Some(primary), Some(secondary)) => {
+            *primary_weight = move_toward(*primary_weight, target, step);
+            (primary, secondary)
+        }
+        (Some(primary), None) => {
+            *primary_weight = 1.0;
+            (primary, 0.0)
+        }
+        (None, Some(secondary)) => {
+            *primary_weight = 0.0;
+            (0.0, secondary)
+        }
+        (None, None) => (0.0, 0.0),
     };
-    let left = value(left_index)?;
-    if right_index == left_index {
-        return Some(left);
-    }
-    let right = value(right_index)?;
-    let fraction = (position - left_index as f64) as f32;
-    Some(left + (right - left) * fraction)
+    (primary * *primary_weight + secondary * (1.0 - *primary_weight)).clamp(-1.0, 1.0)
 }
 
 fn duration_samples(sample_rate: u32, duration_ms: u64) -> usize {
@@ -745,190 +812,6 @@ fn move_toward(current: f32, target: f32, maximum_step: f32) -> f32 {
     } else {
         (current - maximum_step).max(target)
     }
-}
-
-fn estimate_alignment(
-    primary: &VecDeque<f32>,
-    secondary: &VecDeque<f32>,
-    sample_rate: u32,
-    predicted_lag: Option<f64>,
-) -> DuplicateAnalysis {
-    let stride = sample_rate.div_ceil(DUPLICATE_ANALYSIS_RATE_HZ).max(1) as usize;
-    let primary_native = primary.iter().copied().collect::<Vec<_>>();
-    let secondary_native = secondary.iter().copied().collect::<Vec<_>>();
-    let primary = primary_native
-        .iter()
-        .step_by(stride)
-        .copied()
-        .collect::<Vec<_>>();
-    let secondary = secondary_native
-        .iter()
-        .step_by(stride)
-        .copied()
-        .collect::<Vec<_>>();
-    let len = primary.len().min(secondary.len());
-    let analysis_rate = sample_rate.div_ceil(stride as u32).max(1);
-    let minimum_overlap = duration_samples(analysis_rate, DUPLICATE_ANALYSIS_MIN_OVERLAP_MS);
-    if len <= minimum_overlap {
-        return DuplicateAnalysis::Silent;
-    }
-
-    let maximum_delay = duration_samples(analysis_rate, DUPLICATE_ANALYSIS_MAX_DELAY_MS)
-        .min(len.saturating_sub(minimum_overlap));
-    let mut best_lag = 0_i64;
-    let mut best_correlation = 0.0_f64;
-    let mut coarse_candidates = Vec::with_capacity(maximum_delay.saturating_mul(2) + 1);
-    let tracking_radius = duration_samples(analysis_rate, ALIGNMENT_TRACKING_RADIUS_MS) as i64;
-    let (minimum_lag, maximum_lag) = predicted_lag
-        .map(|lag| {
-            let expected = (lag / stride as f64).round() as i64;
-            (
-                (expected - tracking_radius).max(-(maximum_delay as i64)),
-                (expected + tracking_radius).min(maximum_delay as i64),
-            )
-        })
-        .unwrap_or((-(maximum_delay as i64), maximum_delay as i64));
-    for lag in minimum_lag..=maximum_lag {
-        let Some((correlation, _, _)) =
-            correlation_at_lag(&primary, &secondary, lag, minimum_overlap)
-        else {
-            continue;
-        };
-        coarse_candidates.push((lag, correlation.abs()));
-        if correlation.abs() > best_correlation {
-            best_correlation = correlation.abs();
-            best_lag = lag;
-        }
-    }
-
-    let coarse_native_lag = best_lag.saturating_mul(stride as i64);
-    let native_maximum_delay =
-        duration_samples(sample_rate, DUPLICATE_ANALYSIS_MAX_DELAY_MS) as i64;
-    let native_minimum_overlap = duration_samples(sample_rate, DUPLICATE_ANALYSIS_MIN_OVERLAP_MS);
-    let refinement_radius = stride.max(1) as i64 * 2;
-    let mut fine_candidates = Vec::new();
-    for lag in (coarse_native_lag - refinement_radius).max(-native_maximum_delay)
-        ..=(coarse_native_lag + refinement_radius).min(native_maximum_delay)
-    {
-        if let Some((correlation, primary_rms, secondary_rms)) = correlation_at_lag(
-            &primary_native,
-            &secondary_native,
-            lag,
-            native_minimum_overlap,
-        ) {
-            fine_candidates.push((lag, correlation, primary_rms, secondary_rms));
-        }
-    }
-    let Some((fine_index, (_, signed_correlation, primary_rms, secondary_rms))) = fine_candidates
-        .iter()
-        .enumerate()
-        .max_by(|(_, left), (_, right)| left.1.abs().total_cmp(&right.1.abs()))
-    else {
-        return DuplicateAnalysis::Silent;
-    };
-    if *primary_rms < f64::from(DUPLICATE_MIN_RMS) || *secondary_rms < f64::from(DUPLICATE_MIN_RMS)
-    {
-        return DuplicateAnalysis::Silent;
-    }
-    let integer_lag = fine_candidates[fine_index].0;
-    let fractional_offset = if fine_index > 0 && fine_index + 1 < fine_candidates.len() {
-        let left = fine_candidates[fine_index - 1].1.abs();
-        let center = signed_correlation.abs();
-        let right = fine_candidates[fine_index + 1].1.abs();
-        let denominator = left - 2.0 * center + right;
-        if denominator.abs() > 1e-9 {
-            (0.5 * (left - right) / denominator).clamp(-0.5, 0.5)
-        } else {
-            0.0
-        }
-    } else {
-        0.0
-    };
-    let second_best = coarse_candidates
-        .iter()
-        .filter(|(lag, _)| (lag - best_lag).abs() > 2)
-        .map(|(_, correlation)| *correlation)
-        .fold(0.0_f64, f64::max);
-    let prominence = (signed_correlation.abs() - second_best).max(0.0);
-
-    if signed_correlation.abs() >= DUPLICATE_CORRELATION_THRESHOLD {
-        DuplicateAnalysis::Correlated {
-            lag_samples: integer_lag as f64 + fractional_offset,
-            correlation: *signed_correlation,
-            prominence,
-            secondary_gain: (*primary_rms / *secondary_rms).clamp(0.5, 2.0) as f32,
-        }
-    } else if signed_correlation.abs() < DUPLICATE_RELEASE_THRESHOLD {
-        DuplicateAnalysis::Uncorrelated
-    } else {
-        DuplicateAnalysis::Silent
-    }
-}
-
-fn correlation_at_lag(
-    primary: &[f32],
-    secondary: &[f32],
-    lag: i64,
-    minimum_overlap: usize,
-) -> Option<(f64, f64, f64)> {
-    let len = primary.len().min(secondary.len());
-    let (primary_start, secondary_start) = if lag >= 0 {
-        (0, lag as usize)
-    } else {
-        ((-lag) as usize, 0)
-    };
-    let overlap = len.saturating_sub(primary_start.max(secondary_start));
-    if overlap < minimum_overlap {
-        return None;
-    }
-    let primary_mean = primary[primary_start..primary_start + overlap]
-        .iter()
-        .map(|sample| f64::from(*sample))
-        .sum::<f64>()
-        / overlap as f64;
-    let secondary_mean = secondary[secondary_start..secondary_start + overlap]
-        .iter()
-        .map(|sample| f64::from(*sample))
-        .sum::<f64>()
-        / overlap as f64;
-    let mut cross = 0.0_f64;
-    let mut primary_energy = 0.0_f64;
-    let mut secondary_energy = 0.0_f64;
-    for offset in 0..overlap {
-        let primary_sample = f64::from(primary[primary_start + offset]) - primary_mean;
-        let secondary_sample = f64::from(secondary[secondary_start + offset]) - secondary_mean;
-        cross += primary_sample * secondary_sample;
-        primary_energy += primary_sample * primary_sample;
-        secondary_energy += secondary_sample * secondary_sample;
-    }
-    let denominator = (primary_energy * secondary_energy).sqrt();
-    (denominator > f64::EPSILON).then(|| {
-        (
-            cross / denominator,
-            (primary_energy / overlap as f64).sqrt(),
-            (secondary_energy / overlap as f64).sqrt(),
-        )
-    })
-}
-
-fn estimate_drift_ppm(observations: &VecDeque<(i64, f64)>) -> Option<f64> {
-    if observations.len() < 4 {
-        return None;
-    }
-    let mean_x =
-        observations.iter().map(|(x, _)| *x as f64).sum::<f64>() / observations.len() as f64;
-    let mean_y = observations.iter().map(|(_, y)| *y).sum::<f64>() / observations.len() as f64;
-    let (covariance, variance) =
-        observations
-            .iter()
-            .fold((0.0_f64, 0.0_f64), |(covariance, variance), (x, y)| {
-                let centered_x = *x as f64 - mean_x;
-                (
-                    covariance + centered_x * (*y - mean_y),
-                    variance + centered_x * centered_x,
-                )
-            });
-    (variance > f64::EPSILON).then(|| covariance / variance * 1_000_000.0)
 }
 
 #[derive(Debug, Default)]
@@ -997,7 +880,7 @@ fn slot_rms(samples: impl Iterator<Item = f32>) -> f32 {
     }
 }
 
-fn slot_qualities(window: &[PreparedMixSample]) -> [f32; 2] {
+fn slot_qualities(window: &[PendingMixSample]) -> [f32; 2] {
     [
         slot_quality(window.iter().filter_map(|sample| sample.primary)),
         slot_quality(window.iter().filter_map(|sample| sample.secondary)),
@@ -1029,12 +912,12 @@ fn slot_quality(samples: impl Iterator<Item = f32>) -> f32 {
         return f32::NEG_INFINITY;
     }
     let rms = (energy / count as f64).sqrt() as f32;
-    if rms < DUPLICATE_MIN_RMS {
+    if rms < SPEECH_MIN_RMS {
         return f32::NEG_INFINITY;
     }
     let clipping_ratio = clipped as f32 / count as f32;
     // RMS alone rewards loud broadband static. Penalize rapid sample changes
-    // relative to signal energy, while retaining the existing clipping penalty.
+    // relative to signal energy, and clipping.
     let roughness = if count > 1 {
         (difference_energy * count as f64 / ((count - 1) as f64 * energy * 4.0)).clamp(0.0, 1.0)
             as f32

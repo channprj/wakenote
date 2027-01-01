@@ -94,36 +94,26 @@ fn feed_pair(
 }
 
 #[test]
-fn aligned_microphone_frames_emit_the_cleaner_input_during_alignment_warmup() {
+fn blending_records_the_louder_microphone_until_it_knows_both() {
     let base_time = Utc.timestamp_millis_opt(0).single().unwrap();
-    let mut mixer = MicrophoneMixer::new(10, base_time);
     let active = [MicrophoneSlot::Primary, MicrophoneSlot::Secondary];
+    for (primary, secondary) in [(0.8, 0.2), (0.2, 0.8)] {
+        let mut mixer = MicrophoneMixer::new(10, base_time);
+        for (slot, value) in [
+            (MicrophoneSlot::Primary, primary),
+            (MicrophoneSlot::Secondary, secondary),
+        ] {
+            let mixed = mixer.push_frame(slot, 10, frame(vec![value], 100, 100), &active);
+            assert!(mixed.is_empty(), "wait for what the microphones hear later");
+        }
+        let mixed = mixer.flush();
 
-    let primary = mixer.push_frame(
-        MicrophoneSlot::Primary,
-        10,
-        frame(vec![0.8], 100, 100),
-        &active,
-    );
-    assert!(primary.is_empty(), "wait for the matching secondary frame");
-
-    assert!(
-        mixer
-            .push_frame(
-                MicrophoneSlot::Secondary,
-                10,
-                frame(vec![0.2], 100, 100),
-                &active,
-            )
-            .is_empty()
-    );
-    let mixed = mixer.flush();
-
-    assert_eq!(mixed.len(), 1);
-    assert_eq!(mixed[0].duration_ms, 100);
-    assert_eq!(mixed[0].captured_at.timestamp_millis(), 100);
-    assert_eq!(mixed[0].samples.len(), 1);
-    assert!((mixed[0].samples[0] - 0.8).abs() < 0.0001);
+        assert_eq!(mixed.len(), 1);
+        assert_eq!(mixed[0].duration_ms, 100);
+        assert_eq!(mixed[0].captured_at.timestamp_millis(), 100);
+        assert_eq!(mixed[0].samples.len(), 1);
+        assert!((mixed[0].samples[0] - 0.8).abs() < 0.0001);
+    }
 }
 
 #[test]
@@ -262,106 +252,18 @@ fn mixer_discards_frames_older_than_the_emitted_timeline() {
 
 #[test]
 fn merge_of_a_duplicate_secondary_reproduces_the_single_signal() {
-    const SAMPLE_RATE: u32 = 1_000;
-    const CHUNK_SAMPLES: usize = 10;
-    const TOTAL_SAMPLES: usize = 600;
-    const ANALYSIS_WARMUP_SAMPLES: usize = 250;
-
-    let source = (0..TOTAL_SAMPLES)
-        .map(|index| {
-            let time = index as f32 / SAMPLE_RATE as f32;
-            0.32 * (std::f32::consts::TAU * 37.0 * time).sin()
-                + 0.21 * (std::f32::consts::TAU * 73.0 * time).sin()
-                + 0.13 * (std::f32::consts::TAU * 131.0 * time).sin()
-        })
-        .collect::<Vec<_>>();
-    let source_peak = source
+    let source = broadband_reference(48_000 * 2, 48_000);
+    let merged = blend(&source, &source);
+    let difference = merged
         .iter()
-        .map(|sample| sample.abs())
+        .zip(&source)
+        .map(|(merged, single)| (merged - single).abs())
         .fold(0.0_f32, f32::max);
-
-    // (label, secondary delay in samples, secondary gain, check the peak bound)
-    let cases = [
-        ("identical copy", 0_usize, 1.0_f32, true),
-        ("delayed copy", 30, 0.8, false),
-    ];
-    for (label, delay_samples, gain, check_peak) in cases {
-        let secondary = (0..TOTAL_SAMPLES)
-            .map(|index| {
-                index
-                    .checked_sub(delay_samples)
-                    .map(|source_index| source[source_index] * gain)
-                    .unwrap_or(0.0)
-            })
-            .collect::<Vec<_>>();
-
-        let base_time = Utc.timestamp_millis_opt(0).single().unwrap();
-        let mut mixer = MicrophoneMixer::new(SAMPLE_RATE, base_time);
-        let active = [MicrophoneSlot::Primary, MicrophoneSlot::Secondary];
-        let mut mixed_samples = Vec::new();
-
-        for start in (0..TOTAL_SAMPLES).step_by(CHUNK_SAMPLES) {
-            let end = start + CHUNK_SAMPLES;
-            let captured_at_ms = end as i64;
-            assert!(
-                mixer
-                    .push_frame(
-                        MicrophoneSlot::Primary,
-                        SAMPLE_RATE,
-                        frame(
-                            source[start..end].to_vec(),
-                            CHUNK_SAMPLES as u64,
-                            captured_at_ms,
-                        ),
-                        &active,
-                    )
-                    .is_empty(),
-                "{label}: the mixer must wait for the matching secondary frame",
-            );
-            mixed_samples.extend(
-                mixer
-                    .push_frame(
-                        MicrophoneSlot::Secondary,
-                        SAMPLE_RATE,
-                        frame(
-                            secondary[start..end].to_vec(),
-                            CHUNK_SAMPLES as u64,
-                            captured_at_ms,
-                        ),
-                        &active,
-                    )
-                    .into_iter()
-                    .flat_map(|frame| frame.samples),
-            );
-        }
-        mixed_samples.extend(mixer.flush().into_iter().flat_map(|frame| frame.samples));
-
-        assert_eq!(mixed_samples.len(), TOTAL_SAMPLES, "{label}");
-        if check_peak {
-            let mixed_peak = mixed_samples
-                .iter()
-                .map(|sample| sample.abs())
-                .fold(0.0_f32, f32::max);
-            assert!(
-                mixed_peak <= source_peak * 1.05,
-                "{label}: inputs were amplified or hard-clipped (peak {mixed_peak} vs {source_peak})"
-            );
-        }
-        let mean_squared_error = mixed_samples[ANALYSIS_WARMUP_SAMPLES..]
-            .iter()
-            .zip(&source[ANALYSIS_WARMUP_SAMPLES..])
-            .map(|(actual, expected)| f64::from(actual - expected).powi(2))
-            .sum::<f64>()
-            / (TOTAL_SAMPLES - ANALYSIS_WARMUP_SAMPLES) as f64;
-        assert!(
-            mean_squared_error < 0.002,
-            "{label}: the merged signal cancelled, drifted, or kept the copy audible (MSE {mean_squared_error:.6})",
-        );
-    }
+    assert!(difference < 0.000_1, "changed by up to {difference}");
 }
 
 #[test]
-fn adaptive_merge_holds_a_220ms_alignment_buffer() {
+fn blending_waits_220ms_for_the_later_microphone() {
     let base_time = Utc.timestamp_millis_opt(0).single().unwrap();
     let mut mixer = MicrophoneMixer::with_mode(1_000, base_time, MicrophoneMixMode::Merge);
     let active = [MicrophoneSlot::Primary, MicrophoneSlot::Secondary];
@@ -549,71 +451,35 @@ fn priority_audio_rejects_a_louder_clipped_microphone() {
     assert!(tail_peak < 0.4, "clipped source won priority: {tail_peak}");
 }
 
-#[test]
-fn adaptive_merge_estimates_fractional_delay_gain_and_polarity() {
-    const SAMPLE_RATE: u32 = 4_000;
-    const DELAY_SAMPLES: f64 = 17.4;
-    let source = broadband_reference(SAMPLE_RATE as usize * 4, SAMPLE_RATE);
-    let secondary = fractional_delayed(&source, |_| DELAY_SAMPLES)
-        .into_iter()
-        .map(|sample| sample * -0.5)
-        .collect::<Vec<_>>();
-    let base_time = Utc.timestamp_millis_opt(0).single().unwrap();
-    let mut mixer = MicrophoneMixer::with_mode(SAMPLE_RATE, base_time, MicrophoneMixMode::Merge);
-
-    let mut output = feed_pair(&mut mixer, SAMPLE_RATE, &source, &secondary, 80);
-    let snapshot = mixer.alignment_snapshot();
-    output.extend(mixer.flush().into_iter().flat_map(|frame| frame.samples));
-
-    assert!(snapshot.confident, "alignment snapshot: {snapshot:?}");
-    assert!(
-        (snapshot.lag_samples - DELAY_SAMPLES).abs() < 1.0,
-        "alignment snapshot: {snapshot:?}",
-    );
-    assert!(
-        snapshot.correlation < -0.9,
-        "alignment snapshot: {snapshot:?}"
-    );
-    assert!(
-        (snapshot.secondary_gain - 2.0).abs() < 0.25,
-        "alignment snapshot: {snapshot:?}",
-    );
-    assert_eq!(snapshot.secondary_polarity, -1.0);
-
-    let warmup = SAMPLE_RATE as usize;
-    let comparable = output.len().min(source.len());
-    let mse = output[warmup..comparable]
-        .iter()
-        .zip(&source[warmup..comparable])
-        .map(|(actual, expected)| f64::from(actual - expected).powi(2))
-        .sum::<f64>()
-        / (comparable - warmup) as f64;
-    assert!(mse < 0.004, "aligned output MSE {mse:.6}");
+/// How much of a sound is the voice at its own time, and not an echo or noise.
+fn share_of_voice(sound: &[f32], voice: &[f32]) -> f64 {
+    let sum = |left: &[f32], right: &[f32]| {
+        left.iter()
+            .zip(right)
+            .map(|(left, right)| f64::from(*left) * f64::from(*right))
+            .sum::<f64>()
+    };
+    sum(sound, voice) / (sum(sound, sound) * sum(voice, voice)).sqrt()
 }
 
 #[test]
-fn adaptive_merge_tracks_linear_clock_drift() {
-    const SAMPLE_RATE: u32 = 4_000;
-    const DRIFT_PPM: f64 = 800.0;
-    let source = broadband_reference(SAMPLE_RATE as usize * 8, SAMPLE_RATE);
-    let secondary = fractional_delayed(&source, |index| {
-        8.0 + index as f64 * DRIFT_PPM / 1_000_000.0
-    });
-    let base_time = Utc.timestamp_millis_opt(0).single().unwrap();
-    let mut mixer = MicrophoneMixer::with_mode(SAMPLE_RATE, base_time, MicrophoneMixMode::Merge);
+fn blending_follows_two_clocks_that_drift_apart() {
+    let voice = speech(3, 100);
+    let primary = heard(&voice, 0, 1.0, 0.001, 7);
+    let secondary = fractional_delayed(&primary, |index| 480.0 + index as f64 * 0.000_1);
 
-    let _ = feed_pair(&mut mixer, SAMPLE_RATE, &source, &secondary, 80);
-    let snapshot = mixer.alignment_snapshot();
+    let output = blend(&primary, &secondary);
 
-    assert!(snapshot.confident, "alignment snapshot: {snapshot:?}");
+    let end = 48_000 * 5..;
+    let share = share_of_voice(&output[end.clone()], &primary[end]);
     assert!(
-        (snapshot.drift_ppm - DRIFT_PPM).abs() < 350.0,
-        "alignment snapshot: {snapshot:?}",
+        share > 0.93,
+        "the second microphone was left behind: {share:.3}"
     );
 }
 
 #[test]
-fn adaptive_merge_falls_back_cleanly_during_reflection_jitter_and_dropout() {
+fn blending_has_no_clicks_or_holes_during_reflections_jitter_and_a_dropout() {
     const SAMPLE_RATE: u32 = 4_000;
     const TOTAL_SAMPLES: usize = SAMPLE_RATE as usize * 5;
     const CHUNK_SAMPLES: usize = 80;
@@ -1069,6 +935,20 @@ fn priority_mix(primary: &[f32], secondary: &[f32], chunk_samples: usize) -> Vec
     )
 }
 
+fn blend(primary: &[f32], secondary: &[f32]) -> Vec<f32> {
+    mix(MicrophoneMixMode::Merge, 48_000, primary, secondary, 480)
+}
+
+fn decibels(sound: &[f32], reference: &[f32]) -> f64 {
+    let energy = |samples: &[f32]| {
+        samples
+            .iter()
+            .map(|sample| f64::from(*sample).powi(2))
+            .sum::<f64>()
+    };
+    10.0 * (energy(sound) / energy(reference)).log10()
+}
+
 /// The microphones that were recorded one after the other, each with the
 /// millisecond at which it took over.
 fn recorded_microphones(
@@ -1155,6 +1035,349 @@ fn priority_audio_leaves_a_microphone_that_goes_silent_in_the_middle_of_speech()
             "gain {other_gain}: {recorded:?}"
         );
     }
+}
+
+#[test]
+fn blending_keeps_two_people_who_each_wear_a_microphone() {
+    let phrase = speech(1, 0);
+    let other_phrase = phrase.iter().rev().copied().collect::<Vec<_>>();
+    let silence = vec![0.0; phrase.len()];
+    let first = [&phrase[..], &silence, &phrase, &silence].concat();
+    let second = [&silence[..], &other_phrase, &silence, &other_phrase].concat();
+    let primary = heard(&first, 0, 1.0, 0.0005, 7);
+    let secondary = heard(&second, 0, 1.0, 0.0005, 11);
+
+    let output = blend(&primary, &secondary);
+
+    for turn in 0..4 {
+        let turn_samples = turn * phrase.len()..(turn + 1) * phrase.len();
+        let speaker = if turn % 2 == 0 { &primary } else { &secondary };
+        let level = decibels(&output[turn_samples.clone()], &speaker[turn_samples]);
+        assert!(level > -1.5, "turn {turn} was recorded at {level:.1} dB");
+    }
+}
+
+#[test]
+fn blending_records_the_microphone_that_works_when_the_other_is_silent() {
+    let voice = heard(&speech(2, 200), 0, 1.0, 0.001, 7);
+    let silence = vec![0.0; voice.len()];
+    for (label, primary, secondary) in [
+        ("silent primary", &silence, &voice),
+        ("silent secondary", &voice, &silence),
+    ] {
+        let level = decibels(&blend(primary, secondary), &voice);
+        assert!(level > -0.5, "{label}: recorded at {level:.1} dB");
+    }
+}
+
+/// The voice at a microphone with the reflections of its own place.
+fn in_a_room(voice: &[f32], reflections_ms: [usize; 4]) -> Vec<f32> {
+    (0..voice.len())
+        .map(|index| {
+            let reflected = reflections_ms.iter().zip([0.5, -0.4, 0.35, -0.3]);
+            voice[index]
+                + reflected
+                    .filter_map(|(delay_ms, gain)| {
+                        Some(voice[index.checked_sub(48 * delay_ms)?] * gain)
+                    })
+                    .sum::<f32>()
+        })
+        .collect()
+}
+
+/// A click is a sharper corner than either microphone recorded around it.
+fn assert_no_clicks(label: &str, output: &[f32], microphones: [&[f32]; 2], around_ms: usize) {
+    let corners = |sound: &[f32]| {
+        let mut sharpest = vec![0.0_f32; sound.len() / 480 + 1];
+        for (index, near) in sound.windows(3).enumerate() {
+            let corner = (near[0] - 2.0 * near[1] + near[2]).abs();
+            sharpest[index / 480] = corner.max(sharpest[index / 480]);
+        }
+        sharpest
+    };
+    let recorded = microphones.map(corners);
+    let around = around_ms / 10 + 1;
+    for (index, corner) in corners(output).into_iter().enumerate() {
+        let sharpest = recorded
+            .iter()
+            .flat_map(|corners| {
+                &corners[index.saturating_sub(around)..(index + around + 1).min(corners.len())]
+            })
+            .copied()
+            .fold(0.01, f32::max);
+        assert!(
+            corner < sharpest * 1.3,
+            "{label}: a click at {} ms, {corner:.3} against {sharpest:.3}",
+            index * 10,
+        );
+    }
+}
+
+#[test]
+fn blending_plays_a_voice_once_that_both_microphones_hear() {
+    let voice = speech(2, 200);
+    let near = in_a_room(&voice, [3, 8, 14, 21]);
+    let far = in_a_room(&voice, [5, 11, 17, 29]);
+    // A negative gain is a microphone that is wired the other way round.
+    for (delay_ms, gain) in [(0, 0.9), (52, 0.9), (52, -0.9), (130, 0.9)] {
+        let early = heard(&near, 0, 1.0, 0.001, 7);
+        let late = heard(&far, delay_ms, gain, 0.001, 11);
+        let late_voice = heard(&voice, delay_ms, gain, 0.0, 1);
+        for (label, primary, secondary, voice) in [
+            ("primary first", &early, &late, &voice),
+            ("secondary first", &late, &early, &late_voice),
+        ] {
+            let output = blend(primary, secondary);
+            let blended = share_of_voice(&output[48_000..], &voice[48_000..]);
+            let alone = share_of_voice(&primary[48_000..], &voice[48_000..]);
+            assert!(
+                blended > alone + 0.03,
+                "{label}, {delay_ms} ms apart: {blended:.3} against {alone:.3} with one microphone",
+            );
+            assert_no_clicks(label, &output, [primary, secondary], delay_ms);
+        }
+    }
+}
+
+/// Blends 10 ms at a time. `input` gives the samples of a microphone from this
+/// one on, or none while nothing arrives, and `active` the open microphones.
+fn blend_live(
+    total: usize,
+    active: impl Fn(usize) -> Vec<MicrophoneSlot>,
+    input: impl Fn(MicrophoneSlot, usize) -> Option<Vec<f32>>,
+) -> Vec<f32> {
+    let mut mixer = MicrophoneMixer::new(48_000, Utc.timestamp_millis_opt(0).unwrap());
+    let mut output = Vec::new();
+    for start in (0..total).step_by(480) {
+        let active = active(start);
+        for slot in &active {
+            let Some(samples) = input(*slot, start) else {
+                continue;
+            };
+            let heard = frame(samples, 10, (start as i64 + 480) / 48);
+            let frames = mixer.push_frame(*slot, 48_000, heard, &active);
+            output.extend(frames.into_iter().flat_map(|frame| frame.samples));
+        }
+    }
+    output.extend(mixer.flush().into_iter().flat_map(|frame| frame.samples));
+    assert_eq!(output.len(), total);
+    output
+}
+
+const BOTH: [MicrophoneSlot; 2] = [MicrophoneSlot::Primary, MicrophoneSlot::Secondary];
+
+/// Two people who each wear a microphone in one room, the second one a wireless
+/// microphone: 52 ms late. Returns both microphones and where the second person
+/// starts to speak.
+fn two_people_in_one_room(second_person: &[f32]) -> ([Vec<f32>; 2], usize) {
+    let phrase = speech(1, 100);
+    let start = phrase.len();
+    let first = [&phrase[..], &vec![0.0; second_person.len()]].concat();
+    let second = [&vec![0.0; start][..], second_person].concat();
+    let heard_both = |delay_ms, gains: [f32; 2], seed| {
+        heard(&first, delay_ms, gains[0], 0.0005, seed)
+            .iter()
+            .zip(heard(&second, delay_ms, gains[1], 0.0, seed))
+            .map(|(first, second)| first + second)
+            .collect::<Vec<_>>()
+    };
+    let microphones = [
+        heard_both(0, [1.0, 0.05], 7),
+        heard_both(52, [0.5, 1.0], 11),
+    ];
+    (microphones, start)
+}
+
+#[test]
+fn blending_keeps_both_people_when_a_callback_is_lost() {
+    let answer = speech(1, 0).into_iter().rev().collect::<Vec<_>>();
+    let (microphones, start) = two_people_in_one_room(&answer[..48 * 1_500]);
+    for lost in BOTH {
+        let lost_at = start / 480 * 480;
+        let output = blend_live(
+            microphones[0].len(),
+            |_| BOTH.to_vec(),
+            |slot, at| {
+                (slot != lost || at != lost_at)
+                    .then(|| microphones[slot as usize][at..at + 480].to_vec())
+            },
+        );
+        let second = start + 480 * 2..start + 48 * 1_000;
+        let late = second.start + 48 * 52..second.end + 48 * 52;
+        let level = decibels(&output[second], &microphones[1][late]);
+        assert!(
+            level > -1.5,
+            "{lost:?} lost 10 ms: the second person is recorded at {level:.1} dB"
+        );
+    }
+}
+
+#[test]
+fn blending_fades_out_of_a_microphone_before_it_breaks_off() {
+    let tone = (0..48 * 1_500)
+        .map(|index| 0.3 * (index as f32 * 0.03).sin())
+        .collect::<Vec<_>>();
+    let (microphones, start) = two_people_in_one_room(&tone);
+    // At several points of the wave.
+    for lost_ms in [500, 510, 520, 530] {
+        let lost_at = (start + 48 * lost_ms) / 480 * 480;
+        let output = blend_live(
+            microphones[0].len(),
+            |_| BOTH.to_vec(),
+            |slot, at| {
+                (slot == MicrophoneSlot::Primary || at < lost_at)
+                    .then(|| microphones[slot as usize][at..at + 480].to_vec())
+            },
+        );
+        let [primary, secondary] = &microphones;
+        assert_no_clicks(
+            &format!("lost after {lost_ms} ms"),
+            &output,
+            [primary, secondary],
+            60,
+        );
+    }
+}
+
+#[test]
+fn blending_prefers_the_closer_microphone_once_both_hear_the_same_voices() {
+    let tone = |pitch: f32, level: f32| {
+        (0..48_000)
+            .map(|index| level * (index as f32 * pitch).sin())
+            .collect::<Vec<_>>()
+    };
+    // The tones tell how much of each microphone is recorded.
+    let (loud, quiet) = (tone(0.03, 0.3), tone(0.05, 0.15));
+    let phrase = speech(1, 100);
+    let other_phrase = phrase.iter().rev().copied().collect::<Vec<_>>();
+    for (label, second_phrase, expected) in [
+        ("the same voice", &phrase, 0.9..1.0),
+        ("two people", &other_phrase, 0.7..0.85),
+    ] {
+        let hear = |phrase: &[f32], delay_ms, tone: &[f32], seed| {
+            let voice = [phrase, &vec![0.0; tone.len()]].concat();
+            let mut heard = heard(&voice, delay_ms, 1.0, 0.0005, seed);
+            for (sample, tone) in heard[phrase.len()..].iter_mut().zip(tone) {
+                *sample += tone;
+            }
+            heard
+        };
+        let primary = hear(&phrase, 0, &loud, 7);
+        let secondary = hear(second_phrase, 52, &quiet, 11);
+
+        let output = blend(&primary, &secondary);
+
+        let range = 24_000..43_200;
+        let product = |sound: &[f32]| {
+            sound
+                .iter()
+                .zip(&loud[range.clone()])
+                .map(|(sound, loud)| sound * loud)
+                .sum::<f32>()
+        };
+        let kept = product(&output[phrase.len()..][range.clone()]) / product(&loud[range.clone()]);
+        assert!(expected.contains(&kept), "{label}: kept {kept:.2} of it");
+    }
+}
+
+#[test]
+fn blending_goes_on_with_the_later_microphone_alone() {
+    let answer = speech(1, 0).into_iter().rev().collect::<Vec<_>>();
+    let (microphones, start) = two_people_in_one_room(&answer[..48 * 1_500]);
+    let alone = start / 480 * 480;
+    let output = blend_live(
+        microphones[0].len(),
+        |at| {
+            if at < alone {
+                BOTH.to_vec()
+            } else {
+                vec![MicrophoneSlot::Secondary]
+            }
+        },
+        |slot, at| Some(microphones[slot as usize][at..at + 480].to_vec()),
+    );
+    // Alone, it is recorded as it arrives.
+    let settled = alone + 48 * 100..;
+    assert_eq!(output[settled.clone()], microphones[1][settled]);
+}
+
+#[test]
+fn blending_lines_up_a_microphone_again_that_comes_back_later_than_before() {
+    let voice = speech(3, 100);
+    let primary = heard(&voice, 0, 1.0, 0.001, 7);
+    let mut secondary = heard(&voice, 52, 0.9, 0.001, 11);
+    let (lost, back) = (48 * 2_000, 48 * 3_000);
+    secondary[back..].copy_from_slice(&heard(&voice, 75, 0.9, 0.001, 11)[back..]);
+    for silent in [true, false] {
+        let output = blend_live(
+            voice.len(),
+            |_| BOTH.to_vec(),
+            |slot, at| match slot {
+                MicrophoneSlot::Primary => Some(primary[at..at + 480].to_vec()),
+                _ if !(lost..back).contains(&at) => Some(secondary[at..at + 480].to_vec()),
+                _ => silent.then(|| vec![0.0; 480]),
+            },
+        );
+
+        // After a gap nothing is taken for granted. Silence is no gap.
+        let settled = back + if silent { 48 * 2_000 } else { 0 }..;
+        let share = share_of_voice(&output[settled.clone()], &voice[settled]);
+        assert!(share > 0.985, "silent {silent}: heard twice, {share:.3}");
+        assert_no_clicks(
+            &format!("silent {silent}"),
+            &output,
+            [&primary, &secondary],
+            80,
+        );
+    }
+}
+
+#[test]
+fn blending_records_one_microphone_while_the_other_hears_two_equal_echoes() {
+    let voice = speech(3, 100);
+    let moved = 48 * 2_300;
+    let primary = heard(&voice, 0, 1.0, 0.001, 7);
+    let echoes = [30, 47].map(|delay_ms| heard(&voice, delay_ms, 0.35, 0.001, 11));
+    let echoing = |index: usize| echoes[0][index] + echoes[1][index];
+    let clear = heard(&voice, 52, 0.7, 0.001, 11);
+    let other = voice.iter().rev().copied().collect::<Vec<_>>();
+    for (before, sound) in [
+        ("the same echoes", None),
+        ("one delay", Some(&clear)),
+        ("another person", Some(&other)),
+    ] {
+        let secondary = (0..voice.len())
+            .map(|index| match sound {
+                Some(sound) if index < moved => sound[index],
+                _ => echoing(index),
+            })
+            .collect::<Vec<_>>();
+        let output = blend(&primary, &secondary);
+        let settled = moved + 48 * 2_500..;
+        assert!(
+            output[settled.clone()] == primary[settled],
+            "after {before}: recorded with an echo"
+        );
+    }
+}
+
+#[test]
+fn blending_keeps_the_first_sound_of_an_answer() {
+    let phrase = speech(1, 0);
+    let pause = vec![0.0; 48 * 300];
+    let answer = (0..48 * 500)
+        .map(|index| 0.3 * (index as f32 * 0.03).sin())
+        .collect::<Vec<_>>();
+    let first = [&phrase[..], &pause, &vec![0.0; answer.len()]].concat();
+    let second = [&vec![0.0; phrase.len()][..], &pause, &answer].concat();
+    let primary = heard(&first, 0, 1.0, 0.0005, 7);
+    let secondary = heard(&second, 0, 1.0, 0.0005, 11);
+
+    let output = blend(&primary, &secondary);
+
+    let start = phrase.len() + pause.len();
+    let level = decibels(&output[start..][..240], &secondary[start..][..240]);
+    assert!(level > -3.0, "the answer starts at {level:.1} dB");
 }
 
 #[test]

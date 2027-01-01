@@ -61,7 +61,7 @@ On macOS, `permission_drag/macos.rs` validates the running `.app` ancestor befor
 | --- | --- |
 | `audio.rs` | Speech gate, level monitoring, calibration inputs, and capture timing |
 | `live_capture.rs` | CPAL input runtime and bounded frame dispatch |
-| `multi_capture.rs` | Independent Primary/Secondary streams, recovery, resampling, adaptive drift-aware blending, and clearest-input selection |
+| `multi_capture.rs` | Independent Primary/Secondary streams, recovery, resampling, blending of two inputs that hear a voice at different times, and clearest-input selection |
 | `system_audio.rs` | ScreenCaptureKit-backed system-audio capture |
 | `source_watcher.rs` / `sources.rs` | Recognized application/window sources and lifecycle detection |
 | `capture.rs` | Converts gated frames into completed chunks |
@@ -70,7 +70,7 @@ On macOS, `permission_drag/macos.rs` validates the running `.app` ancestor befor
 | `trash.rs` | Stages exact-stem artifact bundles, moves them to recoverable macOS Trash, and rolls back partial failures |
 | `audio_analysis.rs` / `audio_merge.rs` | Waveform analysis and non-destructive audio merge operations |
 
-Live callbacks push frames into bounded queues so filesystem or inference work does not block the audio callback. Each selected microphone has its own stream and health state. **Keep separate** preserves both streams. **Blend both** uses a 220 ms bounded buffer to track fractional delay, gain, polarity, and clock drift; it blends coherent inputs and falls back toward the cleaner source when confidence drops. **Use the clearest** records one microphone and stays with it: it compares windows of 100 ms, skips pauses, and changes only after the other microphone was clearly better, 1.5 times, in four compared windows in a row. The change is a 50 ms linear crossfade. Metadata retains both physical devices.
+Live callbacks push frames into bounded queues so filesystem or inference work does not block the audio callback. Each selected microphone has its own stream and health state. **Keep separate** preserves both streams. **Blend both** holds 220 ms of sound and compares all pitches of the last two seconds of both inputs to find out how much later the second microphone hears the same voices, and whether it is wired the other way round. It lines the two up and mixes each by how loud it is, so a voice comes from where it is heard. Two microphones that hear different people are mixed as they are. Until it is clear which of the two applies, one microphone is recorded, because a mix that is not lined up sounds like an echo. **Use the clearest** records one microphone and stays with it: it compares windows of 100 ms, skips pauses, and changes only after the other microphone was clearly better, 1.5 times, in four compared windows in a row. The change is a 50 ms linear crossfade. Metadata retains both physical devices.
 
 ### Transcription runtimes
 

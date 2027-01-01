@@ -5457,6 +5457,7 @@ dependencies = [
  "sha2",
  "sherpa-rs",
  "sonora",
+ "sonora-fft",
  "tauri",
  "tauri-build",
  "tauri-nspanel",
