@@ -10,7 +10,8 @@ import { cn } from "@/lib/utils";
 /**
  * Left column shared by the main and settings navigation. The empty strip on
  * top holds the window buttons and drags the window. Below 900px it becomes an
- * icon rail unless `rail` is off.
+ * icon rail unless `rail` is off. The window buttons end 78pt from the left, so
+ * the rail leaves them the same 18px on both sides.
  */
 export function Sidebar({
   rail = true,
@@ -28,7 +29,7 @@ export function Sidebar({
       aria-label={label}
       data-slot="app-sidebar"
       data-rail={rail}
-      className="group/sidebar flex h-full w-56 shrink-0 flex-col border-r bg-sidebar max-[900px]:data-[rail=true]:w-19"
+      className="group/sidebar flex h-full w-56 shrink-0 flex-col border-r bg-sidebar max-[900px]:data-[rail=true]:w-24"
     >
       <div data-tauri-drag-region="deep" className="h-13 shrink-0" />
       <div className="more-below flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3">
