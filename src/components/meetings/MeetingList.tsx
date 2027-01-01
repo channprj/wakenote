@@ -642,7 +642,7 @@ function LoadingRows() {
     <div role="status" aria-label={t("Loading meetings")}>
       <Skeleton className="mb-3 h-5 w-32" />
       {["w-64", "w-48", "w-72"].map((width) => (
-        <div key={width} className="flex h-14 items-center gap-3 compact:h-8.5">
+        <div key={width} className="flex h-14 items-center gap-3 compact:h-7.5">
           <Skeleton className="size-4" />
           <div className="flex flex-col gap-1.5">
             <Skeleton className={`h-3.5 ${width}`} />

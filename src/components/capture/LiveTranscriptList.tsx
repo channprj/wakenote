@@ -168,10 +168,10 @@ function TranscriptRow({
               className={cn(
                 "flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums columns:h-5 columns:shrink-0 columns:pr-3 columns:whitespace-nowrap",
                 !showSource
-                  ? "columns:w-24"
+                  ? "columns:w-28"
                   : showDay
-                    ? "columns:w-38"
-                    : "columns:w-30",
+                    ? "columns:w-45"
+                    : "columns:w-35",
               )}
             >
               {inProgress ? (
@@ -216,7 +216,7 @@ function TranscriptRow({
             </p>
             <p
               className={cn(
-                "mt-0.5 max-w-[68ch] text-md prose-text transition-colors duration-180 columns:mt-0 compact:max-w-none columns:min-w-0 compact:text-base/5",
+                "mt-0.5 max-w-[68ch] text-md prose-text transition-colors duration-180 columns:mt-0 compact:max-w-none columns:min-w-0 compact:text-sm/5",
                 (inProgress || !text) && "text-muted-foreground",
                 entry.status === "partial" && text && "text-foreground",
               )}

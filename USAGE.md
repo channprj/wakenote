@@ -195,7 +195,7 @@ To give the page the whole window, hide the sidebar with the button beside the w
 
 **Text size**, under **Appearance**, shows the whole window at 100, 110, 125, or 150%. **Command++** and **Command+-** step through the sizes on any screen, and **Command+0** returns to 100%; the **View** menu has the same three. A narrow window uses the largest size that still fits and grows when you widen it. Subtitles and the dictation bubble keep their own sizes. With **Increase contrast** turned on in the Accessibility settings of macOS, borders, fields, and quiet text become stronger.
 
-**Density**, right below, switches between **Comfortable** and **Compact**. Compact takes space from the margins and gaps, so Capture, Transcripts, and the other lists show more rows at once. **Capture › Latest** then lists the newest 20 phrases instead of 5; **Command+K** finds it as **Use compact layout**.
+**Density**, right below, switches between **Comfortable** and **Compact**. Compact tightens the margins, gaps, and controls of the whole window and gives each row of a list less height, so more of it shows at once. **Capture › Latest** then lists the newest 20 phrases instead of 5; **Command+K** finds it as **Use compact layout**.
 
 Every list with checkboxes has **Select all** above it: Transcripts, Meetings, Reports, Activity, Webhooks, and the days in **New report**. It takes every row that matches the current search and filters, on all pages. In Webhooks it takes the rows of the page that can be retried. A dash in its box means that only some rows are selected; one click completes the selection and the next clears it.
 

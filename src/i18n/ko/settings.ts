@@ -20,8 +20,8 @@ export const settings = {
   "A narrow window uses the largest size that fits and grows with it.":
     "창이 좁으면 들어가는 크기까지만 커지고, 창을 넓히면 따라서 커져요.",
   Density: "밀도",
-  "Compact shows more on Capture, Transcripts, and the other lists at once.":
-    "촘촘하게 하면 캡처, 전사 기록 같은 목록에 더 많이 보여요.",
+  "Compact tightens every screen, so lists show more at once.":
+    "촘촘하게 하면 화면 전체의 간격이 줄어 목록이 한 번에 더 많이 보여요.",
   Comfortable: "여유롭게",
   Compact: "촘촘하게",
   "Pause all": "모두 일시 정지",

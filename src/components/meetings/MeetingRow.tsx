@@ -42,7 +42,7 @@ import type { LiveMeeting } from "./use-meetings";
 /** A row of a page's list: a 16 px icon, then the text. */
 export const LIST_ROW = cn(
   "group/row relative -mx-3 flex min-h-14 items-center gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-accent has-aria-expanded:bg-accent data-selected:bg-primary/10 data-selected:hover:bg-primary/14",
-  "compact:min-h-8.5 compact:py-0.75",
+  "compact:min-h-7.5 compact:py-0.5",
   // Hairlines start at the text and step aside for a highlighted row.
   "before:absolute before:inset-x-3 before:top-0 before:left-10 before:h-px before:bg-border first:before:hidden hover:before:opacity-0 data-selected:before:opacity-0 [:hover+&]:before:opacity-0 [[data-selected]+&]:before:opacity-0",
 );

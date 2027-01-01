@@ -122,6 +122,21 @@
   }
 }
 
+/* Gaps, controls, icons and lines all come from these, so Compact tightens the
+   whole window at one ratio. */
+[data-density="compact"] {
+  --spacing: 3.5px;
+  --text-xs--line-height: 16px;
+  --text-sm--line-height: 18px;
+  --text-base--line-height: 20px;
+  --text-md: 14px;
+  --text-md--line-height: 21px;
+  --text-lg--line-height: 23px;
+  --text-xl--line-height: 25px;
+  --text-2xl--line-height: 29px;
+  --text-3xl--line-height: 35px;
+}
+
 [data-accent="teal"] {
   --accent-hue: 188;
   --accent-chroma: 0.1;

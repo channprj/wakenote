@@ -20,7 +20,7 @@ const SPEAKER_TINTS = ["blue", "orange", "violet", "teal", "pink"];
  * themes.
  */
 const SPEAKER =
-  "text-sm leading-[26px] font-semibold text-[color-mix(in_oklab,oklch(0.68_var(--accent-chroma)_var(--accent-hue)),var(--foreground)_35%)]";
+  "text-sm leading-(--text-md--line-height) font-semibold text-[color-mix(in_oklab,oklch(0.68_var(--accent-chroma)_var(--accent-hue)),var(--foreground)_35%)]";
 
 /**
  * The transcript as reading text. Everything with a time can be played: the
@@ -166,9 +166,10 @@ const Block = memo(function Block({
     <div
       data-passage
       className={cn(
-        "grid gap-x-4 rounded-lg py-2.5 data-[flash=true]:-mx-3 data-[flash=true]:animate-flash data-[flash=true]:px-3",
+        "grid gap-x-4 rounded-lg py-2.5 compact:py-1 data-[flash=true]:-mx-3 data-[flash=true]:animate-flash data-[flash=true]:px-3",
         start !== null && "grid-cols-[3.25rem_minmax(0,1fr)]",
-        block.lettersRestart && "mt-3 rounded-none border-t pt-5",
+        block.lettersRestart &&
+          "mt-3 rounded-none border-t pt-5 compact:mt-2 compact:pt-3",
       )}
     >
       {start === null ? null : (
@@ -185,7 +186,7 @@ const Block = memo(function Block({
             { time: formatClock(start) },
           )}
           className={cn(
-            "group/stamp relative -ml-1.5 h-[26px] self-start justify-self-start rounded-md px-1.5 text-xs text-muted-foreground tabular-nums transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus",
+            "group/stamp relative -ml-1.5 h-(--text-md--line-height) self-start justify-self-start rounded-md px-1.5 text-xs text-muted-foreground tabular-nums transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus",
             current && "text-primary hover:text-primary",
           )}
         >

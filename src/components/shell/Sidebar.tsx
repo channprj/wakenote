@@ -60,15 +60,22 @@ export function useNavHighlight<Element extends HTMLElement>(
     if (!pill) return;
     pill.style.opacity = active ? "1" : "0";
     if (!active) return;
+    const place = (slides: boolean) => {
+      if (!slides) pill.style.transition = "none";
+      pill.style.transform = `translateY(${active.offsetTop}px)`;
+      pill.style.height = `${active.offsetHeight}px`;
+      if (!slides) {
+        void pill.offsetTop;
+        pill.style.transition = "";
+      }
+    };
     // A highlight that was nowhere yet appears in place.
-    const appears = pill.style.transform === "";
-    if (appears) pill.style.transition = "none";
-    pill.style.transform = `translateY(${active.offsetTop}px)`;
-    pill.style.height = `${active.offsetHeight}px`;
-    if (appears) {
-      void pill.offsetTop;
-      pill.style.transition = "";
-    }
+    place(pill.style.transform !== "");
+    if (typeof ResizeObserver === "undefined") return;
+    // A change of density moves the items under it.
+    const observer = new ResizeObserver(() => place(true));
+    observer.observe(active);
+    return () => observer.disconnect();
   }, [activeKey]);
   return { listRef, pillRef };
 }

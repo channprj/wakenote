@@ -100,7 +100,7 @@ export function GeneralSettings({
         />
         <SettingSegmented
           label="Density"
-          description="Compact shows more on Capture, Transcripts, and the other lists at once."
+          description="Compact tightens every screen, so lists show more at once."
           value={settings.interface_density}
           options={[
             { value: "comfortable", label: "Comfortable" },

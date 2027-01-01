@@ -99,7 +99,7 @@ export const TranscriptRow = memo(function TranscriptRow({
       onPointerEnter={() => actions.paint(path)}
       className={cn(
         "group/row relative -mx-3 grid grid-cols-[4.25rem_minmax(0,68ch)_minmax(6.5rem,1fr)] rounded-lg py-1.5 pr-3 text-md transition-colors max-[900px]:grid-cols-[4.25rem_minmax(0,1fr)_6rem]",
-        "compact:grid-cols-[3.5rem_minmax(0,1fr)_5rem] compact:rounded-md compact:py-0.5 compact:pr-2 compact:text-base/5",
+        "compact:grid-cols-[3.5rem_minmax(0,1fr)_5rem] compact:rounded-md compact:py-0.5 compact:pr-2 compact:text-sm/5",
         "narrow:grid-cols-[3.75rem_minmax(0,1fr)] compact:narrow:grid-cols-[3.25rem_minmax(0,1fr)]",
         startsPassage && "not-first:mt-7 compact:not-first:mt-2",
         "hover:bg-accent has-[[aria-expanded=true]]:bg-accent",
