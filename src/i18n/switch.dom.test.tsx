@@ -130,4 +130,5 @@ it("reads the same after a switch as in an app that opened in Korean", async () 
     expect(words(), page).toBe(opened.get(page));
     act(() => setLanguage("en"));
   });
-});
+  // It opens every page twice, which takes longer than most tests may.
+}, 30_000);
