@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
+import { t } from "@/i18n";
 import {
   isActiveLlmReportRun,
   type ReportListEntry,
@@ -26,7 +27,7 @@ import type { ReportActions, RunBlockers } from "./actions";
 
 /** Everything else one can do with a report, in its row and in its reader. */
 export function ReportMenu({
-  label = "More actions",
+  label = t("More actions"),
   size,
   entry,
   hidden,
@@ -55,7 +56,7 @@ export function ReportMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <IconButton label={label} tooltip="More actions" size={size}>
+        <IconButton label={label} tooltip={t("More actions")} size={size}>
           <EllipsisIcon />
         </IconButton>
       </DropdownMenuTrigger>
@@ -70,14 +71,14 @@ export function ReportMenu({
         {find ? (
           <DropdownMenuItem onSelect={find.show}>
             <SearchIcon />
-            Find in report
+            {t("Find in report")}
             <DropdownMenuShortcut>⌘F</DropdownMenuShortcut>
           </DropdownMenuItem>
         ) : null}
         {report ? (
           <DropdownMenuItem onSelect={() => void actions.download(report)}>
             <DownloadIcon />
-            Download Markdown
+            {t("Download Markdown")}
           </DropdownMenuItem>
         ) : null}
         {canRunAgain ? (
@@ -89,7 +90,7 @@ export function ReportMenu({
             <RotateCcwIcon className="mt-0.5 group-data-disabled/dropdown-menu-item:opacity-50" />
             <span className="min-w-0">
               <span className="block group-data-disabled/dropdown-menu-item:opacity-50">
-                Run again
+                {t("Run again")}
               </span>
               {blocked ? (
                 <span className="block text-xs text-muted-foreground">
@@ -102,8 +103,9 @@ export function ReportMenu({
         {sourceDay ? (
           <DropdownMenuItem onSelect={() => actions.openSourceDay?.(sourceDay)}>
             <CalendarDaysIcon />
-            Open transcripts from{" "}
-            {formatDayRange(sourceDay, sourceDay, localDay(new Date()))}
+            {t("Open transcripts from {day}", {
+              day: formatDayRange(sourceDay, sourceDay, localDay(new Date())),
+            })}
           </DropdownMenuItem>
         ) : null}
         {sourceMeeting ? (
@@ -111,7 +113,7 @@ export function ReportMenu({
             onSelect={() => actions.openMeeting?.(sourceMeeting.id)}
           >
             <MessagesSquareIcon />
-            Open meeting
+            {t("Open meeting")}
           </DropdownMenuItem>
         ) : null}
         {report || canRunAgain || sourceDay || sourceMeeting ? (
@@ -121,7 +123,7 @@ export function ReportMenu({
           onSelect={() => void actions.setHidden([entry], !hidden)}
         >
           {hidden ? <EyeIcon /> : <EyeOffIcon />}
-          {hidden ? "Restore to list" : "Hide from list"}
+          {t(hidden ? "Restore to list" : "Hide from list")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

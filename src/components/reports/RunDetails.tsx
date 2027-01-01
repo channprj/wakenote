@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { SettingsDisclosure } from "@/components/settings/settings-controls";
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import {
   formatPeriodExact,
   parseReportPeriod,
@@ -20,7 +22,7 @@ function formatNumber(value: number | null): string | null {
 
 function formatCost(value: number | null): string | null {
   if (value == null) return null;
-  return `${value.toFixed(value < 0.01 ? 6 : 4)} credits`;
+  return t("{value} credits", { value: value.toFixed(value < 0.01 ? 6 : 4) });
 }
 
 /** How a report was made, for the few who look for it. */
@@ -50,66 +52,73 @@ export function RunDetails({
       }
     >
       <dl className="grid gap-x-8 gap-y-4 px-4 py-4 sm:grid-cols-3">
-        <Fact label="Model" value={source.model} wide />
+        <Fact label={t("Model")} value={source.model} wide />
         <Fact
-          label="Passes"
+          label={t("Passes")}
           value={
             passes == null || source.max_iterations == null
               ? null
-              : `${passes} of ${source.max_iterations}`
+              : t("{pass} of {total}", {
+                  pass: passes,
+                  total: source.max_iterations,
+                })
           }
         />
         <Fact
-          label="Period"
+          label={t("Period")}
           value={period ? formatPeriodExact(period) : range}
           wide
         />
         {source.meeting ? (
-          <Fact label="Meeting" value={source.meeting.title} />
+          <Fact label={t("Meeting")} value={source.meeting.title} />
         ) : (
           <Fact
-            label="Transcripts"
+            label={t("Transcripts|count")}
             value={formatNumber(source.selected_count)}
           />
         )}
         {usage ? (
           <>
             <Fact
-              label="Input tokens"
+              label={t("Input tokens")}
               value={formatNumber(usage.prompt_tokens)}
             />
             <Fact
-              label="Output tokens"
+              label={t("Output tokens")}
               value={formatNumber(usage.completion_tokens)}
             />
             <Fact
-              label="Total tokens"
+              label={t("Total tokens")}
               value={formatNumber(usage.total_tokens)}
             />
-            <Fact label="Provider cost" value={formatCost(usage.cost)} />
+            <Fact label={t("Provider cost")} value={formatCost(usage.cost)} />
             <Fact
-              label="API requests"
+              label={t("API requests")}
               value={formatNumber(usage.request_count)}
             />
           </>
         ) : (
-          <Fact label="Tokens and cost" value={null} wide />
+          <Fact label={t("Tokens and cost")} value={null} wide />
         )}
         <Fact
-          label={report ? "Written" : "Started"}
+          label={t(report ? "Written" : "Started")}
           value={formatLocalTimestamp(source.created_at)}
         />
-        {report ? <Fact label="File" value={report.file_name} full /> : null}
+        {report ? (
+          <Fact label={t("File")} value={report.file_name} full />
+        ) : null}
       </dl>
 
       {met != null || source.quality_feedback ? (
-        <Section title="Quality check">
+        <Section title={t("Quality check")}>
           <p className="text-sm font-medium">
-            {met === true
-              ? "Success criteria met"
-              : met === false
-                ? "Success criteria not met"
-                : "Not recorded"}
+            {t(
+              met === true
+                ? "Success criteria met"
+                : met === false
+                  ? "Success criteria not met"
+                  : "Not recorded",
+            )}
           </p>
           {source.quality_feedback ? (
             <p className="mt-1 text-sm text-muted-foreground prose-text">
@@ -120,23 +129,26 @@ export function RunDetails({
       ) : null}
 
       {run?.error ? (
-        <Section title="Error message">
+        <Section title={t("Error message")}>
           <p className="font-mono text-xs overflow-wrap-anywhere select-text">
-            {run.error}
+            {backendText(run.error)}
           </p>
         </Section>
       ) : null}
 
       {run && run.progress.length > 0 ? (
-        <Section title="Steps">
+        <Section title={t("Steps")}>
           <RunSteps events={run.progress} />
         </Section>
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
         <p className="min-w-0 text-sm text-muted-foreground">
-          New {source.kind === "summary" ? "summaries" : "detailed reports"} use
-          the prompt saved in Integrations.
+          {t(
+            source.kind === "summary"
+              ? "New summaries use the prompt saved in Integrations."
+              : "New detailed reports use the prompt saved in Integrations.",
+          )}
         </p>
         <Button
           type="button"
@@ -144,7 +156,7 @@ export function RunDetails({
           variant="outline"
           onClick={onOpenIntegrations}
         >
-          Edit prompt
+          {t("Edit prompt")}
         </Button>
       </div>
     </SettingsDisclosure>
@@ -182,7 +194,7 @@ function Fact({
     >
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="mt-0.5 text-sm tabular-nums overflow-wrap-anywhere select-text">
-        {value || "Not recorded"}
+        {value || t("Not recorded")}
       </dd>
     </div>
   );
@@ -197,7 +209,7 @@ export function RunSteps({
   live?: boolean;
 }) {
   return (
-    <ol aria-label="Report steps">
+    <ol aria-label={t("Report steps")}>
       {events.map((event, index) => {
         const last = index === events.length - 1;
         return (
@@ -227,17 +239,20 @@ export function RunSteps({
                     live && !last && "text-muted-foreground",
                   )}
                 >
-                  {REPORT_STAGE_LABELS[event.stage]}
+                  {t(REPORT_STAGE_LABELS[event.stage])}
                 </span>
                 {event.iteration > 0 ? (
                   <span className="text-xs text-muted-foreground tabular-nums">
-                    Pass {event.iteration} of {event.max_iterations}
+                    {t("Pass {pass} of {total}", {
+                      pass: event.iteration,
+                      total: event.max_iterations,
+                    })}
                   </span>
                 ) : null}
               </p>
               {event.detail && event.stage !== "failed" ? (
                 <p className="mt-0.5 text-sm text-muted-foreground prose-text">
-                  {event.detail}
+                  {backendText(event.detail)}
                 </p>
               ) : null}
             </div>

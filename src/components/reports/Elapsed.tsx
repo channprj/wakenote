@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { t } from "@/i18n";
 import { formatClock } from "@/lib/meeting-progress";
 
 /** Running time since `since`. It ticks alone, so its row does not render. */
@@ -9,7 +10,7 @@ export function Elapsed({ since }: { since: string }) {
     return () => window.clearInterval(timer);
   }, []);
   return (
-    <span className="tabular-nums" title="Elapsed time">
+    <span className="tabular-nums" title={t("Elapsed time")}>
       {formatClock(now - Date.parse(since))}
     </span>
   );

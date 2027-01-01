@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { t } from "@/i18n";
 import { IconButton } from "./ui/icon-button";
 
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
@@ -87,16 +88,18 @@ export function DatePagePicker({
   const nextReason = nextWeekDisabledReason(weekStart, todayDay);
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const itemLabelLower = itemLabel.toLowerCase();
-  const dayItemLabel = itemLabel === "Transcript" ? "transcripts" : "Activity";
+  const transcriptDays = itemLabel === "Transcript";
 
   return (
     <nav
       data-slot={`${itemLabelLower}-week-picker`}
       className="flex min-w-0 items-center gap-1"
-      aria-label={`${itemLabel} date pages`}
+      aria-label={t(
+        transcriptDays ? "Transcript date pages" : "Activity date pages",
+      )}
     >
       <IconButton
-        label="Previous week"
+        label={t("Previous week")}
         disabled={previousReason !== null}
         onClick={onPrevWeek}
       >
@@ -112,7 +115,12 @@ export function DatePagePicker({
             <button
               key={day}
               aria-current={activeDay === day ? "page" : undefined}
-              aria-label={`Go to ${day} ${dayItemLabel}`}
+              aria-label={t(
+                transcriptDays
+                  ? "Go to {day} transcripts"
+                  : "Go to {day} Activity",
+                { day },
+              )}
               title={day}
               data-day-of-week={dayOfWeek}
               data-has-entries={hasEntries ? "true" : undefined}
@@ -123,7 +131,7 @@ export function DatePagePicker({
               className="group/day flex h-11 w-10 flex-col items-center justify-center rounded-lg compact:h-9 compact:w-9 compact:rounded-md transition-colors outline-none not-disabled:not-aria-[current=page]:hover:bg-accent focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-40 aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground"
             >
               <span className="text-2xs text-muted-foreground group-aria-[current=page]/day:text-primary-foreground compact:leading-3.5">
-                {DAY_LABELS[dayOfWeek]}
+                {t(DAY_LABELS[dayOfWeek])}
               </span>
               <span className="text-sm font-semibold tabular-nums group-not-aria-[current=page]/day:group-data-[today=true]/day:text-primary compact:leading-4">
                 {Number(day.slice(8))}
@@ -133,7 +141,7 @@ export function DatePagePicker({
         })}
       </div>
       <IconButton
-        label="Next week"
+        label={t("Next week")}
         disabled={nextReason !== null}
         onClick={onNextWeek}
       >

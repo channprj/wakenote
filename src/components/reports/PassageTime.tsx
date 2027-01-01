@@ -5,6 +5,7 @@ import {
   useEffect,
   useState,
 } from "react";
+import { t } from "@/i18n";
 import {
   meetingTranscriptBlocks,
   passageTimes,
@@ -61,8 +62,8 @@ export function PassageTime({ children }: { children?: ReactNode }) {
   return (
     <button
       type="button"
-      aria-label={`Open ${time} in the meeting`}
-      title="Open in the meeting"
+      aria-label={t("Open {time} in the meeting", { time })}
+      title={t("Open in the meeting")}
       className="rounded-sm text-xs text-muted-foreground tabular-nums underline decoration-foreground/25 underline-offset-3 transition-colors outline-none hover:bg-accent hover:text-primary hover:decoration-primary/40 focus-visible:ring-3 focus-visible:ring-focus"
       onClick={() => open(passages.meetingId, at)}
     >

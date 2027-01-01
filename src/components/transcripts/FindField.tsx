@@ -7,6 +7,7 @@ import {
 import type { RefObject } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { Kbd } from "@/components/ui/kbd";
+import { t } from "@/i18n";
 import { isComposingKey } from "@/lib/composition";
 
 /** Finds text in the shown day and steps through the matches. */
@@ -40,8 +41,8 @@ export function FindField({
         ref={inputRef}
         type="text"
         value={query}
-        aria-label="Find in this day"
-        placeholder="Find in this day"
+        aria-label={t("Find in this day")}
+        placeholder={t("Find in this day")}
         autoComplete="off"
         spellCheck={false}
         onChange={(event) => onQueryChange(event.target.value)}
@@ -69,13 +70,13 @@ export function FindField({
             {!active
               ? ""
               : total === 0
-                ? "Not on this day"
-                : `${position} of ${total}`}
+                ? t("Not on this day")
+                : t("{position} of {total}", { position, total })}
           </span>
           {total > 0 ? (
             <>
               <IconButton
-                label="Previous match"
+                label={t("Previous match")}
                 shortcut="⇧↵"
                 className="size-6"
                 onClick={() => onStep(-1)}
@@ -83,7 +84,7 @@ export function FindField({
                 <ChevronUpIcon className="size-3.5" />
               </IconButton>
               <IconButton
-                label="Next match"
+                label={t("Next match")}
                 shortcut="↵"
                 className="size-6"
                 onClick={() => onStep(1)}
@@ -93,7 +94,7 @@ export function FindField({
             </>
           ) : null}
           <IconButton
-            label="Clear find"
+            label={t("Clear find")}
             className="size-6"
             onClick={() => {
               onQueryChange("");

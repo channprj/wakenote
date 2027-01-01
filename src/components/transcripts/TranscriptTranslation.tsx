@@ -2,6 +2,8 @@ import { LanguagesIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
+import { t, translate } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import {
   requestTranslation,
   type TranslationPreferences,
@@ -60,20 +62,22 @@ export function TranscriptTranslation({
   }, [key, text, canTranslate, language, model, near, attempt]);
 
   if (!canTranslate) return null;
-  const languageName =
+  const languageName = translate(
     TRANSLATION_LANGUAGES.find((item) => item.value === language)?.label ??
-    language;
+      language,
+  );
+  const heading = t("{language} translation", { language: languageName });
   return (
     <>
       <span
-        title={`${languageName} translation`}
+        title={heading}
         className="flex h-6.5 items-center justify-self-end pr-3 text-muted-foreground compact:h-5"
       >
         <LanguagesIcon
           aria-hidden="true"
           className={cn("size-3.5", !current && "animate-pulse")}
         />
-        <span className="sr-only">{languageName} translation</span>
+        <span className="sr-only">{heading}</span>
       </span>
       <div ref={ref} className="min-w-0 text-muted-foreground">
         {current?.text ? (
@@ -86,7 +90,9 @@ export function TranscriptTranslation({
         ) : current?.error ? (
           <p className="flex min-h-6.5 flex-wrap items-center gap-x-2 text-xs compact:min-h-5">
             <span className="overflow-wrap-anywhere">
-              Could not translate. {current.error}
+              {t("Could not translate. {error}", {
+                error: backendText(current.error),
+              })}
             </span>
             <Button
               type="button"
@@ -95,11 +101,13 @@ export function TranscriptTranslation({
               className="-my-0.5 text-foreground"
               onClick={() => setAttempt((value) => value + 1)}
             >
-              Retry translation
+              {t("Retry translation")}
             </Button>
           </p>
         ) : (
-          <p className="flex h-6.5 items-center text-xs compact:h-5">Translating…</p>
+          <p className="flex h-6.5 items-center text-xs compact:h-5">
+            {t("Translating…")}
+          </p>
         )}
       </div>
       <div className="flex h-6.5 items-center justify-end opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 compact:h-5 compact:**:[button]:size-6">
@@ -108,7 +116,7 @@ export function TranscriptTranslation({
             iconOnly
             size="icon-xs"
             variant="ghost"
-            label="Copy translation"
+            label={t("Copy translation")}
             text={current.text}
           />
         ) : null}

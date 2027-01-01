@@ -22,6 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { IconButton } from "@/components/ui/icon-button";
+import { t, useLanguage } from "@/i18n";
 import {
   isActiveLlmReportRun,
   type ReportListEntry,
@@ -77,6 +78,7 @@ export const ReportRow = memo(
     actions,
     onToggle,
   }: ReportRowProps) {
+    useLanguage();
     const { run, report } = entry;
     const active = run && isActiveLlmReportRun(run);
     const period = parseReportPeriod((report ?? run)?.date_range);
@@ -87,7 +89,12 @@ export const ReportRow = memo(
     const waitingFor = run?.status === "queued" ? run : null;
     const title = waitingFor
       ? waitingFor.meeting
-        ? `${reportKindLabel(entry.kind)} of ${waitingFor.meeting.title}`
+        ? t(
+            entry.kind === "summary"
+              ? "Summary of {title}"
+              : "Detailed report of {title}",
+            { title: waitingFor.meeting.title },
+          )
         : description
       : active
         ? unfinishedLabel(run)
@@ -114,7 +121,7 @@ export const ReportRow = memo(
           </span>
           <Checkbox
             checked={selected}
-            aria-label={`Select ${title}`}
+            aria-label={t("Select {title}", { title })}
             onClick={(event) => onToggle(entry.key, event.shiftKey)}
             className={cn(
               "relative z-10 after:absolute after:-inset-2",
@@ -192,10 +199,10 @@ export const ReportRow = memo(
               disabled={cancelling || run.status === "stopping"}
               onClick={() => actions.cancel(run.run_id)}
             >
-              {run.status === "stopping" ? "Canceling" : "Cancel"}
+              {t(run.status === "stopping" ? "Canceling" : "Cancel")}
             </Button>
             <ReportMenu
-              label={`More actions for ${title}`}
+              label={t("More actions for {title}", { title })}
               entry={entry}
               hidden={hidden}
               blockers={blockers}
@@ -221,18 +228,19 @@ export const ReportRow = memo(
             </time>
             <div className={cn("z-10 -mr-1.5 flex items-center", REVEAL)}>
               <IconButton
-                label={
+                label={t(
                   hidden
-                    ? `Restore ${title} to the list`
-                    : `Hide ${title} from the list`
-                }
-                tooltip={hidden ? "Restore to list" : "Hide from list"}
+                    ? "Restore {title} to the list"
+                    : "Hide {title} from the list",
+                  { title },
+                )}
+                tooltip={t(hidden ? "Restore to list" : "Hide from list")}
                 onClick={() => void actions.setHidden([entry], !hidden)}
               >
                 {hidden ? <EyeIcon /> : <EyeOffIcon />}
               </IconButton>
               <ReportMenu
-                label={`More actions for ${title}`}
+                label={t("More actions for {title}", { title })}
                 entry={entry}
                 hidden={hidden}
                 blockers={blockers}
@@ -261,19 +269,21 @@ export function unfinishedLabel({
   status,
 }: Pick<LlmReportRunSnapshot, "kind" | "status">): string {
   if (status === "queued") return reportKindLabel(kind);
-  return kind === "summary" ? "Writing a summary" : "Writing a detailed report";
+  return t(
+    kind === "summary" ? "Writing a summary" : "Writing a detailed report",
+  );
 }
 
 export function stageLabel(run: LlmReportRunSnapshot): string {
-  if (run.status === "stopping") return "Canceling";
-  if (run.status === "queued") return "Waiting";
-  return REPORT_STAGE_LABELS[run.stage ?? "preparing"];
+  if (run.status === "stopping") return t("Canceling");
+  if (run.status === "queued") return t("Waiting");
+  return t(REPORT_STAGE_LABELS[run.stage ?? "preparing"]);
 }
 
 export function passLabel(run: LlmReportRunSnapshot): string {
-  return run.iteration > 0
-    ? ` · Pass ${run.iteration} of ${run.max_iterations}`
-    : "";
+  if (run.iteration <= 0) return "";
+  const values = { pass: run.iteration, total: run.max_iterations };
+  return ` · ${t("Pass {pass} of {total}", values)}`;
 }
 
 function EntryIcon({ entry }: { entry: ReportListEntry }) {
@@ -302,11 +312,11 @@ function RunOutcome({ run }: { run: LlmReportRunSnapshot }) {
   if (run.status === "failed") {
     return (
       <>
-        <span className="font-medium text-destructive">Failed</span>
+        <span className="font-medium text-destructive">{t("Failed")}</span>
         {" · "}
         {explainReportFailure(run.error).reason}
       </>
     );
   }
-  return run.status === "cancelled" ? "Canceled" : "Finished";
+  return t(run.status === "cancelled" ? "Canceled" : "Finished");
 }

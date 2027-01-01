@@ -3,6 +3,7 @@ import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useKeptScroll } from "@/hooks/use-kept-scroll";
+import { t } from "@/i18n";
 import {
   isActiveLlmReportRun,
   type ReportListEntry,
@@ -72,7 +73,7 @@ export function ReportRunView({
               disabled={pending || run.status === "stopping"}
               onClick={() => actions.cancel(run.run_id)}
             >
-              {run.status === "stopping" ? "Canceling" : "Cancel"}
+              {t(run.status === "stopping" ? "Canceling" : "Cancel")}
             </Button>
           ) : null}
           <ReportMenu
@@ -114,9 +115,12 @@ export function ReportRunView({
               waiting ? "mt-2" : "mt-8",
             )}
           >
-            {waiting ? "It starts when the report before it is done. " : null}
-            You can leave this screen. The report opens from the list when it is
-            ready.
+            {waiting
+              ? `${t("It starts when the report before it is done.")} `
+              : null}
+            {t(
+              "You can leave this screen. The report opens from the list when it is ready.",
+            )}
           </p>
         </>
       ) : opening ? (
@@ -125,7 +129,7 @@ export function ReportRunView({
           className="flex items-center gap-2.5 text-sm text-muted-foreground"
         >
           <Spinner role="presentation" aria-label={undefined} />
-          Opening the report
+          {t("Opening the report")}
         </p>
       ) : (
         <Unfinished
@@ -155,13 +159,14 @@ function Unfinished({
     ? explainReportFailure(run.error)
     : run.status === "cancelled"
       ? {
-          reason: "You canceled this report",
-          advice: "Nothing was saved. Run it again to start over.",
+          reason: t("You canceled this report"),
+          advice: t("Nothing was saved. Run it again to start over."),
         }
       : {
-          reason: "The report file is missing",
-          advice:
+          reason: t("The report file is missing"),
+          advice: t(
             "It was written, but it is no longer in the reports folder. Run it again to write a new one.",
+          ),
         };
   const blocked = blockers[run.kind];
   const Icon = failed ? CircleAlertIcon : CircleSlashIcon;
@@ -194,7 +199,7 @@ function Unfinished({
                 onClick={() => actions.runAgain(run.run_id)}
               >
                 <RotateCcwIcon data-icon="inline-start" />
-                Run again
+                {t("Run again")}
               </Button>
             )}
             {setup || blocked ? (
@@ -204,7 +209,7 @@ function Unfinished({
                 variant={blocked ? "default" : "outline"}
                 onClick={actions.openIntegrations}
               >
-                Open Integrations
+                {t("Open Integrations")}
               </Button>
             ) : null}
           </div>

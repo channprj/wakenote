@@ -28,6 +28,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFindShortcut } from "@/hooks/use-find-shortcut";
 import { useKeptScroll } from "@/hooks/use-kept-scroll";
+import { t, useLanguage } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { isComposingKey } from "@/lib/composition";
 import { dayLabel } from "@/lib/day-label";
 import {
@@ -81,8 +83,8 @@ function shownWords(
   return [
     active ? `${unfinishedLabel(run)} ${stageLabel(run)}` : title,
     describeReport(kind, parseReportPeriod((report ?? run)?.date_range), today),
-    ...(active ? [ACTIVE_GROUP] : [day.title, day.detail]),
-    run?.status === "cancelled" ? "Canceled" : null,
+    ...(active ? [t(ACTIVE_GROUP)] : [day.title, day.detail]),
+    run?.status === "cancelled" ? t("Canceled") : null,
   ]
     .filter(Boolean)
     .join(" ")
@@ -141,6 +143,7 @@ export function ReportHistoryView({
   /** Leads to the model, passes, and prompts of reports. */
   onOpenSettings?: () => void;
 }) {
+  const language = useLanguage();
   const listId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
   useFindShortcut(searchRef);
@@ -157,7 +160,7 @@ export function ReportHistoryView({
           (kind === "all" || entry.kind === kind) &&
           matches(entry, ownTitle(entry, titles), today, query),
       ),
-    [entries, kind, query, titles, today],
+    [entries, kind, query, titles, today, language],
   );
   const { active, days } = useMemo(() => groupEntries(shown), [shown]);
   const selected = useMemo(
@@ -219,12 +222,12 @@ export function ReportHistoryView({
   return (
     <Page
       slot="reports"
-      title="Reports"
+      title={t("Reports")}
       bodyRef={bodyRef}
       actions={
         <>
           <IconButton
-            label="Refresh"
+            label={t("Refresh")}
             size="icon"
             disabled={refreshing}
             onClick={onRefresh}
@@ -235,7 +238,7 @@ export function ReportHistoryView({
           </IconButton>
           {onOpenSettings ? (
             <IconButton
-              label="Report settings"
+              label={t("Report settings")}
               size="icon"
               onClick={onOpenSettings}
             >
@@ -245,7 +248,7 @@ export function ReportHistoryView({
           {empty ? null : (
             <Button type="button" onClick={onNewReport}>
               <PlusIcon data-icon="inline-start" />
-              New report
+              {t("New report")}
             </Button>
           )}
         </>
@@ -259,10 +262,10 @@ export function ReportHistoryView({
                 patch({ kind: value as ReportListState["kind"] })
               }
             >
-              <TabsList aria-label="Report type">
+              <TabsList aria-label={t("Report type")}>
                 {KINDS.map(({ value, label }) => (
                   <TabsTrigger key={value} value={value} aria-controls={listId}>
-                    {label}
+                    {t(label)}
                   </TabsTrigger>
                 ))}
               </TabsList>
@@ -283,9 +286,9 @@ export function ReportHistoryView({
                 <Input
                   ref={searchRef}
                   type="search"
-                  aria-label="Find reports"
-                  placeholder="Find reports"
-                  title="Title, date, model, or file name"
+                  aria-label={t("Find reports")}
+                  placeholder={t("Find reports")}
+                  title={t("Title, date, model, or file name")}
                   className="pl-8"
                   value={query}
                   onChange={(event) => patch({ query: event.target.value })}
@@ -322,7 +325,7 @@ export function ReportHistoryView({
                 variant="ghost"
                 onClick={selectAll}
               >
-                Select all
+                {t("Select all")}
               </Button>
             ) : null}
             <Button
@@ -340,7 +343,7 @@ export function ReportHistoryView({
               ) : (
                 <EyeOffIcon data-icon="inline-start" />
               )}
-              {hidden ? "Restore to list" : "Hide from list"}
+              {t(hidden ? "Restore to list" : "Hide from list")}
             </Button>
           </SelectionBar>
         ) : null
@@ -349,8 +352,8 @@ export function ReportHistoryView({
       {error ? (
         <Alert variant="destructive" className="mb-4">
           <CircleAlertIcon />
-          <AlertTitle>The report list could not be loaded</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
+          <AlertTitle>{t("The report list could not be loaded")}</AlertTitle>
+          <AlertDescription>{backendText(error)}</AlertDescription>
           <AlertAction>
             <Button
               type="button"
@@ -359,7 +362,7 @@ export function ReportHistoryView({
               disabled={refreshing}
               onClick={onRefresh}
             >
-              Try again
+              {t("Try again")}
             </Button>
           </AlertAction>
         </Alert>
@@ -368,7 +371,7 @@ export function ReportHistoryView({
       <div
         id={listId}
         role={empty ? undefined : "tabpanel"}
-        aria-label={empty ? undefined : "Reports"}
+        aria-label={empty ? undefined : t("Reports")}
       >
         {loading ? (
           <ListSkeleton />
@@ -385,7 +388,7 @@ export function ReportHistoryView({
         ) : (
           <div className="flex flex-col gap-6 compact:gap-3">
             {active.length > 0 ? (
-              <ReportGroup title={ACTIVE_GROUP} detail={null}>
+              <ReportGroup title={t(ACTIVE_GROUP)} detail={null}>
                 {active.map((entry) => (
                   <ReportRow key={entry.key} {...rowProps(entry)} />
                 ))}
@@ -469,23 +472,26 @@ function EmptyList({
   onNewReport: () => void;
 }) {
   if (query.trim() || kind !== "all") {
-    const kindName = kind === "summary" ? "summaries" : "detailed reports";
     return (
       <EmptyState
         icon={query.trim() ? SearchIcon : FileTextIcon}
         title={
           query.trim()
-            ? `Nothing matches “${query.trim()}”`
-            : `No ${kindName} here`
+            ? t("Nothing matches “{query}”", { query: query.trim() })
+            : t(
+                kind === "summary"
+                  ? "No summaries here"
+                  : "No detailed reports here",
+              )
         }
         description={
           query.trim()
-            ? "Try a word from the title, a date, or a model name."
+            ? t("Try a word from the title, a date, or a model name.")
             : undefined
         }
         action={
           <Button type="button" size="sm" variant="outline" onClick={onShowAll}>
-            Show all reports
+            {t("Show all reports")}
           </Button>
         }
       />
@@ -495,8 +501,10 @@ function EmptyList({
     return (
       <EmptyState
         icon={EyeOffIcon}
-        title="No hidden reports"
-        description="Hiding a report only takes it off this list. The file stays on disk."
+        title={t("No hidden reports")}
+        description={t(
+          "Hiding a report only takes it off this list. The file stays on disk.",
+        )}
       />
     );
   }
@@ -504,7 +512,7 @@ function EmptyList({
     return (
       <EmptyState
         icon={EyeOffIcon}
-        title="Every report is hidden"
+        title={t("Every report is hidden")}
         action={
           <Button
             type="button"
@@ -512,7 +520,7 @@ function EmptyList({
             variant="outline"
             onClick={onShowHidden}
           >
-            Show {hiddenCount} hidden
+            {t("Show {count} hidden", { count: hiddenCount })}
           </Button>
         }
       />
@@ -521,13 +529,15 @@ function EmptyList({
   return (
     <EmptyState
       icon={FileTextIcon}
-      title="No reports yet"
+      title={t("No reports yet")}
       className="min-h-96"
-      description="Turn a day of transcripts into a short summary or a detailed report."
+      description={t(
+        "Turn a day of transcripts into a short summary or a detailed report.",
+      )}
       action={
         <Button type="button" onClick={onNewReport}>
           <PlusIcon data-icon="inline-start" />
-          New report
+          {t("New report")}
         </Button>
       }
     />
@@ -538,7 +548,7 @@ function ListSkeleton() {
   return (
     <div
       role="status"
-      aria-label="Loading reports"
+      aria-label={t("Loading reports")}
       className="grid gap-5 pt-1 compact:gap-4"
     >
       {[0, 1, 2, 3].map((row) => (

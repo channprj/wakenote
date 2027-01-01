@@ -20,15 +20,16 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
 import { TRANSCRIPT_PAGE_SIZES } from "@/lib/transcript-reading";
 import type { RecentTranscript } from "@/lib/types";
 import type { HistorySortOrder } from "../DatePagePicker";
 import { DROPDOWN_PARTS, MenuAction, ProcessItems } from "./TranscriptMenu";
 
-const ORDER_LABEL: Record<HistorySortOrder, string> = {
+const ORDER_LABEL = {
   newest: "Newest first",
   oldest: "Oldest first",
-};
+} as const satisfies Record<HistorySortOrder, string>;
 
 /** Everything about the shown day that is not needed every time. */
 export function TranscriptDayMenu({
@@ -66,7 +67,7 @@ export function TranscriptDayMenu({
           type="button"
           size="icon"
           variant="ghost"
-          aria-label="More day actions"
+          aria-label={t("More day actions")}
         >
           <EllipsisIcon />
         </Button>
@@ -75,7 +76,12 @@ export function TranscriptDayMenu({
         {entries.length > 0 ? (
           <>
             <DropdownMenuLabel>
-              {entries.length} transcript{entries.length === 1 ? "" : "s"}
+              {t(
+                entries.length === 1
+                  ? "{count} transcript"
+                  : "{count} transcripts",
+                { count: entries.length },
+              )}
             </DropdownMenuLabel>
             <ProcessItems targets={entries} parts={DROPDOWN_PARTS} dayWide />
             <DropdownMenuSeparator />
@@ -84,21 +90,21 @@ export function TranscriptDayMenu({
         <MenuAction
           parts={DROPDOWN_PARTS}
           icon={DownloadIcon}
-          label="Export day…"
+          label={t("Export day…")}
           blocker={exportDayBlocker}
           onSelect={onExportDay}
         />
         <MenuAction
           parts={DROPDOWN_PARTS}
           icon={FolderDownIcon}
-          label="Export all days…"
+          label={t("Export all days…")}
           blocker={exportAllBlocker}
           onSelect={onExportAll}
         />
         <MenuAction
           parts={DROPDOWN_PARTS}
           icon={RefreshCwIcon}
-          label="Reload from iCloud"
+          label={t("Reload from iCloud")}
           blocker={reloadBlocker}
           onSelect={onReload}
         />
@@ -107,16 +113,16 @@ export function TranscriptDayMenu({
           <MenuAction
             parts={DROPDOWN_PARTS}
             icon={ListChecksIcon}
-            label="Select all"
+            label={t("Select all")}
             onSelect={onSelectAll}
           />
         ) : null}
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <ArrowDownUpIcon aria-hidden="true" />
-            Order
+            {t("Order")}
             <span className="flex-1 text-right text-muted-foreground">
-              {ORDER_LABEL[order]}
+              {t(ORDER_LABEL[order])}
             </span>
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="min-w-40">
@@ -128,7 +134,7 @@ export function TranscriptDayMenu({
             >
               {(["newest", "oldest"] as const).map((value) => (
                 <DropdownMenuRadioItem key={value} value={value}>
-                  {ORDER_LABEL[value]}
+                  {t(ORDER_LABEL[value])}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
@@ -137,7 +143,7 @@ export function TranscriptDayMenu({
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <RowsIcon aria-hidden="true" />
-            Per page
+            {t("Per page")}
             <span className="flex-1 text-right text-muted-foreground tabular-nums">
               {pageSize}
             </span>

@@ -1,11 +1,8 @@
-import { countTranscripts, formatDayRange, localDay } from "./report-text";
+import { t } from "@/i18n";
+import { formatDayRange, localDay } from "./report-text";
 import type { LlmReportKind, TranscriptDay } from "./types";
 
-export const REPORT_KINDS: ReadonlyArray<{
-  kind: LlmReportKind;
-  label: string;
-  description: string;
-}> = [
+export const REPORT_KINDS = [
   {
     kind: "summary",
     label: "Summary",
@@ -17,7 +14,11 @@ export const REPORT_KINDS: ReadonlyArray<{
     description:
       "A full write-up with a timeline, risks, and evidence. Costs more.",
   },
-];
+] as const satisfies ReadonlyArray<{
+  kind: LlmReportKind;
+  label: string;
+  description: string;
+}>;
 
 /** Days newest-first, which is the order a user scans them in. */
 export function sortDaysDescending(
@@ -46,19 +47,37 @@ export function describeReportScope(
     days.filter((day) => selectedDays.has(day.day)),
   );
   if (selected.length === 0) return null;
-  const count = countTranscripts(selectedTranscriptCount(days, selectedDays));
+  const count = selectedTranscriptCount(days, selectedDays);
   const range = formatDayRange(
     selected[selected.length - 1].day,
     selected[0].day,
     today,
   );
-  return selected.length === 1
-    ? `${count} from ${range}`
-    : `${count} from ${selected.length} days, ${range}`;
+  const values = { count: count.toLocaleString("en-US"), range };
+  if (selected.length === 1) {
+    return t(
+      count === 1
+        ? "{count} transcript from {range}"
+        : "{count} transcripts from {range}",
+      values,
+    );
+  }
+  return t(
+    count === 1
+      ? "{count} transcript from {days} days, {range}"
+      : "{count} transcripts from {days} days, {range}",
+    { ...values, days: selected.length },
+  );
 }
 
 export interface PeriodPreset {
-  label: string;
+  label:
+    | "Today"
+    | "Yesterday"
+    | "Latest day"
+    | "Last 7 days"
+    | "Last 30 days"
+    | "All days";
   days: string[];
 }
 
@@ -84,7 +103,9 @@ export function periodPresets(
       label: "Yesterday",
       days: available.filter((day) => day === daysBack(1)),
     },
-    ...(newest < daysBack(1) ? [{ label: "Latest day", days: [newest] }] : []),
+    ...(newest < daysBack(1)
+      ? [{ label: "Latest day" as const, days: [newest] }]
+      : []),
     {
       label: "Last 7 days",
       days: available.filter((day) => day > daysBack(7)),
@@ -121,7 +142,7 @@ export function reportComposerBlockedReason(
     return `${gate.providerBlockedReason}.`;
   }
   if (gate.selectedTranscriptCount === 0) {
-    return "Choose at least one day.";
+    return t("Choose at least one day.");
   }
   return null;
 }

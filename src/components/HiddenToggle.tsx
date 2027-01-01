@@ -1,5 +1,6 @@
 import { EyeOffIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
 
 export type ListVisibilityMode = "visible" | "hidden";
 
@@ -24,11 +25,11 @@ export function HiddenToggle({
       size="sm"
       variant={showingHidden ? "secondary" : "ghost"}
       aria-pressed={showingHidden}
-      title={showingHidden ? "Back to the list" : "Show hidden items"}
+      title={t(showingHidden ? "Back to the list" : "Show hidden items")}
       onClick={() => onModeChange(showingHidden ? "visible" : "hidden")}
     >
       <EyeOffIcon data-icon="inline-start" />
-      Hidden
+      {t("Hidden")}
       <span className="text-muted-foreground tabular-nums">{hiddenCount}</span>
     </Button>
   );

@@ -1,10 +1,11 @@
+import { locale, t } from "@/i18n";
 import { formatLocalTimestamp } from "./transcript-history";
 import type { LlmProgressStage, LlmReportKind, ReportMeeting } from "./types";
 
 const DAY_MS = 86_400_000;
 
 export function reportKindLabel(kind: LlmReportKind): string {
-  return kind === "summary" ? "Summary" : "Detailed report";
+  return t(kind === "summary" ? "Summary" : "Detailed report");
 }
 
 /** Headings that name a part of a report rather than the report itself. */
@@ -106,13 +107,13 @@ export function formatDayRange(
   );
   if (startDay === endDay) {
     const daysAgo = Math.round((now.getTime() - end.getTime()) / DAY_MS);
-    if (daysAgo === 0) return "today";
-    if (daysAgo === 1) return "yesterday";
+    if (daysAgo === 0) return t("today");
+    if (daysAgo === 1) return t("yesterday");
   }
   const thisYear =
     start.getFullYear() === now.getFullYear() &&
     end.getFullYear() === now.getFullYear();
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(locale(), {
     month: "short",
     day: "numeric",
     ...(thisYear ? {} : { year: "numeric" }),
@@ -121,7 +122,7 @@ export function formatDayRange(
 
 export function formatPeriodExact(period: ReportPeriod): string {
   const timed = period.start && period.end;
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(locale(), {
     dateStyle: "medium",
     ...(timed ? { timeStyle: "short", hourCycle: "h23" } : {}),
   }).formatRange(
@@ -136,14 +137,18 @@ export function describeReport(
   period: ReportPeriod | null,
   today: string,
 ): string {
-  const label = reportKindLabel(kind);
-  return period
-    ? `${label} of ${formatDayRange(period.startDay, period.endDay, today)}`
-    : label;
+  if (!period) return reportKindLabel(kind);
+  const range = formatDayRange(period.startDay, period.endDay, today);
+  return t(
+    kind === "summary" ? "Summary of {range}" : "Detailed report of {range}",
+    { range },
+  );
 }
 
 export function countTranscripts(count: number): string {
-  return `${count.toLocaleString("en-US")} transcript${count === 1 ? "" : "s"}`;
+  return t(count === 1 ? "{count} transcript" : "{count} transcripts", {
+    count: count.toLocaleString("en-US"),
+  });
 }
 
 /** What a report was written from: `Weekly design sync` or `4 transcripts`. */
@@ -161,13 +166,13 @@ export function formatTimeOfDay(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? ""
-    : new Intl.DateTimeFormat("en-US", {
+    : new Intl.DateTimeFormat(locale(), {
         timeStyle: "short",
         hourCycle: "h23",
       }).format(date);
 }
 
-export const REPORT_STAGE_LABELS: Record<LlmProgressStage, string> = {
+export const REPORT_STAGE_LABELS = {
   preparing: "Preparing transcripts",
   generating: "Writing the draft",
   evaluating: "Checking quality",
@@ -178,7 +183,7 @@ export const REPORT_STAGE_LABELS: Record<LlmProgressStage, string> = {
   stopped_early: "Stopped early, draft kept",
   failed: "Failed",
   cancelled: "Canceled",
-};
+} as const satisfies Record<LlmProgressStage, string>;
 
 export interface ReportFailure {
   reason: string;
@@ -187,79 +192,120 @@ export interface ReportFailure {
   setup?: boolean;
 }
 
+/** One text for each provider, since a translated name cannot fill a gap. */
+const PROVIDER_FAILURES = {
+  key: {
+    chat: "The chat server rejected the API key",
+    openrouter: "OpenRouter rejected the API key",
+    other: "The provider rejected the API key",
+  },
+  credits: {
+    chat: "The chat server account is out of credits",
+    openrouter: "The OpenRouter account is out of credits",
+    other: "The provider account is out of credits",
+  },
+  model: {
+    chat: "The chat server does not offer this model",
+    openrouter: "OpenRouter does not offer this model",
+    other: "The provider does not offer this model",
+  },
+  limit: {
+    chat: "The chat server is limiting requests",
+    openrouter: "OpenRouter is limiting requests",
+    other: "The provider is limiting requests",
+  },
+  server: {
+    chat: "The chat server had a problem on its side",
+    openrouter: "OpenRouter had a problem on its side",
+    other: "The provider had a problem on its side",
+  },
+  network: {
+    chat: "The chat server could not be reached",
+    openrouter: "OpenRouter could not be reached",
+    other: "The provider could not be reached",
+  },
+  incomplete: {
+    chat: "The chat server stopped before the report was complete",
+    openrouter: "OpenRouter stopped before the report was complete",
+    other: "The provider stopped before the report was complete",
+  },
+} as const;
+
 /** Turns a recorded run error into what happened and what to do about it. */
 export function explainReportFailure(error: string | null): ReportFailure {
   const provider = /^Chat endpoint/.test(error ?? "")
-    ? "The chat server"
+    ? "chat"
     : /^OpenRouter/.test(error ?? "")
-      ? "OpenRouter"
-      : "The provider";
+      ? "openrouter"
+      : "other";
   const status = Number(error?.match(/(?:HTTP|returned) (\d{3})/)?.[1]);
   if (status === 401 || status === 403) {
     return {
-      reason: `${provider} rejected the API key`,
-      advice: "Check the key in Integrations, then run the report again.",
+      reason: t(PROVIDER_FAILURES.key[provider]),
+      advice: t("Check the key in Integrations, then run the report again."),
       setup: true,
     };
   }
   if (status === 402) {
     return {
-      reason: `The ${provider.replace(/^The /, "")} account is out of credits`,
-      advice: "Add credits, then run the report again.",
+      reason: t(PROVIDER_FAILURES.credits[provider]),
+      advice: t("Add credits, then run the report again."),
     };
   }
   if (status === 404) {
     return {
-      reason: `${provider} does not offer this model`,
-      advice: "Choose another model in Integrations, then start a new report.",
+      reason: t(PROVIDER_FAILURES.model[provider]),
+      advice: t(
+        "Choose another model in Integrations, then start a new report.",
+      ),
       setup: true,
     };
   }
   if (status === 429) {
     return {
-      reason: `${provider} is limiting requests`,
-      advice: "Wait a minute, then run the report again.",
+      reason: t(PROVIDER_FAILURES.limit[provider]),
+      advice: t("Wait a minute, then run the report again."),
     };
   }
   if (status >= 500) {
     return {
-      reason: `${provider} had a problem on its side`,
-      advice: "Wait a minute, then run the report again.",
+      reason: t(PROVIDER_FAILURES.server[provider]),
+      advice: t("Wait a minute, then run the report again."),
     };
   }
   if (error && /check the server and connection/i.test(error)) {
     return {
-      reason: `${provider} could not be reached`,
-      advice: "Check your connection, then run the report again.",
+      reason: t(PROVIDER_FAILURES.network[provider]),
+      advice: t("Check your connection, then run the report again."),
     };
   }
   if (error && /in Settings → Integrations/.test(error)) {
     return {
-      reason: "No provider was set up when its turn came",
-      advice: "Set one up in Integrations, then run the report again.",
+      reason: t("No provider was set up when its turn came"),
+      advice: t("Set one up in Integrations, then run the report again."),
       setup: true,
     };
   }
   if (error && /meeting was deleted/i.test(error)) {
     return {
-      reason: "The meeting was deleted before its turn came",
-      advice: "Run the report again to write it anyway.",
+      reason: t("The meeting was deleted before its turn came"),
+      advice: t("Run the report again to write it anyway."),
     };
   }
   if (error && /incomplete or filtered/i.test(error)) {
     return {
-      reason: `${provider} stopped before the report was complete`,
-      advice: "Run it again, or cover a shorter period.",
+      reason: t(PROVIDER_FAILURES.incomplete[provider]),
+      advice: t("Run it again, or cover a shorter period."),
     };
   }
   if (error && /interrupted|closed/i.test(error)) {
     return {
-      reason: "WakeNote closed before the report was finished",
-      advice: "Run the report again to start over.",
+      reason: t("WakeNote closed before the report was finished"),
+      advice: t("Run the report again to start over."),
     };
   }
   return {
-    reason: "The report could not be finished",
-    advice: "Run it again. The error message is in Run details.",
+    reason: t("The report could not be finished"),
+    advice: t("Run it again. The error message is in Run details."),
   };
 }
