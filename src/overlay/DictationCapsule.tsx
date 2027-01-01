@@ -6,7 +6,8 @@ import {
   useLayoutEffect,
   useState,
 } from "react";
-import { rememberedLanguage, setLanguage } from "@/i18n";
+import { rememberedLanguage, setLanguage, t, translate } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { rememberedAppearance } from "@/lib/appearance";
 import {
   type LevelMeter,
@@ -48,10 +49,12 @@ function Elapsed({
   return (
     <>
       {lastMinute ? (
-        <span className="overlay-sr-only">1 minute left</span>
+        <span className="overlay-sr-only">{t("1 minute left")}</span>
       ) : null}
       <span className="overlay-dictation__elapsed" aria-hidden="true">
-        {lastMinute ? `${formatElapsed(left)} left` : formatElapsed(seconds)}
+        {lastMinute
+          ? t("{time} left", { time: formatElapsed(left) })
+          : formatElapsed(seconds)}
       </span>
     </>
   );
@@ -72,19 +75,54 @@ function recordingHint(message: string | null): string | null {
 
 const WITH_LANGUAGE = /^(.+), (to \S+)$/;
 
+/**
+ * A message of the backend, or a part of one, in the language of the app. The
+ * parsing here reads the English text; only what is drawn is translated.
+ */
+function shown(text: string): string {
+  const [, step, rest] = /^(Listening|Rewriting) · (.+)$/.exec(text) ?? [];
+  if (step) return `${translate(step)} · ${shown(rest)}`;
+  const [, what, language] = WITH_LANGUAGE.exec(text) ?? [];
+  if (language) {
+    return t("{mode}, {language}", {
+      mode: shown(what),
+      language: shown(language),
+    });
+  }
+  const [, translating] = /^Translating (to .+)…$/.exec(text) ?? [];
+  if (translating) {
+    return t("Translating {language}…", { language: shown(translating) });
+  }
+  const [, next] = /^Next: (.+)$/.exec(text) ?? [];
+  if (next) return t("Next: {name}", { name: translate(next) });
+  const [, silent] = /^No sound from (.+)$/.exec(text) ?? [];
+  if (silent) return t("No sound from {name}", { name: silent });
+  // "To English", "to English", and "to English…" have one Korean.
+  const [, target, dots] = /^[Tt](o \S+?)(…?)$/.exec(text) ?? [];
+  if (target) {
+    const key = `t${target}`;
+    const korean = translate(key);
+    return korean === key ? text : korean + dots;
+  }
+  return text
+    .split(" · ")
+    .map((part) => translate(part))
+    .join(" · ");
+}
+
 /** A language keeps its own line, so a long mode name cannot cut it off. */
 function Lines({ text }: { text: string }) {
   const [, what, language] =
     WITH_LANGUAGE.exec(text) ?? /^(Translating) (to .+)$/.exec(text) ?? [];
-  if (!language) return text;
+  if (!language) return shown(text);
   return (
     <>
-      <span className="overlay-sr-only">{text}</span>
+      <span className="overlay-sr-only">{shown(text)}</span>
       <span className="overlay-dictation__line" aria-hidden="true">
-        {what}
+        {shown(what)}
       </span>
       <span className="overlay-dictation__line" aria-hidden="true">
-        {language}
+        {shown(language)}
       </span>
     </>
   );
@@ -98,8 +136,10 @@ function ModeLine({ text }: { text: string }) {
   const [, mode, language] = WITH_LANGUAGE.exec(text) ?? [null, text];
   return (
     <span className="overlay-dictation__second" aria-hidden="true">
-      <span className="overlay-dictation__line">{mode}</span>
-      {language ? <span>, {language}</span> : null}
+      <span className="overlay-dictation__line">{shown(mode ?? "")}</span>
+      {language ? (
+        <span>{t(", {language}", { language: shown(language) })}</span>
+      ) : null}
     </span>
   );
 }
@@ -133,7 +173,9 @@ function labelFor(dictation: DictationView, slowStart: boolean): Label {
       render: () => (
         <>
           <Icon className="overlay-dictation__icon" aria-hidden="true" />
-          <span className="overlay-dictation__message">{text}</span>
+          <span className="overlay-dictation__message">
+            {backendText(text)}
+          </span>
         </>
       ),
     };
@@ -158,7 +200,9 @@ function labelFor(dictation: DictationView, slowStart: boolean): Label {
     id: `recording ${hint ?? ""}`,
     render: (current) => (
       <>
-        <span className="overlay-sr-only">{message ?? "Listening…"}</span>
+        <span className="overlay-sr-only">
+          {shown(message ?? "Listening…")}
+        </span>
         {hint ? (
           <span className="overlay-dictation__hint" aria-hidden="true">
             <Lines text={silent ? "No sound" : (microphone ?? hint)} />

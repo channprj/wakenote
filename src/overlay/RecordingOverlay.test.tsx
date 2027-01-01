@@ -17,6 +17,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: tauri.listen }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: tauri.invoke }));
 
 import backend from "../../src-tauri/src/dictation.rs?raw";
+import { setLanguage } from "@/i18n";
 import { RecordingOverlay } from "./RecordingOverlay";
 
 function listen(name: string, handler: (event: { payload: unknown }) => void) {
@@ -573,6 +574,62 @@ describe("dictation capsule", () => {
     dictation("something new");
     expect(status()).toBeNull();
   });
+});
+
+describe("dictation capsule in Korean", () => {
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => (key === "wakenote.language" ? "ko" : null),
+      setItem: () => {},
+    });
+  });
+  afterEach(() => act(() => setLanguage("en")));
+
+  it.each([
+    [
+      "recording",
+      "Listening · Weekly status update, to Japanese",
+      ["Weekly status update", "일본어로"],
+      "듣는 중 · Weekly status update · 일본어로",
+    ],
+    [
+      "recording",
+      "Listening · Primary mic only · Weekly status update, to English",
+      ["기본만", "Weekly status update", "· 영어로"],
+      "듣는 중 · 기본 마이크만 · Weekly status update · 영어로",
+    ],
+    [
+      "recording",
+      "Listening · Secondary mic only, to English",
+      ["보조만", "영어로"],
+      "듣는 중 · 보조 마이크만 · 영어로",
+    ],
+    [
+      "recording",
+      "Listening · No sound from Desk Mic Microphone",
+      ["소리 없음", "Desk Mic"],
+      "듣는 중 · 소리 없음: Desk Mic Microphone",
+    ],
+    [
+      "transcribing",
+      "Translating to English…",
+      ["번역 중", "영어로…"],
+      "영어로 번역 중…",
+    ],
+    ["error", "Dictation failed", ["받아쓰기 실패"], "받아쓰기 실패"],
+  ])(
+    "splits the English message and draws it in Korean, %s, %s",
+    async (state, message, lines, heard) => {
+      await open();
+      dictation(state, message);
+      for (const line of lines) expect(screen.getByText(line)).toBeTruthy();
+      const spoken = status()?.cloneNode(true) as HTMLElement;
+      for (const hidden of spoken.querySelectorAll('[aria-hidden="true"]')) {
+        hidden.remove();
+      }
+      expect(spoken.textContent?.trim()).toBe(heard);
+    },
+  );
 });
 
 describe("cleanup", () => {
