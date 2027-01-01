@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import {
   isActivityAttentionOutcome,
   isReprocessableActivityJob,
@@ -19,7 +20,11 @@ export const ACTIVITY_PAGE_SIZE = 50;
 export type ActivityView = "all" | "attention";
 export type ActivityOrder = "newest" | "oldest";
 export type ActivityStatusFilter =
-  "all" | "hide_successful" | "issues" | "resolved" | QueueJobStatus;
+  | "all"
+  | "hide_successful"
+  | "issues"
+  | "resolved"
+  | QueueJobStatus;
 
 export interface ActivityFilters {
   modelId: string;
@@ -33,14 +38,14 @@ export const DEFAULT_ACTIVITY_FILTERS: ActivityFilters = {
   status: "all",
 };
 
-export const ACTIVITY_KIND_LABELS: Record<QueueActivityKind, string> = {
+export const ACTIVITY_KIND_LABELS = {
   dictation: "Dictation",
   live_transcription: "Live transcription",
   imported_audio: "Imported audio",
   other: "Other",
-};
+} as const satisfies Record<QueueActivityKind, string>;
 
-export const ACTIVITY_STATUS_LABELS: Record<ActivityStatusFilter, string> = {
+export const ACTIVITY_STATUS_LABELS = {
   all: "All statuses",
   hide_successful: "Hide successful",
   pending: "Waiting",
@@ -51,7 +56,7 @@ export const ACTIVITY_STATUS_LABELS: Record<ActivityStatusFilter, string> = {
   skipped: "Skipped",
   issues: "Warnings and errors",
   resolved: "Resolved",
-};
+} as const satisfies Record<ActivityStatusFilter, string>;
 
 export function activityKindForJob(job: QueueJob): QueueActivityKind {
   if (job.activity_kind) {
@@ -229,9 +234,10 @@ export function processNextBlocker(
   queue: Pick<QueueSnapshot, "pending_count" | "running_count">,
   canProcessTranscription: boolean,
 ): string | null {
-  if (queue.running_count > 0) return "A transcription is already running";
-  if (queue.pending_count === 0) return "Nothing is waiting";
-  if (!canProcessTranscription) return "Transcription is off or has no model";
+  if (queue.running_count > 0) return t("A transcription is already running");
+  if (queue.pending_count === 0) return t("Nothing is waiting");
+  if (!canProcessTranscription)
+    return t("Transcription is off or has no model");
   return null;
 }
 
@@ -242,12 +248,17 @@ export function activitySummary(
   const attention = queue.jobs.filter(needsAttention).length;
   return [
     queue.pending_count > 0
-      ? `${queue.pending_count} waiting`
+      ? t("{count} waiting", { count: queue.pending_count })
       : queue.running_count > 0
-        ? `${queue.running_count} running`
+        ? t("{count} running", { count: queue.running_count })
         : "",
     attention > 0
-      ? `${attention} ${attention === 1 ? "needs" : "need"} attention`
+      ? t(
+          attention === 1
+            ? "{count} needs attention"
+            : "{count} need attention",
+          { count: attention },
+        )
       : "",
   ]
     .filter(Boolean)

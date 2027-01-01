@@ -1,3 +1,5 @@
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import type {
   QueueIssueCode,
   QueueJob,
@@ -78,7 +80,7 @@ export interface ActivityReason {
   fix: string | null;
 }
 
-const reasons: Record<QueueIssueCode, ActivityReason> = {
+const reasons = {
   empty_transcript: {
     title: "The model returned no text",
     fix: "Play the recording, then transcribe it again with another model.",
@@ -137,10 +139,10 @@ const reasons: Record<QueueIssueCode, ActivityReason> = {
     title: "The transcription failed",
     fix: "Retry, or transcribe again with another model.",
   },
-};
+} as const satisfies Record<QueueIssueCode, ActivityReason>;
 
 export function reasonTitle(code: QueueIssueCode): string {
-  return (reasons[code] ?? reasons.unknown).title;
+  return t((reasons[code] ?? reasons.unknown).title);
 }
 
 export function activityReason(job: QueueJob): ActivityReason | null {
@@ -148,9 +150,11 @@ export function activityReason(job: QueueJob): ActivityReason | null {
   if (!issue) return null;
   const reason = reasons[issue.code] ?? reasons.unknown;
   // Without a known cause, the backend's own words say the most.
-  return reason === reasons.unknown && issue.message !== LEGACY_FAILURE
-    ? { title: reason.title, fix: issue.message }
-    : reason;
+  const fix =
+    reason === reasons.unknown && issue.message !== LEGACY_FAILURE
+      ? backendText(issue.message)
+      : reason.fix && t(reason.fix);
+  return { title: t(reason.title), fix };
 }
 
 export function isReprocessableActivityStatus(status: QueueJobStatus): boolean {
@@ -192,7 +196,12 @@ export function activityAttentionAt(
       tone: "danger",
       // The Activity page lists the warnings too, so the numbers must agree.
       count,
-      message: `${count} transcription ${count === 1 ? "job needs" : "jobs need"} attention`,
+      message: t(
+        count === 1
+          ? "{count} transcription job needs attention"
+          : "{count} transcription jobs need attention",
+        { count },
+      ),
       nextExpiryAt: null,
     };
   }
@@ -213,7 +222,12 @@ export function activityAttentionAt(
   return {
     tone: "warning",
     count: warnings.length,
-    message: `${warnings.length} transcription ${warnings.length === 1 ? "warning needs" : "warnings need"} review`,
+    message: t(
+      warnings.length === 1
+        ? "{count} transcription warning needs review"
+        : "{count} transcription warnings need review",
+      { count: warnings.length },
+    ),
     nextExpiryAt: Math.min(...expiries),
   };
 }

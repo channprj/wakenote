@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Spinner } from "@/components/ui/spinner";
 import { useTranscriptionCostDetails } from "@/hooks/use-transcription-cost-details";
+import { t } from "@/i18n";
 import { formatModelLabel } from "@/lib/models";
 import {
   aggregateCosts,
@@ -25,7 +26,6 @@ import {
   formatCostDuration,
   formatCostRange,
   localDateKey,
-  plural,
   referenceNote,
 } from "@/lib/transcription-costs";
 import type { ModelDescriptor, TranscriptionCostDetails } from "@/lib/types";
@@ -126,13 +126,13 @@ export function TranscriptionCostsView({
           onClick={onBack}
         >
           <ArrowLeftIcon data-icon="inline-start" />
-          Transcription
+          {t("Transcription")}
         </Button>
       }
-      title="Cloud usage"
+      title={t("Cloud usage")}
       actions={
         <IconButton
-          label={loading ? "Refreshing usage" : "Refresh usage"}
+          label={t(loading ? "Refreshing usage" : "Refresh usage")}
           disabled={loading}
           onClick={onRefresh}
         >
@@ -153,10 +153,10 @@ export function TranscriptionCostsView({
       <div className="flex flex-col gap-8">
         {error ? (
           <Alert variant="destructive">
-            <AlertTitle>Usage is not up to date</AlertTitle>
+            <AlertTitle>{t("Usage is not up to date")}</AlertTitle>
             <AlertDescription>
               {error}
-              {details ? " These are the last loaded records." : ""}
+              {details ? ` ${t("These are the last loaded records.")}` : ""}
             </AlertDescription>
           </Alert>
         ) : null}
@@ -164,16 +164,16 @@ export function TranscriptionCostsView({
           loading ? (
             <p className="flex items-center justify-center gap-2 py-24 text-sm text-muted-foreground">
               <Spinner />
-              Loading usage…
+              {t("Loading usage…")}
             </p>
           ) : (
             <EmptyState
               icon={ChartColumnIcon}
-              title="No usage loaded"
-              description="The records on this Mac could not be read."
+              title={t("No usage loaded")}
+              description={t("The records on this Mac could not be read.")}
               action={
                 <Button type="button" variant="outline" onClick={onRefresh}>
-                  Try again
+                  {t("Try again")}
                 </Button>
               }
             />
@@ -183,13 +183,15 @@ export function TranscriptionCostsView({
             {result.entries.length === 0 ? (
               <EmptyState
                 icon={ChartColumnIcon}
-                title="No cloud usage in this period"
+                title={t("No cloud usage in this period")}
                 description={
                   missingBefore
                     ? retentionText(missingBefore, details.entry_limit)
                     : details.entries.length > 0
-                      ? "Choose a longer period or all models."
-                      : "Transcriptions made by a cloud model appear here. Models on this Mac cost nothing."
+                      ? t("Choose a longer period or all models.")
+                      : t(
+                          "Transcriptions made by a cloud model appear here. Models on this Mac cost nothing.",
+                        )
                 }
                 action={
                   details.entries.length > 0 ? (
@@ -198,7 +200,7 @@ export function TranscriptionCostsView({
                       variant="outline"
                       onClick={() => onQueryChange(defaultCostQuery())}
                     >
-                      Reset filters
+                      {t("Reset filters")}
                     </Button>
                   ) : null
                 }
@@ -258,7 +260,13 @@ function retentionGap(
 }
 
 function retentionText(missingBefore: string, entryLimit: number): string {
-  return `This Mac keeps the latest ${entryLimit.toLocaleString()} records. Usage before ${formatCostRange(missingBefore, missingBefore)} may be missing.`;
+  return t(
+    "This Mac keeps the latest {limit} records. Usage before {date} may be missing.",
+    {
+      limit: entryLimit.toLocaleString(),
+      date: formatCostRange(missingBefore, missingBefore),
+    },
+  );
 }
 
 function Overview({
@@ -277,25 +285,31 @@ function Overview({
     ? Math.round(((total.requests - total.unpriced) / total.requests) * 100)
     : 0;
   return (
-    <section aria-label="Totals for the period">
+    <section aria-label={t("Totals for the period")}>
       <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
         <div className="mr-auto">
-          <h2 className="text-sm text-muted-foreground">Estimated cost</h2>
+          <h2 className="text-sm text-muted-foreground">
+            {t("Estimated cost")}
+          </h2>
           <p className="text-3xl font-semibold tracking-[-0.02em]">
             {displayedCost(total)}
           </p>
           <p className="text-xs text-muted-foreground">{period}</p>
         </div>
-        <Stat label="Audio" value={formatCostDuration(total.duration)} />
-        <Stat label="Requests" value={total.requests.toLocaleString()} />
-        <Stat label="With a price" value={`${priced}%`} />
+        <Stat label={t("Audio")} value={formatCostDuration(total.duration)} />
+        <Stat label={t("Requests")} value={total.requests.toLocaleString()} />
+        <Stat label={t("With a price")} value={`${priced}%`} />
       </div>
       <ul className="mt-3 flex flex-col gap-1 text-xs text-muted-foreground empty:hidden">
         {estimated ? <li className="prose-text">{estimated}</li> : null}
         {total.unpriced > 0 ? (
           <Warning>
-            {plural(total.unpriced, "request")} came without a price, so the
-            real cost is higher.
+            {t(
+              total.unpriced === 1
+                ? "{count} request came without a price, so the real cost is higher."
+                : "{count} requests came without a price, so the real cost is higher.",
+              { count: total.unpriced.toLocaleString("en-US") },
+            )}
           </Warning>
         ) : null}
         {missingBefore ? (
@@ -331,38 +345,48 @@ function AboutEstimates({ details }: { details: TranscriptionCostDetails }) {
   const oldest = oldestDay(details);
   return (
     <SettingsDisclosure
-      title="About these numbers"
-      description="Estimates made on this Mac, not an invoice."
+      title={t("About these numbers")}
+      description={t("Estimates made on this Mac, not an invoice.")}
     >
       <ul className="flex list-disc flex-col gap-1.5 py-3 pr-4 pl-8 text-xs text-muted-foreground prose-text marker:text-faint">
         <li>
-          Only usage WakeNote recorded on this Mac counts. Check the provider's
-          billing page for the final charge.
+          {t(
+            "Only usage WakeNote recorded on this Mac counts. Check the provider's billing page for the final charge.",
+          )}
         </li>
         <li>
-          Failed requests that left no record, and other apps, are not included.
-          A meeting counts on the day it was last saved.
+          {t(
+            "Failed requests that left no record, and other apps, are not included. A meeting counts on the day it was last saved.",
+          )}
         </li>
         <li>
-          A request without a price is not free. The price per audio hour
-          appears only when every request of a model has one.
+          {t(
+            "A request without a price is not free. The price per audio hour appears only when every request of a model has one.",
+          )}
         </li>
         <li>
-          Soniox bills by tokens. Its reference rates are hourly equivalents
-          from soniox.com/pricing, checked on November 21, 2026, and the real
-          charge can differ.
+          {t(
+            "Soniox bills by tokens. Its reference rates are hourly equivalents from soniox.com/pricing, checked on November 21, 2026, and the real charge can differ.",
+          )}
         </li>
         <li>
-          Days follow this Mac's time zone, and weeks start on Monday. The first
-          and last week or month can be partial.
+          {t(
+            "Days follow this Mac's time zone, and weeks start on Monday. The first and last week or month can be partial.",
+          )}
         </li>
         <li>
-          {plural(details.entries.length, "record")} saved, up to{" "}
-          {details.entry_limit.toLocaleString()}
+          {t(
+            details.entries.length === 1
+              ? "{count} record saved, up to {limit}."
+              : "{count} records saved, up to {limit}.",
+            {
+              count: details.entries.length.toLocaleString("en-US"),
+              limit: details.entry_limit.toLocaleString(),
+            },
+          )}
           {oldest
-            ? `. The oldest is from ${formatCostRange(oldest, oldest)}`
+            ? ` ${t("The oldest is from {date}.", { date: formatCostRange(oldest, oldest) })}`
             : ""}
-          .
         </li>
       </ul>
     </SettingsDisclosure>

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Spinner } from "@/components/ui/spinner";
+import { t, useLanguage } from "@/i18n";
 import { formatLocalTimestamp } from "@/lib/transcript-history";
 import { cn } from "@/lib/utils";
 import {
@@ -57,13 +58,17 @@ export const WebhookRow = memo(function WebhookRow({
   onToggleSelected,
   onRetry,
 }: WebhookRowProps) {
+  useLanguage();
   const id = entry.event_id;
   const detailsId = `webhook-details-${id}`;
   const created = formatLocalTimestamp(new Date(entry.created_at_ms));
   const failed = webhookFailed(entry);
   const blocked = failed && entry.retry_blocked_reason === "settings_changed";
   const result = webhookResult(entry);
-  const described = `${result}, sent ${created.slice(11, 16)}`;
+  const described = t("{result}, sent {time}", {
+    result,
+    time: created.slice(11, 16),
+  });
   return (
     <li
       data-event-id={id}
@@ -91,7 +96,7 @@ export const WebhookRow = memo(function WebhookRow({
           </span>
           {retryable ? (
             <Checkbox
-              aria-label={`Select ${described}`}
+              aria-label={t("Select {item}", { item: described })}
               checked={selected}
               disabled={busy}
               onClick={(event) => onToggleSelected(id, event.shiftKey)}
@@ -122,11 +127,11 @@ export const WebhookRow = memo(function WebhookRow({
               !entry.transcript_preview && "text-muted-foreground",
             )}
           >
-            {entry.transcript_preview || "No transcript text"}
+            {entry.transcript_preview || t("No transcript text")}
           </span>
           {entry.attempt_count > 1 ? (
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-              {entry.attempt_count} attempts
+              {t("{count} attempts", { count: entry.attempt_count })}
             </span>
           ) : null}
           <span
@@ -142,7 +147,7 @@ export const WebhookRow = memo(function WebhookRow({
               title={blocked ? webhookReason("settings_changed") : undefined}
               className={cn(RETRY_COLUMN, "text-xs text-muted-foreground")}
             >
-              {blocked ? "Can't retry" : null}
+              {blocked ? t("Can't retry") : null}
             </span>
           ) : null}
         </button>
@@ -153,11 +158,11 @@ export const WebhookRow = memo(function WebhookRow({
               size="sm"
               variant="outline"
               className="compact:h-6"
-              aria-label={`Retry ${described}`}
+              aria-label={t("Retry {item}", { item: described })}
               disabled={busy}
               onClick={() => onRetry(id)}
             >
-              Retry
+              {t("Retry")}
             </Button>
           </span>
         ) : null}
@@ -177,13 +182,13 @@ function StatusIcon({
   retrying: boolean;
 }) {
   if (retrying || entry.status === "sending" || entry.status === "retrying") {
-    return <Spinner aria-label="Sending" className="text-primary" />;
+    return <Spinner aria-label={t("Sending")} className="text-primary" />;
   }
   if (webhookFailed(entry)) {
     return (
       <CircleAlertIcon
         role="img"
-        aria-label="Failed"
+        aria-label={t("Failed")}
         className="size-4 text-destructive"
       />
     );
@@ -212,36 +217,45 @@ function WebhookDetails({ entry }: { entry: WebhookHistoryEntry }) {
       ) : null}
       <WebhookContent entry={entry} />
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-xs">
-        <Field label="Response">
+        <Field label={t("Response")}>
           {webhookResult(entry)}
           {entry.status !== "failed" && entry.http_status !== null
             ? ` (${entry.http_status})`
             : null}
           {entry.elapsed_ms !== null
-            ? ` after ${entry.elapsed_ms.toLocaleString("en-US")} ms`
+            ? ` ${t("after {duration} ms", {
+                duration: entry.elapsed_ms.toLocaleString("en-US"),
+              })}`
             : null}
         </Field>
-        <Field label="Attempts">
+        <Field label={t("Attempts")}>
           {entry.attempt_count}
           {entry.manual_retries > 0
-            ? `, ${entry.manual_retries} manual ${entry.manual_retries === 1 ? "retry" : "retries"}`
+            ? `, ${t(
+                entry.manual_retries === 1
+                  ? "{count} manual retry"
+                  : "{count} manual retries",
+                { count: entry.manual_retries },
+              )}`
             : null}
         </Field>
-        <Field label="Created">
+        <Field label={t("Created")}>
           {formatLocalTimestamp(new Date(entry.created_at_ms))}
         </Field>
-        <Field label="Destination">{entry.endpoint_origin}</Field>
-        <Field label="Format">
-          {entry.payload_format === "json" ? "JSON" : "Text only"},{" "}
-          {entry.body_bytes.toLocaleString("en-US")} bytes
+        <Field label={t("Destination")}>{entry.endpoint_origin}</Field>
+        <Field label={t("Format")}>
+          {entry.payload_format === "json" ? "JSON" : t("Text only")},{" "}
+          {t("{count} bytes", {
+            count: entry.body_bytes.toLocaleString("en-US"),
+          })}
         </Field>
-        <Field label="Event ID">
+        <Field label={t("Event ID")}>
           <span className="flex items-start gap-1">
             <span className="wrap-anywhere">{entry.event_id}</span>
             <CopyButton
               iconOnly
               text={entry.event_id}
-              label="Copy event ID"
+              label={t("Copy event ID")}
               size="icon-xs"
               className="-my-1.5"
             />
@@ -265,7 +279,11 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function WebhookContent({ entry }: { entry: WebhookHistoryEntry }) {
   const [detail, setDetail] = useState<WebhookHistoryDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<
+    | "This request is no longer available. History keeps the last 24 hours."
+    | "The request content could not be loaded."
+    | null
+  >(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
@@ -297,21 +315,23 @@ function WebhookContent({ entry }: { entry: WebhookHistoryEntry }) {
   if (error) {
     return (
       <p role="alert" className="flex items-center gap-2 text-sm">
-        {error}
+        {t(error)}
         <Button
           type="button"
           size="xs"
           variant="outline"
           onClick={() => setAttempt((current) => current + 1)}
         >
-          Try again
+          {t("Try again")}
         </Button>
       </p>
     );
   }
   if (!detail) {
     return (
-      <p className="text-sm text-muted-foreground">Loading the request…</p>
+      <p className="text-sm text-muted-foreground">
+        {t("Loading the request…")}
+      </p>
     );
   }
   const payload = formatWebhookPayload(detail.payload);
@@ -324,16 +344,16 @@ function WebhookContent({ entry }: { entry: WebhookHistoryEntry }) {
         )}
       >
         {detail.transcript_text ||
-          "This request did not include transcript text."}
+          t("This request did not include transcript text.")}
       </p>
       {entry.payload_format === "json" ? (
         <figure className="relative rounded-md bg-muted">
           <figcaption className="flex h-9 items-center justify-between pr-1.5 pl-3 text-xs text-muted-foreground">
-            Request body
+            {t("Request body")}
             <CopyButton
               iconOnly
               text={detail.payload}
-              label="Copy request body"
+              label={t("Copy request body")}
               size="icon-xs"
             />
           </figcaption>

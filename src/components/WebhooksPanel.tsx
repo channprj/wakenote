@@ -24,6 +24,7 @@ import { SelectAll } from "@/components/ui/select-all";
 import { SelectionBar } from "@/components/ui/selection-bar";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useKeptScroll } from "@/hooks/use-kept-scroll";
+import { t, useLanguage } from "@/i18n";
 import { dayLabel } from "@/lib/day-label";
 import { formatLocalTimestamp } from "@/lib/transcript-history";
 import type { LiveTranscriptionWebhookSettings } from "@/lib/types";
@@ -41,13 +42,13 @@ import { useWebhookHistory } from "./activity/use-webhook-history";
 import { WebhookRow } from "./activity/WebhookRow";
 import { startInView } from "./meetings/passage";
 
-const FILTERS: Array<{ id: WebhookFilter; label: string }> = [
+const FILTERS = [
   { id: "all", label: "All" },
   { id: "needs_retry", label: "Failed" },
   { id: "in_progress", label: "In progress" },
   { id: "succeeded", label: "Delivered" },
   { id: "cancelled", label: "Canceled" },
-];
+] as const satisfies ReadonlyArray<{ id: WebhookFilter; label: string }>;
 
 /** What the page showed last, for the next visit while the app runs. */
 let lastView: { filter: WebhookFilter; page: number } = {
@@ -76,6 +77,7 @@ const WebhooksScreen = memo(function WebhooksScreen({
   settings: LiveTranscriptionWebhookSettings;
   onOpenSettings: () => void;
 }) {
+  useLanguage();
   const listId = useId();
   const [filter, setFilter] = useState(lastView.filter);
   const [page, setPage] = useState(lastView.page);
@@ -111,7 +113,12 @@ const WebhooksScreen = memo(function WebhooksScreen({
         const result = await retry(ids);
         if (!result) return;
         clearSelection();
-        const queued = `${result.queued_ids.length} ${result.queued_ids.length === 1 ? "request" : "requests"} queued for retry.`;
+        const queued = t(
+          result.queued_ids.length === 1
+            ? "{count} request queued for retry."
+            : "{count} requests queued for retry.",
+          { count: result.queued_ids.length },
+        );
         if (result.skipped.length === 0) {
           // The rows show it; only a screen reader needs the words.
           setAnnouncement(queued);
@@ -121,11 +128,11 @@ const WebhooksScreen = memo(function WebhooksScreen({
           result.skipped.map((item) => webhookReason(item.reason)),
         );
         toast.warning(queued, {
-          description: `${result.skipped.length} skipped. ${[...reasons].join(" ")}`,
+          description: `${t("{count} skipped.", { count: result.skipped.length })} ${[...reasons].join(" ")}`,
         });
       } catch {
-        toast.error("The requests could not be sent again", {
-          description: "Try again in a moment.",
+        toast.error(t("The requests could not be sent again"), {
+          description: t("Try again in a moment."),
         });
       }
     },
@@ -188,7 +195,7 @@ const WebhooksScreen = memo(function WebhooksScreen({
   return (
     <Page
       slot="webhooks"
-      title="Webhooks"
+      title={t("Webhooks")}
       bodyRef={bodyRef}
       meta={
         <span className="flex items-center gap-2">
@@ -201,8 +208,8 @@ const WebhooksScreen = memo(function WebhooksScreen({
           />
           <span className="truncate">
             {settings.enabled
-              ? `On · ${endpointHost(settings.endpoint_url)}`
-              : "Off"}
+              ? t("On · {host}", { host: endpointHost(settings.endpoint_url) })
+              : t("Off")}
           </span>
         </span>
       }
@@ -210,7 +217,7 @@ const WebhooksScreen = memo(function WebhooksScreen({
         setUp ? null : (
           <>
             <IconButton
-              label="Refresh"
+              label={t("Refresh")}
               size="icon"
               disabled={refreshing || busy}
               onClick={() => void refreshNow()}
@@ -219,7 +226,7 @@ const WebhooksScreen = memo(function WebhooksScreen({
             </IconButton>
             <Button type="button" variant="outline" onClick={onOpenSettings}>
               <Settings2Icon data-icon="inline-start" />
-              {settings.enabled ? "Webhook settings" : "Set up webhook"}
+              {t(settings.enabled ? "Webhook settings" : "Set up webhook")}
             </Button>
           </>
         )
@@ -231,10 +238,10 @@ const WebhooksScreen = memo(function WebhooksScreen({
               value={filter}
               onValueChange={(next) => show(next as WebhookFilter, 1)}
             >
-              <TabsList aria-label="Webhook deliveries">
+              <TabsList aria-label={t("Webhook deliveries")}>
                 {FILTERS.map(({ id, label }) => (
                   <TabsTrigger key={id} value={id} aria-controls={listId}>
-                    {label}
+                    {t(label)}
                     {tabCounts[id] > 0 ? (
                       <span
                         className={cn(
@@ -260,8 +267,12 @@ const WebhooksScreen = memo(function WebhooksScreen({
                   onClick={() => void send(retryableIds)}
                 >
                   <RotateCwIcon data-icon="inline-start" />
-                  Retry all {retryableIds.length}
-                  {data && data.page_count > 1 ? " on this page" : ""}
+                  {t(
+                    data && data.page_count > 1
+                      ? "Retry all {count} on this page"
+                      : "Retry all {count}",
+                    { count: retryableIds.length },
+                  )}
                 </Button>
               ) : null}
               <SelectAll
@@ -288,7 +299,9 @@ const WebhooksScreen = memo(function WebhooksScreen({
                 variant="ghost"
                 onClick={selection.selectAll}
               >
-                Select all {retryableIds.length} that can be retried
+                {t("Select all {count} that can be retried", {
+                  count: retryableIds.length,
+                })}
               </Button>
             ) : null}
             <Button
@@ -298,7 +311,9 @@ const WebhooksScreen = memo(function WebhooksScreen({
               onClick={() => void send(selection.selectedIds)}
             >
               <RotateCwIcon data-icon="inline-start" />
-              {busy ? "Retrying…" : `Retry ${selection.selectedIds.length}`}
+              {busy
+                ? t("Retrying…")
+                : t("Retry {count}", { count: selection.selectedIds.length })}
             </Button>
           </SelectionBar>
         ) : null
@@ -309,19 +324,21 @@ const WebhooksScreen = memo(function WebhooksScreen({
       </span>
       {!settings.enabled && !setUp ? (
         <Notice>
-          The webhook is off, so new transcripts are not sent and failed
-          requests cannot be retried.
+          {t(
+            "The webhook is off, so new transcripts are not sent and failed requests cannot be retried.",
+          )}
         </Notice>
       ) : null}
       {data?.storage_warning ? (
         <Notice alert>
-          Some history could not be saved. Requests are still sent, but failed
-          ones cannot be retried until WakeNote restarts.
+          {t(
+            "Some history could not be saved. Requests are still sent, but failed ones cannot be retried until WakeNote restarts.",
+          )}
         </Notice>
       ) : null}
       {failed && data ? (
         <Notice alert>
-          The history could not be refreshed. Requests are still sent.
+          {t("The history could not be refreshed. Requests are still sent.")}
         </Notice>
       ) : null}
       {!data ? (
@@ -330,8 +347,8 @@ const WebhooksScreen = memo(function WebhooksScreen({
             className="min-h-96"
             role="alert"
             icon={CircleAlertIcon}
-            title="The history could not be loaded"
-            description="Requests are still sent in the background."
+            title={t("The history could not be loaded")}
+            description={t("Requests are still sent in the background.")}
             action={
               <Button
                 type="button"
@@ -339,7 +356,7 @@ const WebhooksScreen = memo(function WebhooksScreen({
                 disabled={refreshing}
                 onClick={() => void refreshNow()}
               >
-                Try again
+                {t("Try again")}
               </Button>
             }
           />
@@ -348,11 +365,13 @@ const WebhooksScreen = memo(function WebhooksScreen({
         <EmptyState
           className="min-h-96"
           icon={WebhookIcon}
-          title="Send transcripts to another app"
-          description="WakeNote can post each finished live transcript to a web address you choose. The last 24 hours of deliveries appear here."
+          title={t("Send transcripts to another app")}
+          description={t(
+            "WakeNote can post each finished live transcript to a web address you choose. The last 24 hours of deliveries appear here.",
+          )}
           action={
             <Button type="button" onClick={onOpenSettings}>
-              Set up webhook
+              {t("Set up webhook")}
             </Button>
           }
         />
@@ -360,7 +379,7 @@ const WebhooksScreen = memo(function WebhooksScreen({
         <div
           id={listId}
           role={total > 0 ? "tabpanel" : undefined}
-          aria-label="Webhook deliveries"
+          aria-label={t("Webhook deliveries")}
           aria-busy={stale}
           className={cn(
             "transition-opacity duration-180",
@@ -371,10 +390,10 @@ const WebhooksScreen = memo(function WebhooksScreen({
             <EmptyState
               className="min-h-80"
               icon={WebhookIcon}
-              title={EMPTY_TITLES[emptyFilter]}
+              title={t(EMPTY_TITLES[emptyFilter])}
               description={
                 emptyFilter === "all"
-                  ? "Each finished live transcript is sent and listed here."
+                  ? t("Each finished live transcript is sent and listed here.")
                   : undefined
               }
             />
@@ -411,7 +430,7 @@ const WebhooksScreen = memo(function WebhooksScreen({
           />
           {entries.length > 0 ? (
             <p className="mt-6 text-xs text-muted-foreground compact:mt-3">
-              Deliveries are kept for 24 hours.
+              {t("Deliveries are kept for 24 hours.")}
             </p>
           ) : null}
         </div>
@@ -420,19 +439,19 @@ const WebhooksScreen = memo(function WebhooksScreen({
   );
 });
 
-const EMPTY_TITLES: Record<WebhookFilter, string> = {
+const EMPTY_TITLES = {
   all: "No deliveries in the last 24 hours",
   needs_retry: "No failed deliveries",
   in_progress: "Nothing is being sent right now",
   succeeded: "Nothing was delivered in the last 24 hours",
   cancelled: "No canceled deliveries",
-};
+} as const satisfies Record<WebhookFilter, string>;
 
 function endpointHost(url: string): string {
   try {
     return new URL(url).host;
   } catch {
-    return "no valid address";
+    return t("no valid address");
   }
 }
 

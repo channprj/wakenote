@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { t } from "@/i18n";
 import {
   chooseCostRange,
   type CostFilters,
@@ -89,14 +90,14 @@ export function TranscriptionCostFilters({
           if (range) onChange(chooseCostRange(query, range.value, today));
         }}
       >
-        <SelectTrigger aria-label="Period">
+        <SelectTrigger aria-label={t("Period")}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
             {RANGES.map(({ value, label }) => (
               <SelectItem key={value} value={String(value)}>
-                {label}
+                {t(label)}
               </SelectItem>
             ))}
           </SelectGroup>
@@ -104,11 +105,11 @@ export function TranscriptionCostFilters({
       </Select>
       {query.range === "custom" ? (
         <div className="flex items-center gap-1.5">
-          {dateField("start", "Start date")}
+          {dateField("start", t("Start date"))}
           <span aria-hidden="true" className="text-muted-foreground">
             –
           </span>
-          {dateField("end", "End date")}
+          {dateField("end", t("End date"))}
         </div>
       ) : null}
       <Select
@@ -118,18 +119,20 @@ export function TranscriptionCostFilters({
           onChange({ ...query, provider, model });
         }}
       >
-        <SelectTrigger aria-label="Model" className="max-w-56">
+        <SelectTrigger aria-label={t("Model")} className="max-w-56">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
-            <SelectItem value={choice("all", "all")}>All models</SelectItem>
+            <SelectItem value={choice("all", "all")}>
+              {t("All models")}
+            </SelectItem>
           </SelectGroup>
           {providers.map((provider) => (
             <SelectGroup key={provider}>
               <SelectLabel>{provider}</SelectLabel>
               <SelectItem value={choice(provider, "all")}>
-                All of {provider}
+                {t("All of {provider}", { provider })}
               </SelectItem>
               {usedModels
                 .filter((used) => used.provider === provider)
@@ -144,9 +147,12 @@ export function TranscriptionCostFilters({
       </Select>
       <Segmented
         className="ml-auto"
-        label="Group usage by"
+        label={t("Group usage by")}
         value={query.granularity}
-        options={GRANULARITIES}
+        options={GRANULARITIES.map(({ value, label }) => ({
+          value,
+          label: t(label),
+        }))}
         onChange={(granularity) => onChange({ ...query, granularity })}
       />
       <Popover>
@@ -155,7 +161,7 @@ export function TranscriptionCostFilters({
             type="button"
             size="icon"
             variant="ghost"
-            aria-label="Estimate options"
+            aria-label={t("Estimate options")}
             className="relative"
           >
             <SlidersHorizontalIcon />
@@ -170,7 +176,7 @@ export function TranscriptionCostFilters({
         <PopoverContent align="end" className="w-80">
           <div className="flex items-center justify-between gap-4">
             <label htmlFor={`${id}-reference`} className="text-sm font-medium">
-              Include Soniox reference estimates
+              {t("Include Soniox reference estimates")}
             </label>
             <Switch
               id={`${id}-reference`}
@@ -181,10 +187,13 @@ export function TranscriptionCostFilters({
             />
           </div>
           <p className="mt-1.5 text-xs text-muted-foreground prose-text">
-            Soniox does not report prices. This estimates them from audio length
-            and its published rates: about $
-            {SONIOX_REFERENCE_RATES.async.toFixed(2)} per hour for recordings
-            and ${SONIOX_REFERENCE_RATES.realtime.toFixed(2)} for live audio.
+            {t(
+              "Soniox does not report prices. This estimates them from audio length and its published rates: about ${async} per hour for recordings and ${realtime} for live audio.",
+              {
+                async: SONIOX_REFERENCE_RATES.async.toFixed(2),
+                realtime: SONIOX_REFERENCE_RATES.realtime.toFixed(2),
+              },
+            )}
           </p>
         </PopoverContent>
       </Popover>

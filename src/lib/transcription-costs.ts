@@ -1,3 +1,4 @@
+import { currentLanguage, formatDate, t, translate } from "@/i18n";
 import type { TranscriptionCostEntry } from "./types";
 
 export type CostGranularity = "day" | "week" | "month";
@@ -50,10 +51,10 @@ export function shiftCostDate(value: string, days: number): string {
 
 export function costDateError(start: string, end: string): string | null {
   if (!parseCostDate(start) || !parseCostDate(end))
-    return "Choose a valid start and end date.";
-  if (start > end) return "Start date must be on or before end date.";
+    return t("Choose a valid start and end date.");
+  if (start > end) return t("Start date must be on or before end date.");
   if (end > shiftCostDate(start, 731))
-    return "Choose a range of up to two years (732 days).";
+    return t("Choose a range of up to two years (732 days).");
   return null;
 }
 
@@ -282,7 +283,7 @@ export function formatCostTick(value: number): string {
 }
 export function displayedCost(total: CostTotals): string {
   return total.requests > 0 && total.pricedEntries === 0
-    ? "Not priced"
+    ? t("Not priced")
     : formatCost(total.cost);
 }
 export function hourlyCost(total: CostTotals): number | null {
@@ -294,17 +295,24 @@ export function hourlyCost(total: CostTotals): number | null {
 export function formatCostDuration(milliseconds: number): string {
   const minutes = milliseconds / 60_000;
   if (minutes > 0 && minutes < 1) {
-    return `${Math.max(0.1, Math.round(minutes * 10) / 10)} min`;
+    return t("{count} min", {
+      count: Math.max(0.1, Math.round(minutes * 10) / 10),
+    });
   }
   const whole = Math.round(minutes);
-  if (whole < 60) return `${whole} min`;
+  if (whole < 60) return t("{count} min", { count: whole });
   const rest = whole % 60;
-  return `${Math.floor(whole / 60).toLocaleString("en-US")}h${rest ? ` ${rest}m` : ""}`;
+  const hours = Math.floor(whole / 60).toLocaleString("en-US");
+  return rest
+    ? t("{hours}h {minutes}m", { hours, minutes: rest })
+    : t("{hours}h", { hours });
 }
 
 /** "1 request", "1,240 requests" */
-export function plural(count: number, noun: string): string {
-  return `${count.toLocaleString("en-US")} ${noun}${count === 1 ? "" : "s"}`;
+export function plural(count: number, noun: "request"): string {
+  return t(count === 1 ? `{count} ${noun}` : `{count} ${noun}s`, {
+    count: count.toLocaleString("en-US"),
+  });
 }
 
 /** Names the part of a total that no provider reported. */
@@ -312,29 +320,46 @@ export function referenceNote(
   total: CostTotals,
   period?: string,
 ): string | null {
-  return total.referenceRequests > 0
-    ? `${period ? `${period} includes` : "Includes"} ${formatCost(total.referenceCost)} for ${plural(total.referenceRequests, "Soniox request")}, estimated from audio length.`
-    : null;
+  if (total.referenceRequests <= 0) return null;
+  const one = total.referenceRequests === 1;
+  const values = {
+    cost: formatCost(total.referenceCost),
+    count: total.referenceRequests.toLocaleString("en-US"),
+  };
+  return period
+    ? t(
+        one
+          ? "{period} includes {cost} for {count} Soniox request, estimated from audio length."
+          : "{period} includes {cost} for {count} Soniox requests, estimated from audio length.",
+        { ...values, period: translate(period) },
+      )
+    : t(
+        one
+          ? "Includes {cost} for {count} Soniox request, estimated from audio length."
+          : "Includes {cost} for {count} Soniox requests, estimated from audio length.",
+        values,
+      );
 }
 
-const shortDate = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-});
-const fullDate = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
+const fullDates = (locale: string) =>
+  new Intl.DateTimeFormat(locale, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+const FULL_DATES = { en: fullDates("en-US"), ko: fullDates("ko-KR") };
 
 /** "Dec 30" for a chart axis. */
 export function formatCostDay(date: string): string {
-  return shortDate.format(parseCostDate(date)!);
+  return formatDate(parseCostDate(date)!, { month: "short", day: "numeric" });
 }
 
 /** "Dec 30, 2026" or "Dec 1 – 30, 2026" */
 export function formatCostRange(start: string, end: string): string {
-  return fullDate.formatRange(parseCostDate(start)!, parseCostDate(end)!);
+  return FULL_DATES[currentLanguage()].formatRange(
+    parseCostDate(start)!,
+    parseCostDate(end)!,
+  );
 }
 
 /** Days before today, today included, or two chosen dates. */
