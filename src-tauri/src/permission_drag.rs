@@ -152,6 +152,7 @@ pub use platform::{close_permission_drag_shelf, show_permission_drag_shelf};
 pub fn show_permission_drag_shelf(
     _app: &tauri::AppHandle,
     _target: PermissionDragTarget,
+    _language: crate::app_language::Language,
 ) -> Result<(), String> {
     Err("Permission drag authorization is available only on macOS".to_string())
 }

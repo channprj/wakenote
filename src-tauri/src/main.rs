@@ -22,6 +22,7 @@ use tauri::path::BaseDirectory;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, State, Wry};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use wakenote::app_language::Language;
 use wakenote::audio::{MicHealthAction, list_input_devices};
 use wakenote::audio_analysis::AudioWaveform;
 use wakenote::audio_merge::{AudioMergeResult, MergeAudioRequest, merge_audio_to_m4a};
@@ -1473,6 +1474,10 @@ struct TrayMenuItems {
     threshold: MenuItem<Wry>,
     pause: MenuItem<Wry>,
     cancel: MenuItem<Wry>,
+    open: MenuItem<Wry>,
+    copy_dictation: MenuItem<Wry>,
+    reveal_save_folder: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -4114,6 +4119,9 @@ fn update_settings(
         INTERFACE_ZOOM.store(settings.interface_zoom, Ordering::Relaxed);
         apply_interface_zoom(&app);
     }
+    if settings.app_language != previous_settings.app_language {
+        show_app_menu(&app, settings.app_language.into());
+    }
     if settings.show_dock_icon != previous_show_dock_icon {
         apply_dock_icon_visibility(&app, settings.show_dock_icon)
             .map_err(|error| error.to_string())?;
@@ -4987,9 +4995,16 @@ fn open_screen_recording_settings() -> Result<(), String> {
 #[tauri::command]
 fn open_permission_drag_shelf(
     app: AppHandle,
+    state: State<'_, BackendState>,
     target: PermissionDragTarget,
 ) -> Result<AppPermissions, String> {
-    permission_drag::show_permission_drag_shelf(&app, target)?;
+    let language = state
+        .lock()
+        .map_err(|error| error.to_string())?
+        .settings()
+        .app_language
+        .into();
+    permission_drag::show_permission_drag_shelf(&app, target, language)?;
     Ok(permissions::permission_snapshot())
 }
 
@@ -9836,7 +9851,16 @@ fn main_window_needs_size_restore(width: u32, height: u32) -> bool {
     width < MAIN_WINDOW_MIN_WIDTH as u32 || height < MAIN_WINDOW_MIN_HEIGHT as u32
 }
 
-fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+fn show_app_menu(app: &AppHandle, language: Language) {
+    if let Err(error) = build_app_menu(app, language).and_then(|menu| app.set_menu(menu)) {
+        log_error!("[menu] could not change the language: {error}");
+    }
+}
+
+/// `None` keeps the English text that comes with a standard item. The Korean
+/// ones are those of other Mac apps.
+fn build_app_menu(app: &AppHandle, language: Language) -> tauri::Result<Menu<Wry>> {
+    let standard = |korean| language.pick([None, Some(korean)]);
     let pkg_info = app.package_info();
     let config = app.config();
     let about_metadata = AboutMetadata {
@@ -9853,13 +9877,13 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let close_window = MenuItem::with_id(
         app,
         CLOSE_SETTINGS_WINDOW_MENU_ID,
-        "Close Window",
+        language.pick(["Close Window", "윈도우 닫기"]),
         true,
         Some("CmdOrCtrl+W"),
     )?;
     let file_menu = Submenu::with_items(
         app,
-        "File",
+        language.pick(["File", "파일"]),
         true,
         &[
             &close_window,
@@ -9870,17 +9894,17 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let window_menu = Submenu::with_id_and_items(
         app,
         WINDOW_SUBMENU_ID,
-        "Window",
+        language.pick(["Window", "윈도우"]),
         true,
         &[
-            &PredefinedMenuItem::minimize(app, None)?,
-            &PredefinedMenuItem::maximize(app, None)?,
+            &PredefinedMenuItem::minimize(app, standard("최소화"))?,
+            &PredefinedMenuItem::maximize(app, standard("확대/축소"))?,
         ],
     )?;
     let help_menu = Submenu::with_id_and_items(
         app,
         HELP_SUBMENU_ID,
-        "Help",
+        language.pick(["Help", "도움말"]),
         true,
         &[
             #[cfg(not(target_os = "macos"))]
@@ -9897,41 +9921,45 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                 pkg_info.name.clone(),
                 true,
                 &[
-                    &PredefinedMenuItem::about(app, None, Some(about_metadata))?,
+                    &PredefinedMenuItem::about(
+                        app,
+                        standard("WakeNote에 관하여"),
+                        Some(about_metadata),
+                    )?,
                     &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::services(app, None)?,
+                    &PredefinedMenuItem::services(app, standard("서비스"))?,
                     &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::hide(app, None)?,
-                    &PredefinedMenuItem::hide_others(app, None)?,
+                    &PredefinedMenuItem::hide(app, standard("WakeNote 가리기"))?,
+                    &PredefinedMenuItem::hide_others(app, standard("기타 가리기"))?,
                     &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::quit(app, None)?,
+                    &PredefinedMenuItem::quit(app, standard("WakeNote 종료"))?,
                 ],
             )?,
             &file_menu,
             &Submenu::with_items(
                 app,
-                "Edit",
+                language.pick(["Edit", "편집"]),
                 true,
                 &[
-                    &PredefinedMenuItem::undo(app, None)?,
-                    &PredefinedMenuItem::redo(app, None)?,
+                    &PredefinedMenuItem::undo(app, standard("실행 취소"))?,
+                    &PredefinedMenuItem::redo(app, standard("실행 복귀"))?,
                     &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::cut(app, None)?,
-                    &PredefinedMenuItem::copy(app, None)?,
-                    &PredefinedMenuItem::paste(app, None)?,
-                    &PredefinedMenuItem::select_all(app, None)?,
+                    &PredefinedMenuItem::cut(app, standard("오려두기"))?,
+                    &PredefinedMenuItem::copy(app, standard("복사하기"))?,
+                    &PredefinedMenuItem::paste(app, standard("붙여넣기"))?,
+                    &PredefinedMenuItem::select_all(app, standard("전체 선택"))?,
                 ],
             )?,
             #[cfg(target_os = "macos")]
             &Submenu::with_items(
                 app,
-                "View",
+                language.pick(["View", "보기"]),
                 true,
                 &[
                     &MenuItem::with_id(
                         app,
                         ACTUAL_SIZE_MENU_ID,
-                        "Actual Size",
+                        language.pick(["Actual Size", "실제 크기"]),
                         true,
                         Some("CmdOrCtrl+0"),
                     )?,
@@ -9939,19 +9967,19 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                     &MenuItem::with_id(
                         app,
                         ZOOM_IN_MENU_ID,
-                        "Zoom In",
+                        language.pick(["Zoom In", "확대"]),
                         true,
                         Some("CmdOrCtrl+NumpadAdd"),
                     )?,
                     &MenuItem::with_id(
                         app,
                         ZOOM_OUT_MENU_ID,
-                        "Zoom Out",
+                        language.pick(["Zoom Out", "축소"]),
                         true,
                         Some("CmdOrCtrl+-"),
                     )?,
                     &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::fullscreen(app, None)?,
+                    &PredefinedMenuItem::fullscreen(app, standard("전체 화면 시작"))?,
                 ],
             )?,
             &window_menu,
@@ -10029,7 +10057,7 @@ fn main() {
     }
 
     builder
-        .menu(build_app_menu)
+        .menu(|app| build_app_menu(app, Language::of_system()))
         .on_menu_event(|app, event| {
             handle_app_menu_event(app, event.id().as_ref());
         })
@@ -10069,6 +10097,10 @@ fn main() {
                 initial_settings_for_runtime.interface_zoom,
                 Ordering::Relaxed,
             );
+            let language = Language::from(initial_settings_for_runtime.app_language);
+            if language != Language::of_system() {
+                show_app_menu(app.handle(), language);
+            }
             let initial_dock_mode = dock_icon_runtime_mode(&initial_settings_for_runtime);
             let show_dock_icon = initial_dock_mode == DockIconRuntimeMode::Visible;
             prepare_main_window_for_launch(
@@ -10515,9 +10547,8 @@ const TRAY_OUTPUT_MODE_PREFIX: &str = "output-mode:";
 fn build_tray_menu(app: &tauri::AppHandle) -> tauri::Result<(Menu<Wry>, TrayMenuItems)> {
     let info = || MenuItem::new(app, "", false, None::<&str>);
     let toggle = |id: &str| CheckMenuItem::with_id(app, id, "", true, false, None::<&str>);
-    let action = |id: &str, text: &str, accelerator: Option<&str>| {
-        MenuItem::with_id(app, id, text, true, accelerator)
-    };
+    let action =
+        |id: &str, accelerator: Option<&str>| MenuItem::with_id(app, id, "", true, accelerator);
     let items = TrayMenuItems {
         shown: Mutex::default(),
         status: info()?,
@@ -10531,15 +10562,19 @@ fn build_tray_menu(app: &tauri::AppHandle) -> tauri::Result<(Menu<Wry>, TrayMenu
         microphone: info()?,
         model: info()?,
         threshold: info()?,
-        pause: action("pause-all", "", None)?,
-        cancel: action("cancel-current-operation", "", None)?,
+        pause: action("pause-all", None)?,
+        cancel: action("cancel-current-operation", None)?,
+        open: action("open-window", None)?,
+        copy_dictation: action("copy-last-dictation", None)?,
+        reveal_save_folder: action("reveal-save-folder", None)?,
+        quit: action("quit", Some("CmdOrCtrl+Q"))?,
     };
     let separator = || PredefinedMenuItem::separator(app);
     let menu = Menu::with_items(
         app,
         &[
             &items.status,
-            &action("open-window", "Open WakeNote", None)?,
+            &items.open,
             &separator()?,
             &items.recording,
             &items.transcription,
@@ -10549,7 +10584,7 @@ fn build_tray_menu(app: &tauri::AppHandle) -> tauri::Result<(Menu<Wry>, TrayMenu
             &separator()?,
             &items.output_mode,
             &items.dictation_translation,
-            &action("copy-last-dictation", "Copy Last Dictation", None)?,
+            &items.copy_dictation,
             &separator()?,
             &items.microphone,
             &items.model,
@@ -10558,8 +10593,8 @@ fn build_tray_menu(app: &tauri::AppHandle) -> tauri::Result<(Menu<Wry>, TrayMenu
             &items.pause,
             &items.cancel,
             &separator()?,
-            &action("reveal-save-folder", "Reveal Save Folder", None)?,
-            &action("quit", "Quit WakeNote", Some("CmdOrCtrl+Q"))?,
+            &items.reveal_save_folder,
+            &items.quit,
         ],
     )?;
     Ok((menu, items))
@@ -10611,9 +10646,25 @@ fn apply_tray_menu(
     items.cancel.set_text(menu.cancel_text)?;
     items.cancel.set_enabled(menu.cancel_enabled)?;
 
+    for (item, text) in [
+        (&items.open, ["Open WakeNote", "WakeNote 열기"]),
+        (
+            &items.copy_dictation,
+            ["Copy Last Dictation", "마지막 받아쓰기 복사"],
+        ),
+        (
+            &items.reveal_save_folder,
+            ["Reveal Save Folder", "저장 폴더 보기"],
+        ),
+        (&items.quit, ["Quit WakeNote", "WakeNote 종료"]),
+    ] {
+        item.set_text(menu.language.pick(text))?;
+    }
+
     let mut shown = items.shown.lock().unwrap_or_else(PoisonError::into_inner);
     if shown.as_ref().is_some_and(|shown| {
-        shown.output_modes == menu.output_modes
+        shown.language == menu.language
+            && shown.output_modes == menu.output_modes
             && shown.next_mode_shortcut == menu.next_mode_shortcut
     }) {
         return Ok(());
@@ -10637,7 +10688,10 @@ fn apply_tray_menu(
     append_with_shortcut(
         &items.output_mode,
         menu.next_mode_shortcut.as_deref(),
-        |shortcut| MenuItem::with_id(app, "next-output-mode", "Next Mode", true, shortcut),
+        |shortcut| {
+            let text = menu.language.pick(["Next Mode", "다음 모드"]);
+            MenuItem::with_id(app, "next-output-mode", text, true, shortcut)
+        },
     )?;
     *shown = Some(menu);
     Ok(())
@@ -10661,10 +10715,12 @@ fn setup_tray(
             icon: tray_presentation_for_state(wakenote::commands::TrayState::Listening),
             visible: true,
         });
+    let language =
+        initial_settings.map_or_else(Language::of_system, |settings| settings.app_language.into());
     let icon_image = tray_icon_image_for_presentation(presentation.icon);
     let icon = Image::new_owned(icon_image.rgba, icon_image.width, icon_image.height);
     let tray = TrayIconBuilder::with_id("wakenote")
-        .tooltip(presentation.icon.tooltip)
+        .tooltip(language.pick(presentation.icon.tooltip))
         .icon(icon)
         .icon_as_template(false)
         .menu(&menu)
@@ -10813,7 +10869,9 @@ fn apply_tray_presentation(
     if recolor {
         apply_tray_level_title(app);
     }
-    let _ = tray.set_tooltip(Some(icon.tooltip));
+    let _ = tray.set_tooltip(Some(
+        Language::from(settings.app_language).pick(icon.tooltip),
+    ));
     let _ = tray.set_visible(presentation.visible);
     #[cfg(target_os = "macos")]
     wakenote::menu_bar_icon::remember_menu_bar_icon_position(&tray, presentation.visible);

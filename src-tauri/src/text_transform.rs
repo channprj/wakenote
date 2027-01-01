@@ -306,6 +306,21 @@ pub fn language_name(language: TranscriptionLanguage) -> Option<&'static str> {
     }
 }
 
+/// `language_name` for people who read Korean. Prompts use the English names.
+pub fn korean_language_name(language: TranscriptionLanguage) -> Option<&'static str> {
+    match language {
+        TranscriptionLanguage::Auto => None,
+        TranscriptionLanguage::Ko => Some("한국어"),
+        TranscriptionLanguage::En => Some("영어"),
+        TranscriptionLanguage::Ja => Some("일본어"),
+        TranscriptionLanguage::Zh => Some("중국어"),
+        TranscriptionLanguage::Es => Some("스페인어"),
+        TranscriptionLanguage::Vi => Some("베트남어"),
+        TranscriptionLanguage::Fr => Some("프랑스어"),
+        TranscriptionLanguage::De => Some("독일어"),
+    }
+}
+
 /// OpenRouter supports disabling reasoning to reduce dictation latency.
 /// Models that require it reject that with HTTP 400 and are asked again with it
 /// on. Translation keeps it: without it, some answers arrive wrapped in JSON.

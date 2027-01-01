@@ -34,6 +34,7 @@ use tauri::AppHandle;
 use super::{
     PermissionDragTarget, ScreenRect, ScreenSize, resolve_running_app_bundle, shelf_origin,
 };
+use crate::app_language::Language;
 use crate::permissions::{PermissionGrantStatus, permission_snapshot};
 
 const SHELF_WIDTH: f64 = 360.0;
@@ -100,6 +101,7 @@ impl DragShelfView {
 pub fn show_permission_drag_shelf(
     app: &AppHandle,
     target: PermissionDragTarget,
+    language: Language,
 ) -> Result<(), String> {
     let request_id = ACTIVE_REQUEST_ID.fetch_add(1, Ordering::AcqRel) + 1;
     schedule_close_replaced_shelf(app, request_id);
@@ -114,7 +116,7 @@ pub fn show_permission_drag_shelf(
     let bundle_path = resolve_running_app_bundle().map_err(|error| error.to_string())?;
     let app = app.clone();
 
-    thread::spawn(move || monitor_permission_shelf(app, request_id, target, bundle_path));
+    thread::spawn(move || monitor_permission_shelf(app, request_id, target, language, bundle_path));
     Ok(())
 }
 
@@ -127,6 +129,7 @@ fn monitor_permission_shelf(
     app: AppHandle,
     request_id: u64,
     target: PermissionDragTarget,
+    language: Language,
     bundle_path: PathBuf,
 ) {
     let mut initial_bounds = None;
@@ -144,7 +147,7 @@ fn monitor_permission_shelf(
     let Some(bounds) = initial_bounds else {
         return;
     };
-    if !present_on_main_thread(&app, request_id, bundle_path, bounds) {
+    if !present_on_main_thread(&app, request_id, language, bundle_path, bounds) {
         return;
     }
 
@@ -187,6 +190,7 @@ fn permission_is_granted(target: PermissionDragTarget) -> bool {
 fn present_on_main_thread(
     app: &AppHandle,
     request_id: u64,
+    language: Language,
     bundle_path: PathBuf,
     system_settings: CGRect,
 ) -> bool {
@@ -202,7 +206,7 @@ fn present_on_main_thread(
                 return;
             };
 
-            let state = build_shelf(request_id, &bundle_path, system_settings, mtm);
+            let state = build_shelf(request_id, language, &bundle_path, system_settings, mtm);
             let shown = state.is_some();
             SHELF_STATE.with(|slot| {
                 let previous = std::mem::replace(&mut *slot.borrow_mut(), state);
@@ -285,6 +289,7 @@ fn schedule_close_replaced_shelf(app: &AppHandle, active_request_id: u64) {
 
 fn build_shelf(
     request_id: u64,
+    language: Language,
     bundle_path: &Path,
     system_settings: CGRect,
     mtm: MainThreadMarker,
@@ -310,9 +315,12 @@ fn build_shelf(
     panel.setBecomesKeyOnlyIfNeeded(true);
     panel.setHidesOnDeactivate(false);
     panel.setLevel(NSFloatingWindowLevel);
-    panel.setTitle(&NSString::from_str("Add WakeNote"));
+    panel.setTitle(&NSString::from_str(
+        language.pick(["Add WakeNote", "WakeNote 추가"]),
+    ));
     if let Some(close_button) = panel.standardWindowButton(NSWindowButton::CloseButton) {
-        let close_label = NSString::from_str("Close permission helper");
+        let close_label =
+            NSString::from_str(language.pick(["Close permission helper", "권한 도우미 닫기"]));
         unsafe {
             let _: () = msg_send![&*close_button, setAccessibilityLabel: &*close_label];
         }
@@ -320,10 +328,12 @@ fn build_shelf(
 
     let content = panel.contentView()?;
     let path = NSString::from_str(&bundle_path.to_string_lossy());
-    let drag_view = DragShelfView::new(content.bounds(), path.clone(), mtm);
-    drag_view.setToolTip(Some(&NSString::from_str(
+    let instructions = NSString::from_str(language.pick([
         "Drag WakeNote into the list above",
-    )));
+        "WakeNote를 위 목록으로 끌어다 놓으세요",
+    ]));
+    let drag_view = DragShelfView::new(content.bounds(), path.clone(), mtm);
+    drag_view.setToolTip(Some(&instructions));
 
     let icon = NSWorkspace::sharedWorkspace().iconForFile(&path);
     icon.setSize(NSSize::new(54.0, 54.0));
@@ -342,10 +352,7 @@ fn build_shelf(
     heading.setFont(Some(&NSFont::boldSystemFontOfSize(13.0)));
     heading.setTextColor(Some(&NSColor::labelColor()));
 
-    let instructions = NSTextField::wrappingLabelWithString(
-        &NSString::from_str("Drag WakeNote into the list above"),
-        mtm,
-    );
+    let instructions = NSTextField::wrappingLabelWithString(&instructions, mtm);
     instructions.setFrame(NSRect::new(
         NSPoint::new(98.0, 8.0),
         NSSize::new(244.0, 38.0),

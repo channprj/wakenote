@@ -1,3 +1,4 @@
+pub mod app_language;
 pub mod audio;
 pub mod audio_analysis;
 pub mod audio_codec;

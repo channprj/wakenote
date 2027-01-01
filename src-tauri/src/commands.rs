@@ -10,6 +10,7 @@ use std::{
 
 use chrono::{DateTime, Local, NaiveDate, NaiveTime, TimeZone, Utc};
 
+use crate::app_language::{Language, Words};
 use crate::audio::{
     InputDevice, LevelMonitor, LevelSnapshot, MIC_NONZERO_DBFS, MicHealthAction, MicHealthMonitor,
     MicHealthVerdict, dbfs_from_samples, list_input_devices,
@@ -46,7 +47,8 @@ use crate::settings::{
 };
 use crate::storage::copy_uploaded_audio_file;
 use crate::text_transform::{
-    TextTransformRequest, edit_recording_text, language_name, transcription_transform_request,
+    TextTransformRequest, edit_recording_text, korean_language_name, language_name,
+    transcription_transform_request,
 };
 use crate::tiny_asr::TINY_ASR_RUNTIME;
 use crate::transcription::{
@@ -127,7 +129,7 @@ pub enum TrayState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TrayPresentation {
     pub rgba: [u8; 4],
-    pub tooltip: &'static str,
+    pub tooltip: Words,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,27 +161,27 @@ pub fn tray_presentation_for_state(state: TrayState) -> TrayPresentation {
     match state {
         TrayState::Idle => TrayPresentation {
             rgba: TRAY_ICON_NORMAL_RGBA,
-            tooltip: "WakeNote: Idle",
+            tooltip: ["WakeNote: Idle", "WakeNote: 대기 중"],
         },
         TrayState::Listening => TrayPresentation {
             rgba: TRAY_ICON_NORMAL_RGBA,
-            tooltip: "WakeNote: Listening",
+            tooltip: ["WakeNote: Listening", "WakeNote: 듣는 중"],
         },
         TrayState::Recording => TrayPresentation {
             rgba: TRAY_ICON_RECORDING_RGBA,
-            tooltip: "WakeNote: Recording",
+            tooltip: ["WakeNote: Recording", "WakeNote: 녹음 중"],
         },
         TrayState::Transcribing => TrayPresentation {
             rgba: TRAY_ICON_TRANSCRIBING_RGBA,
-            tooltip: "WakeNote: Transcribing",
+            tooltip: ["WakeNote: Transcribing", "WakeNote: 전사하는 중"],
         },
         TrayState::Paused => TrayPresentation {
             rgba: TRAY_ICON_NORMAL_RGBA,
-            tooltip: "WakeNote: Paused",
+            tooltip: ["WakeNote: Paused", "WakeNote: 일시 정지됨"],
         },
         TrayState::Error => TrayPresentation {
             rgba: TRAY_ICON_DISCONNECTED_RGBA,
-            tooltip: "WakeNote: Error",
+            tooltip: ["WakeNote: Error", "WakeNote: 오류"],
         },
     }
 }
@@ -188,11 +190,17 @@ pub fn tray_presentation_for_dictation(stage: DictationStage) -> Option<TrayPres
     match stage {
         DictationStage::Recording => Some(TrayPresentation {
             rgba: TRAY_ICON_RECORDING_RGBA,
-            tooltip: "WakeNote: Dictation recording",
+            tooltip: [
+                "WakeNote: Dictation recording",
+                "WakeNote: 받아쓰기 녹음 중",
+            ],
         }),
         DictationStage::Transcribing => Some(TrayPresentation {
             rgba: TRAY_ICON_TRANSCRIBING_RGBA,
-            tooltip: "WakeNote: Dictation transcribing",
+            tooltip: [
+                "WakeNote: Dictation transcribing",
+                "WakeNote: 받아쓰기 전사하는 중",
+            ],
         }),
         DictationStage::Idle => None,
     }
@@ -239,7 +247,10 @@ pub fn tray_runtime_presentation(
     let mut icon = tray_presentation_for_state(status.tray_state);
     if tray_status_has_microphone_connection_failure(status) {
         icon.rgba = TRAY_ICON_DISCONNECTED_RGBA;
-        icon.tooltip = "WakeNote: Microphone disconnected";
+        icon.tooltip = [
+            "WakeNote: Microphone disconnected",
+            "WakeNote: 마이크 연결 끊김",
+        ];
     }
 
     TrayRuntimePresentation {
@@ -309,10 +320,15 @@ pub struct TrayToggle {
 }
 
 impl TrayToggle {
-    fn new(name: &str, checked: bool) -> Self {
+    fn new(language: Language, name: &str, checked: bool) -> Self {
+        let state = if checked {
+            ["On", "켜짐"]
+        } else {
+            ["Off", "꺼짐"]
+        };
         Self {
             checked,
-            text: format!("{name}: {}", if checked { "On" } else { "Off" }),
+            text: format!("{name}: {}", language.pick(state)),
         }
     }
 }
@@ -327,6 +343,7 @@ pub struct TrayOutputMode {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrayMenuPresentation {
+    pub language: Language,
     pub status_text: String,
     pub recording: TrayToggle,
     pub transcription: TrayToggle,
@@ -362,48 +379,77 @@ pub fn tray_menu_presentation(
             .filter(|shortcut| settings.dictation_enabled && !shortcut.is_empty())
             .cloned()
     };
+    let language = Language::from(settings.app_language);
+    let toggle = |name: Words, checked| TrayToggle::new(language, language.pick(name), checked);
+    let detail = |name: Words, value: &str| format!("{}: {value}", language.pick(name));
+    let modes = settings.output_modes();
+    let translation = match language {
+        Language::English => language_name(settings.dictation_translation_language)
+            .map(|name| format!("Translate Dictation to {name}")),
+        Language::Korean => korean_language_name(settings.dictation_translation_language)
+            .map(|name| format!("받아쓰기 번역({name})")),
+    };
     TrayMenuPresentation {
-        status_text: icon.tooltip.trim_start_matches("WakeNote: ").into(),
-        recording: TrayToggle::new("Recording", settings.recording_enabled),
-        transcription: TrayToggle::new("Transcription", settings.transcription_enabled),
-        subtitles: TrayToggle::new("Subtitles", settings.show_floating_overlay),
-        auto_type: TrayToggle::new("Auto-type", settings.auto_transcript_input_enabled),
-        dictation: TrayToggle::new("Dictation", settings.dictation_enabled),
-        output_mode_text: format!(
-            "Output Mode: {}",
-            settings.output_mode_name(&settings.dictation_mode)
+        language,
+        status_text: language
+            .pick(icon.tooltip)
+            .trim_start_matches("WakeNote: ")
+            .into(),
+        recording: toggle(["Recording", "녹음"], settings.recording_enabled),
+        transcription: toggle(["Transcription", "전사"], settings.transcription_enabled),
+        subtitles: toggle(["Subtitles", "자막"], settings.show_floating_overlay),
+        auto_type: toggle(
+            ["Auto-type", "자동 입력"],
+            settings.auto_transcript_input_enabled,
         ),
-        output_modes: settings
-            .output_modes()
+        dictation: toggle(["Dictation", "받아쓰기"], settings.dictation_enabled),
+        output_mode_text: detail(
+            ["Output Mode", "출력 모드"],
+            modes
+                .iter()
+                .find(|mode| mode.id == settings.dictation_mode)
+                .map_or("", |mode| mode.shown_name(language)),
+        ),
+        output_modes: modes
             .into_iter()
             .map(|mode| TrayOutputMode {
                 selected: mode.id == settings.dictation_mode,
                 shortcut: shortcut(settings.mode_shortcuts.get(&mode.id)),
+                name: mode.shown_name(language).into(),
                 id: mode.id,
-                name: mode.name,
             })
             .collect(),
         next_mode_shortcut: shortcut(Some(&settings.mode_cycle_shortcut)),
         dictation_translation: TrayToggle::new(
-            &language_name(settings.dictation_translation_language).map_or_else(
-                || "Translate Dictation".into(),
-                |language| format!("Translate Dictation to {language}"),
-            ),
+            language,
+            translation
+                .as_deref()
+                .unwrap_or(language.pick(["Translate Dictation", "받아쓰기 번역"])),
             settings.dictation_translation_enabled,
         ),
-        microphone_text: format!("Microphone: {}", status.active_microphone),
-        model_text: format!("Model: {}", status.active_model),
-        threshold_text: format!("Threshold: {:.0} dBFS", status.threshold_dbfs),
-        pause_text: if settings.pause_all {
-            "Resume All"
+        microphone_text: detail(
+            ["Microphone", "마이크"],
+            if status.active_microphone == "System Default" {
+                language.pick(["System Default", "시스템 기본값"])
+            } else {
+                &status.active_microphone
+            },
+        ),
+        model_text: detail(["Model", "모델"], &status.active_model),
+        threshold_text: detail(
+            ["Threshold", "기준선"],
+            &format!("{:.0} dBFS", status.threshold_dbfs),
+        ),
+        pause_text: language.pick(if settings.pause_all {
+            ["Resume All", "모두 재개"]
         } else {
-            "Pause All"
-        },
-        cancel_text: if dictating {
-            "Cancel Dictation"
+            ["Pause All", "모두 일시 정지"]
+        }),
+        cancel_text: language.pick(if dictating {
+            ["Cancel Dictation", "받아쓰기 취소"]
         } else {
-            "Cancel Transcription"
-        },
+            ["Cancel Transcription", "전사 취소"]
+        }),
         cancel_enabled: dictating || status.queue.running_count > 0,
     }
 }
@@ -5307,13 +5353,13 @@ mod tests {
         assert_eq!(
             tray_presentation_for_dictation(DictationStage::Recording)
                 .expect("recording override")
-                .tooltip,
+                .tooltip[0],
             "WakeNote: Dictation recording"
         );
         assert_eq!(
             tray_presentation_for_dictation(DictationStage::Transcribing)
                 .expect("transcribing override")
-                .tooltip,
+                .tooltip[0],
             "WakeNote: Dictation transcribing"
         );
         assert!(tray_presentation_for_dictation(DictationStage::Idle).is_none());

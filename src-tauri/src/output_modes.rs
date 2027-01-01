@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::app_language::{Language, Words};
 use crate::dictation::dictation_shortcuts_overlap;
 use crate::settings::{AppSettings, SettingsPatch, default_mode_cycle_shortcut};
 
@@ -23,53 +24,53 @@ pub struct OutputMode {
     pub prompt: String,
 }
 
-/// Id, name and default prompt, in the default order. Ids match the prompt
-/// files, which the settings screen reads too.
-const BUILT_IN_MODES: [(&str, &str, &str); 10] = [
-    (AS_SPOKEN_MODE, "As spoken", ""),
+/// Id, name in each language and default prompt, in the default order. Ids match
+/// the prompt files, which the settings screen reads too.
+const BUILT_IN_MODES: [(&str, Words, &str); 10] = [
+    (AS_SPOKEN_MODE, ["As spoken", "말한 그대로"], ""),
     (
         CLEAN_MODE,
-        "Clean up",
+        ["Clean up", "다듬기"],
         include_str!("../../src/assets/modes/clean.txt"),
     ),
     (
         "business",
-        "Business",
+        ["Business", "비즈니스"],
         include_str!("../../src/assets/modes/business.txt"),
     ),
     (
         "casual",
-        "Casual",
+        ["Casual", "편하게"],
         include_str!("../../src/assets/modes/casual.txt"),
     ),
     (
         "friend",
-        "Friend",
+        ["Friend", "친구에게"],
         include_str!("../../src/assets/modes/friend.txt"),
     ),
     (
         PROMPT_MODE,
-        "Prompt",
+        ["Prompt", "프롬프트"],
         include_str!("../../src/assets/modes/prompt.txt"),
     ),
     (
         "writing",
-        "Writing",
+        ["Writing", "글쓰기"],
         include_str!("../../src/assets/modes/writing.txt"),
     ),
     (
         "concise",
-        "Concise",
+        ["Concise", "간결하게"],
         include_str!("../../src/assets/modes/concise.txt"),
     ),
     (
         "unslop",
-        "Unslop",
+        ["Unslop", "AI 말투 빼기"],
         include_str!("../../src/assets/modes/unslop.txt"),
     ),
     (
         "robot",
-        "Robot",
+        ["Robot", "로봇"],
         include_str!("../../src/assets/modes/robot.txt"),
     ),
 ];
@@ -81,13 +82,23 @@ fn default_prompt(id: &str) -> Option<&'static str> {
         .map(|(_, _, prompt)| prompt.trim())
 }
 
+impl OutputMode {
+    /// The name to show. A mode the user made has the same one in every language.
+    pub fn shown_name(&self, language: Language) -> &str {
+        BUILT_IN_MODES
+            .iter()
+            .find(|(built_in, ..)| *built_in == self.id)
+            .map_or(&self.name, |(_, name, _)| language.pick(*name))
+    }
+}
+
 impl AppSettings {
     /// Every mode with the user's edits, in the order the user arranged. A mode
     /// the order does not name, such as a new one, comes last.
     pub fn output_modes(&self) -> Vec<OutputMode> {
         let mut modes = BUILT_IN_MODES
             .iter()
-            .map(|(id, name, prompt)| OutputMode {
+            .map(|(id, [name, _], prompt)| OutputMode {
                 id: (*id).into(),
                 name: (*name).into(),
                 prompt: self
@@ -131,7 +142,7 @@ impl AppSettings {
 
     pub fn output_mode_name(&self, id: &str) -> String {
         self.output_mode(id)
-            .map_or_else(|| BUILT_IN_MODES[0].1.into(), |mode| mode.name)
+            .map_or_else(|| BUILT_IN_MODES[0].1[0].into(), |mode| mode.name)
     }
 
     /// The mode after the selected dictation mode, back to the first at the end.

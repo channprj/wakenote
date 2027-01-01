@@ -23,8 +23,8 @@ use wakenote::models::{ModelStatus, ModelStore, default_model_registry};
 use wakenote::queue::{QueueIssueCode, QueueJobIssue, QueueJobStatus};
 use wakenote::recorder::{ChunkMetadata, ChunkSource, TranscriptionStatus};
 use wakenote::settings::{
-    AudioFormat, CaptureMicrophoneEntry, FloatingOverlayPosition, MicrophoneSlot, SettingsPatch,
-    TranscriptionLanguage, TranscriptionOptions,
+    AppLanguage, AppSettings, AudioFormat, CaptureMicrophoneEntry, FloatingOverlayPosition,
+    MicrophoneSlot, SettingsPatch, TranscriptionLanguage, TranscriptionOptions,
 };
 use wakenote::transcription::{
     Transcriber, TranscriptionError, TranscriptionJobOutcome, TranscriptionRequest,
@@ -3582,7 +3582,7 @@ fn tray_presentation_uses_voice_capture_colors_for_active_states() {
     );
     assert_eq!(
         tray_presentation_for_state(TrayState::Recording).tooltip,
-        "WakeNote: Recording"
+        ["WakeNote: Recording", "WakeNote: 녹음 중"]
     );
 }
 
@@ -3753,7 +3753,7 @@ fn tray_runtime_presentation_respects_show_tray_icon_setting() {
 
     let visible = tray_runtime_presentation(&backend.settings(), &backend.app_status());
     assert!(visible.visible);
-    assert_eq!(visible.icon.tooltip, "WakeNote: Idle");
+    assert_eq!(visible.icon.tooltip[0], "WakeNote: Idle");
 
     backend.update_settings(SettingsPatch {
         show_tray_icon: Some(false),
@@ -3762,7 +3762,7 @@ fn tray_runtime_presentation_respects_show_tray_icon_setting() {
 
     let hidden = tray_runtime_presentation(&backend.settings(), &backend.app_status());
     assert!(!hidden.visible);
-    assert_eq!(hidden.icon.tooltip, "WakeNote: Idle");
+    assert_eq!(hidden.icon.tooltip[0], "WakeNote: Idle");
 }
 
 #[test]
@@ -3899,6 +3899,7 @@ fn tray_menu_presentation_reflects_current_settings_and_status() {
     std::fs::write(model_directory.join("whisper-small.bin"), b"ready model").expect("ready model");
     let mut backend = AppBackend::default();
     backend.update_settings(SettingsPatch {
+        app_language: Some(AppLanguage::En),
         model_directory: Some(model_directory.to_string_lossy().to_string()),
         selected_model: Some("whisper-small".to_string()),
         selected_microphone_label: Some("USB Mic".to_string()),
@@ -3923,10 +3924,51 @@ fn tray_menu_presentation_reflects_current_settings_and_status() {
 }
 
 #[test]
+fn tray_menu_is_korean_except_for_names() {
+    let mut backend = AppBackend::default();
+    backend.update_settings(SettingsPatch {
+        app_language: Some(AppLanguage::Ko),
+        recording_enabled: Some(true),
+        dictation_enabled: Some(false),
+        dictation_mode: Some("business".into()),
+        dictation_translation_language: Some(serde_json::from_value("en".into()).unwrap()),
+        dictation_translation_enabled: Some(true),
+        custom_modes: Some(vec![
+            serde_json::from_value(
+                serde_json::json!({ "id": "mine", "name": "Standup", "prompt": "Short" }),
+            )
+            .unwrap(),
+        ]),
+        threshold_dbfs: Some(-37.0),
+        ..SettingsPatch::default()
+    });
+    let settings = backend.settings();
+    let menu = tray_menu_presentation(&settings, &backend.app_status(), DictationStage::Recording);
+
+    assert_eq!(menu.status_text, "받아쓰기 녹음 중");
+    assert_eq!(menu.recording.text, "녹음: 켜짐");
+    assert_eq!(menu.dictation.text, "받아쓰기: 꺼짐");
+    assert_eq!(menu.output_mode_text, "출력 모드: 비즈니스");
+    assert_eq!(menu.dictation_translation.text, "받아쓰기 번역(영어): 켜짐");
+    assert_eq!(menu.microphone_text, "마이크: 시스템 기본값");
+    assert_eq!(menu.threshold_text, "기준선: -37 dBFS");
+    assert_eq!(menu.pause_text, "모두 일시 정지");
+    assert_eq!(menu.cancel_text, "받아쓰기 취소");
+    let names = menu
+        .output_modes
+        .iter()
+        .map(|mode| mode.name.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(names.first(), Some(&"말한 그대로"));
+    assert_eq!(names.last(), Some(&"Standup"));
+}
+
+#[test]
 fn tray_toggles_say_on_exactly_when_they_are_checked() {
     let mut backend = AppBackend::default();
     for on in [true, false] {
         backend.update_settings(SettingsPatch {
+            app_language: Some(AppLanguage::En),
             recording_enabled: Some(on),
             transcription_enabled: Some(on),
             show_floating_overlay: Some(on),
@@ -3962,6 +4004,7 @@ fn tray_translation_names_the_language_and_follows_the_setting() {
         (true, "ja", "Translate Dictation to Japanese: On"),
     ] {
         backend.update_settings(SettingsPatch {
+            app_language: Some(AppLanguage::En),
             dictation_translation_enabled: Some(on),
             dictation_translation_language: Some(serde_json::from_value(language.into()).unwrap()),
             ..SettingsPatch::default()
@@ -3980,6 +4023,7 @@ fn tray_translation_names_the_language_and_follows_the_setting() {
 fn tray_lists_the_output_modes_with_the_shortcuts_that_work_now() {
     let mut backend = AppBackend::default();
     backend.update_settings(SettingsPatch {
+        app_language: Some(AppLanguage::En),
         dictation_mode: Some("business".into()),
         mode_shortcuts: Some([("robot".to_string(), "ctrl+alt+r".to_string())].into()),
         dictation_enabled: Some(true),
@@ -4003,6 +4047,7 @@ fn tray_lists_the_output_modes_with_the_shortcuts_that_work_now() {
     assert_eq!(on.next_mode_shortcut.as_deref(), Some("ctrl+alt+m"));
 
     backend.update_settings(SettingsPatch {
+        app_language: Some(AppLanguage::En),
         dictation_enabled: Some(false),
         ..SettingsPatch::default()
     });
@@ -4014,7 +4059,10 @@ fn tray_lists_the_output_modes_with_the_shortcuts_that_work_now() {
 #[test]
 fn tray_cancel_names_what_it_stops_and_is_disabled_without_work() {
     let backend = AppBackend::default();
-    let settings = backend.settings();
+    let settings = AppSettings {
+        app_language: AppLanguage::En,
+        ..backend.settings()
+    };
     let mut status = backend.app_status();
     for (stage, running, status_text, text, enabled) in [
         (DictationStage::Idle, 0, None, "Cancel Transcription", false),
