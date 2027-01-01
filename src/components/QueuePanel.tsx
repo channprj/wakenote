@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SelectAll } from "@/components/ui/select-all";
+import { formatDate, t, useLanguage } from "@/i18n";
 import { activityIssue, needsAttention } from "@/lib/activity-attention";
 import {
   ACTIVITY_KIND_LABELS,
@@ -193,6 +194,7 @@ const ActivityScreen = memo(function ActivityScreen({
   today: string;
   actions: ReturnType<typeof stableActions>;
 }) {
+  useLanguage();
   const listId = useId();
   const [initial] = useState(left);
   const [view, setView] = useState(initial.view ?? "all");
@@ -447,14 +449,14 @@ const ActivityScreen = memo(function ActivityScreen({
   const importButton = (variant: "outline" | "default") => (
     <Button type="button" variant={variant} onClick={actions.importAudio}>
       <UploadIcon data-icon="inline-start" />
-      Import audio
+      {t("Import audio")}
     </Button>
   );
 
   return (
     <Page
       slot="activity"
-      title="Activity"
+      title={t("Activity")}
       bodyRef={bodyRef}
       meta={<span role="status">{summary}</span>}
       actions={
@@ -467,7 +469,7 @@ const ActivityScreen = memo(function ActivityScreen({
                 type="button"
                 size="icon"
                 variant="ghost"
-                aria-label="More Activity actions"
+                aria-label={t("More Activity actions")}
               >
                 <EllipsisIcon />
               </Button>
@@ -478,17 +480,17 @@ const ActivityScreen = memo(function ActivityScreen({
                 onSelect={actions.processNext}
               >
                 <PlayIcon />
-                <MenuText label="Process next" detail={blocker} />
+                <MenuText label={t("Process next")} detail={blocker} />
               </DropdownMenuItem>
               {runningOutOfView ? (
                 <DropdownMenuItem onSelect={actions.cancelCurrent}>
                   <SquareIcon />
-                  Cancel the running transcription
+                  {t("Cancel the running transcription")}
                 </DropdownMenuItem>
               ) : null}
               <DropdownMenuItem onSelect={() => setBacklogAsked(true)}>
                 <FolderSearchIcon />
-                Find missing transcripts…
+                {t("Find missing transcripts…")}
               </DropdownMenuItem>
               <ResolveItem jobs={jobs} onSelect={actions.markAllRead} />
             </DropdownMenuContent>
@@ -545,7 +547,7 @@ const ActivityScreen = memo(function ActivityScreen({
               <AudioPlayer
                 className="mx-auto mt-2 max-w-3xl"
                 path={player.job.audio_path}
-                label="Activity audio player"
+                label={t("Activity audio player")}
                 title={jobName(
                   player.job,
                   transcripts.get(transcriptPathForJob(player.job) ?? ""),
@@ -566,15 +568,17 @@ const ActivityScreen = memo(function ActivityScreen({
         <EmptyState
           className="min-h-96"
           icon={ListChecksIcon}
-          title="Nothing has been transcribed yet"
-          description="Recordings, dictation, and imported files appear here while they turn into text."
+          title={t("Nothing has been transcribed yet")}
+          description={t(
+            "Recordings, dictation, and imported files appear here while they turn into text.",
+          )}
           action={importButton("default")}
         />
       ) : (
         <div
           id={listId}
           role="tabpanel"
-          aria-label={view === "all" ? "All activity" : "Needs attention"}
+          aria-label={t(view === "all" ? "All activity" : "Needs attention")}
           className={cn(
             "flex flex-col gap-8 compact:gap-4",
             // The page leaves room for one floating bar.
@@ -584,7 +588,7 @@ const ActivityScreen = memo(function ActivityScreen({
           {shown.attention.length > 0 ? (
             <Section
               ref={paged === "attention" ? pagedRef : undefined}
-              title="Needs attention"
+              title={t("Needs attention")}
               count={sections.attention.length}
               action={
                 shown.attention.length < sections.attention.length &&
@@ -596,7 +600,9 @@ const ActivityScreen = memo(function ActivityScreen({
                     className="compact:h-6"
                     onClick={() => changeView("attention")}
                   >
-                    Show all {sections.attention.length}
+                    {t("Show all {count}", {
+                      count: sections.attention.length,
+                    })}
                   </Button>
                 ) : null
               }
@@ -613,8 +619,10 @@ const ActivityScreen = memo(function ActivityScreen({
               <EmptyState
                 className="min-h-80"
                 icon={CircleCheckIcon}
-                title="Nothing needs attention"
-                description="Failed transcriptions and warnings appear here."
+                title={t("Nothing needs attention")}
+                description={t(
+                  "Failed transcriptions and warnings appear here.",
+                )}
               />
             )
           ) : null}
@@ -622,11 +630,13 @@ const ActivityScreen = memo(function ActivityScreen({
           {shown.active.length > 0 ? (
             <Section
               ref={paged === "active" ? pagedRef : undefined}
-              title="In progress"
+              title={t("In progress")}
               count={sections.active.length}
               detail={
                 queue.running_count === 0 && !canProcessTranscription
-                  ? "These wait until transcription is on and their model is ready."
+                  ? t(
+                      "These wait until transcription is on and their model is ready.",
+                    )
                   : null
               }
               action={
@@ -639,7 +649,7 @@ const ActivityScreen = memo(function ActivityScreen({
                     className="compact:h-6"
                     onClick={() => changeFilters({ status: "pending" })}
                   >
-                    Show all {waiting.length} waiting
+                    {t("Show all {count} waiting", { count: waiting.length })}
                   </Button>
                 ) : null
               }
@@ -720,17 +730,19 @@ const ActivityScreen = memo(function ActivityScreen({
           }}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>Find missing transcripts?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t("Find missing transcripts?")}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              WakeNote scans the full save folder and queues every recording
-              without a transcript. A large folder can add many recordings at
-              once.
+              {t(
+                "WakeNote scans the full save folder and queues every recording without a transcript. A large folder can add many recordings at once.",
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
             <AlertDialogAction onClick={actions.enqueueBacklog}>
-              Scan and queue
+              {t("Scan and queue")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -751,7 +763,10 @@ const jobKey = (job: QueueJob) => String(job.id);
 function jobModelLabel(job: QueueJob, models: ModelDescriptor[]): string {
   const requested = formatModelLabel(job.model_id, models);
   return job.effective_model_id
-    ? `${formatModelLabel(job.effective_model_id, models)}, in place of ${requested}`
+    ? t("{model}, in place of {requested}", {
+        model: formatModelLabel(job.effective_model_id, models),
+        requested,
+      })
     : requested;
 }
 
@@ -778,18 +793,18 @@ function jobName(job: QueueJob, transcript?: RecentTranscript): string {
   }
   return transcript?.source === "system"
     ? transcriptSourceLabel(transcript)
-    : ACTIVITY_KIND_LABELS[kind];
+    : t(ACTIVITY_KIND_LABELS[kind]);
 }
 
 /** "Today", "Yesterday", or a short date such as "Dec 27". */
 function shortDay(day: string, today: string): string {
   const { title, detail } = dayLabel(day, today);
   if (detail !== null) return title;
-  return new Intl.DateTimeFormat("en-US", {
+  return formatDate(new Date(`${day}T12:00:00`), {
     month: "short",
     day: "numeric",
     ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
-  }).format(new Date(`${day}T12:00:00`));
+  });
 }
 
 function dayHeading(day: string, today: string) {
@@ -864,11 +879,16 @@ function ResolveItem({
     <DropdownMenuItem disabled={count === 0} onSelect={onSelect}>
       <CheckCheckIcon />
       <MenuText
-        label="Mark all resolved"
+        label={t("Mark all resolved")}
         detail={
           count === 0
-            ? "Nothing needs attention"
-            : `${count} ${count === 1 ? "recording" : "recordings"} from every day`
+            ? t("Nothing needs attention")
+            : t(
+                count === 1
+                  ? "{count} recording from every day"
+                  : "{count} recordings from every day",
+                { count },
+              )
         }
       />
     </DropdownMenuItem>
@@ -880,10 +900,10 @@ function NoMatches({ onClear }: { onClear: () => void }) {
     <EmptyState
       className="min-h-80"
       icon={SearchXIcon}
-      title="No recordings match these filters"
+      title={t("No recordings match these filters")}
       action={
         <Button type="button" variant="outline" onClick={onClear}>
-          Clear filters
+          {t("Clear filters")}
         </Button>
       }
     />
@@ -905,9 +925,11 @@ function EmptyDay({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 py-3 text-sm text-muted-foreground compact:py-1.5">
-      {filtered
-        ? "No recordings match these filters on this day."
-        : "No finished transcriptions on this day."}
+      {t(
+        filtered
+          ? "No recordings match these filters on this day."
+          : "No finished transcriptions on this day.",
+      )}
       {nearest ? (
         <Button
           type="button"
@@ -915,12 +937,12 @@ function EmptyDay({
           variant="outline"
           onClick={() => onDay(nearest)}
         >
-          Show {shortDay(nearest, today)}
+          {t("Show {date}", { date: shortDay(nearest, today) })}
         </Button>
       ) : null}
       {filtered ? (
         <Button type="button" size="sm" variant="ghost" onClick={onClear}>
-          Clear filters
+          {t("Clear filters")}
         </Button>
       ) : null}
     </div>
@@ -952,12 +974,14 @@ function TrashDialog({
     row.focus();
   };
   const running = targets.some((job) => job.status === "running");
-  const what =
+  const question =
     asked.length === 1
       ? targets[0]
-        ? audioPathBasename(targets[0].audio_path)
-        : "this recording"
-      : `${asked.length} recordings`;
+        ? t("Move {file} to Trash?", {
+            file: audioPathBasename(targets[0].audio_path),
+          })
+        : t("Move this recording to Trash?")
+      : t("Move {count} recordings to Trash?", { count: asked.length });
   return (
     <AlertDialog
       open={ids !== null}
@@ -966,24 +990,26 @@ function TrashDialog({
       <AlertDialogContent onCloseAutoFocus={focusRow}>
         <AlertDialogHeader>
           <AlertDialogTitle className="wrap-anywhere">
-            Move {what} to Trash?
+            {question}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            The audio, transcript, and any other files saved with{" "}
-            {asked.length === 1 ? "it" : "them"} move to the macOS Trash
-            together. You can put them back until you empty it.
+            {t(
+              asked.length === 1
+                ? "The audio, transcript, and any other files saved with it move to the macOS Trash together. You can put them back until you empty it."
+                : "The audio, transcript, and any other files saved with them move to the macOS Trash together. You can put them back until you empty it.",
+            )}
             {running
-              ? " The running transcription is canceled first, and its files move once it has stopped."
+              ? ` ${t("The running transcription is canceled first, and its files move once it has stopped.")}`
               : null}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             onClick={() => onConfirm(asked)}
           >
-            Move to Trash
+            {t("Move to Trash")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

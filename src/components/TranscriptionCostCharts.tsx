@@ -16,6 +16,7 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import { EmptyState } from "@/components/ui/empty-state";
+import { t, useLanguage } from "@/i18n";
 import {
   type aggregateCosts,
   formatCost,
@@ -100,6 +101,7 @@ export const TranscriptionCostCharts = memo(function TranscriptionCostCharts({
   result: ReturnType<typeof aggregateCosts>;
   providers: string[];
 }) {
+  const language = useLanguage();
   const [metric, setMetric] = useState<Metric>("cost");
   const series = providers.map((provider, index) => ({
     provider,
@@ -123,11 +125,11 @@ export const TranscriptionCostCharts = memo(function TranscriptionCostCharts({
         });
         return row;
       }),
-    [result.buckets, providers],
+    [result.buckets, providers, language],
   );
   const config: ChartConfig = {
-    cumulative: { label: "Running total", color: "var(--primary)" },
-    minutes: { label: "Audio", color: "var(--primary)" },
+    cumulative: { label: t("Running total"), color: "var(--primary)" },
+    minutes: { label: t("Audio"), color: "var(--primary)" },
     ...Object.fromEntries(
       series.map(({ provider, key }) => [
         key,
@@ -135,7 +137,7 @@ export const TranscriptionCostCharts = memo(function TranscriptionCostCharts({
       ]),
     ),
   };
-  const { title } = METRICS.find((choice) => choice.value === metric)!;
+  const title = t(METRICS.find((choice) => choice.value === metric)!.title);
   const hasPrices = result.total.pricedEntries > 0;
   const money = metric !== "minutes";
   const axes = (
@@ -155,7 +157,9 @@ export const TranscriptionCostCharts = memo(function TranscriptionCostCharts({
         width={48}
         tickCount={4}
         tickFormatter={(value: number) =>
-          money ? formatCostTick(value) : `${Math.round(value)}m`
+          money
+            ? formatCostTick(value)
+            : t("{count}m", { count: Math.round(value) })
         }
       />
       <ChartTooltip
@@ -225,21 +229,29 @@ export const TranscriptionCostCharts = memo(function TranscriptionCostCharts({
         ) : null}
         <Segmented
           className="ml-auto"
-          label="Chart shows"
+          label={t("Chart shows")}
           value={metric}
-          options={METRICS}
+          options={METRICS.map(({ value, label }) => ({
+            value,
+            label: t(label),
+          }))}
           onChange={setMetric}
         />
       </div>
       {money && !hasPrices ? (
         <EmptyState
-          title="No prices in this period"
-          description="Usage is recorded, but these requests came without a price. Choose Audio to compare usage."
+          title={t("No prices in this period")}
+          description={t(
+            "Usage is recorded, but these requests came without a price. Choose Audio to compare usage.",
+          )}
         />
       ) : (
         <ChartContainer
           role="group"
-          aria-label={`${title} chart. Use the arrow keys to read each value.`}
+          aria-label={t(
+            "{title} chart. Use the arrow keys to read each value.",
+            { title },
+          )}
           config={config}
           className="aspect-auto h-60 w-full"
         >

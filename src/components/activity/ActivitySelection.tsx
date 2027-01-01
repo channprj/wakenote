@@ -9,6 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SelectionBar } from "@/components/ui/selection-bar";
+import { t } from "@/i18n";
 import { preferredReprocessingModelId } from "@/lib/activity-queue";
 import type { ModelDescriptor } from "@/lib/types";
 
@@ -72,12 +73,12 @@ export function ActivitySelectionBar({
     <SelectionBar count={count} onClear={onClear}>
       {count < matchingCount ? (
         <Button type="button" size="sm" variant="ghost" onClick={onSelectAll}>
-          Select all {matchingCount}
+          {t("Select all {count}", { count: matchingCount })}
         </Button>
       ) : null}
       {rerunnableCount === 0 ? null : models.length === 0 ? (
         <span className="px-2 text-xs text-muted-foreground">
-          No model is ready to transcribe again
+          {t("No model is ready to transcribe again")}
         </span>
       ) : (
         <>
@@ -88,7 +89,7 @@ export function ActivitySelectionBar({
           >
             <SelectTrigger
               size="sm"
-              aria-label="Model to transcribe again with"
+              aria-label={t("Model to transcribe again with")}
               className="max-w-44"
             >
               <SelectValue />
@@ -105,8 +106,8 @@ export function ActivitySelectionBar({
           >
             <RefreshCwIcon data-icon="inline-start" />
             {reprocessing
-              ? "Transcribing again…"
-              : `Transcribe ${rerunnableCount} again`}
+              ? t("Transcribing again…")
+              : t("Transcribe {count} again", { count: rerunnableCount })}
           </Button>
         </>
       )}
@@ -119,7 +120,7 @@ export function ActivitySelectionBar({
       >
         <Trash2Icon data-icon="inline-start" />
         <span className="max-[900px]:sr-only">
-          {trashing ? "Moving…" : "Move to Trash"}
+          {t(trashing ? "Moving…" : "Move to Trash")}
         </span>
       </Button>
     </SelectionBar>

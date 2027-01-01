@@ -10,6 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { t } from "@/i18n";
 import {
   type aggregateCosts,
   type CostGranularity,
@@ -19,7 +20,6 @@ import {
   formatCostDuration,
   formatCostRange,
   hourlyCost,
-  plural,
 } from "@/lib/transcription-costs";
 import { providerColor } from "./TranscriptionCostCharts";
 
@@ -33,7 +33,9 @@ function Cost({ total }: { total: CostTotals }) {
       {displayedCost(total)}
       {total.unpriced > 0 && total.pricedEntries > 0 ? (
         <span className="block text-xs text-muted-foreground">
-          + {total.unpriced.toLocaleString()} without a price
+          {t("+ {count} without a price", {
+            count: total.unpriced.toLocaleString(),
+          })}
         </span>
       ) : null}
     </>
@@ -50,17 +52,21 @@ export function CostsByModel({
   return (
     <section aria-labelledby="cost-models-title">
       <h2 id="cost-models-title" className="mb-1 text-sm font-semibold">
-        By model
+        {t("By model")}
       </h2>
       <div className="-mx-3">
-        <Table tabIndex={0} aria-label="Usage by model">
+        <Table tabIndex={0} aria-label={t("Usage by model")}>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead>Model</TableHead>
-              <TableHead className="text-right">Requests</TableHead>
-              <TableHead className="text-right">Audio</TableHead>
-              <TableHead className="text-right">Per audio hour</TableHead>
-              <TableHead className="text-right">Estimated cost</TableHead>
+              <TableHead>{t("Model")}</TableHead>
+              <TableHead className="text-right">{t("Requests")}</TableHead>
+              <TableHead className="text-right">{t("Audio")}</TableHead>
+              <TableHead className="text-right">
+                {t("Per audio hour")}
+              </TableHead>
+              <TableHead className="text-right">
+                {t("Estimated cost")}
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -82,7 +88,9 @@ export function CostsByModel({
                         <span className="block text-xs text-muted-foreground">
                           {group.provider}
                           {group.referenceRequests > 0
-                            ? ` · ${group.referenceRequests.toLocaleString()} at reference rates`
+                            ? ` · ${t("{count} at reference rates", {
+                                count: group.referenceRequests.toLocaleString(),
+                              })}`
                             : ""}
                         </span>
                       </span>
@@ -110,11 +118,11 @@ export function CostsByModel({
   );
 }
 
-const TITLES: Record<CostGranularity, string> = {
+const TITLES = {
   day: "Daily values",
   week: "Weekly values",
   month: "Monthly values",
-};
+} as const satisfies Record<CostGranularity, string>;
 
 /** Exact numbers behind the chart. Give it a new `key` to go back to page 1. */
 interface PeriodProps {
@@ -129,8 +137,13 @@ export function CostsByPeriod({
 }: PeriodProps & { resetKey: string }) {
   return (
     <SettingsDisclosure
-      title={TITLES[props.granularity]}
-      description={`${plural(props.buckets.length, "period")}, newest first`}
+      title={t(TITLES[props.granularity])}
+      description={t(
+        props.buckets.length === 1
+          ? "{count} period, newest first"
+          : "{count} periods, newest first",
+        { count: props.buckets.length.toLocaleString("en-US") },
+      )}
     >
       <PeriodTable key={resetKey} {...props} />
     </SettingsDisclosure>
@@ -146,13 +159,15 @@ function PeriodTable({ buckets, granularity }: PeriodProps) {
     .slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   return (
     <div>
-      <Table tabIndex={0} aria-label={TITLES[granularity]}>
+      <Table tabIndex={0} aria-label={t(TITLES[granularity])}>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead className="pl-4">Period</TableHead>
-            <TableHead className="text-right">Requests</TableHead>
-            <TableHead className="text-right">Audio</TableHead>
-            <TableHead className="pr-4 text-right">Estimated cost</TableHead>
+            <TableHead className="pl-4">{t("Period")}</TableHead>
+            <TableHead className="text-right">{t("Requests")}</TableHead>
+            <TableHead className="text-right">{t("Audio")}</TableHead>
+            <TableHead className="pr-4 text-right">
+              {t("Estimated cost")}
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -180,17 +195,17 @@ function PeriodTable({ buckets, granularity }: PeriodProps) {
             role="status"
             className="mr-2 text-xs text-muted-foreground tabular-nums"
           >
-            Page {page} of {pages}
+            {t("Page {page} of {pageCount}", { page, pageCount: pages })}
           </p>
           <IconButton
-            label="Newer periods"
+            label={t("Newer periods")}
             disabled={page === 1}
             onClick={() => setPage(page - 1)}
           >
             <ChevronLeftIcon />
           </IconButton>
           <IconButton
-            label="Older periods"
+            label={t("Older periods")}
             disabled={page >= pages}
             onClick={() => setPage(page + 1)}
           >

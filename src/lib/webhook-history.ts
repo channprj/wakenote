@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "@/i18n";
 import { isTauriRuntime, loadSnapshot } from "./tauri-client";
 import type { LiveTranscriptionWebhookSettings } from "./types";
 
@@ -12,7 +13,11 @@ export type WebhookStatus =
   | "cancelled"
   | "dropped";
 export type WebhookFilter =
-  "all" | "needs_retry" | "succeeded" | "in_progress" | "cancelled";
+  | "all"
+  | "needs_retry"
+  | "succeeded"
+  | "in_progress"
+  | "cancelled";
 export interface WebhookHistoryEntry {
   event_id: string;
   created_at_ms: number;
@@ -58,28 +63,29 @@ export function isRecentWebhook(entry: { created_at_ms: number }, now: number) {
   );
 }
 
+const REASON_WORDS = {
+  disabled: "Enable the webhook in Settings to retry.",
+  settings_changed:
+    "Restore the original endpoint and payload format to retry.",
+  not_failed: "This request is no longer failed.",
+  expired: "This request is more than 24 hours old.",
+  not_found: "This request is no longer available.",
+  queue_full: "The delivery queue is full. Try again shortly.",
+  shutting_down: "WakeNote is shutting down.",
+  timeout: "Timed out",
+  network: "Network error",
+  http: "HTTP error",
+  interrupted: "Interrupted when WakeNote closed",
+} as const;
+
 export function webhookReason(reason: string): string {
-  return (
-    (
-      {
-        disabled: "Enable the webhook in Settings to retry.",
-        settings_changed:
-          "Restore the original endpoint and payload format to retry.",
-        not_failed: "This request is no longer failed.",
-        expired: "This request is more than 24 hours old.",
-        not_found: "This request is no longer available.",
-        queue_full: "The delivery queue is full. Try again shortly.",
-        shutting_down: "WakeNote is shutting down.",
-        timeout: "Timed out",
-        network: "Network error",
-        http: "HTTP error",
-        interrupted: "Interrupted when WakeNote closed",
-      } as Record<string, string>
-    )[reason] ?? "Request could not be delivered."
+  return t(
+    REASON_WORDS[reason as keyof typeof REASON_WORDS] ??
+      "Request could not be delivered.",
   );
 }
 
-const HTTP_WORDS: Record<number, string> = {
+const HTTP_WORDS = {
   400: "Bad request",
   401: "Not authorized",
   403: "Access denied",
@@ -95,16 +101,17 @@ const HTTP_WORDS: Record<number, string> = {
   502: "Bad gateway",
   503: "Service unavailable",
   504: "Gateway timed out",
-};
+} as const;
 
 function httpWords(status: number): string {
-  if (HTTP_WORDS[status]) return HTTP_WORDS[status];
-  if (status < 300) return "Accepted";
-  if (status < 400) return "Redirected";
-  return status < 500 ? "Request rejected" : "Server error";
+  const words = HTTP_WORDS[status as keyof typeof HTTP_WORDS];
+  if (words) return t(words);
+  if (status < 300) return t("Accepted");
+  if (status < 400) return t("Redirected");
+  return t(status < 500 ? "Request rejected" : "Server error");
 }
 
-const STATUS_WORDS: Record<WebhookStatus, string> = {
+const STATUS_WORDS = {
   queued: "Queued",
   sending: "Sending",
   retrying: "Retrying",
@@ -112,20 +119,20 @@ const STATUS_WORDS: Record<WebhookStatus, string> = {
   failed: "Failed",
   dropped: "Queue full",
   cancelled: "Canceled",
-};
+} as const satisfies Record<WebhookStatus, string>;
 
 /** What came of a request, in words. The HTTP code follows when it matters. */
 export function webhookResult(
   entry: Pick<WebhookHistoryEntry, "status" | "http_status" | "error_kind">,
 ): string {
-  if (entry.status !== "failed") return STATUS_WORDS[entry.status];
+  if (entry.status !== "failed") return t(STATUS_WORDS[entry.status]);
   // Without its own error, the answer of the server says why.
   if (entry.http_status !== null && (entry.error_kind ?? "http") === "http") {
     return `${httpWords(entry.http_status)} (${entry.http_status})`;
   }
   return entry.error_kind
     ? webhookReason(entry.error_kind)
-    : STATUS_WORDS.failed;
+    : t(STATUS_WORDS.failed);
 }
 
 export function webhookFailed(

@@ -8,6 +8,8 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { activityIssue, activityReason } from "@/lib/activity-attention";
 import {
   ACTIVITY_KIND_LABELS,
@@ -44,7 +46,8 @@ export function ActivityDetails({
   const happenedAt = issue?.occurred_at
     ? formatLocalTimestamp(issue.occurred_at)
     : "";
-  const message = issue?.message ?? job.error?.trim();
+  const raw = issue?.message ?? job.error?.trim();
+  const message = raw && backendText(raw);
   return (
     <div className="space-y-4 pt-1 pr-3 pb-4 pl-10">
       {job.status === "completed" ? (
@@ -61,30 +64,34 @@ export function ActivityDetails({
         </p>
       ) : null}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-xs">
-        <Field label="Recorded">
-          {[day, time].filter(Boolean).join(" ") || "Unknown"}
+        <Field label={t("Recorded")}>
+          {[day, time].filter(Boolean).join(" ") || t("Unknown")}
         </Field>
         {length !== null ? (
-          <Field label="Length">{formatClock(length * 1_000)}</Field>
+          <Field label={t("Length")}>{formatClock(length * 1_000)}</Field>
         ) : null}
         {happenedAt ? (
-          <Field label={job.status === "completed" ? "Finished" : "Stopped"}>
+          <Field
+            label={t(job.status === "completed" ? "Finished|at" : "Stopped|at")}
+          >
             {happenedAt}
           </Field>
         ) : null}
-        <Field label="Type">
-          {ACTIVITY_KIND_LABELS[activityKindForJob(job)]}
+        <Field label={t("Type")}>
+          {t(ACTIVITY_KIND_LABELS[activityKindForJob(job)])}
         </Field>
-        <Field label="Model">{modelLabel}</Field>
-        <Field label="Audio">
+        <Field label={t("Model")}>{modelLabel}</Field>
+        <Field label={t("Audio")}>
           {job.audio_discarded ? (
-            "Not kept, so it cannot be played or transcribed again"
+            t("Not kept, so it cannot be played or transcribed again")
           ) : (
             <FilePath path={job.audio_path} />
           )}
         </Field>
         {sidecar ? (
-          <Field label={job.status === "failed" ? "Error file" : "Transcript"}>
+          <Field
+            label={t(job.status === "failed" ? "Error file" : "Transcript")}
+          >
             <FilePath path={sidecar} />
           </Field>
         ) : null}
@@ -102,7 +109,7 @@ export function ActivityDetails({
             ) : (
               <PlayIcon data-icon="inline-start" />
             )}
-            {playing ? "Pause" : "Play"}
+            {t(playing ? "Pause" : "Play")}
           </Button>
         )}
         {canRetry(job) && !attention ? (
@@ -113,7 +120,7 @@ export function ActivityDetails({
             onClick={() => actions.retry(job.id)}
           >
             <RotateCwIcon data-icon="inline-start" />
-            Retry
+            {t("Retry")}
           </Button>
         ) : null}
         <Button
@@ -123,7 +130,7 @@ export function ActivityDetails({
           onClick={() => actions.reveal(job.audio_path)}
         >
           <FolderOpenIcon data-icon="inline-start" />
-          Show in Finder
+          {t("Show in Finder")}
         </Button>
         <Button
           type="button"
@@ -132,7 +139,7 @@ export function ActivityDetails({
           onClick={() => actions.trash(job.id)}
         >
           <Trash2Icon data-icon="inline-start" />
-          Move to Trash
+          {t("Move to Trash")}
         </Button>
       </div>
     </div>
@@ -155,7 +162,7 @@ function FilePath({ path }: { path: string }) {
       <CopyButton
         iconOnly
         text={path}
-        label="Copy path"
+        label={t("Copy path")}
         size="icon-xs"
         className="-my-1.5"
       />
@@ -202,7 +209,7 @@ function JobTranscript({
     return (
       <div className="flex items-start gap-2">
         <p
-          aria-label="Transcript"
+          aria-label={t("Transcript")}
           className="max-w-[68ch] min-w-0 text-base/6 whitespace-pre-wrap select-text prose-text"
         >
           {text}
@@ -210,7 +217,7 @@ function JobTranscript({
         <CopyButton
           iconOnly
           text={text}
-          label="Copy transcript"
+          label={t("Copy transcript")}
           className="-mt-0.5"
         />
       </div>
@@ -219,23 +226,25 @@ function JobTranscript({
   if (state === "failed") {
     return (
       <p role="alert" className="flex items-center gap-2 text-sm">
-        The transcript could not be loaded.
+        {t("The transcript could not be loaded.")}
         <Button
           type="button"
           size="xs"
           variant="outline"
           onClick={() => setAttempt((current) => current + 1)}
         >
-          Try again
+          {t("Try again")}
         </Button>
       </p>
     );
   }
   return (
     <p className="text-sm text-muted-foreground">
-      {state === "loading"
-        ? "Loading the transcript…"
-        : "No transcript text is saved for this recording."}
+      {t(
+        state === "loading"
+          ? "Loading the transcript…"
+          : "No transcript text is saved for this recording.",
+      )}
     </p>
   );
 }

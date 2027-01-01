@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import { Spinner } from "@/components/ui/spinner";
+import { t, translate, useLanguage } from "@/i18n";
 import { activityIssue, activityReason } from "@/lib/activity-attention";
 import {
   ACTIVITY_KIND_LABELS,
@@ -64,12 +65,23 @@ const KIND_ICONS: Record<QueueActivityKind, LucideIcon> = {
 };
 
 /** Problems that only a change in Settings ends, and where it is made. */
-const SETTINGS_FIXES: Partial<
-  Record<QueueIssueCode, { section: SettingsSection; label: string }>
-> = {
-  authentication: { section: "integrations", label: "Open Integrations" },
-  model: { section: "models", label: "Open models" },
-};
+const SETTINGS_FIXES = {
+  authentication: {
+    section: "integrations",
+    label: "Open Integrations",
+    labelFor: "Open Integrations for {file}",
+  },
+  model: {
+    section: "models",
+    label: "Open models",
+    labelFor: "Open models for {file}",
+  },
+} as const satisfies Partial<
+  Record<
+    QueueIssueCode,
+    { section: SettingsSection; label: string; labelFor: string }
+  >
+>;
 
 export interface ActivityRowProps {
   job: QueueJob;
@@ -93,6 +105,7 @@ export interface ActivityRowProps {
 }
 
 export const ActivityRow = memo(function ActivityRow(props: ActivityRowProps) {
+  useLanguage();
   const { job, open, selected, selecting, actions } = props;
   const detailsId = `activity-details-${job.id}`;
   const file = audioPathBasename(job.audio_path);
@@ -129,7 +142,7 @@ export const ActivityRow = memo(function ActivityRow(props: ActivityRowProps) {
             <RowIcon job={job} />
           </span>
           <Checkbox
-            aria-label={`Select ${file}`}
+            aria-label={t("Select {file}", { file })}
             checked={selected}
             onClick={(event) => actions.toggleSelected(job.id, event.shiftKey)}
             className={cn(
@@ -161,7 +174,7 @@ export const ActivityRow = memo(function ActivityRow(props: ActivityRowProps) {
 function RowIcon({ job }: { job: QueueJob }) {
   const issue = job.is_read === true ? null : activityIssue(job);
   if (job.status === "running") {
-    return <Spinner aria-label="Running" className="text-primary" />;
+    return <Spinner aria-label={t("Running")} className="text-primary" />;
   }
   if (job.status === "pending") {
     return <ClockIcon aria-hidden="true" className="size-4 text-faint" />;
@@ -170,13 +183,13 @@ function RowIcon({ job }: { job: QueueJob }) {
     return issue.severity === "error" ? (
       <CircleAlertIcon
         role="img"
-        aria-label="Error"
+        aria-label={t("Error")}
         className="size-4 text-destructive"
       />
     ) : (
       <TriangleAlertIcon
         role="img"
-        aria-label="Warning"
+        aria-label={t("Warning")}
         className="size-4 text-warning"
       />
     );
@@ -186,7 +199,7 @@ function RowIcon({ job }: { job: QueueJob }) {
   return (
     <Icon
       role="img"
-      aria-label={ACTIVITY_KIND_LABELS[kind]}
+      aria-label={t(ACTIVITY_KIND_LABELS[kind])}
       className="size-4 text-faint"
     />
   );
@@ -226,7 +239,7 @@ function LineText({
   const status = statusWord(job);
   const active = isActive(job);
   // The icon already tells a capture from dictation, so its words stand alone.
-  const kind = ACTIVITY_KIND_LABELS[activityKindForJob(job)];
+  const kind = t(ACTIVITY_KIND_LABELS[activityKindForJob(job)]);
   const named = !text || name !== kind;
   return (
     <span className="flex h-full items-center gap-3">
@@ -287,8 +300,8 @@ const isActive = (job: QueueJob) =>
 
 /** Only outcomes other than a plain success need a word. */
 function statusWord(job: QueueJob): string | null {
-  if (job.status !== "completed") return ACTIVITY_STATUS_LABELS[job.status];
-  return activityIssue(job) ? "Warning" : null;
+  if (job.status !== "completed") return t(ACTIVITY_STATUS_LABELS[job.status]);
+  return activityIssue(job) ? t("Warning") : null;
 }
 
 function RowControls({
@@ -304,7 +317,10 @@ function RowControls({
   const active = isActive(job);
   const quiet = !attention && !active;
   const code = attention ? activityIssue(job)?.code : undefined;
-  const settingsFix = code && SETTINGS_FIXES[code];
+  const settingsFix =
+    code === "authentication" || code === "model"
+      ? SETTINGS_FIXES[code]
+      : undefined;
   // Beside a settings button there is only room for the retry that follows it.
   const skipVisible = attention
     ? !(settingsFix && canRetry(job))
@@ -325,10 +341,10 @@ function RowControls({
           size="sm"
           variant="ghost"
           className="compact:h-6"
-          aria-label={`Skip ${file}`}
+          aria-label={t("Skip {file}", { file })}
           onClick={once(() => actions.skip(job.id))}
         >
-          Skip
+          {t("Skip")}
         </Button>
       ) : null}
       {settingsFix ? (
@@ -337,10 +353,10 @@ function RowControls({
           size="sm"
           variant="outline"
           className="compact:h-6"
-          aria-label={`${settingsFix.label} for ${file}`}
+          aria-label={t(settingsFix.labelFor, { file })}
           onClick={() => actions.openSettings(settingsFix.section, setting)}
         >
-          {settingsFix.label}
+          {t(settingsFix.label)}
         </Button>
       ) : null}
       {attention && canRetry(job) ? (
@@ -349,10 +365,10 @@ function RowControls({
           size="sm"
           variant="outline"
           className="compact:h-6"
-          aria-label={`Retry ${file}`}
+          aria-label={t("Retry {file}", { file })}
           onClick={once(() => actions.retry(job.id))}
         >
-          Retry
+          {t("Retry")}
         </Button>
       ) : null}
       {job.status === "running" ? (
@@ -361,16 +377,16 @@ function RowControls({
           size="sm"
           variant="outline"
           className="compact:h-6"
-          aria-label={`Cancel ${file}`}
+          aria-label={t("Cancel {file}", { file })}
           onClick={() => actions.cancel(job.id)}
         >
-          Cancel
+          {t("Cancel")}
         </Button>
       ) : null}
       {playable && quiet ? (
         <IconButton
-          label={`${playing ? "Pause" : "Play"} ${file}`}
-          tooltip={playing ? "Pause" : "Play"}
+          label={t(playing ? "Pause {file}" : "Play {file}", { file })}
+          tooltip={t(playing ? "Pause" : "Play")}
           side="top"
           onClick={() => actions.play(job.id)}
           className={cn(
@@ -387,7 +403,7 @@ function RowControls({
             type="button"
             size="icon-sm"
             variant="ghost"
-            aria-label={`More actions for ${file}`}
+            aria-label={t("More actions for {file}", { file })}
             className={cn(
               "transition-opacity group-has-focus-visible/row:opacity-100 group-hover/row:opacity-100 aria-expanded:opacity-100 compact:size-6",
               quiet && "opacity-0",
@@ -400,28 +416,28 @@ function RowControls({
           {playable ? (
             <DropdownMenuItem onSelect={() => actions.play(job.id)}>
               {playing ? <PauseIcon /> : <PlayIcon />}
-              {playing ? "Pause" : "Play"}
+              {t(playing ? "Pause" : "Play")}
             </DropdownMenuItem>
           ) : (
             <DropdownMenuLabel className="font-normal">
-              The audio was not kept
+              {t("The audio was not kept")}
             </DropdownMenuLabel>
           )}
           <DropdownMenuItem onSelect={() => actions.reveal(job.audio_path)}>
             <FolderOpenIcon />
-            Show in Finder
+            {t("Show in Finder")}
           </DropdownMenuItem>
           {canRetry(job) && !attention ? (
             <DropdownMenuItem onSelect={() => actions.retry(job.id)}>
               <RotateCwIcon />
-              Retry
+              {t("Retry")}
             </DropdownMenuItem>
           ) : null}
           {canRetry(job) && models.length > 0 ? (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <RefreshCwIcon />
-                Transcribe again with
+                {t("Transcribe again with")}
               </DropdownMenuSubTrigger>
               <ModelMenu
                 models={models}
@@ -432,7 +448,7 @@ function RowControls({
           {canSkip(job) && !skipVisible ? (
             <DropdownMenuItem onSelect={() => actions.skip(job.id)}>
               <SkipForwardIcon />
-              Skip
+              {t("Skip")}
             </DropdownMenuItem>
           ) : null}
           <DropdownMenuSeparator />
@@ -441,7 +457,7 @@ function RowControls({
             onSelect={() => actions.trash(job.id)}
           >
             <Trash2Icon />
-            Move to Trash…
+            {t("Move to Trash…")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -459,8 +475,8 @@ function ModelMenu({
   return (
     <DropdownMenuSubContent className="max-h-80 w-60 overflow-y-auto">
       {groupModelsByLocation(models).map((group) => (
-        <DropdownMenuGroup key={group.kind} aria-label={group.label}>
-          <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
+        <DropdownMenuGroup key={group.kind} aria-label={translate(group.label)}>
+          <DropdownMenuLabel>{translate(group.label)}</DropdownMenuLabel>
           {group.models.map((model) => (
             <DropdownMenuItem key={model.id} onSelect={() => onPick(model.id)}>
               <span className="truncate">{model.display_name}</span>

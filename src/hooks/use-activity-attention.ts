@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useLanguage } from "@/i18n";
 import {
   activityAttentionAt,
   type ActivityAttention,
@@ -23,9 +24,10 @@ export function useActivityAttention(jobs: QueueJob[]): ActivityAttentionState {
   const [wokenAt, setWokenAt] = useState(0);
   // Read again with each new job list, without rendering twice for it.
   const nowMs = useMemo(() => Math.max(Date.now(), wokenAt), [jobs, wokenAt]);
+  const language = useLanguage();
   const attention = useMemo(
     () => activityAttentionAt(jobs, nowMs),
-    [jobs, nowMs],
+    [jobs, nowMs, language],
   );
   /** When a warning expires or the day ends, whichever comes first. */
   const wakeAt = Math.min(

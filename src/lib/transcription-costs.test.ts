@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+
+import { afterEach, describe, expect, it } from "vitest";
+import { setLanguage } from "@/i18n";
 import {
   aggregateCosts,
   chooseCostRange,
@@ -365,5 +368,23 @@ describe("transcription cost analytics", () => {
       "Includes $0.1000 for 1 Soniox request, estimated from audio length.",
     );
     expect(referenceNote(entryTotals(entry("2026-09-01"), true))).toBeNull();
+  });
+});
+
+describe("costs in Korean", () => {
+  afterEach(() => setLanguage("en"));
+
+  it("orders amounts, dates and the named period the Korean way", () => {
+    setLanguage("ko");
+    expect(formatCostDuration(7_500_000)).toBe("2시간 5분");
+    expect(
+      formatCostRange("2026-12-01", "2026-12-30").replace(/\s/g, " "),
+    ).toContain("12월 1일");
+    expect(
+      referenceNote(
+        { ...entryTotals(entry("2026-09-01")), referenceRequests: 2 },
+        "This week",
+      ),
+    ).toMatch(/^이번 주 금액에는 .*Soniox 요청 2건/);
   });
 });

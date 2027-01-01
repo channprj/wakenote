@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { t } from "@/i18n";
 import {
   loadTranscriptionCostDetails,
   loadTranscriptionCostSnapshot,
@@ -14,7 +15,11 @@ const UPDATE_DELAY_MS = 500;
 function useRecordedUsage<T>(load: () => Promise<T>) {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<
+    | "Could not load the usage recorded on this Mac. Try again."
+    | "New usage will not appear by itself. Refresh to see the latest."
+    | null
+  >(null);
   const generation = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -77,7 +82,7 @@ function useRecordedUsage<T>(load: () => Promise<T>) {
     };
   }, [refresh]);
 
-  return { data, loading, error, refresh };
+  return { data, loading, error: error && t(error), refresh };
 }
 
 /** Every recorded request, for the usage page. */
