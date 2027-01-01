@@ -28,6 +28,14 @@ beforeEach(() => {
     setItem: (key: string, value: string) => stored.set(key, value),
     removeItem: (key: string) => stored.delete(key),
   });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
   seedBrowserFixtures(devFixtures());
   seedBrowserWebhookHistory();
 });
@@ -85,7 +93,11 @@ async function open(role: "button" | "tab", name: Text) {
   const target = screen.getAllByRole(role, {
     name: (shown) => shown.startsWith(translate(name)),
   })[0];
-  await act(async () => target.click());
+  // A tab opens when it gets the focus, a button when it is clicked.
+  await act(async () => (role === "tab" ? target.focus() : target.click()));
+  if (role === "tab") {
+    expect(target.getAttribute("aria-selected")).toBe("true");
+  }
 }
 
 async function visitEachPage(visit: (page: string) => Promise<void> | void) {
