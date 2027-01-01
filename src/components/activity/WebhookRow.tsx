@@ -112,7 +112,7 @@ export const WebhookRow = memo(function WebhookRow({
           aria-expanded={open}
           aria-controls={open ? detailsId : undefined}
           onClick={toggleRow(open, () => onToggleOpen(id))}
-          className="-mx-1.5 flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-md px-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-focus"
+          className="-mx-1.5 flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-md px-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-focus narrow:flex-wrap narrow:gap-y-0 narrow:py-1.5 compact:narrow:py-0.5"
         >
           <time
             dateTime={new Date(entry.created_at_ms).toISOString()}
@@ -123,20 +123,21 @@ export const WebhookRow = memo(function WebhookRow({
           </time>
           <span
             className={cn(
-              "min-w-0 flex-1 truncate",
+              "min-w-0 flex-1 truncate narrow:basis-[calc(100%-var(--spacing)*12)]",
               !entry.transcript_preview && "text-muted-foreground",
             )}
           >
             {entry.transcript_preview || t("No transcript text")}
           </span>
           {entry.attempt_count > 1 ? (
-            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums narrow:hidden">
               {t("{count} attempts", { count: entry.attempt_count })}
             </span>
           ) : null}
           <span
             className={cn(
-              "shrink-0 text-xs tabular-nums",
+              // Under the text, in line with it.
+              "shrink-0 text-xs tabular-nums narrow:ml-12",
               failed ? "text-destructive" : "text-muted-foreground",
             )}
           >
@@ -145,7 +146,10 @@ export const WebhookRow = memo(function WebhookRow({
           {retryColumn && !retryable ? (
             <span
               title={blocked ? webhookReason("settings_changed") : undefined}
-              className={cn(RETRY_COLUMN, "text-xs text-muted-foreground")}
+              className={cn(
+                RETRY_COLUMN,
+                "text-xs text-muted-foreground narrow:hidden",
+              )}
             >
               {blocked ? t("Can't retry") : null}
             </span>

@@ -93,7 +93,7 @@ export function DatePagePicker({
   return (
     <nav
       data-slot={`${itemLabelLower}-week-picker`}
-      className="flex min-w-0 items-center gap-1"
+      className="flex min-w-0 items-center gap-1 narrow:w-full"
       aria-label={t(
         transcriptDays ? "Transcript date pages" : "Activity date pages",
       )}
@@ -105,7 +105,7 @@ export function DatePagePicker({
       >
         <ChevronLeft />
       </IconButton>
-      <div className="flex min-w-0 gap-0.5">
+      <div className="flex min-w-0 gap-0.5 narrow:flex-1">
         {weekDays.map((day, dayOfWeek) => {
           const hasEntries = availableDays.has(day);
           const isToday = day === todayDay;
@@ -128,7 +128,7 @@ export function DatePagePicker({
               disabled={!selectable}
               onClick={() => onSelectDay(day)}
               type="button"
-              className="group/day flex h-11 w-10 flex-col items-center justify-center rounded-lg compact:h-9 compact:w-9 compact:rounded-md transition-colors outline-none not-disabled:not-aria-[current=page]:hover:bg-accent focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-40 aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground"
+              className="group/day flex h-11 w-10 flex-col items-center justify-center rounded-lg compact:h-9 compact:w-9 compact:rounded-md transition-colors narrow:min-w-0 narrow:flex-1 outline-none not-disabled:not-aria-[current=page]:hover:bg-accent focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-40 aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground"
             >
               <span className="text-2xs text-muted-foreground group-aria-[current=page]/day:text-primary-foreground compact:leading-3.5">
                 {t(DAY_LABELS[dayOfWeek])}

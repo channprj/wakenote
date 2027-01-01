@@ -23,6 +23,11 @@ import {
   useNavHighlight,
 } from "@/components/shell/Sidebar";
 import { Kbd } from "@/components/ui/kbd";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useFindShortcut } from "@/hooks/use-find-shortcut";
 import { t, translate } from "@/i18n";
 import { isComposingKey } from "@/lib/composition";
@@ -61,6 +66,7 @@ export function SettingsSidebar({
   capsule?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
+  const [finding, setFinding] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   useFindShortcut(inputRef);
   const searching = query.trim() !== "";
@@ -74,7 +80,8 @@ export function SettingsSidebar({
 
   return (
     <Sidebar
-      rail={false}
+      // Typing and results need the room that the rail gives to the page.
+      rail={finding || searching ? undefined : 600}
       label={t("Settings sidebar")}
       // The same footer as beside the pages, so the capsule stays where it is.
       footer={
@@ -87,13 +94,13 @@ export function SettingsSidebar({
       <button
         type="button"
         onClick={onBack}
-        className="mb-3 flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-sm font-semibold transition-colors outline-none hover:bg-foreground/5 focus-visible:ring-3 focus-visible:ring-focus"
+        className="mb-3 flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-sm font-semibold transition-colors outline-none hover:bg-foreground/5 focus-visible:ring-3 focus-visible:ring-focus rail:justify-center rail:px-0"
       >
         <ArrowLeftIcon
           className="size-4 text-muted-foreground"
           aria-hidden="true"
         />
-        {t("Settings")}
+        <span className="rail:sr-only">{t("Settings")}</span>
       </button>
       <Command
         label={t("Search settings")}
@@ -104,14 +111,16 @@ export function SettingsSidebar({
         <div className="relative mb-3 shrink-0">
           <SearchIcon
             aria-hidden="true"
-            className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground"
+            className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground rail:left-[calc(50%-var(--spacing)*2)]"
           />
           <Command.Input
             ref={inputRef}
             value={query}
             onValueChange={setQuery}
+            onFocus={() => setFinding(true)}
+            onBlur={() => setFinding(false)}
             placeholder={t("Search settings")}
-            className="h-8 w-full rounded-md bg-foreground/5 pr-8 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-focus"
+            className="h-8 w-full rounded-md bg-foreground/5 pr-8 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-focus rail:cursor-default rail:px-0 rail:placeholder:text-transparent"
             onKeyDown={(event) => {
               if (isComposingKey(event.nativeEvent)) return;
               if (event.key === "Escape" && searching) {
@@ -132,7 +141,7 @@ export function SettingsSidebar({
               <XIcon className="size-3.5" aria-hidden="true" />
             </button>
           ) : query === "" ? (
-            <Kbd className="pointer-events-none absolute top-1.5 right-2">
+            <Kbd className="pointer-events-none absolute top-1.5 right-2 rail:hidden">
               ⌘F
             </Kbd>
           ) : null}
@@ -186,29 +195,39 @@ export function SettingsSidebar({
           >
             <NavHighlight ref={pillRef} />
             {SETTINGS_SECTIONS.map((item) => (
-              <Tabs.Trigger
-                key={item.id}
-                value={item.id}
-                asChild
-                // A tab opens its section on focus, for the arrow keys. Focus
-                // that comes back from a dialog or another window must not.
-                onFocus={(event) => {
-                  const list = listRef.current;
-                  if (list?.contains(event.relatedTarget)) return;
-                  // The tab list takes note of the focus unless it is stopped.
-                  if (section === item.id) return;
-                  event.preventDefault();
-                  list
-                    ?.querySelector<HTMLElement>('[data-active="true"]')
-                    ?.focus();
-                }}
-              >
-                <NavItem
-                  icon={SECTION_ICONS[item.id]}
-                  label={t(item.label)}
-                  active={section === item.id}
-                />
-              </Tabs.Trigger>
+              <Tooltip key={item.id}>
+                <Tabs.Trigger
+                  value={item.id}
+                  asChild
+                  // A tab opens its section on focus, for the arrow keys. Focus
+                  // that comes back from a dialog or another window must not.
+                  onFocus={(event) => {
+                    const list = listRef.current;
+                    if (list?.contains(event.relatedTarget)) return;
+                    // The tab list takes note of the focus unless it is stopped.
+                    if (section === item.id) return;
+                    event.preventDefault();
+                    list
+                      ?.querySelector<HTMLElement>('[data-active="true"]')
+                      ?.focus();
+                  }}
+                >
+                  <TooltipTrigger asChild>
+                    <NavItem
+                      icon={SECTION_ICONS[item.id]}
+                      label={t(item.label)}
+                      active={section === item.id}
+                    />
+                  </TooltipTrigger>
+                </Tabs.Trigger>
+                <TooltipContent
+                  side="right"
+                  sideOffset={8}
+                  className="min-[600px]:hidden"
+                >
+                  {t(item.label)}
+                </TooltipContent>
+              </Tooltip>
             ))}
           </Tabs.List>
         )}

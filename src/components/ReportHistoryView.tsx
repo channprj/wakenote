@@ -255,8 +255,9 @@ export function ReportHistoryView({
       }
       toolbar={
         empty ? null : (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 narrow:flex-wrap">
             <Tabs
+              className="narrow:max-w-full"
               value={kind}
               onValueChange={(value) =>
                 patch({ kind: value as ReportListState["kind"] })
@@ -270,7 +271,7 @@ export function ReportHistoryView({
                 ))}
               </TabsList>
             </Tabs>
-            <div className="ml-auto flex min-w-0 items-center gap-2">
+            <div className="ml-auto flex min-w-0 items-center gap-2 narrow:w-full">
               <HiddenToggle
                 mode={mode}
                 hiddenCount={hiddenEntries.length}
@@ -278,7 +279,7 @@ export function ReportHistoryView({
                   patch({ mode: next, selectedKeys: new Set() })
                 }
               />
-              <div className="relative w-56 min-w-0">
+              <div className="relative w-56 min-w-0 narrow:flex-1">
                 <SearchIcon
                   aria-hidden="true"
                   className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -300,7 +301,7 @@ export function ReportHistoryView({
                   }}
                 />
                 {query === "" ? (
-                  <Kbd className="pointer-events-none absolute top-1.5 right-2">
+                  <Kbd className="pointer-events-none absolute top-1.5 right-2 narrow:hidden">
                     ⌘F
                   </Kbd>
                 ) : null}

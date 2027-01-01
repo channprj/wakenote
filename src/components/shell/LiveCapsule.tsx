@@ -10,7 +10,6 @@ import { isInputRunning } from "@/lib/capture-controls";
 import type { StatusTone } from "@/lib/status-summary";
 import type { AppStatus, DictationStage } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { railHiddenClass } from "./Sidebar";
 
 const DOT: Record<StatusTone, string> = {
   neutral: "bg-faint",
@@ -182,7 +181,7 @@ export function LiveCapsule({
           button and never moves it away from the pointer. */}
       <div
         data-open={live || dictation === "recording"}
-        className={cn("disclosure", compact ? "hidden" : railHiddenClass)}
+        className={cn("disclosure", compact ? "hidden" : "rail:hidden")}
       >
         <div className="min-h-0 overflow-hidden">
           <div className="pt-2">
@@ -197,7 +196,7 @@ export function LiveCapsule({
       </div>
       <div
         data-open={Boolean(text)}
-        className={cn("disclosure", compact ? "hidden" : railHiddenClass)}
+        className={cn("disclosure", compact ? "hidden" : "rail:hidden")}
       >
         <div className="min-h-0 overflow-hidden">
           {text ? (
@@ -214,7 +213,7 @@ export function LiveCapsule({
         className={cn(
           "flex items-center",
           !compact &&
-            "gap-2 py-1.5 pr-1.5 pl-3 max-[900px]:group-data-[rail=true]/sidebar:flex-col max-[900px]:group-data-[rail=true]/sidebar:gap-0.5 max-[900px]:group-data-[rail=true]/sidebar:p-1.5",
+            "gap-2 py-1.5 pr-1.5 pl-3 rail:flex-col rail:gap-0.5 rail:p-1.5",
         )}
       >
         <button
@@ -231,7 +230,7 @@ export function LiveCapsule({
             "flex items-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-focus",
             compact
               ? "size-6 justify-center"
-              : "min-w-0 flex-1 gap-2 text-left text-sm font-medium max-[900px]:group-data-[rail=true]/sidebar:size-6 max-[900px]:group-data-[rail=true]/sidebar:flex-none max-[900px]:group-data-[rail=true]/sidebar:justify-center",
+              : "min-w-0 flex-1 gap-2 text-left text-sm font-medium rail:size-6 rail:flex-none rail:justify-center rail:short:hidden",
           )}
         >
           <span
@@ -242,13 +241,7 @@ export function LiveCapsule({
               (live || dictating) && "animate-pulse-dot",
             )}
           />
-          <span
-            className={
-              compact
-                ? "sr-only"
-                : "truncate max-[900px]:group-data-[rail=true]/sidebar:sr-only"
-            }
-          >
+          <span className={compact ? "sr-only" : "truncate rail:sr-only"}>
             {state.label}
           </span>
         </button>

@@ -32,7 +32,7 @@ export function FindField({
 }) {
   const active = query.trim() !== "";
   return (
-    <search className="flex h-8 min-w-52 flex-1 items-center rounded-md border border-input bg-card pr-0.5 pl-2.5 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-focus min-[1200px]:max-w-72">
+    <search className="flex h-8 min-w-52 flex-1 narrow:min-w-0 items-center rounded-md border border-input bg-card pr-0.5 pl-2.5 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-focus min-[1200px]:max-w-72">
       <SearchIcon
         aria-hidden="true"
         className="size-4 shrink-0 text-muted-foreground"
@@ -60,7 +60,7 @@ export function FindField({
         className="h-full w-0 min-w-0 flex-1 bg-transparent px-1.5 text-sm outline-none placeholder:text-muted-foreground"
       />
       {query === "" ? (
-        <Kbd className="mr-1">⌘F</Kbd>
+        <Kbd className="mr-1 narrow:hidden">⌘F</Kbd>
       ) : (
         <>
           <span

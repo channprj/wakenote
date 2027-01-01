@@ -163,7 +163,7 @@ export function AudioPlayer({
       data-slot="audio-player"
       aria-label={label}
       className={cn(
-        "flex min-w-0 animate-rise-in items-center gap-3 rounded-2xl bg-popover px-3 py-2.5 text-popover-foreground shadow-pop",
+        "flex min-w-0 animate-rise-in items-center gap-3 rounded-2xl bg-popover px-3 py-2.5 narrow:flex-wrap narrow:gap-y-1 text-popover-foreground shadow-pop",
         className,
       )}
     >
@@ -237,18 +237,22 @@ export function AudioPlayer({
           <RotateCwIcon />
         </Button>
       </div>
-      <div className="w-44 min-w-0 shrink max-[900px]:w-32">
+      <div className="w-44 min-w-0 shrink max-[900px]:w-32 narrow:flex-1">
         <div className="truncate text-sm font-medium">{title}</div>
         {detail ? (
           <div className="truncate text-xs text-muted-foreground">{detail}</div>
         ) : null}
       </div>
       {error ? (
-        <p role="alert" className="min-w-0 flex-1 text-sm text-destructive">
+        <p
+          role="alert"
+          className="min-w-0 flex-1 text-sm text-destructive narrow:order-1 narrow:basis-full"
+        >
           {backendText(error)}
         </p>
       ) : (
-        <>
+        // A line of its own in a narrow page, part of the bar otherwise.
+        <div className="contents narrow:order-1 narrow:flex narrow:w-full narrow:items-center narrow:gap-2">
           <WaveformSeek
             audio={audio}
             peaks={peaks}
@@ -290,7 +294,7 @@ export function AudioPlayer({
           >
             {rate}×
           </Button>
-        </>
+        </div>
       )}
       {actions}
       {onClose ? (

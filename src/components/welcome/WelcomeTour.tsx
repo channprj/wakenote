@@ -173,7 +173,7 @@ function Tour({
     >
       <header
         data-tauri-drag-region="deep"
-        className="flex h-13 shrink-0 items-center justify-end px-4"
+        className="flex h-title-bar shrink-0 items-center justify-end px-4"
       >
         {last ? null : (
           <Button type="button" variant="ghost" onClick={skip}>
@@ -185,7 +185,7 @@ function Tour({
         <div
           key={step}
           className={cn(
-            "mx-auto flex min-h-full w-full max-w-180 animate-in overflow-clip flex-col justify-center px-8 pb-2 duration-240 ease-out-soft fade-in-0",
+            "mx-auto flex min-h-full w-full max-w-180 animate-in overflow-clip flex-col justify-center px-8 pb-2 narrow:px-4 duration-240 ease-out-soft fade-in-0",
             forward ? "slide-in-from-right-6" : "slide-in-from-left-6",
           )}
         >
@@ -203,7 +203,7 @@ function Tour({
           <div className="min-h-84">{steps[step]()}</div>
         </div>
       </div>
-      <footer className="grid h-20 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 px-6">
+      <footer className="grid h-20 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 px-6 narrow:h-16 narrow:grid-cols-[auto_1fr] narrow:px-4">
         <div>
           {index > 0 ? (
             <Button
@@ -216,7 +216,7 @@ function Tour({
             </Button>
           ) : null}
         </div>
-        <ol className="flex items-center">
+        <ol className="flex items-center narrow:hidden">
           {STEPS.map((id, position) => (
             <li key={id}>
               <button

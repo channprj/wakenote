@@ -1,4 +1,10 @@
-import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "./PageHeader";
 
@@ -9,6 +15,21 @@ const WIDTHS = {
   default: "[--column:960px] compact:[--column:1200px]",
   full: "[--column:100%]",
 } as const;
+
+/** Half of this would go to a fixed header and toolbar. */
+const SHORT_PAGE = "(height < 480px)";
+
+function useShortPage(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      const query = window.matchMedia?.(SHORT_PAGE);
+      query?.addEventListener("change", changed);
+      return () => query?.removeEventListener("change", changed);
+    },
+    () => window.matchMedia?.(SHORT_PAGE).matches ?? false,
+    () => false,
+  );
+}
 
 /**
  * Frame of every screen: fixed header, one scrolling body, optional footer that
@@ -31,15 +52,19 @@ export function Page({
 > & {
   slot: string;
   width?: keyof typeof WIDTHS;
-  /** Fixed row under the header, such as filters or a week strip. */
+  /**
+   * Row under the header, such as filters or a week strip. It scrolls with the
+   * body when large text leaves only a few lines for it.
+   */
   toolbar?: ReactNode;
   floating?: ReactNode;
   bodyRef?: React.Ref<HTMLDivElement>;
   children: ReactNode;
 }) {
   const pageRef = useRef<HTMLDivElement>(null);
+  const shortPage = useShortPage();
   const column = cn(
-    "mx-auto w-full max-w-(--column) px-(--gutter) [--gutter:--spacing(8)] max-[900px]:[--gutter:--spacing(5)]",
+    "mx-auto w-full max-w-(--column) px-(--gutter) [--gutter:--spacing(8)] max-[900px]:[--gutter:--spacing(5)] narrow:[--gutter:--spacing(4)]",
     WIDTHS[width],
   );
 
@@ -76,7 +101,7 @@ export function Page({
             "pl-[max(var(--gutter),var(--title-inset,0px)-max(0px,(100%-var(--column))/2))]",
           )}
         />
-        {toolbar ? (
+        {toolbar && !shortPage ? (
           <div
             data-slot="page-toolbar"
             className={cn(column, "pb-3 compact:pb-2")}
@@ -110,6 +135,11 @@ export function Page({
             floating ? "pb-36" : "pb-12 compact:pb-8",
           )}
         >
+          {toolbar && shortPage ? (
+            <div data-slot="page-toolbar" className="pb-3 compact:pb-2">
+              {toolbar}
+            </div>
+          ) : null}
           {children}
         </div>
       </div>
@@ -118,7 +148,7 @@ export function Page({
           data-slot="page-floating"
           // The fade hides the lines that would show cut in half under the bar.
           // It stays clear of the scroll bar.
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-30 px-6 pb-5 before:absolute before:right-2.5 before:bottom-0 before:left-0 before:-z-10 before:h-11 before:bg-linear-to-t before:from-background before:from-45% before:to-transparent *:pointer-events-auto max-[900px]:px-5"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-30 px-6 pb-5 before:absolute before:right-2.5 before:bottom-0 before:left-0 before:-z-10 before:h-11 before:bg-linear-to-t before:from-background before:from-45% before:to-transparent *:pointer-events-auto max-[900px]:px-5 narrow:px-3 narrow:pb-3"
         >
           {floating}
         </div>

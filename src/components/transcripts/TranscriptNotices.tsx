@@ -61,7 +61,7 @@ export function TranscriptNotices({
               className="size-4 shrink-0 text-destructive"
             />
           )}
-          <p className="min-w-0 flex-1 py-0.5 overflow-wrap-anywhere">
+          <p className="min-w-0 flex-1 py-0.5 overflow-wrap-anywhere narrow:line-clamp-2 narrow:py-0">
             <span
               role={notice.tone === "error" ? "alert" : "status"}
               className="font-medium"

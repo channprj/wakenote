@@ -249,11 +249,11 @@ function ModelInUse({
       >
         <span
           aria-hidden="true"
-          className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"
+          className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground narrow:hidden"
         >
           <Icon className="size-5" />
         </span>
-        <div className="-ml-3 min-w-48 flex-1">
+        <div className="-ml-3 min-w-48 flex-1 narrow:ml-0">
           <p className="text-base font-semibold">
             {translate(model.display_name)}
           </p>

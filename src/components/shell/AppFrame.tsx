@@ -32,10 +32,11 @@ export function AppFrame({
   return (
     <div
       data-slot="app-frame"
-      className="group/frame relative flex h-full min-w-0 bg-background text-foreground"
+      className="relative flex h-full min-w-0 bg-background text-foreground"
     >
-      {/* Halfway between the centers of the window buttons and of the title. */}
-      <div className="absolute top-2.75 left-21 z-10 flex items-center max-[900px]:group-has-data-[rail=true]/frame:top-13 max-[900px]:group-has-data-[rail=true]/frame:left-8.5">
+      {/* Halfway between the centers of the window buttons and of the title,
+          which Compact brings together. */}
+      <div className="pointer-events-none absolute top-0 left-[calc(84*var(--pt))] z-10 flex h-title-bar items-center pb-0.5 *:pointer-events-auto compact:pb-0 rail:top-[calc(36*var(--pt)+--spacing(4))] rail:left-0 rail:h-auto rail:pb-0 rail:w-rail rail:justify-center">
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -61,8 +62,8 @@ export function AppFrame({
         data-slot="app-viewport"
         className={cn(
           "relative min-w-0 flex-1 overflow-hidden",
-          // The buttons above end at 164px.
-          sidebarHidden && "[--title-inset:--spacing(44)]",
+          // The buttons above end 80px after they begin.
+          sidebarHidden && "[--title-inset:calc(84*var(--pt)+--spacing(23))]",
         )}
       >
         {children}

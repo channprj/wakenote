@@ -114,7 +114,7 @@ export function CommandPalette({
           aria-describedby={undefined}
           data-slot="command-palette"
           onEscapeKeyDown={keepWhileComposing}
-          className="fixed top-[14vh] left-1/2 z-50 w-[calc(100vw-48px)] max-w-[560px] -translate-x-1/2 overflow-hidden rounded-2xl bg-popover text-popover-foreground shadow-pop outline-none"
+          className="fixed top-[14vh] left-1/2 short:top-3 z-50 w-[calc(100vw-48px)] max-w-[560px] -translate-x-1/2 overflow-hidden rounded-2xl bg-popover text-popover-foreground shadow-pop outline-none"
         >
           <DialogPrimitive.Title className="sr-only">
             {t("Search and commands")}

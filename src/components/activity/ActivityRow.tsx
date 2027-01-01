@@ -123,7 +123,7 @@ export const ActivityRow = memo(function ActivityRow(props: ActivityRowProps) {
           "group/row relative flex items-center gap-3 rounded-lg px-3",
           !selected && "hover:bg-accent",
           attention
-            ? "min-h-14 py-2 compact:min-h-7 compact:py-0.5"
+            ? "min-h-14 py-2 compact:min-h-7 compact:py-0.5 narrow:flex-wrap narrow:gap-y-1"
             : "min-h-10 compact:min-h-7",
         )}
       >
@@ -158,7 +158,7 @@ export const ActivityRow = memo(function ActivityRow(props: ActivityRowProps) {
           data-row-toggle=""
           title={job.audio_path}
           onClick={toggleRow(open, () => actions.toggleOpen(job.id))}
-          className="-mx-1.5 -my-1 min-w-0 flex-1 self-stretch rounded-md px-1.5 py-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-focus"
+          className="-mx-1.5 -my-1 min-w-0 flex-1 self-stretch rounded-md px-1.5 py-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-focus narrow:basis-4/5"
         >
           {attention ? <AttentionText {...props} /> : <LineText {...props} />}
         </button>
@@ -242,13 +242,20 @@ function LineText({
   const kind = t(ACTIVITY_KIND_LABELS[activityKindForJob(job)]);
   const named = !text || name !== kind;
   return (
-    <span className="flex h-full items-center gap-3">
+    <span
+      className={cn(
+        "flex h-full items-center gap-3",
+        active && "narrow:flex-wrap narrow:gap-y-0 narrow:py-1",
+      )}
+    >
       {active ? null : (
         <time className="w-9 shrink-0 text-xs text-muted-foreground tabular-nums">
           {time ?? "–"}
         </time>
       )}
-      <span className="min-w-0 flex-1 truncate">
+      <span
+        className={cn("min-w-0 flex-1 truncate", active && "narrow:basis-full")}
+      >
         {named ? <span className="font-medium">{name}</span> : null}
         {text ? (
           <span className={cn(named && "ml-2 text-muted-foreground")}>
@@ -276,7 +283,7 @@ function LineText({
       ) : null}
       <span
         className={cn(
-          "w-36 shrink-0 truncate text-right text-xs text-muted-foreground max-[900px]:w-28",
+          "w-36 shrink-0 truncate text-right text-xs text-muted-foreground max-[900px]:w-28 narrow:hidden",
           // The row's actions take this place while they show.
           !active &&
             "transition-opacity duration-120 group-has-focus-visible/row:opacity-0 group-hover/row:opacity-0 group-has-[[aria-haspopup][aria-expanded=true]]/row:opacity-0",
@@ -332,7 +339,7 @@ function RowControls({
         active && "w-24",
         quiet && "absolute inset-y-0 right-3",
         // Wide enough for one-line problems, whose times then line up.
-        attention && "compact:min-[1200px]:w-56",
+        attention && "compact:min-[1200px]:w-56 narrow:w-full",
       )}
     >
       {canSkip(job) && skipVisible ? (
@@ -390,7 +397,7 @@ function RowControls({
           side="top"
           onClick={() => actions.play(job.id)}
           className={cn(
-            "transition-opacity group-has-focus-visible/row:opacity-100 group-hover/row:opacity-100 compact:size-6",
+            "transition-opacity group-has-focus-visible/row:opacity-100 group-hover/row:opacity-100 compact:size-6 narrow:over-text",
             playing ? "text-primary" : "opacity-0",
           )}
         >
@@ -406,7 +413,7 @@ function RowControls({
             aria-label={t("More actions for {file}", { file })}
             className={cn(
               "transition-opacity group-has-focus-visible/row:opacity-100 group-hover/row:opacity-100 aria-expanded:opacity-100 compact:size-6",
-              quiet && "opacity-0",
+              quiet && "opacity-0 narrow:over-text",
             )}
           >
             <EllipsisIcon />

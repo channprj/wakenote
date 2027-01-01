@@ -2,6 +2,26 @@
   overflow-wrap: anywhere;
 }
 
+/* A row of buttons without room for words. The names stay for screen readers. */
+@utility icons-only {
+  & [data-slot="button"]:has(svg) {
+    gap: 0;
+    aspect-ratio: 1;
+    padding-inline: 0;
+    font-size: 0;
+  }
+}
+
+/* Buttons that lie over the end of a highlighted row's text. */
+@utility over-text {
+  border-radius: var(--radius-md);
+  background-color: color-mix(
+    in oklab,
+    var(--background),
+    var(--foreground) 7%
+  );
+}
+
 /* Opens and closes to the content's own height: put it on a grid wrapper and
    give the single child `min-h-0 overflow-hidden`. */
 @utility disclosure {

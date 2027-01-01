@@ -110,7 +110,7 @@ export function TranscriptTranslation({
           </p>
         )}
       </div>
-      <div className="flex h-6.5 items-center justify-end opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 compact:h-5 compact:**:[button]:size-6">
+      <div className="narrow:absolute narrow:right-1 narrow:bottom-1 narrow:over-text flex h-6.5 items-center justify-end opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 compact:h-5 compact:**:[button]:size-6">
         {current?.text ? (
           <CopyButton
             iconOnly
