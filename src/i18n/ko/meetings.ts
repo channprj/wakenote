@@ -158,7 +158,7 @@ export const meetings = {
   "Other languages are still recognized.": "다른 언어도 인식해요.",
   "Speaker labels": "화자 표시",
   "Marks who is speaking with a letter. Everyone keeps theirs for the whole meeting, which can be up to 5 hours long.":
-    "말하는 사람을 알파벳으로 표시해요. 회의 내내 한 사람에게 같은 알파벳을 쓰며, 이런 회의는 최대 5시간까지 돼요.",
+    "말하는 사람을 알파벳으로 표시해요. 최대 5시간인 회의 내내 한 사람에게 같은 알파벳을 써요.",
   "Marks who is speaking with a letter. Letters start over in each part of the recording.":
     "말하는 사람을 알파벳으로 표시해요. 녹음 구간마다 알파벳을 새로 매겨요.",
   "Needs {models}": "{models} 모델이 필요해요",
