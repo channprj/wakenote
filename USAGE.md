@@ -365,8 +365,8 @@ Settings patches are clamped or normalized by the Rust backend.
 | Color the level instead of the status dot | `off` | `on` / `off`; while the menu bar level is on |
 | Monitor input audio | `off` | `on` / `off`; Primary only |
 | Auto-type transcripts into cursor | `off` | `on` / `off`; Primary or merged microphones only |
-| Type final transcripts only | `off` | Auto-type always waits for the final text while **Transcript mode** edits the text |
-| Transcript mode | `Keep as transcribed` | Any [output mode](#output-modes); edits final recordings and imported files |
+| Type final transcripts only | `off` | Auto-type always waits for the final text while **Transcript output mode** edits the text |
+| Transcript output mode | `Keep as transcribed` | Any [output mode](#output-modes); edits final recordings and imported files |
 | Output mode | `As spoken` | Any [output mode](#output-modes); rewrites dictated text before typing |
 | Next mode shortcut | `Control+Option+M` | a key with modifiers, or none |
 | Dictate with a shortcut | `off` | `on` / `off` |
@@ -644,7 +644,7 @@ Turn on **Type final transcripts only** to type exactly the final text that **Ca
 An output mode is a set of instructions for rewriting what was said. In **Settings › Integrations › Text processing**, choose **OpenRouter** or a [Chat server](#openai-compatible-chat-server) as the **Text processing provider** that does the rewriting. Dictation and transcripts each have their own mode, so switching one leaves the other alone.
 
 - **Output mode**, in **Settings › Dictation**, rewrites dictated text before typing it or copying it to the clipboard. **Transcripts**, search, and reports keep the original; [Recent dictations](#recent-dictations) shows both. The recording's `.json` file holds the typed text with the names of the mode and the language in `typed`, until the recording is transcribed again.
-- **Transcript mode**, in **Settings › Transcription**, edits the final text of each recording or imported file before saving it to `.txt`. When a recording has a WakeNote `.json` file, it also stores the text before editing in `original_transcript_text` if the model changed it. Imports without this metadata keep the source audio but have no separate copy of the original text. Auto-type waits for the final result.
+- **Transcript output mode**, in **Settings › Transcription**, names the current mode; click it to unfold every mode with its example and pick one. It edits the final text of each recording or imported file before saving it to `.txt`. When a recording has a WakeNote `.json` file, it also stores the text before editing in `original_transcript_text` if the model changed it. Imports without this metadata keep the source audio but have no separate copy of the original text. Auto-type waits for the final result.
 
 A fresh install uses **As spoken** and **Keep as transcribed**, which call no model. Existing transcripts stay as they are.
 
@@ -665,7 +665,7 @@ A fresh install uses **As spoken** and **Keep as transcribed**, which call no mo
 
 **Make a mode your own.** **Edit…** opens a mode's instructions, and **Reset to default** brings the original back. **Add mode** creates one from your own instructions, such as "Rewrite the text as short meeting notes." The **⋯** menu also duplicates a mode, moves it up or down, and deletes one you added. Whatever the instructions say, WakeNote tells the model to treat your words as text to rewrite rather than answer, and to keep names, code, numbers, and the languages you mixed. Instructions that name a language, such as "Write in English", decide the language, so one mode can write in another language while the rest keep yours.
 
-**Natural wording** is off by default. Turn it on to simplify stiff phrases and remove unnecessary introductions and closing summaries. It applies to every mode except **As spoken** and **Clean up**, which keep your wording, in dictation and in **Transcript mode**. When **Translate dictation** is on as well, WakeNote combines the instructions in one request, and the translation language takes priority for dictation only.
+**Natural wording** is off by default. Turn it on to simplify stiff phrases and remove unnecessary introductions and closing summaries. It applies to every mode except **As spoken** and **Clean up**, which keep your wording, in dictation and in **Transcript output mode**. When **Translate dictation** is on as well, WakeNote combines the instructions in one request, and the translation language takes priority for dictation only.
 
 **Try a mode** lets you test a mode without enabling shortcuts or recording audio. Pick the mode, enter **Sample text**, then select **Run preview**. WakeNote applies the shared Dictionary and sends the corrected sample to the model shown in the panel. It displays the result without typing it, copying it to the clipboard or adding a transcript. **Cancel preview** stops the request.
 
