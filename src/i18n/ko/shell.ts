@@ -67,7 +67,7 @@ export const shell = {
   "Use System appearance": "시스템 테마 사용",
   "Use compact layout": "촘촘하게 보기",
   "Use comfortable layout": "여유롭게 보기",
-  "Show welcome tour": "시작 안내 보기",
+  "Show welcome tour": "둘러보기 열기",
 
   // Notices and toasts
   "That didn't work": "작업에 실패했어요",
