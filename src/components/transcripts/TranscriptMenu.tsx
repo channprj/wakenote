@@ -29,6 +29,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
+import { t } from "@/i18n";
 import { eligibleAudioMergeEntries } from "@/lib/audio-merge";
 import type { LlmReportKind, RecentTranscript } from "@/lib/types";
 
@@ -130,7 +131,7 @@ export function RowMenuItems({
         <MenuAction
           parts={parts}
           icon={CopyIcon}
-          label={`Copy ${targets.length} transcripts`}
+          label={t("Copy {count} transcripts", { count: targets.length })}
           onSelect={() => commands.onCopy(targets, "lines")}
         />
         <parts.Separator />
@@ -146,26 +147,26 @@ export function RowMenuItems({
       <MenuAction
         parts={parts}
         icon={playing ? PauseIcon : PlayIcon}
-        label={playing ? "Pause" : "Play"}
-        blocker={entry.audio_path ? null : "No recording file"}
+        label={t(playing ? "Pause" : "Play")}
+        blocker={entry.audio_path ? null : t("No recording file")}
         onSelect={() => commands.onPlay(entry)}
       />
       <MenuAction
         parts={parts}
         icon={CopyIcon}
-        label="Copy text"
+        label={t("Copy text")}
         onSelect={() => commands.onCopy(targets, "text")}
       />
       <MenuAction
         parts={parts}
         icon={ListIcon}
-        label="Copy with time and source"
+        label={t("Copy with time and source")}
         onSelect={() => commands.onCopy(targets, "lines")}
       />
       <MenuAction
         parts={parts}
         icon={FolderOpenIcon}
-        label="Show in Finder"
+        label={t("Show in Finder")}
         onSelect={() => commands.onOpenFolder(entry)}
       />
       <parts.Separator />
@@ -174,7 +175,7 @@ export function RowMenuItems({
         <MenuAction
           parts={parts}
           icon={SpellCheckIcon}
-          label="Correct a word…"
+          label={t("Correct a word…")}
           onSelect={commands.onCorrectWord}
         />
       ) : null}
@@ -203,14 +204,14 @@ export function ProcessItems({
       <MenuAction
         parts={parts}
         icon={FileTextIcon}
-        label="Summarize"
+        label={t("Summarize")}
         blocker={commands.reportBlocker("summary")}
         onSelect={() => commands.onReport(targets, "summary")}
       />
       <MenuAction
         parts={parts}
         icon={BookTextIcon}
-        label="Create detailed report"
+        label={t("Create detailed report")}
         blocker={commands.reportBlocker("detailed_report")}
         onSelect={() => commands.onReport(targets, "detailed_report")}
       />
@@ -218,7 +219,9 @@ export function ProcessItems({
         <MenuAction
           parts={parts}
           icon={FileAudioIcon}
-          label={`Merge audio of ${mergeable.length} recordings`}
+          label={t("Merge audio of {count} recordings", {
+            count: mergeable.length,
+          })}
           blocker={commands.mergeBlocker}
           onSelect={() => commands.onMergeAudio(mergeable)}
         />
@@ -229,7 +232,7 @@ export function ProcessItems({
         <parts.Sub>
           <parts.SubTrigger>
             <RefreshCwIcon aria-hidden="true" />
-            Transcribe again with
+            {t("Transcribe again with")}
           </parts.SubTrigger>
           <parts.SubContent className="max-w-72">
             {commands.models.map((model) => (
@@ -255,14 +258,14 @@ function ListItems({ targets, parts }: { targets: Entries; parts: MenuParts }) {
       <MenuAction
         parts={parts}
         icon={commands.hiddenList ? EyeIcon : EyeOffIcon}
-        label={commands.hiddenList ? "Restore to list" : "Hide from list"}
+        label={t(commands.hiddenList ? "Restore to list" : "Hide from list")}
         blocker={commands.visibilityBlocker}
         onSelect={() => commands.onSetHidden(targets)}
       />
       <MenuAction
         parts={parts}
         icon={Trash2Icon}
-        label="Move to Trash…"
+        label={t("Move to Trash…")}
         destructive
         blocker={commands.trashBlocker}
         onSelect={() => commands.onTrash(targets)}

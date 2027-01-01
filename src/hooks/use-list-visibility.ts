@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { t } from "@/i18n";
 import {
   loadListVisibility,
   setListVisibility,
@@ -38,7 +39,9 @@ export function useListVisibility(): UseListVisibilityResult {
   const [loading, setLoading] = useState(true);
   const [mutating, setMutating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useState<
+    "" | "Hidden from list · Files remain on disk" | "Restored to list"
+  >("");
   const mountedRef = useRef(true);
   const mutationPendingRef = useRef(false);
 
@@ -117,7 +120,7 @@ export function useListVisibility(): UseListVisibilityResult {
     loading,
     mutating,
     error,
-    announcement,
+    announcement: announcement && t(announcement),
     setTargetsHidden,
     reload,
   };

@@ -28,6 +28,8 @@ import { toast } from "sonner";
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
 import { Page } from "@/components/shell/Page";
 import { useFindShortcut } from "@/hooks/use-find-shortcut";
+import { t, useLanguage } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { isComposingKey } from "@/lib/composition";
 import { dayLabel } from "@/lib/day-label";
 import { formatModelLabel } from "@/lib/models";
@@ -44,6 +46,7 @@ import {
   layoutTranscripts,
   nextPlayableTranscript,
   orderTranscripts,
+  shownSourceLabel,
   TRANSCRIPT_PAGE_SIZE,
   transcriptSource,
   transcriptSourceOptions,
@@ -213,6 +216,7 @@ export function TranscriptsView({
   onTrash,
   onOpenCapture,
 }: TranscriptsViewProps) {
+  const language = useLanguage();
   const todayDay = formatLocalDay(today);
   const [chosenDay, setChosenDay] = useState(() => {
     const day = initialPlace.day;
@@ -319,7 +323,7 @@ export function TranscriptsView({
   );
   const sources = useMemo(
     () => transcriptSourceOptions(ordered, sourceLabels),
-    [ordered, sourceLabels],
+    [ordered, sourceLabels, language],
   );
   const source = sources.some((option) => option.id === chosenSource)
     ? chosenSource
@@ -507,13 +511,13 @@ export function TranscriptsView({
     if (hiddenList) return;
     toast(
       targets.length === 1
-        ? "Transcript hidden"
-        : `${targets.length} transcripts hidden`,
+        ? t("Transcript hidden")
+        : t("{count} transcripts hidden", { count: targets.length }),
       {
         id: HIDDEN_TOAST,
-        description: "The files stay on your Mac.",
+        description: t("The files stay on your Mac."),
         action: {
-          label: "Undo",
+          label: t("Undo"),
           onClick: () => void onSetHidden(targets, false),
         },
       },
@@ -585,10 +589,10 @@ export function TranscriptsView({
     reportBlocker: (kind) =>
       reportBlockers
         ? reportBlockers[kind]
-        : "Set up a report provider in Settings › Integrations",
-    mergeBlocker: mergeRunning ? "Another merge is running" : null,
-    trashBlocker: trashRunning ? "Moving other transcripts" : null,
-    visibilityBlocker: visibilityBusy ? "The list is being updated" : null,
+        : t("Set up a report provider in Settings › Integrations"),
+    mergeBlocker: mergeRunning ? t("Another merge is running") : null,
+    trashBlocker: trashRunning ? t("Moving other transcripts") : null,
+    visibilityBlocker: visibilityBusy ? t("The list is being updated") : null,
     targetsFor: (entry) =>
       selection.selected.has(entry.transcript_path) ? selectedEntries : [entry],
     playingPath:
@@ -600,7 +604,7 @@ export function TranscriptsView({
           ? targets.map((entry) => entry.text.trim()).join("\n")
           : formatTranscriptsForCopy(targets, sourceLabels),
       );
-      if (copied) toast.success("Copied");
+      if (copied) toast.success(t("Copied"));
     },
     onOpenFolder: (entry) =>
       onOpenFolder(entry.audio_path ?? entry.transcript_path),
@@ -618,7 +622,7 @@ export function TranscriptsView({
   const loadedCount = (visibleByDay.get(day)?.length ?? 0) + hiddenCount;
   const cloudCount =
     loaded && !reloading ? Math.max(0, knownCount - loadedCount) : 0;
-  const exportBlocker = exportRunning ? "Another export is running" : null;
+  const exportBlocker = exportRunning ? t("Another export is running") : null;
   const heading = dayLabel(day, todayDay);
   const contextEntry = pageEntries.find(
     (entry) => entry.transcript_path === contextPath,
@@ -650,11 +654,11 @@ export function TranscriptsView({
     empty = (
       <EmptyState
         icon={CircleAlertIcon}
-        title="Could not read this day"
-        description={loadError}
+        title={t("Could not read this day")}
+        description={backendText(loadError)}
         action={
           <Button variant="outline" onClick={() => onReloadDay(day)}>
-            Try again
+            {t("Try again")}
           </Button>
         }
       />
@@ -665,11 +669,16 @@ export function TranscriptsView({
     empty = (
       <EmptyState
         icon={CloudDownloadIcon}
-        title={`${cloudCount} transcript${cloudCount === 1 ? " is" : "s are"} in iCloud`}
-        description="They are not on this Mac yet."
+        title={t(
+          cloudCount === 1
+            ? "{count} transcript is in iCloud"
+            : "{count} transcripts are in iCloud",
+          { count: cloudCount },
+        )}
+        description={t("They are not on this Mac yet.")}
         action={
           <Button variant="outline" onClick={() => onReloadDay(day)}>
-            Download
+            {t("Download")}
           </Button>
         }
       />
@@ -694,22 +703,30 @@ export function TranscriptsView({
     <TranscriptCommandsContext value={commands}>
       <Page
         slot="transcripts"
-        title="Transcripts"
+        title={t("Transcripts")}
         bodyRef={bodyRef}
         meta={
           !loaded
             ? null
             : filtered
-              ? `${entries.length} of ${dayEntries.length}`
+              ? t("{shown} of {total}", {
+                  shown: entries.length,
+                  total: dayEntries.length,
+                })
               : hiddenList
-                ? `${dayEntries.length} hidden`
-                : `${dayEntries.length} transcript${dayEntries.length === 1 ? "" : "s"}`
+                ? t("{count} hidden", { count: dayEntries.length })
+                : t(
+                    dayEntries.length === 1
+                      ? "{count} transcript"
+                      : "{count} transcripts",
+                    { count: dayEntries.length },
+                  )
         }
         actions={
           <>
             {day === todayDay && weekStart === weekStartFor(todayDay) ? null : (
               <Button type="button" variant="outline" onClick={showToday}>
-                Today
+                {t("Today")}
               </Button>
             )}
             <HiddenToggle
@@ -729,7 +746,7 @@ export function TranscriptsView({
             {entries.length > 0 ? (
               <CopyButton
                 size="default"
-                label={filtered || hiddenList ? "Copy shown" : "Copy day"}
+                label={t(filtered || hiddenList ? "Copy shown" : "Copy day")}
                 text={() => formatTranscriptsForCopy(entries, sourceLabels)}
               />
             ) : null}
@@ -738,14 +755,14 @@ export function TranscriptsView({
               exportDayBlocker={
                 exportBlocker ??
                 (loadedCount + knownCount === 0
-                  ? "Nothing was recorded this day"
+                  ? t("Nothing was recorded this day")
                   : null)
               }
               exportAllBlocker={
                 exportBlocker ??
-                (days.length === 0 ? "There are no transcripts yet" : null)
+                (days.length === 0 ? t("There are no transcripts yet") : null)
               }
-              reloadBlocker={reloading ? "Reloading now" : null}
+              reloadBlocker={reloading ? t("Reloading now") : null}
               order={order}
               pageSize={pageSize}
               onExportDay={() => onExport(day)}
@@ -785,7 +802,7 @@ export function TranscriptsView({
                 />
                 <Select value={source} onValueChange={setChosenSource}>
                   <SelectTrigger
-                    aria-label="Transcript source"
+                    aria-label={t("Transcript source")}
                     className="max-w-44"
                   >
                     <SelectValue />
@@ -824,14 +841,14 @@ export function TranscriptsView({
                       variant="ghost"
                       onClick={selectAll}
                     >
-                      Select all
+                      {t("Select all")}
                     </Button>
                   )}
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
-                    aria-label="Copy selected transcripts"
+                    aria-label={t("Copy selected transcripts")}
                     onClick={copySelection}
                   >
                     {selectionCopy.copied ? (
@@ -842,15 +859,15 @@ export function TranscriptsView({
                     ) : (
                       <CopyIcon data-icon="inline-start" />
                     )}
-                    {selectionCopy.copied ? "Copied" : "Copy"}
+                    {t(selectionCopy.copied ? "Copied" : "Copy")}
                   </Button>
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
-                    aria-label={
-                      hiddenList ? "Restore selected" : "Hide selected"
-                    }
+                    aria-label={t(
+                      hiddenList ? "Restore selected" : "Hide selected",
+                    )}
                     disabled={visibilityBusy}
                     onClick={() => void setHidden(selectedEntries)}
                   >
@@ -859,10 +876,10 @@ export function TranscriptsView({
                     ) : (
                       <EyeOffIcon data-icon="inline-start" />
                     )}
-                    {hiddenList ? "Restore" : "Hide"}
+                    {t(hiddenList ? "Restore" : "Hide")}
                   </Button>
                   <IconButton
-                    label="Move selected transcripts to Trash"
+                    label={t("Move selected transcripts to Trash")}
                     side="top"
                     disabled={trashRunning}
                     className="not-disabled:hover:bg-destructive/12 not-disabled:hover:text-destructive"
@@ -876,7 +893,7 @@ export function TranscriptsView({
                         type="button"
                         size="icon-sm"
                         variant="ghost"
-                        aria-label="More actions for the selection"
+                        aria-label={t("More actions for the selection")}
                       >
                         <EllipsisIcon />
                       </Button>
@@ -898,7 +915,7 @@ export function TranscriptsView({
                 <AudioPlayer
                   className="mx-auto max-w-[720px] not-first:mt-2"
                   path={playback.entry.audio_path as string}
-                  label="Transcript player"
+                  label={t("Transcript player")}
                   title={playerTitle(
                     playback.entry,
                     day,
@@ -913,11 +930,13 @@ export function TranscriptsView({
                   actions={
                     autoPlayNext ? (
                       <span
-                        title="Autoplay next is on"
+                        title={t("Autoplay next is on")}
                         className="shrink-0 text-muted-foreground"
                       >
                         <ListVideoIcon aria-hidden="true" className="size-4" />
-                        <span className="sr-only">Autoplay next is on</span>
+                        <span className="sr-only">
+                          {t("Autoplay next is on")}
+                        </span>
                       </span>
                     ) : null
                   }
@@ -945,7 +964,7 @@ export function TranscriptsView({
               onClick={() => onReloadDay(day)}
             >
               <CloudDownloadIcon data-icon="inline-start" />
-              Download {cloudCount} more from iCloud
+              {t("Download {count} more from iCloud", { count: cloudCount })}
             </Button>
           ) : null}
         </div>
@@ -963,7 +982,7 @@ export function TranscriptsView({
             <ContextMenuTrigger asChild className="select-auto">
               <ul
                 ref={listRef}
-                aria-label="Transcripts"
+                aria-label={t("Transcripts")}
                 data-selecting={selectedCount > 0}
                 className="group/list"
                 onPointerDownCapture={(event) => {
@@ -1033,17 +1052,24 @@ export function TranscriptsView({
         )}
         {page.pageCount > 1 ? (
           <nav
-            aria-label="Transcript pages"
+            aria-label={t("Transcript pages")}
             className="mt-8 flex items-center gap-1 text-sm text-muted-foreground tabular-nums compact:mt-3"
           >
             <span className="mr-auto">
-              {page.start}–{page.end} of {page.total}
+              {t("{start}–{end} of {total}", {
+                start: page.start,
+                end: page.end,
+                total: page.total,
+              })}
             </span>
             <span className="mr-1">
-              Page {page.page} of {page.pageCount}
+              {t("Page {page} of {count}", {
+                page: page.page,
+                count: page.pageCount,
+              })}
             </span>
             <IconButton
-              label="Previous Transcript page"
+              label={t("Previous Transcript page")}
               side="top"
               disabled={page.page === 1}
               onClick={() => page.turnPage(-1)}
@@ -1051,7 +1077,7 @@ export function TranscriptsView({
               <ChevronLeftIcon />
             </IconButton>
             <IconButton
-              label="Next Transcript page"
+              label={t("Next Transcript page")}
               side="top"
               disabled={page.page === page.pageCount}
               onClick={() => page.turnPage(1)}
@@ -1101,7 +1127,11 @@ function playerTitle(
   return [
     formatLocalClock(entry.recorded_at),
     day && day !== shownDay ? dayLabel(day, todayDay).title : null,
-    transcriptSource(entry, sourceLabels).label,
+    shownSourceLabel(
+      entry,
+      transcriptSource(entry, sourceLabels).label,
+      sourceLabels,
+    ),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -1113,7 +1143,7 @@ function LoadingLines() {
       role="status"
       className="grid animate-in gap-5 pt-2 pl-14 delay-150 duration-180 fill-mode-backwards fade-in compact:gap-3 compact:pl-10"
     >
-      <span className="sr-only">Loading transcripts</span>
+      <span className="sr-only">{t("Loading transcripts")}</span>
       {["w-4/5", "w-3/5", "w-2/3"].map((width) => (
         <Skeleton key={width} className={`h-4 ${width}`} />
       ))}
@@ -1151,13 +1181,15 @@ function EmptyDay({
     return (
       <EmptyState
         icon={EyeOffIcon}
-        title={
+        title={t(
           dictations
             ? "No hidden dictations on this day"
-            : "No hidden transcripts on this day"
-        }
-        description="Hiding only takes a transcript off this list. Its files stay on your Mac."
-        action={action("Back to the list", onShowList)}
+            : "No hidden transcripts on this day",
+        )}
+        description={t(
+          "Hiding only takes a transcript off this list. Its files stay on your Mac.",
+        )}
+        action={action(t("Back to the list"), onShowList)}
       />
     );
   }
@@ -1165,9 +1197,9 @@ function EmptyDay({
     return (
       <EmptyState
         icon={MicIcon}
-        title="No dictations on this day"
-        description="Text you dictate with a shortcut appears here."
-        action={action("Show all sources", onShowAllSources)}
+        title={t("No dictations on this day")}
+        description={t("Text you dictate with a shortcut appears here.")}
+        action={action(t("Show all sources"), onShowAllSources)}
       />
     );
   }
@@ -1175,24 +1207,27 @@ function EmptyDay({
     return (
       <EmptyState
         icon={EyeOffIcon}
-        title="Every transcript of this day is hidden"
-        action={action(`Show ${hiddenCount} hidden`, onShowHidden)}
+        title={t("Every transcript of this day is hidden")}
+        action={action(
+          t("Show {count} hidden", { count: hiddenCount }),
+          onShowHidden,
+        )}
       />
     );
   }
   return (
     <EmptyState
       icon={MicIcon}
-      title="No transcripts on this day"
-      description={
+      title={t("No transcripts on this day")}
+      description={t(
         isToday
           ? "Start input on Capture. What you say appears here as text."
-          : "Nothing was recorded, or its files were removed."
-      }
+          : "Nothing was recorded, or its files were removed.",
+      )}
       action={
         isToday
-          ? onOpenCapture && action("Open Capture", onOpenCapture)
-          : action("Go to today", onShowToday)
+          ? onOpenCapture && action(t("Open Capture"), onOpenCapture)
+          : action(t("Go to today"), onShowToday)
       }
     />
   );

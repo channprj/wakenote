@@ -14,6 +14,8 @@ import {
 import { SelectAll } from "@/components/ui/select-all";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { t, tx } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { dayLabel } from "@/lib/day-label";
 import {
   defaultSelectedDays,
@@ -124,15 +126,15 @@ export function ReportComposer({
           }}
         >
           <DialogHeader>
-            <DialogTitle>New report</DialogTitle>
+            <DialogTitle>{t("New report")}</DialogTitle>
             <DialogDescription className="sr-only">
-              Choose what to write and which days it covers.
+              {t("Choose what to write and which days it covers.")}
             </DialogDescription>
           </DialogHeader>
 
           <div className="-mx-5 flex min-h-0 flex-col gap-5 overflow-y-auto px-5 pb-1">
             <fieldset className="min-w-0">
-              <Legend>What to write</Legend>
+              <Legend>{t("What to write")}</Legend>
               <div className="grid grid-cols-2 gap-2">
                 {REPORT_KINDS.map((entry) => (
                   <label
@@ -140,7 +142,9 @@ export function ReportComposer({
                     className="relative rounded-lg border p-3 transition-[background-color,border-color] hover:bg-accent has-checked:border-primary has-checked:bg-primary/8 has-focus-visible:ring-3 has-focus-visible:ring-focus"
                   >
                     <span className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium">{entry.label}</span>
+                      <span className="text-sm font-medium">
+                        {t(entry.label)}
+                      </span>
                       <input
                         type="radio"
                         name="report-kind"
@@ -151,7 +155,7 @@ export function ReportComposer({
                       />
                     </span>
                     <span className="mt-1 block pr-3 text-xs text-muted-foreground">
-                      {entry.description}
+                      {t(entry.description)}
                     </span>
                   </label>
                 ))}
@@ -159,11 +163,13 @@ export function ReportComposer({
             </fieldset>
 
             <fieldset className="min-w-0">
-              <Legend>What it covers</Legend>
+              <Legend>{t("What it covers")}</Legend>
               {daysError ? (
                 <Problem>
                   <AlertDescription>
-                    The days could not be loaded. {daysError}
+                    {t("The days could not be loaded. {error}", {
+                      error: backendText(daysError),
+                    })}
                   </AlertDescription>
                   <AlertAction>
                     <Button
@@ -172,17 +178,18 @@ export function ReportComposer({
                       variant="ghost"
                       onClick={onReloadDays}
                     >
-                      Try again
+                      {t("Try again")}
                     </Button>
                   </AlertAction>
                 </Problem>
               ) : noDays ? (
                 <p className="text-sm text-muted-foreground prose-text">
-                  There are no transcripts yet. Record something first, and its
-                  day appears here.
+                  {t(
+                    "There are no transcripts yet. Record something first, and its day appears here.",
+                  )}
                 </p>
               ) : orderedDays.length === 0 ? (
-                <div role="status" aria-label="Loading days">
+                <div role="status" aria-label={t("Loading days")}>
                   <Skeleton className="mb-2.5 h-7 w-3/5" />
                   <Skeleton className="h-28 w-full rounded-lg" />
                 </div>
@@ -201,7 +208,7 @@ export function ReportComposer({
                           onClick={() => select(new Set(preset.days))}
                           className="h-7 rounded-full border border-input px-3 text-sm transition-[color,background-color,border-color] outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-focus aria-pressed:border-primary aria-pressed:bg-primary/8 aria-pressed:text-primary"
                         >
-                          {preset.label}
+                          {t(preset.label)}
                         </button>
                       ))}
                     </div>
@@ -252,25 +259,28 @@ export function ReportComposer({
                 </>
               )}
               <p className="mt-2.5 text-xs text-muted-foreground">
-                Meetings are not included. Summarize them from{" "}
-                {onOpenMeetings ? (
-                  <button
-                    type="button"
-                    onClick={onOpenMeetings}
-                    className="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-focus"
-                  >
-                    Meetings
-                  </button>
-                ) : (
-                  "Meetings"
+                {tx(
+                  "Meetings are not included. Summarize them from {meetings}.",
+                  {
+                    meetings: onOpenMeetings ? (
+                      <button
+                        type="button"
+                        onClick={onOpenMeetings}
+                        className="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-focus"
+                      >
+                        {t("Meetings")}
+                      </button>
+                    ) : (
+                      t("Meetings")
+                    ),
+                  },
                 )}
-                .
               </p>
             </fieldset>
 
             {error ? (
               <Problem>
-                <AlertDescription>{error}</AlertDescription>
+                <AlertDescription>{backendText(error)}</AlertDescription>
               </Problem>
             ) : null}
           </div>
@@ -293,8 +303,16 @@ export function ReportComposer({
                     {describeReportScope(days, selectedDays, today)}
                   </p>
                   <p className="truncate" title={route.model}>
-                    {route.model.split("/").pop()} on {route.providerLabel}, up
-                    to {maxIterations} pass{maxIterations === 1 ? "" : "es"}
+                    {t(
+                      maxIterations === 1
+                        ? "{model} on {provider}, up to {count} pass"
+                        : "{model} on {provider}, up to {count} passes",
+                      {
+                        model: route.model.split("/").pop() ?? "",
+                        provider: route.providerLabel,
+                        count: maxIterations,
+                      },
+                    )}
                   </p>
                 </>
               )}
@@ -305,11 +323,11 @@ export function ReportComposer({
                 variant="outline"
                 onClick={() => onOpenChange(false)}
               >
-                Cancel
+                {t("Cancel")}
               </Button>
               {route.blockedReason ? (
                 <Button type="button" onClick={onOpenIntegrationSettings}>
-                  Open Integrations
+                  {t("Open Integrations")}
                 </Button>
               ) : (
                 <Button
@@ -323,7 +341,7 @@ export function ReportComposer({
                       data-icon="inline-start"
                     />
                   ) : null}
-                  {kind === "summary" ? "Write summary" : "Write report"}
+                  {t(kind === "summary" ? "Write summary" : "Write report")}
                 </Button>
               )}
             </div>

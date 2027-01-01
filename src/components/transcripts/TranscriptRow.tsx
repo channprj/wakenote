@@ -18,11 +18,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
+import { t, useLanguage } from "@/i18n";
 import type { TranslationPreferences } from "@/lib/text-translation";
 import { formatLocalTimestamp } from "@/lib/transcript-history";
 import {
   findInText,
   formatLocalClock,
+  shownSourceLabel,
   type TranscriptSourceKind,
   transcriptSource,
 } from "@/lib/transcript-reading";
@@ -81,6 +83,7 @@ export const TranscriptRow = memo(function TranscriptRow({
   translation?: TranslationPreferences;
   actions: TranscriptRowActions;
 }) {
+  useLanguage();
   const path = entry.transcript_path;
   const timestamp = formatLocalTimestamp(entry.recorded_at);
   const clock = formatLocalClock(entry.recorded_at);
@@ -121,7 +124,7 @@ export const TranscriptRow = memo(function TranscriptRow({
         <Checkbox
           checked={selected}
           disabled={!selectable}
-          aria-label={`Select transcript ${named}`}
+          aria-label={t("Select transcript {name}", { name: named })}
           // The press above already handled the mouse; `detail` is 0 for keys.
           onClick={(event) => {
             if (event.detail > 0) event.preventDefault();
@@ -150,7 +153,9 @@ export const TranscriptRow = memo(function TranscriptRow({
             className="flex h-6.5 translate-y-px items-center gap-1.5 text-xs font-medium text-muted-foreground compact:float-left compact:mr-2 compact:h-5 compact:gap-1"
           >
             <SourceIcon aria-hidden="true" className="size-3.5 shrink-0" />
-            <span className="truncate">{source.label}</span>
+            <span className="truncate">
+              {shownSourceLabel(entry, source.label, sourceLabels)}
+            </span>
           </p>
         ) : null}
         {entry.text.trim() ? (
@@ -162,7 +167,7 @@ export const TranscriptRow = memo(function TranscriptRow({
             />
           </p>
         ) : (
-          <p className="text-muted-foreground">No speech recognized</p>
+          <p className="text-muted-foreground">{t("No speech recognized")}</p>
         )}
       </div>
       <div
@@ -174,7 +179,12 @@ export const TranscriptRow = memo(function TranscriptRow({
         {entry.audio_path ? (
           <IconButton
             size="icon-xs"
-            label={`${playback === "playing" ? "Pause" : "Play"} recording from ${clock}`}
+            label={t(
+              playback === "playing"
+                ? "Pause recording from {time}"
+                : "Play recording from {time}",
+              { time: clock },
+            )}
             aria-pressed={playback !== null}
             className={cn(playback && "text-primary")}
             onClick={() => actions.play(entry)}
@@ -190,7 +200,7 @@ export const TranscriptRow = memo(function TranscriptRow({
           iconOnly
           size="icon-xs"
           variant="ghost"
-          label={`Copy text from ${clock}`}
+          label={t("Copy text from {time}", { time: clock })}
           text={entry.text.trim()}
         />
         <DropdownMenu onOpenChange={(open) => actions.menu(path, open)}>
@@ -199,7 +209,7 @@ export const TranscriptRow = memo(function TranscriptRow({
               type="button"
               size="icon-xs"
               variant="ghost"
-              aria-label={`More actions for ${clock}`}
+              aria-label={t("More actions for {title}", { title: clock })}
             >
               <EllipsisIcon />
             </Button>

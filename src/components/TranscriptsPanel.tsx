@@ -1,5 +1,7 @@
 import { useMemo } from "react";
 import { useListVisibility } from "@/hooks/use-list-visibility";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { projectListItems } from "@/lib/list-visibility";
 import type { SettingsSection } from "@/lib/navigation";
 import type { TranslationPreferences } from "@/lib/text-translation";
@@ -139,10 +141,10 @@ export function TranscriptsPanel({
     notices.push({
       id: "translation",
       tone: "error",
-      title: "Translation is on but cannot run",
+      title: t("Translation is on but cannot run"),
       detail: `${translation.blockedReason}.`,
       action: onOpenSettings && {
-        label: "Open settings",
+        label: t("Open settings"),
         onSelect: () => onOpenSettings("integrations"),
       },
     });
@@ -151,10 +153,10 @@ export function TranscriptsPanel({
     notices.push({
       id: "visibility",
       tone: "error",
-      title: "Could not update hidden transcripts",
-      detail: visibility.error,
+      title: t("Could not update hidden transcripts"),
+      detail: backendText(visibility.error),
       action: {
-        label: "Reload",
+        label: t("Reload"),
         onSelect: () => void visibility.reload(),
       },
     });
@@ -163,16 +165,16 @@ export function TranscriptsPanel({
     notices.push({
       id: "days",
       tone: "error",
-      title: "Could not list the days with transcripts",
-      detail: archive.daysError,
-      action: { label: "Try again", onSelect: () => void refreshDays() },
+      title: t("Could not list the days with transcripts"),
+      detail: backendText(archive.daysError),
+      action: { label: t("Try again"), onSelect: () => void refreshDays() },
     });
   }
   if (archive.reloadingDay) {
     notices.push({
       id: "reload",
       tone: "progress",
-      title: `Reloading ${archive.reloadingDay} from iCloud`,
+      title: t("Reloading {day} from iCloud", { day: archive.reloadingDay }),
     });
   }
   for (const [day, detail] of archive.errorByDay) {
@@ -180,9 +182,9 @@ export function TranscriptsPanel({
     notices.push({
       id: `day-${day}`,
       tone: "error",
-      title: `Could not refresh ${day}`,
-      detail,
-      action: { label: "Try again", onSelect: () => void refreshDay(day) },
+      title: t("Could not refresh {day}", { day }),
+      detail: backendText(detail),
+      action: { label: t("Try again"), onSelect: () => void refreshDay(day) },
     });
   }
 

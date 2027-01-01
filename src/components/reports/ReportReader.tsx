@@ -20,6 +20,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { MarkdownDocument } from "@/components/ui/markdown";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useKeptScroll } from "@/hooks/use-kept-scroll";
+import { t, tx } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import type { ReportListEntry } from "@/lib/llm-report-runs";
 import {
   describeReportSource,
@@ -98,7 +100,7 @@ export function ReportReader({
       actions={
         find.open ? (
           <FindBar
-            label="Find in report"
+            label={t("Find in report")}
             inputRef={find.inputRef}
             query={find.query}
             total={find.matches.length}
@@ -114,7 +116,7 @@ export function ReportReader({
               <CopyButton
                 size="default"
                 text={content}
-                aria-label="Copy report Markdown"
+                aria-label={t("Copy report Markdown")}
               />
             )}
             <ReportMenu
@@ -133,21 +135,29 @@ export function ReportReader({
         {[description, describeReportSource(report)]
           .filter(Boolean)
           .join(" · ")}
-        {" · Written "}
-        <time
-          dateTime={entry.createdAt}
-          title={formatLocalTimestamp(entry.createdAt)}
-        >
-          {formatDayRange(createdDay, createdDay, today)} at{" "}
-          {formatTimeOfDay(entry.createdAt)}
-        </time>
+        {" · "}
+        {tx("Written {when}", {
+          when: (
+            <time
+              dateTime={entry.createdAt}
+              title={formatLocalTimestamp(entry.createdAt)}
+            >
+              {t("{day} at {time}", {
+                day: formatDayRange(createdDay, createdDay, today),
+                time: formatTimeOfDay(entry.createdAt),
+              })}
+            </time>
+          ),
+        })}
       </p>
 
       {report.success_criteria_met === false ? (
         <p className="mb-5 flex items-start gap-2 text-sm text-warning">
           <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
           <span className="prose-text">
-            This report has not passed its quality check. Run details says why.
+            {t(
+              "This report has not passed its quality check. Run details says why.",
+            )}
           </span>
         </p>
       ) : null}
@@ -156,11 +166,11 @@ export function ReportReader({
         <EmptyState
           role="alert"
           icon={CircleAlertIcon}
-          title="This report could not be opened"
-          description={error}
+          title={t("This report could not be opened")}
+          description={backendText(error)}
           action={
             <Button type="button" size="sm" variant="outline" onClick={reload}>
-              Try again
+              {t("Try again")}
             </Button>
           }
         />
@@ -223,7 +233,7 @@ export function ReaderPage({
           onClick={onBack}
         >
           <ChevronLeftIcon data-icon="inline-start" />
-          Reports
+          {t("Reports")}
         </Button>
       }
       title={title}
@@ -262,7 +272,11 @@ function useReportContent(reportId: string) {
 
 function ReportSkeleton() {
   return (
-    <div role="status" aria-label="Loading report" className="grid gap-3.5">
+    <div
+      role="status"
+      aria-label={t("Loading report")}
+      className="grid gap-3.5"
+    >
       <Skeleton className="mb-3 h-7 w-3/5" />
       <Skeleton className="h-4 w-full" />
       <Skeleton className="h-4 w-11/12" />

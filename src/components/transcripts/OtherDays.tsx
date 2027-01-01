@@ -6,6 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { t } from "@/i18n";
 import { shortDay } from "@/lib/day-label";
 import { findInTranscripts } from "@/lib/transcript-reading";
 import type { RecentTranscript } from "@/lib/types";
@@ -64,24 +65,29 @@ export function OtherDays({
   if (!active) return null;
 
   const inCloud = found?.in_icloud ?? 0;
-  const inCloudNote = `${inCloud} in iCloud ${inCloud === 1 ? "was" : "were"} not searched`;
+  const inCloudNote = t(
+    inCloud === 1
+      ? "{count} in iCloud was not searched"
+      : "{count} in iCloud were not searched",
+    { count: inCloud },
+  );
   const rest = days.slice(SHOWN_DAYS);
   return (
     <div className="mt-2 flex h-7 items-center gap-1 text-sm text-muted-foreground">
       <span role="status" className="mr-1 shrink-0">
         {days.length > 0
           ? answeredHere
-            ? "Also on"
-            : "Found on"
+            ? t("Also on")
+            : t("Found on")
           : searching
-            ? "Looking through the other days…"
+            ? t("Looking through the other days…")
             : search.failed
-              ? "Could not search the other days"
+              ? t("Could not search the other days")
               : inCloud > 0
-                ? "Not on any other day on this Mac"
+                ? t("Not on any other day on this Mac")
                 : foundHere
-                  ? "Only on this day"
-                  : "Not on any other day"}
+                  ? t("Only on this day")
+                  : t("Not on any other day")}
       </span>
       {days.slice(0, SHOWN_DAYS).map(([other, count]) => (
         <Button
@@ -99,7 +105,9 @@ export function OtherDays({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button type="button" size="sm" variant="ghost">
-              {rest.length} more {rest.length === 1 ? "day" : "days"}
+              {t(rest.length === 1 ? "{count} more day" : "{count} more days", {
+                count: rest.length,
+              })}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="max-h-80 min-w-44">

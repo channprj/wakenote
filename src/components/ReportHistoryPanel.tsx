@@ -10,6 +10,8 @@ import { toast } from "sonner";
 import { forgetScroll } from "../hooks/use-kept-scroll";
 import { useListVisibility } from "../hooks/use-list-visibility";
 import { useLlmReportRuns } from "../hooks/use-llm-report-runs";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import {
   isListVisibilityTargetHidden,
   projectListItems,
@@ -185,8 +187,8 @@ export function ReportHistoryPanel({
 
   useEffect(() => {
     if (!visibility.error) return;
-    toast.error("Hidden reports could not be updated", {
-      description: visibility.error,
+    toast.error(t("Hidden reports could not be updated"), {
+      description: backendText(visibility.error),
     });
   }, [visibility.error]);
   // Undo acts on this screen's list, so the offer ends with the screen.
@@ -258,7 +260,9 @@ export function ReportHistoryPanel({
       try {
         await work();
       } catch (caught) {
-        toast.error(failure, { description: errorMessage(caught) });
+        toast.error(failure, {
+          description: backendText(errorMessage(caught)),
+        });
       } finally {
         setPendingRunId(null);
       }
@@ -266,11 +270,11 @@ export function ReportHistoryPanel({
     return {
       open: setOpenKey,
       cancel: (runId) =>
-        void withRun(runId, "The report could not be canceled", async () => {
+        void withRun(runId, t("The report could not be canceled"), async () => {
           await cancelLlmReport(runId);
         }),
       runAgain: (runId) =>
-        void withRun(runId, "The report could not run again", async () => {
+        void withRun(runId, t("The report could not run again"), async () => {
           openStartedRun((await retryLlmReport(runId)).run_id);
         }),
       download: async (report) => {
@@ -279,10 +283,10 @@ export function ReportHistoryPanel({
             report.report_id,
             report.file_name,
           );
-          if (path) toast.success("Report saved", { description: path });
+          if (path) toast.success(t("Report saved"), { description: path });
         } catch (caught) {
-          toast.error("The report could not be saved", {
-            description: errorMessage(caught),
+          toast.error(t("The report could not be saved"), {
+            description: backendText(errorMessage(caught)),
           });
         }
       },
@@ -290,13 +294,21 @@ export function ReportHistoryPanel({
         const targets = selected.map(reportListVisibilityTarget);
         const done = await setTargetsHidden(targets, hidden);
         if (!done) return false;
-        const what =
-          targets.length === 1 ? "Report" : `${targets.length} reports`;
-        toast(hidden ? `${what} hidden` : `${what} restored`, {
+        const count = targets.length;
+        const title =
+          count === 1
+            ? t(hidden ? "Report hidden" : "Report restored")
+            : t(
+                hidden ? "{count} reports hidden" : "{count} reports restored",
+                {
+                  count,
+                },
+              );
+        toast(title, {
           id: HIDDEN_TOAST,
-          description: hidden ? "The file stays on disk." : undefined,
+          description: hidden ? t("The file stays on disk.") : undefined,
           action: {
-            label: "Undo",
+            label: t("Undo"),
             onClick: () => void setTargetsHidden(targets, !hidden),
           },
         });

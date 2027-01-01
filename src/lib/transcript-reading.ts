@@ -1,4 +1,5 @@
 import type { HistorySortOrder } from "@/components/DatePagePicker";
+import { t, translate } from "@/i18n";
 import {
   formatLocalTimestamp,
   isDictationTranscript,
@@ -34,6 +35,18 @@ export interface TranscriptSourceOption {
   count: number;
 }
 
+/** A source label as shown. Device names and the user's own labels stay. */
+export function shownSourceLabel(
+  entry: RecentTranscript,
+  label: string,
+  sourceLabels: SourceLabels = {},
+): string {
+  const own =
+    (entry.source_label && sourceLabels[entry.source_label]) ||
+    entry.device_name?.trim();
+  return label === own ? label : translate(label);
+}
+
 /** Dictations are always offered, so the filter survives a day without any. */
 export function transcriptSourceOptions(
   entries: Entries,
@@ -47,7 +60,8 @@ export function transcriptSourceOptions(
       existing.count += 1;
     } else {
       const label = transcriptSourceLabel(entry, sourceLabels);
-      byId.set(id, { id, label, count: 1 });
+      const shown = shownSourceLabel(entry, label, sourceLabels);
+      byId.set(id, { id, label: shown, count: 1 });
     }
   }
   const dictations = byId.get("dictation")?.count ?? 0;
@@ -56,8 +70,8 @@ export function transcriptSourceOptions(
     id.startsWith("microphone");
   const options = [...byId.values()];
   return [
-    { id: ALL_SOURCES, label: "All sources", count: entries.length },
-    { id: "dictation", label: "Dictations", count: dictations },
+    { id: ALL_SOURCES, label: t("All sources"), count: entries.length },
+    { id: "dictation", label: t("Dictations"), count: dictations },
     ...options.filter(isMicrophone),
     ...options.filter((option) => !isMicrophone(option)),
   ];
@@ -85,6 +99,7 @@ export type TranscriptSourceKind =
 
 export interface TranscriptSource {
   kind: TranscriptSourceKind;
+  /** English; `shownSourceLabel` gives the one to show. */
   label: string;
   /** Names the input behind a source that combines microphones. */
   title: string;
@@ -95,22 +110,24 @@ export function transcriptSource(
   sourceLabels: SourceLabels = {},
 ): TranscriptSource {
   if (isDictationTranscript(entry)) {
-    return { kind: "dictation", label: "Dictation", title: "Dictation" };
+    return { kind: "dictation", label: "Dictation", title: t("Dictation") };
   }
   const label = transcriptSourceLabel(entry, sourceLabels);
+  const shown = shownSourceLabel(entry, label, sourceLabels);
   if ((entry.source ?? "microphone") !== "system") {
     const device = entry.device_name?.trim();
     return {
       kind: "microphone",
       label,
-      title: device && device !== label ? `${label} · ${device}` : label,
+      title: device && device !== label ? `${shown} · ${device}` : shown,
     };
   }
   const kind =
     entry.source_label === "meet" || entry.source_label === "youtube"
       ? entry.source_label
       : "system";
-  return { kind, label, title: `${label} · system audio` };
+  const title = t("{source} · system audio", { source: shown });
+  return { kind, label, title };
 }
 
 export interface TranscriptLine {

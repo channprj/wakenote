@@ -9,6 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { t } from "@/i18n";
 import type { RecentTranscript } from "@/lib/types";
 
 /** Asks before moving `targets` to the Trash; null keeps it closed. */
@@ -35,22 +36,28 @@ export function TrashDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            Move {count} transcript{count === 1 ? "" : "s"} to Trash?
+            {t(
+              count === 1
+                ? "Move {count} transcript to Trash?"
+                : "Move {count} transcripts to Trash?",
+              { count },
+            )}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            This moves the recording, the transcript, and everything else
-            WakeNote saved for{" "}
-            {count === 1 ? "this transcript" : "each transcript"}. You can put{" "}
-            {count === 1 ? "it" : "them"} back until you empty the macOS Trash.
+            {t(
+              count === 1
+                ? "This moves the recording, the transcript, and everything else WakeNote saved for this transcript. You can put it back until you empty the macOS Trash."
+                : "This moves the recording, the transcript, and everything else WakeNote saved for each transcript. You can put them back until you empty the macOS Trash.",
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             onClick={() => onConfirm(shown.current)}
           >
-            Move to Trash
+            {t("Move to Trash")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

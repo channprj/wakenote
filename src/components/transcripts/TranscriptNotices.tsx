@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 export interface TranscriptNotice {
@@ -29,7 +30,7 @@ export function TranscriptNotices({
 }) {
   return (
     <ul
-      aria-label="Transcript activity"
+      aria-label={t("Transcript activity")}
       className={cn("grid gap-1.5", notices.length > 0 && "mt-3 compact:mt-2")}
     >
       {notices.map((notice) => (
@@ -86,7 +87,7 @@ export function TranscriptNotices({
           ) : null}
           {notice.onDismiss ? (
             <IconButton
-              label={`Dismiss: ${notice.title}`}
+              label={t("Dismiss: {title}", { title: notice.title })}
               onClick={notice.onDismiss}
             >
               <XIcon />
@@ -94,7 +95,7 @@ export function TranscriptNotices({
           ) : null}
           {notice.percent === undefined ? null : (
             <Progress
-              aria-label={`${notice.title} progress`}
+              aria-label={t("{title} progress", { title: notice.title })}
               value={notice.percent}
               className="absolute inset-x-0 bottom-0 h-0.5 rounded-none"
             />

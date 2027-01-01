@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from "react";
 import { errorMessage, reportError } from "@/hooks/use-app-snapshot";
 import { useLlmReportRuns } from "@/hooks/use-llm-report-runs";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import {
   type AudioMergeUiState,
   nextAudioMergeProgress,
@@ -45,18 +47,30 @@ interface Regeneration {
   failures: readonly string[];
 }
 
-const REPORT_LABEL: Record<LlmReportKind, string> = {
-  summary: "Summary",
-  detailed_report: "Detailed report",
-};
+const REPORT_TITLE = {
+  summary: {
+    waiting: "Summary is waiting",
+    active: "Summary in progress",
+    completed: "Summary is ready",
+    cancelled: "Summary was canceled",
+    failed: "Summary failed",
+  },
+  detailed_report: {
+    waiting: "Detailed report is waiting",
+    active: "Detailed report in progress",
+    completed: "Detailed report is ready",
+    cancelled: "Detailed report was canceled",
+    failed: "Detailed report failed",
+  },
+} as const satisfies Record<LlmReportKind, unknown>;
 
-const MERGE_STAGE_LABEL: Record<AudioMergeStage, string> = {
+const MERGE_STAGE_LABEL = {
   preparing: "Preparing",
   converting: "Converting",
   combining: "Combining",
   encoding: "Encoding M4A",
   saved: "Saved",
-};
+} as const satisfies Record<AudioMergeStage, string>;
 
 /** Everything that acts on transcripts, with what to show about each action. */
 export function useTranscriptActions(
@@ -218,8 +232,8 @@ export function useTranscriptActions(
     notices.push({
       id: "report-failure",
       tone: "error",
-      title: "Could not start the report",
-      detail: reportFailure,
+      title: t("Could not start the report"),
+      detail: backendText(reportFailure),
       onDismiss: () => setReportFailure(null),
     });
   }
@@ -250,10 +264,6 @@ function recordedDays(entries: Entries): Set<string> {
   );
 }
 
-function counted(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
-
 function exportNotice(
   state: ExportState,
   onOpenFolder: (path: string) => void,
@@ -266,17 +276,26 @@ function exportNotice(
         id,
         tone: "progress",
         title: state.day
-          ? `Exporting ${state.day}`
-          : "Exporting every day with transcripts",
+          ? t("Exporting {day}", { day: state.day })
+          : t("Exporting every day with transcripts"),
       };
     case "saved": {
       const { destination_path, day_count, transcript_count } = state.result;
       return {
         id,
         tone: "success",
-        title: `Exported ${counted(transcript_count, "transcript")} across ${counted(day_count, "day")}`,
+        title: t(
+          day_count === 1
+            ? transcript_count === 1
+              ? "Exported {count} transcript across {days} day"
+              : "Exported {count} transcripts across {days} day"
+            : transcript_count === 1
+              ? "Exported {count} transcript across {days} days"
+              : "Exported {count} transcripts across {days} days",
+          { count: transcript_count, days: day_count },
+        ),
         action: {
-          label: "Show in Finder",
+          label: t("Show in Finder"),
           onSelect: () => onOpenFolder(destination_path),
         },
         onDismiss,
@@ -286,8 +305,8 @@ function exportNotice(
       return {
         id,
         tone: "error",
-        title: "Could not export the transcripts",
-        detail: state.message,
+        title: t("Could not export the transcripts"),
+        detail: backendText(state.message),
         onDismiss,
       };
   }
@@ -304,11 +323,14 @@ function mergeNotice(
       return {
         id,
         tone: "progress",
-        title: "Merging audio",
+        title: t("Merging audio"),
         detail: [
           `${state.percent}%`,
-          MERGE_STAGE_LABEL[state.stage],
-          `${state.completed_inputs} of ${state.total_inputs} files`,
+          t(MERGE_STAGE_LABEL[state.stage]),
+          t("{count} of {total} files", {
+            count: state.completed_inputs,
+            total: state.total_inputs,
+          }),
           state.current_input_label,
         ]
           .filter(Boolean)
@@ -319,10 +341,15 @@ function mergeNotice(
       return {
         id,
         tone: "success",
-        title: `Merged ${counted(state.input_count, "recording")}`,
+        title: t(
+          state.input_count === 1
+            ? "Merged {count} recording"
+            : "Merged {count} recordings",
+          { count: state.input_count },
+        ),
         detail: state.destination_path,
         action: {
-          label: "Show in Finder",
+          label: t("Show in Finder"),
           onSelect: () => onOpenFolder(state.destination_path),
         },
         onDismiss,
@@ -331,8 +358,8 @@ function mergeNotice(
       return {
         id,
         tone: "error",
-        title: "Could not merge the audio",
-        detail: state.message,
+        title: t("Could not merge the audio"),
+        detail: backendText(state.message),
         onDismiss,
       };
   }
@@ -346,13 +373,23 @@ function trashNotice(
     ? {
         id: "trash",
         tone: "progress",
-        title: `Moving ${counted(state.count, "transcript")} to Trash`,
+        title: t(
+          state.count === 1
+            ? "Moving {count} transcript to Trash"
+            : "Moving {count} transcripts to Trash",
+          { count: state.count },
+        ),
       }
     : {
         id: "trash",
         tone: "error",
-        title: `${counted(state.count, "transcript")} could not be moved to Trash`,
-        detail: state.message,
+        title: t(
+          state.count === 1
+            ? "{count} transcript could not be moved to Trash"
+            : "{count} transcripts could not be moved to Trash",
+          { count: state.count },
+        ),
+        detail: backendText(state.message),
         onDismiss,
       };
 }
@@ -366,8 +403,16 @@ function regenerationNotice(
     return {
       id: "regeneration",
       tone: "progress",
-      title: `Transcribing ${counted(total, "recording")} again`,
-      detail: `${settled} of ${total} done · ${modelLabel} · The text returns here when it is ready.`,
+      title: t(
+        total === 1
+          ? "Transcribing {count} recording again"
+          : "Transcribing {count} recordings again",
+        { count: total },
+      ),
+      detail: t(
+        "{count} of {total} done · {model} · The text returns here when it is ready.",
+        { count: settled, total, model: modelLabel },
+      ),
       percent: (settled / total) * 100,
       onDismiss,
     };
@@ -375,8 +420,13 @@ function regenerationNotice(
   return {
     id: "regeneration",
     tone: "error",
-    title: `${counted(failures.length, "recording")} could not be transcribed again`,
-    detail: failures[0],
+    title: t(
+      failures.length === 1
+        ? "{count} recording could not be transcribed again"
+        : "{count} recordings could not be transcribed again",
+      { count: failures.length },
+    ),
+    detail: backendText(failures[0]),
     onDismiss,
   };
 }
@@ -390,7 +440,7 @@ export function reportNotice(
   const active = isActiveLlmReportRun(run);
   const waiting = run.status === "queued";
   const completed = run.status === "completed";
-  const label = REPORT_LABEL[run.kind];
+  const titles = REPORT_TITLE[run.kind];
   return {
     id: "report",
     tone: waiting
@@ -400,27 +450,34 @@ export function reportNotice(
         : completed
           ? "success"
           : "error",
-    title: waiting
-      ? `${label} is waiting`
-      : active
-        ? `${label} in progress`
-        : completed
-          ? `${label} is ready`
-          : `${label} ${run.status === "cancelled" ? "was canceled" : "failed"}`,
+    title: t(
+      waiting
+        ? titles.waiting
+        : active
+          ? titles.active
+          : completed
+            ? titles.completed
+            : run.status === "cancelled"
+              ? titles.cancelled
+              : titles.failed,
+    ),
     detail: waiting
-      ? "It starts when the report before it is done."
+      ? t("It starts when the report before it is done.")
       : active
         ? [
             run.iteration > 0
-              ? `Pass ${run.iteration} of ${run.max_iterations}`
-              : "Preparing",
-            run.message,
+              ? t("Pass {pass} of {total}", {
+                  pass: run.iteration,
+                  total: run.max_iterations,
+                })
+              : t("Preparing"),
+            backendText(run.message),
           ].join(" · ")
         : run.status === "failed"
-          ? (run.error ?? run.message)
+          ? backendText(run.error ?? run.message)
           : undefined,
     action: onOpenReports && {
-      label: run.kind === "summary" ? "Open summary" : "Open report",
+      label: t(run.kind === "summary" ? "Open summary" : "Open report"),
       onSelect: () => onOpenReports(run.run_id),
     },
     onDismiss: active ? undefined : onDismiss,
