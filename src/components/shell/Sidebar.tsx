@@ -31,7 +31,12 @@ export function Sidebar({
       data-rail={rail}
       className="group/sidebar flex h-full w-56 shrink-0 flex-col border-r bg-sidebar max-[900px]:data-[rail=true]:w-24"
     >
-      <div data-tauri-drag-region="deep" className="h-13 shrink-0" />
+      {/* The rail has no room beside the window buttons, so the button that
+          hides it sits below them. */}
+      <div
+        data-tauri-drag-region="deep"
+        className="h-13 shrink-0 max-[900px]:group-data-[rail=true]/sidebar:h-21"
+      />
       <div className="more-below flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3">
         {children}
       </div>

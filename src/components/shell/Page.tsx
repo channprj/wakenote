@@ -4,10 +4,10 @@ import { PageHeader } from "./PageHeader";
 
 const WIDTHS = {
   /** Reading and settings: one column people read top to bottom. */
-  narrow: "max-w-[760px]",
+  narrow: "[--column:760px]",
   /** Lists and overviews. */
-  default: "max-w-[960px] compact:max-w-[1200px]",
-  full: "max-w-none",
+  default: "[--column:960px] compact:[--column:1200px]",
+  full: "[--column:100%]",
 } as const;
 
 /**
@@ -38,7 +38,10 @@ export function Page({
   children: ReactNode;
 }) {
   const pageRef = useRef<HTMLDivElement>(null);
-  const column = cn("mx-auto w-full px-8 max-[900px]:px-5", WIDTHS[width]);
+  const column = cn(
+    "mx-auto w-full max-w-(--column) px-(--gutter) [--gutter:--spacing(8)] max-[900px]:[--gutter:--spacing(5)]",
+    WIDTHS[width],
+  );
 
   // Page Down, Space and the arrow keys scroll what has focus. A page chosen
   // with the mouse or a shortcut would leave it on the document, which does not
@@ -67,7 +70,11 @@ export function Page({
           title={title}
           meta={meta}
           actions={actions}
-          className={column}
+          // In line with the body, unless the window buttons are in the way.
+          className={cn(
+            column,
+            "pl-[max(var(--gutter),var(--title-inset,0px)-max(0px,(100%-var(--column))/2))]",
+          )}
         />
         {toolbar ? (
           <div

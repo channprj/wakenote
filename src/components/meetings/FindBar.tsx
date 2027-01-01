@@ -38,7 +38,7 @@ export function FindBar({
   useEffect(() => inputRef.current?.select(), [inputRef]);
   return (
     <div role="search" className="flex items-center gap-1">
-      <div className="relative w-64 max-[900px]:w-56">
+      <div className="relative w-64 max-[900px]:w-56 max-[640px]:w-48">
         <SearchIcon
           aria-hidden="true"
           className="absolute top-2 left-2.5 size-4 text-muted-foreground"

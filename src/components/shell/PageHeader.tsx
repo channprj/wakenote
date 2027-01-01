@@ -15,7 +15,7 @@ export function PageHeader({
   /** Back button or similar, before the title. */
   leading?: ReactNode;
   title: ReactNode;
-  /** Short status beside the title, such as a count. */
+  /** Short status beside the title, such as a count. Cut before the title is. */
   meta?: ReactNode;
   actions?: ReactNode;
   /** Column width and padding, so the title lines up with the page body. */
@@ -33,7 +33,7 @@ export function PageHeader({
           {title}
         </h1>
         {meta ? (
-          <div className="min-w-0 translate-y-[1.5px] truncate text-sm text-muted-foreground tabular-nums">
+          <div className="min-w-0 shrink-99 translate-y-[1.5px] truncate text-sm text-muted-foreground tabular-nums">
             {meta}
           </div>
         ) : null}

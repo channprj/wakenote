@@ -574,6 +574,81 @@ describe("settings sections", () => {
   });
 });
 
+describe("the sidebar", () => {
+  const stored = new Map<string, string>();
+  beforeEach(() => {
+    stored.clear();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+      removeItem: (key: string) => stored.delete(key),
+    });
+    const snapshot = mockSnapshot();
+    snapshot.settings.permission_onboarding_seen = true;
+    snapshot.status.live_input_active = true;
+    snapshot.status.tray_state = "recording";
+    mocks.loadSnapshot.mockResolvedValue(snapshot);
+    mocks.loadLiveStatus.mockResolvedValue(snapshot.status);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+  const sidebar = () =>
+    screen.queryByRole("complementary", { name: /sidebar/i });
+  const press = () =>
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      code: "KeyS",
+      metaKey: true,
+      ctrlKey: true,
+    });
+
+  it("goes away for its button and comes back for the same one", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const capsule = () =>
+      within(screen.getByRole("region", { name: "Recording status" }));
+    await waitFor(() => capsule().getByRole("button", { name: "Stop input" }));
+    await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
+    expect(sidebar()).toBeNull();
+    const show = screen.getByRole("button", { name: "Show sidebar" });
+    expect(document.activeElement).toBe(show);
+    capsule().getByRole("button", { name: "Recording. Open Capture" });
+    capsule().getByRole("button", { name: "Stop input" });
+    await user.keyboard("{Enter}");
+    expect(sidebar()).toBeTruthy();
+  });
+
+  it("stays away in Settings and at the next start", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<App />);
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    press();
+    expect(sidebar()).toBeNull();
+    // The keyboard goes on in the page instead of starting over.
+    await waitFor(() =>
+      expect(
+        document.activeElement?.closest('[data-slot="page-body"]'),
+      ).toBeTruthy(),
+    );
+    unmount();
+
+    render(<App />);
+    expect(sidebar()).toBeNull();
+    press();
+    expect(sidebar()).toBeTruthy();
+  });
+
+  it("answers in the command menu", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.type(screen.getByRole("combobox"), "사이드바");
+    await user.keyboard("{Enter}");
+    expect(sidebar()).toBeNull();
+  });
+});
+
 describe("a page opened with the keyboard", () => {
   const body = () => document.querySelector('[data-slot="page-body"]');
   const heading = () =>

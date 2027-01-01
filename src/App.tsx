@@ -8,6 +8,7 @@ import {
   MicIcon,
   MonitorIcon,
   MoonIcon,
+  PanelLeftIcon,
   Rows2Icon,
   Rows4Icon,
   SpellCheckIcon,
@@ -67,6 +68,7 @@ import { useAppShortcuts } from "./hooks/use-app-shortcuts";
 import { useBackendEvents } from "./hooks/use-backend-events";
 import { useFinishedNotices } from "./hooks/use-finished-notices";
 import { LAYER, useFocusKeeper, usePageFocus } from "./hooks/use-focus-keeper";
+import { useSidebarHidden } from "./hooks/use-sidebar-hidden";
 import { isCallSource, useSourceCapture } from "./hooks/use-source-capture";
 import {
   resolveLanguage,
@@ -163,6 +165,7 @@ export default function App() {
     null,
   );
   const [commandsOpen, setCommandsOpen] = useState(false);
+  const [sidebarHidden, toggleSidebar] = useSidebarHidden();
   /** Null until someone opens the tour, so its code loads only then. */
   const [touring, setTouring] = useState<boolean | null>(null);
   const [wrongWord, setWrongWord] = useState<string | null>(null);
@@ -317,6 +320,7 @@ export default function App() {
       navigate(route);
     }),
     onToggleCommands: () => setCommandsOpen((open) => !open),
+    onToggleSidebar: toggleSidebar,
     onZoomIn: () => void backend.zoomIn().catch(reportError),
   });
 
@@ -772,6 +776,14 @@ export default function App() {
       run: () => setWrongWord(""),
     },
     {
+      id: "sidebar",
+      label: sidebarHidden ? "Show sidebar" : "Hide sidebar",
+      icon: PanelLeftIcon,
+      keywords: "toggle collapse expand side menu 사이드바 접기 펴기 숨기기 메뉴",
+      shortcut: "⌃⌘S",
+      run: toggleSidebar,
+    },
+    {
       id: "reveal",
       label: "Show recordings in Finder",
       icon: FolderOpenIcon,
@@ -997,6 +1009,7 @@ export default function App() {
       latestText={latestText}
       waitingCount={status.queue.pending_count + status.queue.running_count}
       textOnPage={route === "capture"}
+      compact={sidebarHidden}
       busy={busy}
       startDisabledReason={startDisabledReason}
       onStart={() => void startCapture()}
@@ -1025,6 +1038,9 @@ export default function App() {
         className="contents"
       >
         <AppFrame
+          sidebarHidden={sidebarHidden}
+          onToggleSidebar={toggleSidebar}
+          capsule={capsule}
           sidebar={
             inSettings(route) ? (
               <SettingsSidebar
