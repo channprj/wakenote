@@ -76,6 +76,11 @@ export const common = {
   "Create detailed report": "상세 보고서 만들기",
   "Transcribe again with": "다른 모델로 다시 전사",
   Undo: "실행 취소",
+  "Copy text from {time}": "{time} 글 복사",
+  "More actions for {title}": "'{title}' 더 보기",
+  "Select {title}": "'{title}' 선택",
+  "Show all {count}": "{count}개 모두 보기",
+  "Show {count} hidden": "숨긴 항목 {count}개 보기",
   "Add Dictionary entry": "사전에 추가",
 
   // States
@@ -98,6 +103,10 @@ export const common = {
   Transcribing: "전사하는 중",
   Unknown: "알 수 없음",
   Waiting: "대기 중",
+  "Summary is waiting": "요약 대기 중",
+  "Detailed report is waiting": "상세 보고서 대기 중",
+  "The model returned no text": "모델이 글을 보내지 않았어요",
+  "{title} progress": "'{title}' 진행률",
 
   // Things
   All: "전체",
@@ -142,7 +151,13 @@ export const common = {
   "No model can transcribe meetings yet.":
     "회의를 전사할 수 있는 모델이 아직 없어요.",
 
+  // Counts
+  "{position} of {total}": "{total}개 중 {position}번째",
+  "{start}–{end} of {total}": "{total}개 중 {start}–{end}",
+
   // Time
+  "{count} min": "{count}분",
+  "{day} at {time}": "{day} {time}",
   Today: "오늘",
   Yesterday: "어제",
   "Last 7 days": "최근 7일",

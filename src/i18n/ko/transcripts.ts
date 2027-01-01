@@ -22,7 +22,7 @@ export const transcripts = {
   // Sources
   Mic: "마이크",
   Dict: "받아쓰기",
-  "Merged Mic": "병합 마이크",
+  "Merged Mic": "합친 마이크",
   "Priority Mic": "우선 마이크",
   "All sources": "모든 소스",
   Dictations: "받아쓰기",
@@ -39,7 +39,6 @@ export const transcripts = {
   "Autoplay next is on": "다음 전사문 이어서 재생 켜짐",
   "Transcript player": "전사문 재생기",
   "Download {count} more from iCloud": "iCloud에서 {count}개 더 다운로드",
-  "{start}–{end} of {total}": "{total}개 중 {start}–{end}",
   "Page {page} of {count}": "{count}페이지 중 {page}페이지",
   "Transcript pages": "전사 기록 페이지",
   "Previous Transcript page": "이전 전사 기록 페이지",
@@ -58,7 +57,6 @@ export const transcripts = {
     "단축키로 받아쓴 글이 여기에 나타나요.",
   "Show all sources": "모든 소스 보기",
   "Every transcript of this day is hidden": "이날의 전사문을 모두 숨겼어요",
-  "Show {count} hidden": "숨긴 항목 {count}개 보기",
   "No transcripts on this day": "이날 전사문이 없어요",
   "Start input on Capture. What you say appears here as text.":
     "캡처에서 입력을 시작하세요. 말한 내용이 여기에 글로 나타나요.",
@@ -78,7 +76,7 @@ export const transcripts = {
   "The files stay on your Mac.": "파일은 Mac에 그대로 있어요.",
   "Set up a report provider in Settings › Integrations":
     "설정 › 연동에서 보고서 제공업체를 설정해 주세요",
-  "Another merge is running": "다른 병합이 진행 중이에요",
+  "Another merge is running": "다른 오디오를 합치는 중이에요",
   "Moving other transcripts": "다른 전사문을 옮기는 중이에요",
   "The list is being updated": "목록을 업데이트하는 중이에요",
   "Another export is running": "다른 내보내기가 진행 중이에요",
@@ -89,7 +87,6 @@ export const transcripts = {
   // Find
   "Find in this day": "이날 기록에서 찾기",
   "Not on this day": "이날에는 없어요",
-  "{position} of {total}": "{total}개 중 {position}번째",
   "Clear find": "검색어 지우기",
   "Also on": "다른 날에도 있음",
   "Found on": "찾은 날",
@@ -122,7 +119,6 @@ export const transcripts = {
   "No speech recognized": "인식한 말이 없어요",
   "Pause recording from {time}": "{time} 녹음 일시 정지",
   "Play recording from {time}": "{time} 녹음 재생",
-  "Copy text from {time}": "{time} 글 복사",
   "{language} translation": "{language} 번역",
   "Could not translate. {error}": "번역하지 못했어요. {error}",
   "Retry translation": "번역 다시 시도",
@@ -142,9 +138,8 @@ export const transcripts = {
   // Notices
   "Transcript activity": "전사 작업 상태",
   "Dismiss: {title}": "닫기: {title}",
-  "{title} progress": "{title} 진행률",
   "Translation is on but cannot run": "번역이 켜져 있지만 실행할 수 없어요",
-  "Could not update hidden transcripts": "숨긴 전사문을 바꾸지 못했어요",
+  "Could not update hidden transcripts": "숨긴 전사문 목록을 바꾸지 못했어요",
   "Could not list the days with transcripts":
     "전사문이 있는 날짜를 불러오지 못했어요",
   "Reloading {day} from iCloud": "iCloud에서 {day} 기록을 다시 불러오는 중",
@@ -194,8 +189,6 @@ export const transcripts = {
     "녹음 {count}개를 다시 전사하지 못했어요",
 
   // The report asked for here
-  "Summary is waiting": "요약 대기 중",
-  "Detailed report is waiting": "상세 보고서 대기 중",
   "Summary in progress": "요약 작성 중",
   "Detailed report in progress": "상세 보고서 작성 중",
   "Summary is ready": "요약이 준비됐어요",

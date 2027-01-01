@@ -10,7 +10,6 @@ export const reports = {
     "{range} 중 {days}일의 전사문 {count}개",
   "{count} transcripts from {days} days, {range}":
     "{range} 중 {days}일의 전사문 {count}개",
-  "{day} at {time}": "{day} {time}",
   "Written {when}": "{when} 작성",
 
   // Writing a report
@@ -60,17 +59,15 @@ export const reports = {
   "Turn a day of transcripts into a short summary or a detailed report.":
     "하루치 전사문을 짧은 요약이나 상세 보고서로 만들어요.",
   "Loading reports": "보고서를 불러오는 중",
-  "Select {title}": "{title} 선택",
-  "More actions for {title}": "{title} 더 보기",
   "Restore {title} to the list": "{title} 목록에 복원",
   "Hide {title} from the list": "{title} 목록에서 숨기기",
   "Writing a summary": "요약 작성 중",
   "Writing a detailed report": "상세 보고서 작성 중",
   "Pass {pass} of {total}": "{total}회 중 {pass}회차",
-  "Elapsed time": "지난 시간",
+  "Elapsed time": "경과 시간",
 
   // Actions and their results
-  "Hidden reports could not be updated": "숨긴 보고서를 바꾸지 못했어요",
+  "Hidden reports could not be updated": "숨긴 보고서 목록을 바꾸지 못했어요",
   "The report could not be canceled": "보고서를 취소하지 못했어요",
   "The report could not run again": "보고서를 다시 실행하지 못했어요",
   "Report saved": "보고서를 저장했어요",

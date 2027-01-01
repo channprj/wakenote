@@ -200,10 +200,10 @@ export const backend = {
   "Microphone did not start": "마이크를 시작하지 못했어요",
   "Could not save the recording": "녹음을 저장하지 못했어요",
   "Transcription failed": "전사하지 못했어요",
-  "Could not save the text": "텍스트를 저장하지 못했어요",
+  "Could not save the text": "글을 저장하지 못했어요",
   "Could not type · saved in Transcripts": "입력 실패 · 전사 기록에 저장됨",
   "Text copied · Accessibility access is off":
-    "텍스트 복사됨 · 손쉬운 사용 권한 꺼짐",
+    "글 복사됨 · 손쉬운 사용 권한 꺼짐",
   "Dictation failed": "받아쓰기에 실패했어요",
   "API key missing or rejected": "API 키가 없거나 거부됐어요",
   "Provider spending limit reached": "제공업체 사용 한도에 도달했어요",
@@ -211,7 +211,6 @@ export const backend = {
     "제공업체가 혼잡해요 · 다시 시도해 주세요",
   "The provider reported an error": "제공업체에서 오류를 보냈어요",
   "No connection to the provider": "제공업체에 연결할 수 없어요",
-  "The model returned no text": "모델이 텍스트를 보내지 않았어요",
   "Model not downloaded": "모델을 다운로드하지 않았어요",
   "Mode failed · typed as spoken": "모드 실패 · 말한 그대로 입력함",
   "Prompt failed · saved in Transcripts":
@@ -237,11 +236,11 @@ export const backend = {
   "The dictation was not transcribed. {error}. Retry it in Activity.":
     "받아쓰기를 전사하지 못했어요. {error}. 활동에서 다시 시도해 주세요.",
   "The text could not be saved, so nothing was typed. {error}.":
-    "텍스트를 저장하지 못해 아무것도 입력하지 않았어요. {error}.",
+    "글을 저장하지 못해 아무것도 입력하지 않았어요. {error}.",
   "The text could not be saved, so nothing was typed. {error}. Retry it in Activity.":
-    "텍스트를 저장하지 못해 아무것도 입력하지 않았어요. {error}. 활동에서 다시 시도해 주세요.",
+    "글을 저장하지 못해 아무것도 입력하지 않았어요. {error}. 활동에서 다시 시도해 주세요.",
   "{error}. You can copy the text from Settings › Dictation › Recent dictations.":
-    "{error}. 설정 › 받아쓰기 › 최근 받아쓰기에서 텍스트를 복사할 수 있어요.",
+    "{error}. 설정 › 받아쓰기 › 최근 받아쓰기에서 글을 복사할 수 있어요.",
   "Dictation failed. {error}.": "받아쓰기에 실패했어요. {error}.",
   "Prompt failed, so nothing was typed. {error}. What you said is saved in Transcripts.":
     "Enhanced Prompt에 실패해 아무것도 입력하지 않았어요. {error}. 말한 내용은 전사 기록에 저장했어요.",
@@ -264,7 +263,7 @@ export const backend = {
   "Could not start Dictation transcription: {error}":
     "받아쓰기 전사를 시작하지 못했어요: {error}",
   "Could not schedule Dictation text input: {error}":
-    "받아쓰기 텍스트 입력을 예약하지 못했어요: {error}",
+    "받아쓴 글의 입력을 예약하지 못했어요: {error}",
   "could not start dictation cue: {error}":
     "받아쓰기 알림음을 재생하지 못했어요: {error}",
   "Dictation cancelled": "받아쓰기를 취소했어요.",
@@ -296,12 +295,6 @@ export const backend = {
     "받아쓰기가 실행되고 있지 않아요. WakeNote를 다시 시작해 주세요.",
 
   // Shortcuts
-  "Hold-to-dictate shortcut": "누르고 말하기 단축키",
-  "Toggle dictation shortcut": "받아쓰기 전환 단축키",
-  "Enhanced Prompt shortcut": "Enhanced Prompt 단축키",
-  "Next mode shortcut": "다음 모드 단축키",
-  "{first} overlaps {second}. Choose a different key combination.":
-    "단축키가 겹쳐요: {first}, {second}. 다른 키 조합을 선택해 주세요.",
   "a modifier-only dictation shortcut is already registered":
     "보조 키만 쓰는 받아쓰기 단축키가 이미 등록되어 있어요.",
   "this modifier hotkey is already registered":
@@ -358,17 +351,17 @@ export const backend = {
   "Could not schedule auto-type: {error}":
     "자동 입력을 예약하지 못했어요: {error}",
   "Could not copy Dictation text to the macOS pasteboard":
-    "받아쓰기 텍스트를 클립보드에 복사하지 못했어요.",
+    "받아쓴 글을 클립보드에 복사하지 못했어요.",
   "Could not lock the native text input: {error}":
-    "텍스트 입력 기능을 사용하지 못했어요: {error}",
+    "글 입력 기능을 사용하지 못했어요: {error}",
   "Could not initialize native text input: {error}":
-    "텍스트 입력 기능을 시작하지 못했어요: {error}",
+    "글 입력 기능을 시작하지 못했어요: {error}",
   "Could not type Dictation text: {error}":
-    "받아쓰기 텍스트를 입력하지 못했어요: {error}",
+    "받아쓴 글을 입력하지 못했어요: {error}",
   "automatic transcript input is only supported on macOS":
     "전사문 자동 입력은 macOS에서만 지원해요.",
   "copying Dictation text is only supported on macOS":
-    "받아쓰기 텍스트 복사는 macOS에서만 지원해요.",
+    "받아쓴 글 복사는 macOS에서만 지원해요.",
   "The Dictation result was copied to the clipboard. WakeNote needs Accessibility permission to type it. Open System Settings → Privacy & Security → Accessibility and enable WakeNote.":
     "받아쓰기 결과를 클립보드에 복사했어요. 직접 입력하려면 손쉬운 사용 권한이 필요해요. 시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 WakeNote를 켜 주세요.",
   "WakeNote needs Accessibility permission to type the Dictation result while preserving the clipboard. Open System Settings → Privacy & Security → Accessibility and enable WakeNote.":
@@ -382,11 +375,11 @@ export const backend = {
   "Text processing cancelled": "텍스트 처리를 취소했어요.",
   "Text processing timed out. Your original transcript is unchanged.":
     "텍스트 처리 시간이 초과됐어요. 원래 전사문은 그대로예요.",
-  "There is no text to process": "처리할 텍스트가 없어요.",
+  "There is no text to process": "처리할 글이 없어요.",
   "Select a shorter transcript (at most 100,000 characters)":
     "더 짧은 전사문을 선택해 주세요(최대 100,000자).",
   "As spoken types your words unchanged. Choose another mode to preview":
-    "As spoken 모드는 말한 그대로 입력해요. 미리 보려면 다른 모드를 선택해 주세요.",
+    "'말한 그대로' 모드는 말한 내용을 바꾸지 않고 입력해요. 미리 보려면 다른 모드를 선택해 주세요.",
   "Add an OpenRouter API key in Settings → Integrations to use output modes, translation, or Enhanced Prompt":
     "출력 모드, 번역, Enhanced Prompt를 사용하려면 설정 → 연동에서 OpenRouter API 키를 추가해 주세요.",
   "Add an OpenRouter API key in Settings → Integrations":
@@ -648,10 +641,6 @@ export const backend = {
   "Speakers can be named once the transcription is finished":
     "전사가 끝나면 화자 이름을 지정할 수 있어요.",
   "This speaker is not in the meeting": "이 회의에 없는 화자예요.",
-  "It waits to be transcribed. Cancel that first.":
-    "전사를 기다리는 중이에요. 먼저 취소해 주세요.",
-  "It is being transcribed. Cancel that first.":
-    "전사하는 중이에요. 먼저 취소해 주세요.",
   "It is still being recorded or saved. Stop the recording first.":
     "아직 녹음하거나 저장하는 중이에요. 먼저 녹음을 중지해 주세요.",
   "The meeting could not be read: {error}": "회의를 읽지 못했어요: {error}",
@@ -699,9 +688,8 @@ export const backend = {
   "Drafting report": "초안을 작성하는 중",
   "Improving draft from quality feedback":
     "품질 의견을 반영해 초안을 다듬는 중",
-  "Checking success criteria": "완료 조건을 확인하는 중",
+  "Checking success criteria": "성공 기준을 확인하는 중",
   "Saving report": "보고서를 저장하는 중",
-  "Success criteria met": "완료 조건을 충족했어요",
   "Maximum iterations reached; saved the latest draft":
     "최대 반복 횟수에 도달해 마지막 초안을 저장했어요",
   "A later step failed; saved the latest draft":

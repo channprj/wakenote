@@ -8,7 +8,6 @@ export const costs = {
   "Choose a range of up to two years (732 days).":
     "기간은 2년(732일) 이내로 골라 주세요.",
   "Not priced": "가격 없음",
-  "{count} min": "{count}분",
   "{count}m": "{count}분",
   "{hours}h": "{hours}시간",
   "{hours}h {minutes}m": "{hours}시간 {minutes}분",

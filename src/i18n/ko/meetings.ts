@@ -21,7 +21,6 @@ export const meetings = {
   "Meetings you hide from the list appear here. Their files stay on disk.":
     "목록에서 숨긴 회의가 여기에 나타나요. 파일은 디스크에 그대로 남아요.",
   "Every meeting is hidden": "모든 회의를 숨겼어요",
-  "Show {count} hidden": "숨긴 회의 {count}개 보기",
   "No meetings yet": "아직 회의가 없어요",
   "Record the microphone and system audio together, or import a recording you already have. Meetings and their transcripts appear here.":
     "마이크와 시스템 오디오를 함께 녹음하거나, 이미 있는 녹음을 가져오세요. 회의와 전사문이 여기에 나타나요.",
@@ -46,15 +45,11 @@ export const meetings = {
   "Resume {title}": "'{title}' 회의 전사 재개",
   "Transcribe {title}": "'{title}' 회의 전사",
   "Cancel {title}": "'{title}' 회의 전사 취소",
-  "Select {title}": "'{title}' 회의 선택",
-  "More actions for {title}": "'{title}' 회의 더 보기",
-  "{title} progress": "'{title}' 회의 진행률",
   "Waiting · starts when the meeting before it is done":
     "대기 중 · 앞 회의가 끝나면 시작해요",
 
   // Progress and lengths
   "{count} sec": "{count}초",
-  "{count} min": "{count}분",
   "{count} hr": "{count}시간",
   "{hours} hr {minutes} min": "{hours}시간 {minutes}분",
   "less than a minute left": "1분 미만 남음",
@@ -102,14 +97,12 @@ export const meetings = {
     "전체 구간 {total}개 중 {done}개를 저장했어요. 재개하면 나머지를 전사해요.",
   "Nothing is transcribed yet. Resume tries again with the same settings.":
     "아직 전사한 내용이 없어요. 재개하면 같은 설정으로 다시 시도해요.",
-  "{day} at {time}": "{day} {time}",
   "{model}, or {fallback} where it failed":
     "{model} (실패한 부분은 {fallback})",
   "Language detected automatically": "언어 자동 감지",
 
   // Find bar
   "No results": "결과 없음",
-  "{position} of {total}": "{total}개 중 {position}번째",
   "Close find": "찾기 닫기",
 
   // Transcript and speakers
@@ -144,8 +137,6 @@ export const meetings = {
   "{count} summary started": "요약 {count}개를 시작했어요",
   "{count} summaries started": "요약 {count}개를 시작했어요",
   "Open reports": "보고서 열기",
-  "Summary is waiting": "요약 대기 중",
-  "Detailed report is waiting": "상세 보고서 대기 중",
   "Show details": "자세히 보기",
 
   // Transcription dialog

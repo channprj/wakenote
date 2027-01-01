@@ -152,6 +152,7 @@ export const dictation = {
   "Set shortcut…": "단축키 설정…",
   "Edit…": "편집…",
   Duplicate: "복제",
+  "{name} copy": "{name} 복사본",
   "Move up": "위로 이동",
   "Move down": "아래로 이동",
   "Delete…": "삭제…",
@@ -250,7 +251,6 @@ export const dictation = {
     "최근 받아쓰기를 불러오지 못했어요: {error}",
   "Show what you said": "말한 내용 보기",
   "Show the full text": "전체 글 보기",
-  "Copy text from {time}": "{time}에 받아쓴 글 복사",
   "View {time} in Transcripts": "{time} 받아쓰기를 전사 기록에서 보기",
   "You said": "말한 내용",
   "Copy what you said at {time}": "{time}에 말한 내용 복사",
@@ -262,7 +262,7 @@ export const dictation = {
   "Hold-to-dictate shortcut": "누르고 말하기 단축키",
   "Hold while you speak. Let go to type.":
     "말하는 동안 누르고 있어요. 손을 떼면 글이 입력돼요.",
-  "Toggle dictation shortcut": "받아쓰기 토글 단축키",
+  "Toggle dictation shortcut": "받아쓰기 켜고 끄기 단축키",
   "Press once to start, and again to type. Up to 10 minutes.":
     "한 번 누르면 시작하고, 다시 누르면 글이 입력돼요. 최대 10분까지예요.",
   "Enhanced Prompt shortcut": "Enhanced Prompt 단축키",
@@ -271,7 +271,7 @@ export const dictation = {
   "Press the new keys, with a main key such as Space. Esc cancels.":
     "Space 같은 일반 키를 넣어 새 단축키를 누르세요. Esc를 누르면 취소돼요.",
   "Press the new keys, or only modifiers and let go. Esc cancels.":
-    "새 단축키를 누르거나, 조합 키만 눌렀다 떼세요. Esc를 누르면 취소돼요.",
+    "새 단축키를 누르거나, 보조 키만 눌렀다 떼세요. Esc를 누르면 취소돼요.",
   "Press keys": "키를 누르세요",
   "Cancel recording {label}": "{label} 입력 취소",
   "Change {label}": "{label} 변경",
@@ -284,9 +284,9 @@ export const dictation = {
   "The fn key is not supported for dictation shortcuts":
     "fn 키는 받아쓰기 단축키로 쓸 수 없어요",
   "A physical modifier shortcut must be used alone":
-    "왼쪽·오른쪽을 구분하는 조합 키는 혼자서만 쓸 수 있어요",
+    "왼쪽과 오른쪽을 구분하는 보조 키는 단독으로만 쓸 수 있어요",
   "Duplicate shortcut modifier: {modifier}":
-    "단축키에 같은 조합 키가 두 번 들어 있어요: {modifier}",
+    "단축키에 같은 보조 키가 두 번 들어 있어요: {modifier}",
   "Dictation shortcut must contain exactly one main key":
     "받아쓰기 단축키에는 일반 키가 하나만 있어야 해요",
   "Unsupported dictation shortcut key: {key}":
@@ -368,7 +368,6 @@ export const dictation = {
   "Edit Dictionary entry {term}": "사전 항목 {term} 편집",
   "Delete Dictionary entry {term}": "사전 항목 {term} 삭제",
   "Show fewer": "간략히 보기",
-  "Show all {count}": "{count}개 모두 보기",
   "No entries yet. Add a name or term that comes out misspelled.":
     "아직 항목이 없어요. 잘못 적히는 이름이나 용어를 추가해 보세요.",
   "Edit as a text file": "텍스트 파일로 편집",

@@ -1,7 +1,6 @@
 /** The Activity and Webhooks pages. */
 export const activity = {
   // Why a transcription needs a look
-  "The model returned no text": "모델이 아무 글도 돌려주지 않았어요",
   "Play the recording, then transcribe it again with another model.":
     "녹음을 들어 본 뒤 다른 모델로 다시 전사해 주세요.",
   "No speech was found": "말소리를 찾지 못했어요",
@@ -91,7 +90,6 @@ export const activity = {
     "실패한 전사와 경고가 여기에 표시돼요.",
   "These wait until transcription is on and their model is ready.":
     "전사를 켜고 모델이 준비될 때까지 대기해요.",
-  "Show all {count}": "{count}개 모두 보기",
   "Show all {count} waiting": "대기 중인 {count}개 모두 보기",
   "{model}, in place of {requested}": "{model}({requested} 대신)",
   "No recordings match these filters": "필터에 맞는 녹음이 없어요",
@@ -131,7 +129,6 @@ export const activity = {
   "Transcribe {count} again": "{count}개 다시 전사",
   "Moving…": "옮기는 중…",
   "{label} pages": "{label} 목록 페이지",
-  "{start}–{end} of {total}": "전체 {total}개 중 {start}–{end}",
   "Previous {label} page": "{label} 이전 페이지",
   "Next {label} page": "{label} 다음 페이지",
   "Page {page} of {pageCount}": "{page}/{pageCount} 페이지",
