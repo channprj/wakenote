@@ -9,6 +9,8 @@ import {
 import { toast } from "sonner";
 import { errorMessage, reportError } from "@/hooks/use-app-snapshot";
 import { useListVisibility } from "@/hooks/use-list-visibility";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { projectListItems } from "@/lib/list-visibility";
 import { isMeetingActive } from "@/lib/meeting-progress";
 import {
@@ -295,7 +297,11 @@ export function MeetingTranscriptionPanel({
     setDialogError(
       target.ids.length === 1
         ? reason
-        : `Could not start ${failed.length} of ${target.ids.length} meetings. ${reason}`,
+        : t("Could not start {count} of {total} meetings. {reason}", {
+            count: failed.length,
+            total: target.ids.length,
+            reason: backendText(reason),
+          }),
     );
     setDialogOpen(true);
     return false;
@@ -340,8 +346,10 @@ export function MeetingTranscriptionPanel({
       (meeting) => meeting.id !== id && meeting.status === "processing",
     );
     if (running) {
-      toast("Another meeting is being transcribed", {
-        description: `Resume this one when “${running.title}” is done.`,
+      toast(t("Another meeting is being transcribed"), {
+        description: t("Resume this one when “{title}” is done.", {
+          title: running.title,
+        }),
       });
       return;
     }
@@ -371,12 +379,21 @@ export function MeetingTranscriptionPanel({
     if (!(await visibility.setTargetsHidden(targets, hidden))) return;
     setSelection(new Set());
     if (detail && ids.includes(detail.record.id)) close();
-    const what = ids.length === 1 ? "Meeting" : `${ids.length} meetings`;
-    toast(hidden ? `${what} hidden` : `${what} restored to the list`, {
+    const done = t(
+      ids.length === 1
+        ? hidden
+          ? "Meeting hidden"
+          : "Meeting restored to the list"
+        : hidden
+          ? "{count} meetings hidden"
+          : "{count} meetings restored to the list",
+      { count: ids.length },
+    );
+    toast(done, {
       id: HIDDEN_TOAST,
-      description: hidden ? "The files stay on disk." : undefined,
+      description: hidden ? t("The files stay on disk.") : undefined,
       action: {
-        label: "Undo",
+        label: t("Undo"),
         onClick: () => void visibility.setTargetsHidden(targets, !hidden),
       },
     });
@@ -496,7 +513,7 @@ export function MeetingTranscriptionPanel({
           initialPassage={source?.ms}
           models={models}
           report={reportState(detail.record.id)}
-          backLabel={fromReport ? "Report" : "Meetings"}
+          backLabel={t(fromReport ? "Report" : "Meetings")}
           onBack={fromReport ? onBackToReport : leaveMeeting}
           onTranscribe={() => void transcribe(detail.record)}
           onResume={() => void resume(detail.record.id)}

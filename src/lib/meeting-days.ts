@@ -1,3 +1,4 @@
+import { locale } from "@/i18n";
 import { dayLabel } from "./day-label";
 import { localDateKey } from "./transcription-costs";
 import type { MeetingSummary } from "./types";
@@ -50,7 +51,7 @@ export function searchMeetings(
 }
 
 export function meetingTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString("en-US", {
+  return new Date(iso).toLocaleTimeString(locale(), {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",

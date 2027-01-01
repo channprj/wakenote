@@ -5,6 +5,7 @@
  * clock formatting, status presentation) is unit-testable in isolation.
  */
 
+import { t } from "@/i18n";
 import type {
   MeetingPhase,
   MeetingProgressPayload,
@@ -43,14 +44,17 @@ export function formatClock(ms: number): string {
 /** Length in words, such as `1 hr 8 min`, `58 min`, or `42 sec`. */
 export function formatDuration(ms: number): string {
   if (!Number.isFinite(ms) || ms < 60_000) {
-    return `${Math.max(0, Math.round((ms || 0) / 1000))} sec`;
+    const count = Math.max(0, Math.round((ms || 0) / 1000));
+    return t("{count} sec", { count });
   }
   const minutes = Math.round(ms / 60_000);
   const hours = Math.floor(minutes / 60);
   if (hours === 0) {
-    return `${minutes} min`;
+    return t("{count} min", { count: minutes });
   }
-  return minutes % 60 === 0 ? `${hours} hr` : `${hours} hr ${minutes % 60} min`;
+  return minutes % 60 === 0
+    ? t("{count} hr", { count: hours })
+    : t("{hours} hr {minutes} min", { hours, minutes: minutes % 60 });
 }
 
 /** Remaining time such as `about 11 min left`, or null when unknown. */
@@ -59,32 +63,33 @@ export function formatEta(etaMs: number): string | null {
     return null;
   }
   return etaMs < 60_000
-    ? "less than a minute left"
-    : `about ${formatDuration(etaMs)} left`;
+    ? t("less than a minute left")
+    : t("about {duration} left", { duration: formatDuration(etaMs) });
 }
 
-const PHASE_LABELS: Record<MeetingPhase, string> = {
+const PHASE_LABELS = {
   preparing_audio: "Preparing audio",
   splitting_audio: "Splitting audio",
   transcribing: "Transcribing",
   finalizing: "Finalizing transcript",
-};
+} as const satisfies Record<MeetingPhase, string>;
 
 export function meetingPhaseLabel(phase: MeetingPhase | null | undefined) {
-  return phase ? PHASE_LABELS[phase] : "Waiting to start";
+  return t(phase ? PHASE_LABELS[phase] : "Waiting to start");
 }
 
-const STATUS_LABELS: Record<MeetingStatus, string> = {
+const STATUS_LABELS = {
   recorded: "Not transcribed",
   pending: "Waiting",
   processing: "Transcribing",
   completed: "Completed",
   failed: "Failed",
   canceled: "Canceled",
-};
+} as const satisfies Record<MeetingStatus, string>;
 
 export function meetingStatusLabel(status: MeetingStatus): string {
-  return STATUS_LABELS[status] ?? status;
+  const label = STATUS_LABELS[status];
+  return label ? t(label) : status;
 }
 
 export function isMeetingActive(status: MeetingStatus): boolean {
@@ -127,7 +132,7 @@ export function meetingRunState(
   if (!live && meeting.status === "pending") {
     return {
       queued: true,
-      stage: "Waiting",
+      stage: t("Waiting"),
       percent: 0,
       part: null,
       time: null,
@@ -146,10 +151,15 @@ export function meetingRunState(
     ),
     part:
       total > 1
-        ? `part ${Math.min(total, progress.segments_done + 1)} of ${total}`
+        ? t("part {part} of {total}", {
+            part: Math.min(total, progress.segments_done + 1),
+            total,
+          })
         : null,
     time:
       formatEta(eta) ??
-      `${formatClock(progress.elapsed_ms + sinceReport)} elapsed`,
+      t("{time} elapsed", {
+        time: formatClock(progress.elapsed_ms + sinceReport),
+      }),
   };
 }

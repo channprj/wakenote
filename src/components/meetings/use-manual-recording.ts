@@ -22,7 +22,12 @@ const IDLE: ManualMeetingRecordingStatus = {
 
 export interface RecordingNotice {
   tone: "error" | "info";
-  title: string;
+  /** In English; shown with `t`. */
+  title:
+    | "Recording did not start"
+    | "The recording could not be saved"
+    | "Recording stopped at the 5-hour limit"
+    | "Recording stopped early";
   description: string;
   meetingId: string | null;
 }

@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import {
   audioPlaybackUrlFromPath,
   initialAudioPlaybackSource,
@@ -205,7 +207,7 @@ export function AudioPlayer({
           type="button"
           size="icon-sm"
           variant="ghost"
-          aria-label={`Back ${SKIP_SECONDS} seconds`}
+          aria-label={t("Back {count} seconds", { count: SKIP_SECONDS })}
           onClick={() => seekTo((audio?.currentTime ?? 0) - SKIP_SECONDS)}
         >
           <RotateCcwIcon />
@@ -214,9 +216,9 @@ export function AudioPlayer({
           type="button"
           size="icon"
           className="rounded-full"
-          aria-label={paused ? "Play recording" : "Pause recording"}
+          aria-label={t(paused ? "Play recording" : "Pause recording")}
           aria-keyshortcuts={playKey}
-          title={`${paused ? "Play" : "Pause"}${playKey ? ` (${playKey})` : ""}`}
+          title={`${t(paused ? "Play" : "Pause")}${playKey ? ` (${playKey})` : ""}`}
           onClick={() => onPausedChange(!paused)}
         >
           {paused ? (
@@ -229,7 +231,7 @@ export function AudioPlayer({
           type="button"
           size="icon-sm"
           variant="ghost"
-          aria-label={`Forward ${SKIP_SECONDS} seconds`}
+          aria-label={t("Forward {count} seconds", { count: SKIP_SECONDS })}
           onClick={() => seekTo((audio?.currentTime ?? 0) + SKIP_SECONDS)}
         >
           <RotateCwIcon />
@@ -243,7 +245,7 @@ export function AudioPlayer({
       </div>
       {error ? (
         <p role="alert" className="min-w-0 flex-1 text-sm text-destructive">
-          {error}
+          {backendText(error)}
         </p>
       ) : (
         <>
@@ -264,9 +266,9 @@ export function AudioPlayer({
             size="icon-sm"
             variant="ghost"
             className="-mr-2 shrink-0"
-            aria-label="Mute"
+            aria-label={t("Mute")}
             aria-pressed={muted}
-            title={muted ? "Turn sound on" : "Mute"}
+            title={t(muted ? "Turn sound on" : "Mute")}
             onClick={() => {
               rememberedMute = !muted;
               setMuted(rememberedMute);
@@ -279,8 +281,8 @@ export function AudioPlayer({
             size="xs"
             variant="ghost"
             className="w-11 shrink-0 tabular-nums"
-            aria-label={`Playback speed ${rate}×`}
-            title="Change playback speed"
+            aria-label={t("Playback speed {rate}×", { rate })}
+            title={t("Change playback speed")}
             onClick={() => {
               rememberedRate = RATES[(RATES.indexOf(rate) + 1) % RATES.length];
               setRate(rememberedRate);
@@ -297,7 +299,7 @@ export function AudioPlayer({
           size="icon-sm"
           variant="ghost"
           className="shrink-0"
-          aria-label="Close player"
+          aria-label={t("Close player")}
           onClick={onClose}
         >
           <XIcon />

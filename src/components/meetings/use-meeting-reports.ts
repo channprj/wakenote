@@ -11,8 +11,9 @@ import type { TranscriptNotice } from "@/components/transcripts/TranscriptNotice
 import { reportNotice } from "@/components/transcripts/use-transcript-actions";
 import { errorMessage, reportError } from "@/hooks/use-app-snapshot";
 import { useLlmReportRuns } from "@/hooks/use-llm-report-runs";
+import { t, translate } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { isActiveLlmReportRun, mergeLlmReportRun } from "@/lib/llm-report-runs";
-import { reportKindLabel } from "@/lib/report-text";
 import {
   cancelLlmReport,
   meetingDetail,
@@ -122,9 +123,9 @@ export function useMeetingReports(access: MeetingReportAccess | undefined) {
   const summarizeAll = async (ids: readonly string[]): Promise<string[]> => {
     if (starting.current || !access) return [...ids];
     if (summary) {
-      toast.error("No provider is set up for summaries", {
-        description: `${summary}.`,
-        action: { label: "Open settings", onClick: access.onOpenSettings },
+      toast.error(t("No provider is set up for summaries"), {
+        description: `${translate(summary)}.`,
+        action: { label: t("Open settings"), onClick: access.onOpenSettings },
       });
       return [...ids];
     }
@@ -146,18 +147,32 @@ export function useMeetingReports(access: MeetingReportAccess | undefined) {
     const description =
       [
         silent > 0 &&
-          `${counted(silent, "meeting has", "meetings have")} no speech.`,
+          t(
+            silent === 1
+              ? "{count} meeting has no speech."
+              : "{count} meetings have no speech.",
+            { count: silent },
+          ),
         failed.length > 0 &&
-          `${counted(failed.length, "meeting", "meetings")} could not be summarized. ${reason}`,
+          t(
+            failed.length === 1
+              ? "{count} meeting could not be summarized. {reason}"
+              : "{count} meetings could not be summarized. {reason}",
+            { count: failed.length, reason: backendText(reason) },
+          ),
       ]
         .filter(Boolean)
         .join(" ") || undefined;
     if (started === 0) {
-      toast.error("No summary was started", { description });
+      toast.error(t("No summary was started"), { description });
     } else {
-      toast(`${counted(started, "summary", "summaries")} started`, {
+      const title = t(
+        started === 1 ? "{count} summary started" : "{count} summaries started",
+        { count: started },
+      );
+      toast(title, {
         description,
-        action: { label: "Open reports", onClick: () => access.onOpen() },
+        action: { label: t("Open reports"), onClick: () => access.onOpen() },
       });
     }
     return failed;
@@ -171,9 +186,9 @@ export function useMeetingReports(access: MeetingReportAccess | undefined) {
       notices.push({
         id: "report-setup",
         tone: "error",
-        title: "No provider is set up for this report",
-        detail: `${setup}.`,
-        action: { label: "Open settings", onSelect: access.onOpenSettings },
+        title: t("No provider is set up for this report"),
+        detail: `${translate(setup)}.`,
+        action: { label: t("Open settings"), onSelect: access.onOpenSettings },
         onDismiss: () => setRefused(null),
       });
     }
@@ -181,8 +196,8 @@ export function useMeetingReports(access: MeetingReportAccess | undefined) {
       notices.push({
         id: "report-failure",
         tone: "error",
-        title: "Could not start the report",
-        detail: failure.message,
+        title: t("Could not start the report"),
+        detail: backendText(failure.message),
         onDismiss: () => setFailure(null),
       });
     }
@@ -242,15 +257,19 @@ function runNotice(
   const notice = { ...reportNotice(run, onOpen, onDismiss), id };
   const endedAt = Date.parse(run.finished_at ?? run.updated_at);
   const cancel = {
-    label: "Cancel",
+    label: t("Cancel"),
     onSelect: () => void cancelLlmReport(run.run_id).catch(reportError),
   };
   switch (run.status) {
     case "queued":
       return {
         ...notice,
-        title: `${reportKindLabel(run.kind)} is waiting`,
-        detail: "It starts when the report before it is done.",
+        title: t(
+          run.kind === "summary"
+            ? "Summary is waiting"
+            : "Detailed report is waiting",
+        ),
+        detail: t("It starts when the report before it is done."),
         action: cancel,
       };
     case "running":
@@ -266,15 +285,11 @@ function runNotice(
       return {
         ...notice,
         action: {
-          label: "Show details",
+          label: t("Show details"),
           onSelect: () => onOpen(run.run_id),
         },
       };
     case "cancelled":
       return null;
   }
-}
-
-function counted(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
 }

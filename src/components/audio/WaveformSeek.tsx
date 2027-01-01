@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { t } from "@/i18n";
 import { amplitudeToDisplay } from "@/lib/audio-player";
 import { formatClock } from "@/lib/meeting-progress";
 import { displayWaveformPeaks, raiseQuietPeaks } from "@/lib/waveform";
@@ -128,11 +129,14 @@ export function WaveformSeek({
     <div
       role="slider"
       tabIndex={disabled ? -1 : 0}
-      aria-label="Playback position"
+      aria-label={t("Playback position")}
       aria-valuemin={0}
       aria-valuemax={Math.round(duration) || 0}
       aria-valuenow={seconds}
-      aria-valuetext={`${formatClock(seconds * 1000)} of ${formatClock(duration * 1000)}`}
+      aria-valuetext={t("{time} of {total}", {
+        time: formatClock(seconds * 1000),
+        total: formatClock(duration * 1000),
+      })}
       aria-disabled={disabled}
       className={cn(
         "relative h-9 min-w-0 flex-1 touch-none rounded-md select-none",

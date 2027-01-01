@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { errorMessage } from "@/hooks/use-app-snapshot";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { isComposingKey } from "@/lib/composition";
 import type { MeetingSummary } from "@/lib/types";
 
@@ -84,13 +86,13 @@ function RenameFields({
   return (
     <form onSubmit={(event) => void save(event)} className="contents">
       <DialogHeader>
-        <DialogTitle>Rename meeting</DialogTitle>
+        <DialogTitle>{t("Rename meeting")}</DialogTitle>
         <DialogDescription>
-          Only the name in WakeNote changes. The files keep theirs.
+          {t("Only the name in WakeNote changes. The files keep theirs.")}
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-1.5">
-        <Label htmlFor={id}>Name</Label>
+        <Label htmlFor={id}>{t("Name")}</Label>
         <Input
           id={id}
           value={name}
@@ -114,17 +116,17 @@ function RenameFields({
             role="alert"
             className="text-xs text-destructive"
           >
-            {error}
+            {backendText(error)}
           </p>
         ) : null}
       </div>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
-          Cancel
+          {t("Cancel")}
         </Button>
         <Button type="submit" disabled={saving}>
           {saving ? <Spinner data-icon="inline-start" /> : null}
-          Rename
+          {t("Rename")}
         </Button>
       </DialogFooter>
     </form>

@@ -4,6 +4,8 @@ import { LiveWaveform } from "@/components/audio/LiveWaveform";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Spinner } from "@/components/ui/spinner";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { formatClock } from "@/lib/meeting-progress";
 import type { ManualMeetingRecordingStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -35,7 +37,7 @@ export function RecordingPanel({
         {/* The room around the card is for its ring and shadow. */}
         <div className="px-4 pt-1 pb-7">
           <section
-            aria-label="Meeting recording"
+            aria-label={t("Meeting recording")}
             className={cn(
               "rounded-xl bg-card px-5 py-4 shadow-raised ring-1 ring-border",
               opening && "animate-row-in",
@@ -44,13 +46,15 @@ export function RecordingPanel({
             <div className="flex items-center gap-2 text-sm">
               <ActivityDot />
               <span role="status" className="font-medium text-primary">
-                {busy ? "Saving" : "Recording"}
+                {t(busy ? "Saving" : "Recording|now")}
               </span>
               <span className="min-w-0 truncate text-muted-foreground">
-                Microphone and system audio
+                {t("Microphone and system audio")}
               </span>
               <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
-                Stops by itself in {formatClock(status.remaining_ms)}
+                {t("Stops by itself in {time}", {
+                  time: formatClock(status.remaining_ms),
+                })}
               </span>
             </div>
             <div className="mt-2 flex items-center gap-6">
@@ -70,7 +74,7 @@ export function RecordingPanel({
                     className="size-3 fill-current"
                   />
                 )}
-                Stop and save
+                {t("Stop and save")}
               </Button>
             </div>
           </section>
@@ -106,8 +110,10 @@ export function RecordingNoticeBar({
         )}
       />
       <div className="min-w-0 flex-1 overflow-wrap-anywhere">
-        <p className="font-medium">{notice.title}</p>
-        <p className="text-muted-foreground">{notice.description}</p>
+        <p className="font-medium">{t(notice.title)}</p>
+        <p className="text-muted-foreground">
+          {backendText(notice.description)}
+        </p>
       </div>
       {meetingId ? (
         <Button
@@ -119,10 +125,10 @@ export function RecordingNoticeBar({
             onOpen(meetingId);
           }}
         >
-          Open meeting
+          {t("Open meeting")}
         </Button>
       ) : null}
-      <IconButton label="Dismiss" onClick={onDismiss}>
+      <IconButton label={t("Dismiss")} onClick={onDismiss}>
         <XIcon />
       </IconButton>
     </div>
