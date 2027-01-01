@@ -11,6 +11,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { errorMessage } from "@/hooks/use-app-snapshot";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { meetingTrashBlocker } from "@/lib/meeting-trash";
 import type { MeetingSummary, TrashMeetingsResult } from "@/lib/types";
 
@@ -60,8 +62,11 @@ function TrashQuestion({
   const [busy, setBusy] = useState(false);
   /** Why the last try left meetings where they were, by id. */
   const [failures, setFailures] = useState<ReadonlyMap<string, string>>();
-  const reasonFor = ({ id, status }: TrashedMeeting) =>
-    failures ? failures.get(id) : meetingTrashBlocker(status);
+  const reasonFor = ({ id, status }: TrashedMeeting) => {
+    if (!failures) return meetingTrashBlocker(status);
+    const error = failures.get(id);
+    return error && backendText(error);
+  };
   const staying = meetings.filter(reasonFor);
   // After a failure, only what is left is tried again.
   const moving = failures
@@ -82,47 +87,61 @@ function TrashQuestion({
     else onClose();
   };
 
-  const what = (count: number) =>
-    meetings.length === 1 ? `“${meetings[0].title}”` : `${count} meetings`;
+  const only = meetings.length === 1 ? meetings[0] : null;
+  const question = () => {
+    if (failures) {
+      return only
+        ? t("Could not move “{title}” to Trash", { title: only.title })
+        : t("Could not move {count} of {total} meetings to Trash", {
+            count: staying.length,
+            total: meetings.length,
+          });
+    }
+    if (moving.length === 0) {
+      return only
+        ? t("Cannot move “{title}” to Trash yet", { title: only.title })
+        : t("Cannot move these meetings to Trash yet");
+    }
+    return only
+      ? t("Move “{title}” to Trash?", { title: only.title })
+      : t(
+          moving.length === 1
+            ? "Move {count} meeting to Trash?"
+            : "Move {count} meetings to Trash?",
+          { count: moving.length },
+        );
+  };
   return (
     <>
       <AlertDialogHeader>
         <AlertDialogTitle className="max-w-full overflow-wrap-anywhere">
-          {failures
-            ? `Could not move ${
-                meetings.length === 1
-                  ? what(1)
-                  : `${staying.length} of ${what(meetings.length)}`
-              } to Trash`
-            : moving.length === 0
-              ? meetings.length === 1
-                ? `Cannot move ${what(1)} to Trash yet`
-                : "Cannot move these meetings to Trash yet"
-              : `Move ${moving.length === 1 && meetings.length > 1 ? "1 meeting" : what(moving.length)} to Trash?`}
+          {question()}
         </AlertDialogTitle>
         <AlertDialogDescription>
           {meetings.length === 1 && staying.length === 1
             ? reasonFor(staying[0])
-            : failures || moving.length === 0
-              ? "They are still in the list."
-              : `This moves the recording, the transcript, and everything else WakeNote saved for ${
-                  moving.length === 1 ? "this meeting" : "each meeting"
-                }. You can put ${
-                  moving.length === 1 ? "it" : "them"
-                } back until you empty the macOS Trash.`}
+            : t(
+                failures || moving.length === 0
+                  ? "They are still in the list."
+                  : moving.length === 1
+                    ? "This moves the recording, the transcript, and everything else WakeNote saved for this meeting. You can put it back until you empty the macOS Trash."
+                    : "This moves the recording, the transcript, and everything else WakeNote saved for each meeting. You can put them back until you empty the macOS Trash.",
+              )}
         </AlertDialogDescription>
       </AlertDialogHeader>
       {meetings.length > 1 && staying.length > 0 ? (
         <section
-          aria-label="Meetings that stay"
+          aria-label={t("Meetings that stay")}
           role={failures ? "alert" : undefined}
           className="min-w-0 border-t pt-3 text-sm"
         >
           {failures || moving.length === 0 ? null : (
             <p className="mb-1.5 text-muted-foreground">
-              {staying.length === 1
-                ? "This one stays in the list:"
-                : "These stay in the list:"}
+              {t(
+                staying.length === 1
+                  ? "This one stays in the list:"
+                  : "These stay in the list:",
+              )}
             </p>
           )}
           <ul className="flex max-h-40 flex-col gap-2 overflow-y-auto">
@@ -144,7 +163,7 @@ function TrashQuestion({
           autoFocus={failures !== undefined}
           disabled={busy}
         >
-          {failures || moving.length === 0 ? "Close" : "Cancel"}
+          {t(failures || moving.length === 0 ? "Close" : "Cancel")}
         </AlertDialogCancel>
         {moving.length > 0 ? (
           <AlertDialogAction
@@ -157,7 +176,7 @@ function TrashQuestion({
             }}
           >
             {busy ? <Spinner data-icon="inline-start" /> : null}
-            {failures ? "Try again" : "Move to Trash"}
+            {t(failures ? "Try again" : "Move to Trash")}
           </AlertDialogAction>
         ) : null}
       </AlertDialogFooter>

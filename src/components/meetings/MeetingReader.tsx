@@ -49,6 +49,8 @@ import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { LAYER } from "@/hooks/use-focus-keeper";
 import { useKeptScroll } from "@/hooks/use-kept-scroll";
+import { t, translate } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { isComposingKey } from "@/lib/composition";
 import { dayLabel } from "@/lib/day-label";
 import { meetingTime } from "@/lib/meeting-days";
@@ -56,7 +58,6 @@ import {
   canResumeMeeting,
   formatDuration,
   isMeetingActive,
-  meetingPhaseLabel,
   meetingRunState,
 } from "@/lib/meeting-progress";
 import {
@@ -74,6 +75,7 @@ import { localDateKey } from "@/lib/transcription-costs";
 import { TRANSCRIPTION_LANGUAGE_OPTIONS } from "@/lib/transcription-languages";
 import type {
   MeetingDetail,
+  MeetingPhase,
   MeetingRecord,
   ModelDescriptor,
   TranscriptionLanguage,
@@ -129,7 +131,7 @@ export function MeetingReader({
   initialPassage,
   models,
   report,
-  backLabel = "Meetings",
+  backLabel = t("Meetings"),
   onBack,
   onTranscribe,
   onResume,
@@ -287,7 +289,7 @@ export function MeetingReader({
       actions={
         find.open ? (
           <FindBar
-            label="Find in transcript"
+            label={t("Find in transcript")}
             inputRef={find.inputRef}
             query={find.query}
             total={find.matches.length}
@@ -303,7 +305,7 @@ export function MeetingReader({
               <CopyButton
                 size="default"
                 text={() => transcriptText(blocks)}
-                label="Copy transcript"
+                label={t("Copy transcript")}
               />
             ) : null}
             {!reports || !canReport ? null : summary ? (
@@ -312,7 +314,7 @@ export function MeetingReader({
                 onClick={() => reports.onOpen(summary.run_id)}
               >
                 <FileTextIcon data-icon="inline-start" />
-                Open summary
+                {t("Open summary")}
               </Button>
             ) : (
               <Button
@@ -324,7 +326,7 @@ export function MeetingReader({
                 }}
               >
                 <FileTextIcon data-icon="inline-start" />
-                Summarize
+                {t("Summarize")}
               </Button>
             )}
             <DropdownMenu
@@ -335,7 +337,7 @@ export function MeetingReader({
               }}
             >
               <DropdownMenuTrigger asChild>
-                <IconButton label="More actions" size="icon">
+                <IconButton label={t("More actions")} size="icon">
                   <EllipsisIcon />
                 </IconButton>
               </DropdownMenuTrigger>
@@ -355,7 +357,7 @@ export function MeetingReader({
                 {lines.length > 0 ? (
                   <DropdownMenuItem onSelect={find.show}>
                     <SearchIcon />
-                    Find in transcript
+                    {t("Find in transcript")}
                     <DropdownMenuShortcut>⌘F</DropdownMenuShortcut>
                   </DropdownMenuItem>
                 ) : null}
@@ -364,12 +366,12 @@ export function MeetingReader({
                     onSelect={() => {
                       const text = transcriptText(blocks, { times: true });
                       void copy(text).then(
-                        (copied) => copied && toast.success("Copied"),
+                        (copied) => copied && toast.success(t("Copied")),
                       );
                     }}
                   >
                     <ListIcon />
-                    Copy with times
+                    {t("Copy with times")}
                   </DropdownMenuItem>
                 ) : null}
                 {correctWord && lines.length > 0 ? (
@@ -377,25 +379,25 @@ export function MeetingReader({
                     onSelect={() => correctWord(wrongWord.current)}
                   >
                     <SpellCheckIcon />
-                    Correct a word…
+                    {t("Correct a word…")}
                   </DropdownMenuItem>
                 ) : null}
                 <DropdownMenuItem onSelect={onRename}>
                   <PencilIcon />
-                  Rename…
+                  {t("Rename…")}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={onOpenFolder}>
                   <FolderOpenIcon />
-                  Show in Finder
+                  {t("Show in Finder")}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => onSetHidden(!hidden)}>
                   {hidden ? <EyeIcon /> : <EyeOffIcon />}
-                  {hidden ? "Restore to list" : "Hide from list"}
+                  {t(hidden ? "Restore to list" : "Hide from list")}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onSelect={onTrash}>
                   <Trash2Icon />
-                  Move to Trash…
+                  {t("Move to Trash…")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -418,13 +420,13 @@ export function MeetingReader({
               onClick={() => setFollowing(true)}
             >
               <LocateFixedIcon data-icon="inline-start" />
-              Back to now
+              {t("Back to now")}
             </Button>
           ) : null}
           <AudioPlayer
             path={detail.audio_path}
-            label="Meeting recording"
-            title="Recording"
+            label={t("Meeting recording")}
+            title={t("Recording")}
             detail={record.source_filename}
             paused={paused}
             playKey="K"
@@ -448,8 +450,8 @@ export function MeetingReader({
         {/* Screen readers get the title from the heading in the bar. */}
         <button
           type="button"
-          aria-label="Rename meeting"
-          title="Rename meeting"
+          aria-label={t("Rename meeting")}
+          title={t("Rename meeting")}
           className="group/title -mx-2 mb-0.5 block max-w-[68ch] rounded-lg px-2 py-0.5 text-left text-2xl font-semibold tracking-[-0.014em] text-balance transition-colors prose-text outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-focus"
           onClick={(event) => {
             // WebKit does not focus a button it clicks, and the dialog gives
@@ -471,8 +473,8 @@ export function MeetingReader({
           {record.capture_warning ? (
             <Notice
               icon={<MicOffIcon className="text-warning" />}
-              title="Partial audio"
-              description={record.capture_warning}
+              title={t("Partial audio")}
+              description={backendText(record.capture_warning)}
             />
           ) : null}
           {active ? (
@@ -496,12 +498,12 @@ export function MeetingReader({
               title={
                 record.status === "failed"
                   ? failureTitle(record)
-                  : "You canceled this transcription"
+                  : t("You canceled this transcription")
               }
               description={
                 <>
                   {record.status === "failed" && record.error ? (
-                    <p>{record.error}</p>
+                    <p>{backendText(record.error)}</p>
                   ) : null}
                   <p>{resumeHint(record)}</p>
                 </>
@@ -509,7 +511,7 @@ export function MeetingReader({
               actions={
                 <>
                   <Button type="button" size="sm" onClick={onResume}>
-                    Resume
+                    {t("Resume")}
                   </Button>
                   <Button
                     type="button"
@@ -517,7 +519,7 @@ export function MeetingReader({
                     variant="outline"
                     onClick={onTranscribe}
                   >
-                    Start over
+                    {t("Start over")}
                   </Button>
                 </>
               }
@@ -526,12 +528,13 @@ export function MeetingReader({
         </div>
         {lettersRestart ? (
           <p className="mt-4 text-xs text-muted-foreground">
-            Speaker letters start over after each divider, so the same letter
-            further down can be someone else.
+            {t(
+              "Speaker letters start over after each divider, so the same letter further down can be someone else.",
+            )}
           </p>
         ) : canName && namingHint ? (
           <p className="mt-4 text-xs text-muted-foreground">
-            Click a speaker to give them a name.
+            {t("Click a speaker to give them a name.")}
           </p>
         ) : null}
       </div>
@@ -551,25 +554,31 @@ export function MeetingReader({
       ) : record.status === "recorded" ? (
         <EmptyState
           icon={AudioLinesIcon}
-          title="Not transcribed yet"
-          description="The recording is saved. Choose a model and language to turn it into text."
+          title={t("Not transcribed yet")}
+          description={t(
+            "The recording is saved. Choose a model and language to turn it into text.",
+          )}
           action={
             <Button type="button" onClick={onTranscribe}>
-              Transcribe
+              {t("Transcribe")}
             </Button>
           }
         />
       ) : record.status === "completed" ? (
         <EmptyState
           icon={MicOffIcon}
-          title="No speech found"
-          description="The transcription finished without finding any words in this recording."
+          title={t("No speech found")}
+          description={t(
+            "The transcription finished without finding any words in this recording.",
+          )}
         />
       ) : active ? (
         <p className="py-6 text-sm text-muted-foreground">
-          {inOnePiece
-            ? "The transcript appears here when the whole meeting is done."
-            : "The transcript appears here, part by part."}
+          {t(
+            inOnePiece
+              ? "The transcript appears here when the whole meeting is done."
+              : "The transcript appears here, part by part.",
+          )}
         </p>
       ) : null}
     </Page>
@@ -644,13 +653,13 @@ function RunProgress({
             />
           )}
           <span role="status" className="font-medium">
-            {canceling ? "Canceling" : run.stage}
+            {canceling ? t("Canceling") : run.stage}
           </span>
           <span className="min-w-0 truncate text-muted-foreground">
             {canceling
-              ? counted && "after this part"
+              ? counted && t("after this part")
               : run.queued
-                ? "Starts when the meeting before it is done"
+                ? t("Starts when the meeting before it is done")
                 : [counted && run.part, run.time].filter(Boolean).join(" · ")}
           </span>
           {counted ? (
@@ -662,7 +671,7 @@ function RunProgress({
         {counted ? (
           <Progress
             value={run.percent}
-            aria-label="Transcription progress"
+            aria-label={t("Transcription progress")}
             className="mt-2"
           />
         ) : null}
@@ -674,7 +683,7 @@ function RunProgress({
         disabled={canceling}
         onClick={onCancel}
       >
-        Cancel
+        {t("Cancel")}
       </Button>
     </div>
   );
@@ -712,23 +721,40 @@ function Notice({
   );
 }
 
+const STOPPED_WHILE = {
+  preparing_audio: "Stopped while preparing audio",
+  splitting_audio: "Stopped while splitting audio",
+  transcribing: "Stopped while transcribing",
+  finalizing: "Stopped while finalizing transcript",
+} as const satisfies Record<MeetingPhase, string>;
+
 function failureTitle(record: MeetingRecord): string {
   const failed = record.failed_segments ?? 0;
   if (failed > 0) {
-    return failed === 1
-      ? "1 part could not be transcribed"
-      : `${failed} parts could not be transcribed`;
+    return t(
+      failed === 1
+        ? "{count} part could not be transcribed"
+        : "{count} parts could not be transcribed",
+      { count: failed },
+    );
   }
-  return record.failed_phase
-    ? `Stopped while ${meetingPhaseLabel(record.failed_phase).toLowerCase()}`
-    : "The transcription stopped";
+  return t(
+    record.failed_phase
+      ? STOPPED_WHILE[record.failed_phase]
+      : "The transcription stopped",
+  );
 }
 
 function resumeHint(record: MeetingRecord): string {
   const { segments_done: done, segments_total: total } = record.progress;
   return done > 0
-    ? `${done} of ${total} parts are saved. Resume does the rest.`
-    : "Nothing is transcribed yet. Resume tries again with the same settings.";
+    ? t("{done} of {total} parts are saved. Resume does the rest.", {
+        done,
+        total,
+      })
+    : t(
+        "Nothing is transcribed yet. Resume tries again with the same settings.",
+      );
 }
 
 /** Such as `Monday, December 28 at 4:00 PM · 58 min · Korean · Whisper`. */
@@ -742,7 +768,10 @@ function meetingFacts(
     today,
   );
   return [
-    `${detail ?? title} at ${meetingTime(record.created_at)}`,
+    t("{day} at {time}", {
+      day: detail ?? title,
+      time: meetingTime(record.created_at),
+    }),
     formatDuration(record.duration_ms),
     // Until it is transcribed, the saved model and language are only defaults.
     ...(record.status === "recorded"
@@ -757,17 +786,23 @@ function meetingModels(
 ): string {
   const model = formatModelLabel(model_id, models);
   return fallback_model_id
-    ? `${model}, or ${formatModelLabel(fallback_model_id, models)} where it failed`
+    ? t("{model}, or {fallback} where it failed", {
+        model,
+        fallback: formatModelLabel(fallback_model_id, models),
+      })
     : model;
 }
 
 function languages(record: MeetingRecord): string {
-  const name = (language: TranscriptionLanguage) =>
-    TRANSCRIPTION_LANGUAGE_OPTIONS.find((option) => option.value === language)
-      ?.label;
+  const name = (language: TranscriptionLanguage) => {
+    const label = TRANSCRIPTION_LANGUAGE_OPTIONS.find(
+      (option) => option.value === language,
+    )?.label;
+    return label && translate(label);
+  };
   const hints = record.transcription_request?.language_hints ?? [];
   if (modelSupportsMultipleLanguageHints(record.model_id) && hints.length > 0) {
     return hints.map(name).join(", ");
   }
-  return name(record.language) ?? "Language detected automatically";
+  return name(record.language) ?? t("Language detected automatically");
 }

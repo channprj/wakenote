@@ -1,5 +1,6 @@
 /** Turns a saved meeting into text a person reads, searches, and plays. */
 
+import { t } from "@/i18n";
 import { formatClock, isMeetingActive } from "./meeting-progress";
 import type { MeetingDetail, MeetingSegment } from "./types";
 
@@ -129,9 +130,21 @@ export function meetingTranscriptBlocks({
 
 const SPEAKER_PREFIX = /^\[\d{2,}:\d{2}:\d{2}\] Part \d+(?: · [^:\n]+)?: /gm;
 
+const speakerLetter = (id: string) => id.replace(/^speaker[\s_-]*/i, "") || id;
+
 /** `A` and `speaker_1` both read as a name. */
 export function speakerName(id: string): string {
-  return `Speaker ${id.replace(/^speaker[\s_-]*/i, "") || id}`;
+  return `Speaker ${speakerLetter(id)}`;
+}
+
+/**
+ * The name to show. A made-up one is in the language of the app; the one that
+ * is stored or sent stays as `speakerName` makes it.
+ */
+export function shownSpeakerName(id: string, name: string): string {
+  return name === speakerName(id)
+    ? t("Speaker {id}", { id: speakerLetter(id) })
+    : name;
 }
 
 /** The transcript as the page shows it, for other apps. */
@@ -140,12 +153,12 @@ export function transcriptText(
   { times = false } = {},
 ): string {
   return blocks
-    .map(({ name, lettersRestart, lines }) => {
+    .map(({ speaker, name, lettersRestart, lines }) => {
       const [{ startMs }] = lines;
       return [
         lettersRestart ? "---\n\n" : "",
         times && startMs !== null ? `[${formatClock(startMs)}] ` : "",
-        name ? `${name}: ` : "",
+        speaker && name ? `${shownSpeakerName(speaker, name)}: ` : "",
         lines.map((line) => line.text).join(" "),
       ].join("");
     })

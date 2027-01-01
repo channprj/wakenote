@@ -5,6 +5,7 @@ import {
   MenuAction,
 } from "@/components/transcripts/TranscriptMenu";
 import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { t, translate } from "@/i18n";
 import type { LlmReportKind } from "@/lib/types";
 import type { MeetingReportRuns, MeetingReports } from "./use-meeting-reports";
 
@@ -41,10 +42,15 @@ export function MeetingReportItems({
   const summarize = canReport && !(underButton && !summary.finished);
   if (!openSummary && !detailed.finished && !canReport) return null;
   const blocker = (kind: LlmReportKind, { unfinished }: MeetingReportRuns) => {
-    if (!unfinished) return reports.blockers[kind];
-    return unfinished.status === "queued"
-      ? "It is waiting for the report before it"
-      : "It is being written";
+    if (!unfinished) {
+      const reason = reports.blockers[kind];
+      return reason && translate(reason);
+    }
+    return t(
+      unfinished.status === "queued"
+        ? "It is waiting for the report before it"
+        : "It is being written",
+    );
   };
   return (
     <>
@@ -52,7 +58,7 @@ export function MeetingReportItems({
         <MenuAction
           parts={DROPDOWN_PARTS}
           icon={FileTextIcon}
-          label="Open summary"
+          label={t("Open summary")}
           onSelect={() => reports.onOpen(openSummary.run_id)}
         />
       ) : null}
@@ -60,7 +66,7 @@ export function MeetingReportItems({
         <MenuAction
           parts={DROPDOWN_PARTS}
           icon={BookTextIcon}
-          label="Open detailed report"
+          label={t("Open detailed report")}
           onSelect={() =>
             detailed.finished && reports.onOpen(detailed.finished.run_id)
           }
@@ -70,7 +76,7 @@ export function MeetingReportItems({
         <MenuAction
           parts={DROPDOWN_PARTS}
           icon={summary.finished ? RotateCcwIcon : FileTextIcon}
-          label={summary.finished ? "Summarize again" : "Summarize"}
+          label={t(summary.finished ? "Summarize again" : "Summarize")}
           blocker={blocker("summary", summary)}
           onSelect={() => reports.onReport(id, "summary")}
         />
@@ -79,11 +85,11 @@ export function MeetingReportItems({
         <MenuAction
           parts={DROPDOWN_PARTS}
           icon={detailed.finished ? RotateCcwIcon : BookTextIcon}
-          label={
+          label={t(
             detailed.finished
               ? "Create detailed report again"
-              : "Create detailed report"
-          }
+              : "Create detailed report",
+          )}
           blocker={blocker("detailed_report", detailed)}
           onSelect={() => reports.onReport(id, "detailed_report")}
         />

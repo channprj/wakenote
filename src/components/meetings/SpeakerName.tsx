@@ -9,8 +9,10 @@ import {
 } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { errorMessage } from "@/hooks/use-app-snapshot";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { isComposingKey } from "@/lib/composition";
-import { speakerName } from "@/lib/meeting-transcript";
+import { shownSpeakerName, speakerName } from "@/lib/meeting-transcript";
 import { cn } from "@/lib/utils";
 
 /** Lets people name the speakers of a finished meeting. */
@@ -46,7 +48,7 @@ export function SpeakerNameButton({
       <PopoverTrigger asChild>
         <button
           type="button"
-          title="Name this speaker"
+          title={t("Name this speaker")}
           className={cn(
             "-ml-1.5 block max-w-full rounded-md px-1.5 text-left overflow-wrap-anywhere transition-colors outline-none hover:bg-foreground/6 focus-visible:ring-3 focus-visible:ring-focus data-[state=open]:bg-foreground/6",
             className,
@@ -58,14 +60,14 @@ export function SpeakerNameButton({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        aria-label="Name this speaker"
+        aria-label={t("Name this speaker")}
         onEscapeKeyDown={(event) => {
           if (isComposingKey(event)) event.preventDefault();
         }}
       >
         <NameForm
           name={name}
-          letter={speakerName(speaker)}
+          letter={shownSpeakerName(speaker, speakerName(speaker))}
           passages={naming.passages.get(speaker) ?? 0}
           onName={(next) => naming.onName(speaker, next)}
           onClose={() => setOpen(false)}
@@ -121,7 +123,7 @@ function NameForm({
       }}
     >
       <div className="grid gap-1.5">
-        <Label htmlFor={id}>Name</Label>
+        <Label htmlFor={id}>{t("Name")}</Label>
         <Input
           id={id}
           value={value}
@@ -147,7 +149,14 @@ function NameForm({
             error ? "text-destructive" : "text-muted-foreground",
           )}
         >
-          {error ?? `Changes ${passages} passage${passages === 1 ? "" : "s"}`}
+          {error !== null
+            ? backendText(error)
+            : t(
+                passages === 1
+                  ? "Changes {count} passage"
+                  : "Changes {count} passages",
+                { count: passages },
+              )}
         </p>
       </div>
       <div className="flex items-center justify-between gap-2">
@@ -159,12 +168,12 @@ function NameForm({
             className="-ml-2.5"
             onClick={() => void save("")}
           >
-            Reset to {letter}
+            {t("Reset to {name}", { name: letter })}
           </Button>
         )}
         <Button type="submit" size="sm" className="ml-auto" disabled={saving}>
           {saving ? <Spinner data-icon="inline-start" /> : null}
-          Save
+          {t("Save")}
         </Button>
       </div>
     </form>

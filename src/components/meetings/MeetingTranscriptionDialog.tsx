@@ -28,6 +28,8 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { speakerLabels } from "@/lib/model-choice";
 import {
   meetingTranscriptionModels,
@@ -156,30 +158,28 @@ function TranscriptionForm({
     <>
       <DialogHeader className="pr-8">
         <DialogTitle>
-          {many ? `Transcribe ${targetCount} meetings` : "Transcribe meeting"}
+          {many
+            ? t("Transcribe {count} meetings", { count: targetCount })
+            : t("Transcribe meeting")}
         </DialogTitle>
         <DialogDescription className="line-clamp-2 overflow-wrap-anywhere">
           {many
-            ? "They run one after another with the same settings."
+            ? t("They run one after another with the same settings.")
             : targetTitle}
         </DialogDescription>
       </DialogHeader>
       <div className="-mx-1 flex min-w-0 flex-col gap-4 overflow-y-auto px-1 pb-1">
         {error ? (
           <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
+            <AlertDescription>{backendText(error)}</AlertDescription>
           </Alert>
         ) : null}
         {model ? (
           <>
             <Field
               id={modelFieldId}
-              label="Model"
-              hint={
-                model.offline
-                  ? "Runs on this Mac."
-                  : `Sends the audio to ${providerName(model)}.`
-              }
+              label={t("Model")}
+              hint={model.offline ? t("Runs on this Mac.") : destination(model)}
             >
               <Select
                 value={model.id}
@@ -196,10 +196,10 @@ function TranscriptionForm({
             </Field>
             <Field
               id={languageFieldId}
-              label={severalLanguages ? "Expected languages" : "Language"}
+              label={t(severalLanguages ? "Expected languages" : "Language")}
               hint={
                 severalLanguages
-                  ? "Other languages are still recognized."
+                  ? t("Other languages are still recognized.")
                   : undefined
               }
             >
@@ -222,10 +222,10 @@ function TranscriptionForm({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="auto">Auto-detect</SelectItem>
+                    <SelectItem value="auto">{t("Auto-detect")}</SelectItem>
                     {TRANSCRIPTION_LANGUAGE_OPTIONS.map((option) => (
                       <SelectItem key={option.value} value={option.value}>
-                        {option.label}
+                        {t(option.label)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -234,36 +234,42 @@ function TranscriptionForm({
             </Field>
             <MoreOptions>
               <Option
-                label="Speaker labels"
-                description={
+                label={t("Speaker labels")}
+                description={t(
                   labels?.wholeMeeting
                     ? "Marks who is speaking with a letter. Everyone keeps theirs for the whole meeting, which can be up to 5 hours long."
-                    : "Marks who is speaking with a letter. Letters start over in each part of the recording."
-                }
+                    : "Marks who is speaking with a letter. Letters start over in each part of the recording.",
+                )}
                 checked={speakerLabelsOn}
                 disabled={submitting}
                 fixed={
                   labels
                     ? null
                     : speakerModels.length > 0
-                      ? `Needs ${speakerModels.join(" or ")}`
-                      : "Not available with this model"
+                      ? t("Needs {models}", {
+                          models: speakerModels.reduce((list, name) =>
+                            t("{list} or {name}", { list, name }),
+                          ),
+                        })
+                      : t("Not available with this model")
                 }
                 onCheckedChange={(on) =>
                   setLabelChoices((choices) => ({ ...choices, [model.id]: on }))
                 }
               />
               <Option
-                label="Streaming"
-                description="The model sends text while it works instead of after each part."
+                label={t("Streaming")}
+                description={t(
+                  "The model sends text while it works instead of after each part.",
+                )}
                 checked={streamingOn}
                 disabled={submitting}
                 fixed={
                   capabilities?.streaming === "required"
-                    ? "Always on with this model"
+                    ? t("Always on with this model")
                     : capabilities?.streaming === "optional"
                       ? null
-                      : "Not available with this model"
+                      : t("Not available with this model")
                 }
                 onCheckedChange={setStreaming}
               />
@@ -272,8 +278,9 @@ function TranscriptionForm({
         ) : (
           <div className="flex flex-col items-start gap-3">
             <p className="text-sm text-muted-foreground prose-text">
-              No model can transcribe meetings yet. Download one or add an API
-              key, then come back.
+              {t(
+                "No model can transcribe meetings yet. Download one or add an API key, then come back.",
+              )}
             </p>
             {onOpenModelSettings ? (
               <Button
@@ -282,16 +289,19 @@ function TranscriptionForm({
                 variant="outline"
                 onClick={onOpenModelSettings}
               >
-                Choose a model in Settings
+                {t("Choose a model in Settings")}
               </Button>
             ) : null}
           </div>
         )}
         {savedParts > 0 ? (
           <p className="text-xs text-warning prose-text">
-            {savedParts === 1
-              ? "This replaces the part that is already transcribed."
-              : `This replaces the ${savedParts} parts that are already transcribed.`}
+            {t(
+              savedParts === 1
+                ? "This replaces the part that is already transcribed."
+                : "This replaces the {count} parts that are already transcribed.",
+              { count: savedParts },
+            )}
           </p>
         ) : null}
       </div>
@@ -302,7 +312,7 @@ function TranscriptionForm({
           disabled={submitting}
           onClick={onCancel}
         >
-          Cancel
+          {t("Cancel")}
         </Button>
         {model ? (
           <Button
@@ -320,8 +330,8 @@ function TranscriptionForm({
           >
             {submitting ? <Spinner data-icon="inline-start" /> : null}
             {many
-              ? `Start ${targetCount} transcriptions`
-              : "Start transcription"}
+              ? t("Start {count} transcriptions", { count: targetCount })
+              : t("Start transcription")}
           </Button>
         ) : null}
       </DialogFooter>
@@ -329,9 +339,12 @@ function TranscriptionForm({
   );
 }
 
-function providerName(model: ModelDescriptor): string {
+/** Where the audio of a cloud model goes. */
+function destination(model: ModelDescriptor): string {
   const [provider, rest] = model.display_name.split(" · ");
-  return rest ? provider : "its provider";
+  return rest
+    ? t("Sends the audio to {provider}.", { provider })
+    : t("Sends the audio to its provider.");
 }
 
 function Field({
@@ -369,7 +382,7 @@ function ExpectedLanguages({
 }) {
   const names = TRANSCRIPTION_LANGUAGE_OPTIONS.filter((option) =>
     value.includes(option.value),
-  ).map((option) => option.label);
+  ).map((option) => t(option.label));
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -380,7 +393,9 @@ function ExpectedLanguages({
           disabled={disabled}
           className="w-full min-w-0 justify-between font-normal"
         >
-          <span className="truncate">{names.join(", ") || "Auto-detect"}</span>
+          <span className="truncate">
+            {names.join(", ") || t("Auto-detect")}
+          </span>
           <ChevronDownIcon className="text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
@@ -398,12 +413,12 @@ function ExpectedLanguages({
               )
             }
           >
-            {option.label}
+            {t(option.label)}
           </DropdownMenuCheckboxItem>
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => onChange([])}>
-          Auto-detect
+          {t("Auto-detect")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -429,7 +444,7 @@ function MoreOptions({ children }: { children: ReactNode }) {
             open && "rotate-90",
           )}
         />
-        More options
+        {t("More options")}
       </button>
       <div id={contentId} data-open={open} className="disclosure">
         <div inert={!open} className="min-h-0 overflow-hidden">

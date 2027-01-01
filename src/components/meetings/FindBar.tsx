@@ -7,6 +7,7 @@ import {
 import { type RefObject, useEffect } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { t } from "@/i18n";
 import { isComposingKey } from "@/lib/composition";
 
 /** Finds text in the open page. Enter and Shift+Enter move between the matches. */
@@ -65,12 +66,12 @@ export function FindBar({
           {query.trim() === ""
             ? ""
             : total === 0
-              ? "No results"
-              : `${position + 1} of ${total}`}
+              ? t("No results")
+              : t("{position} of {total}", { position: position + 1, total })}
         </span>
       </div>
       <IconButton
-        label="Previous match"
+        label={t("Previous match")}
         shortcut="⇧⌘G"
         disabled={total === 0}
         onClick={() => onMove(-1)}
@@ -78,7 +79,7 @@ export function FindBar({
         <ChevronUpIcon />
       </IconButton>
       <IconButton
-        label="Next match"
+        label={t("Next match")}
         shortcut="⌘G"
         disabled={total === 0}
         onClick={() => onMove(1)}
@@ -86,7 +87,7 @@ export function FindBar({
         <ChevronDownIcon />
       </IconButton>
       <IconButton
-        label="Close find"
+        label={t("Close find")}
         shortcut="Esc"
         onClick={onClose}
         onKeyDown={(event) => {

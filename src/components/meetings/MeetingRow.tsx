@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import { Progress } from "@/components/ui/progress";
+import { t, useLanguage } from "@/i18n";
 import { meetingTime } from "@/lib/meeting-days";
 import {
   canResumeMeeting,
@@ -117,6 +118,7 @@ export const MeetingRow = memo(function MeetingRow({
   words,
   ...actions
 }: MeetingRowProps) {
+  useLanguage();
   const { id, title, status } = meeting;
   const resumable = canResumeMeeting(status);
   // "Resume" and "Transcribe" are wider than the time they take the place of.
@@ -183,7 +185,7 @@ export const MeetingRow = memo(function MeetingRow({
           {meeting.capture_warning ? (
             <span className="text-warning compact:order-2">
               <Dot />
-              Partial audio
+              {t("Partial audio")}
             </span>
           ) : null}
         </p>
@@ -208,20 +210,20 @@ export const MeetingRow = memo(function MeetingRow({
               type="button"
               size="sm"
               variant="outline"
-              aria-label={`Resume ${title}`}
+              aria-label={t("Resume {title}", { title })}
               onClick={() => actions.onResume(id)}
             >
-              Resume
+              {t("Resume")}
             </Button>
           ) : status === "recorded" ? (
             <Button
               type="button"
               size="sm"
               variant="outline"
-              aria-label={`Transcribe ${title}`}
+              aria-label={t("Transcribe {title}", { title })}
               onClick={() => actions.onTranscribe(meeting)}
             >
-              Transcribe
+              {t("Transcribe")}
             </Button>
           ) : null}
           <MeetingMenu meeting={meeting} hidden={hidden} {...actions} />
@@ -246,6 +248,7 @@ export const ActiveMeetingRow = memo(function ActiveMeetingRow({
   /** Cancel was asked for; the part being transcribed still has to finish. */
   canceling: boolean;
 }) {
+  useLanguage();
   const run = meetingRunState(meeting, live?.progress, useNow());
   // It would stay at 0% until everything is done.
   const onePiece =
@@ -263,8 +266,8 @@ export const ActiveMeetingRow = memo(function ActiveMeetingRow({
         <Title meeting={meeting} words={words} onOpen={actions.onOpen} />
         <p className={ROW_DETAILS}>
           {run.queued
-            ? "Waiting · starts when the meeting before it is done"
-            : [canceling ? "Canceling" : run.stage, run.part, run.time]
+            ? t("Waiting · starts when the meeting before it is done")
+            : [canceling ? t("Canceling") : run.stage, run.part, run.time]
                 .filter(Boolean)
                 .join(" · ")}
         </p>
@@ -272,7 +275,7 @@ export const ActiveMeetingRow = memo(function ActiveMeetingRow({
           <div className="mt-1.5 flex items-center gap-3 compact:mt-1 compact:basis-full">
             <Progress
               value={run.percent}
-              aria-label={`${meeting.title} progress`}
+              aria-label={t("{title} progress", { title: meeting.title })}
             />
             <span className="w-8 text-right text-xs text-muted-foreground tabular-nums">
               {run.percent}%
@@ -292,10 +295,10 @@ export const ActiveMeetingRow = memo(function ActiveMeetingRow({
           size="sm"
           variant="outline"
           disabled={canceling}
-          aria-label={`Cancel ${meeting.title}`}
+          aria-label={t("Cancel {title}", { title: meeting.title })}
           onClick={() => actions.onCancel(meeting.id)}
         >
-          Cancel
+          {t("Cancel")}
         </Button>
         <MeetingMenu meeting={meeting} hidden={hidden} {...actions} />
       </div>
@@ -347,7 +350,7 @@ function Row({
         </span>
         <Checkbox
           checked={selected}
-          aria-label={`Select ${meeting.title}`}
+          aria-label={t("Select {title}", { title: meeting.title })}
           // A larger target than the box itself.
           className={cn(
             "opacity-0 group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 after:absolute after:-inset-3 after:content-[''] compact:after:-inset-2",
@@ -406,8 +409,8 @@ function MeetingMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <IconButton
-          label={`More actions for ${meeting.title}`}
-          tooltip="More actions"
+          label={t("More actions for {title}", { title: meeting.title })}
+          tooltip={t("More actions")}
         >
           <EllipsisIcon />
         </IconButton>
@@ -418,12 +421,12 @@ function MeetingMenu({
             {canResumeMeeting(status) ? (
               <DropdownMenuItem onSelect={() => actions.onResume(id)}>
                 <RotateCcwIcon />
-                Resume
+                {t("Resume")}
               </DropdownMenuItem>
             ) : null}
             <DropdownMenuItem onSelect={() => actions.onTranscribe(meeting)}>
               <AudioLinesIcon />
-              {status === "recorded" ? "Transcribe…" : "Start over…"}
+              {t(status === "recorded" ? "Transcribe…" : "Start over…")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
           </>
@@ -431,15 +434,15 @@ function MeetingMenu({
         <MeetingReportItems id={id} canReport={status === "completed"} />
         <DropdownMenuItem onSelect={() => actions.onRename(meeting)}>
           <PencilIcon />
-          Rename…
+          {t("Rename…")}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => actions.onOpenFolder(id)}>
           <FolderOpenIcon />
-          Show in Finder
+          {t("Show in Finder")}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => actions.onSetHidden([id], !hidden)}>
           {hidden ? <EyeIcon /> : <EyeOffIcon />}
-          {hidden ? "Restore to list" : "Hide from list"}
+          {t(hidden ? "Restore to list" : "Hide from list")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -447,7 +450,7 @@ function MeetingMenu({
           onSelect={() => actions.onTrash([meeting])}
         >
           <Trash2Icon />
-          Move to Trash…
+          {t("Move to Trash…")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -46,6 +46,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useFindShortcut } from "@/hooks/use-find-shortcut";
 import { useKeptScroll } from "@/hooks/use-kept-scroll";
+import { t, useLanguage } from "@/i18n";
 import { isComposingKey } from "@/lib/composition";
 import { groupMeetingsByDay } from "@/lib/meeting-days";
 import {
@@ -136,6 +137,8 @@ export function MeetingList({
   onOpenModelSettings,
   ...actions
 }: MeetingListProps) {
+  // The headings of the days are kept in `useMemo`.
+  const language = useLanguage();
   const today = localDateKey(new Date());
   const hidden = mode === "hidden";
   // A search that is under way can always be seen and cleared.
@@ -153,7 +156,7 @@ export function MeetingList({
         shown.filter((meeting) => !isMeetingActive(meeting.status)),
         today,
       ),
-    [shown, today],
+    [language, shown, today],
   );
   const order = useMemo(
     () => [
@@ -244,7 +247,7 @@ export function MeetingList({
   return (
     <Page
       slot="meetings"
-      title="Meetings"
+      title={t("Meetings")}
       bodyRef={bodyRef}
       actions={
         <>
@@ -264,7 +267,7 @@ export function MeetingList({
             type="button"
             variant="outline"
             disabled={importing}
-            title="Import an MP3, M4A, or WAV file"
+            title={t("Import an MP3, M4A, or WAV file")}
             onClick={onImport}
           >
             {importing ? (
@@ -272,12 +275,14 @@ export function MeetingList({
             ) : (
               <UploadIcon data-icon="inline-start" />
             )}
-            Import meeting
+            {t("Import meeting")}
           </Button>
           <Button
             type="button"
             disabled={recorderBusy}
-            title="Record the microphone and system audio for up to 5 hours"
+            title={t(
+              "Record the microphone and system audio for up to 5 hours",
+            )}
             // While recording it still takes its room. Otherwise Import meeting
             // would move under the pointer that has just clicked here.
             inert={recording}
@@ -294,7 +299,7 @@ export function MeetingList({
             ) : (
               <MicIcon data-icon="inline-start" />
             )}
-            Record meeting
+            {t("Record meeting")}
           </Button>
         </>
       }
@@ -309,8 +314,8 @@ export function MeetingList({
               <Input
                 ref={searchRef}
                 type="search"
-                aria-label="Search meetings"
-                placeholder="Search titles and what was said"
+                aria-label={t("Search meetings")}
+                placeholder={t("Search titles and what was said")}
                 value={query}
                 className="pl-8"
                 onChange={(event) => onQueryChange(event.target.value)}
@@ -360,7 +365,7 @@ export function MeetingList({
                 variant="ghost"
                 onClick={selectAll}
               >
-                Select all
+                {t("Select all")}
               </Button>
             ) : null}
             {ready.length > 0 ? (
@@ -370,8 +375,12 @@ export function MeetingList({
                 onClick={() => onTranscribeSelected(ready)}
               >
                 <AudioLinesIcon data-icon="inline-start" />
-                Transcribe{" "}
-                {ready.length === 1 ? "1 meeting" : `${ready.length} meetings`}
+                {t(
+                  ready.length === 1
+                    ? "Transcribe {count} meeting"
+                    : "Transcribe {count} meetings",
+                  { count: ready.length },
+                )}
               </Button>
             ) : toSummarize.length > 0 ? (
               <Button
@@ -380,15 +389,20 @@ export function MeetingList({
                 onClick={() => onSummarizeSelected(toSummarize)}
               >
                 <FileTextIcon data-icon="inline-start" />
-                Summarize{" "}
-                {toSummarize.length === 1
-                  ? "1 meeting"
-                  : `${toSummarize.length} meetings`}
-                {unsummarized.length === 0 ? " again" : null}
+                {t(
+                  unsummarized.length === 0
+                    ? toSummarize.length === 1
+                      ? "Summarize {count} meeting again"
+                      : "Summarize {count} meetings again"
+                    : toSummarize.length === 1
+                      ? "Summarize {count} meeting"
+                      : "Summarize {count} meetings",
+                  { count: toSummarize.length },
+                )}
               </Button>
             ) : (
               <span className="px-2 text-xs text-muted-foreground">
-                Already transcribed or running
+                {t("Already transcribed or running")}
               </span>
             )}
             <Button
@@ -407,11 +421,11 @@ export function MeetingList({
               ) : (
                 <EyeOffIcon data-icon="inline-start" />
               )}
-              {hidden ? "Restore" : "Hide"}
+              {t(hidden ? "Restore" : "Hide")}
             </Button>
             <IconButton
-              label="Move selected meetings to Trash"
-              tooltip="Move to Trash"
+              label={t("Move selected meetings to Trash")}
+              tooltip={t("Move to Trash")}
               side="top"
               className="not-disabled:hover:bg-destructive/12 not-disabled:hover:text-destructive"
               onClick={() => actions.onTrash(selectedMeetings)}
@@ -440,11 +454,11 @@ export function MeetingList({
       {meetings === null ? (
         loadFailed ? (
           <EmptyState
-            title="Meetings could not be loaded"
-            description="The save folder may be unavailable."
+            title={t("Meetings could not be loaded")}
+            description={t("The save folder may be unavailable.")}
             action={
               <Button type="button" variant="outline" onClick={onReload}>
-                Try again
+                {t("Try again")}
               </Button>
             }
           />
@@ -455,55 +469,59 @@ export function MeetingList({
         hidden ? (
           <EmptyState
             icon={EyeOffIcon}
-            title="No hidden meetings"
-            description="Meetings you hide from the list appear here. Their files stay on disk."
+            title={t("No hidden meetings")}
+            description={t(
+              "Meetings you hide from the list appear here. Their files stay on disk.",
+            )}
           />
         ) : hiddenCount > 0 ? (
           <EmptyState
             icon={EyeOffIcon}
-            title="Every meeting is hidden"
+            title={t("Every meeting is hidden")}
             action={
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => onModeChange("hidden")}
               >
-                Show {hiddenCount} hidden
+                {t("Show {count} hidden", { count: hiddenCount })}
               </Button>
             }
           />
         ) : (
           <EmptyState
             icon={MessagesSquareIcon}
-            title="No meetings yet"
+            title={t("No meetings yet")}
             className="min-h-96"
-            description="Record the microphone and system audio together, or import a recording you already have. Meetings and their transcripts appear here."
+            description={t(
+              "Record the microphone and system audio together, or import a recording you already have. Meetings and their transcripts appear here.",
+            )}
           />
         )
       ) : order.length === 0 ? (
         <EmptyState
           icon={SearchIcon}
-          title={
+          title={t(
             search.searching
               ? "Searching…"
               : search.failed
                 ? "What was said could not be searched"
-                : "No meetings match"
-          }
+                : "No meetings match",
+          )}
           action={
             <Button
               type="button"
               variant="outline"
               onClick={() => onQueryChange("")}
             >
-              Clear search
+              {t("Clear search")}
             </Button>
           }
         />
       ) : (
         <div className="flex flex-col gap-7 compact:gap-3">
           {active.length > 0 ? (
-            <Section title="In progress">
+            <Section title={t("In progress")}>
               {active.map((meeting) => (
                 <ActiveMeetingRow
                   key={meeting.id}
@@ -552,11 +570,13 @@ export function MeetingList({
 
 function summaryLabel(summary: MeetingReportRuns | undefined): string | null {
   if (summary?.unfinished) {
-    return summary.unfinished.status === "queued"
-      ? "Summary waiting"
-      : "Writing summary";
+    return t(
+      summary.unfinished.status === "queued"
+        ? "Summary waiting"
+        : "Writing summary",
+    );
   }
-  return summary?.finished ? "Summary" : null;
+  return summary?.finished ? t("Summary") : null;
 }
 
 /** Toggles one row, or everything between it and the last one with Shift. */
@@ -619,7 +639,7 @@ function Section({
 
 function LoadingRows() {
   return (
-    <div role="status" aria-label="Loading meetings">
+    <div role="status" aria-label={t("Loading meetings")}>
       <Skeleton className="mb-3 h-5 w-32" />
       {["w-64", "w-48", "w-72"].map((width) => (
         <div key={width} className="flex h-14 items-center gap-3 compact:h-8.5">
@@ -654,19 +674,19 @@ function DefaultModelMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <IconButton label="Default model for meetings" size="icon">
+        <IconButton label={t("Default model for meetings")} size="icon">
           <Settings2Icon />
         </IconButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-60">
-        <DropdownMenuLabel>Default model for meetings</DropdownMenuLabel>
+        <DropdownMenuLabel>{t("Default model for meetings")}</DropdownMenuLabel>
         {groups.length === 0 ? (
           <>
             <p className="max-w-60 px-2 pb-2 text-xs text-muted-foreground">
-              No model can transcribe meetings yet.
+              {t("No model can transcribe meetings yet.")}
             </p>
             <DropdownMenuItem onSelect={onOpenSettings}>
-              Choose a model in Settings
+              {t("Choose a model in Settings")}
             </DropdownMenuItem>
           </>
         ) : (
@@ -679,17 +699,23 @@ function DefaultModelMenu({
           >
             <DropdownMenuRadioItem value="">
               <span>
-                Same as transcription
+                {t("Same as transcription")}
                 <span className="block max-w-60 text-xs text-muted-foreground">
                   {followed === selectedId
                     ? selectedName
-                    : `Uses ${formatModelLabel(followed, models)} while ${selectedName} cannot transcribe meetings.`}
+                    : t(
+                        "Uses {model} while {selected} cannot transcribe meetings.",
+                        {
+                          model: formatModelLabel(followed, models),
+                          selected: selectedName,
+                        },
+                      )}
                 </span>
               </span>
             </DropdownMenuRadioItem>
             {groups.map((group) => (
-              <DropdownMenuGroup key={group.kind} aria-label={group.label}>
-                <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
+              <DropdownMenuGroup key={group.kind} aria-label={t(group.label)}>
+                <DropdownMenuLabel>{t(group.label)}</DropdownMenuLabel>
                 {group.models.map((model) => (
                   <DropdownMenuRadioItem key={model.id} value={model.id}>
                     {model.display_name}

@@ -1,7 +1,9 @@
 import { PauseIcon, PlayIcon } from "lucide-react";
 import { memo, type MouseEvent, useMemo } from "react";
+import { t, useLanguage } from "@/i18n";
 import {
   playbackStart,
+  shownSpeakerName,
   type TranscriptBlock,
   type TranscriptLine,
   type TranscriptMatch,
@@ -78,7 +80,7 @@ export function TranscriptDocument({
   return (
     <div
       role={live ? "log" : undefined}
-      aria-label={live ? "Live transcript" : undefined}
+      aria-label={live ? t("Live transcript") : undefined}
       className="flex flex-col"
       onClick={(event) => {
         const target = event.target as Element;
@@ -152,6 +154,11 @@ const Block = memo(function Block({
   /** The playback stands still in this block. */
   paused: boolean;
 }) {
+  useLanguage();
+  const name =
+    block.speaker && block.name
+      ? shownSpeakerName(block.speaker, block.name)
+      : null;
   const start = block.lines[0].startMs;
   const current = playingLine >= 0;
   const ToggleIcon = paused ? PlayIcon : PauseIcon;
@@ -169,7 +176,14 @@ const Block = memo(function Block({
           type="button"
           data-start={start}
           data-toggle={current || undefined}
-          aria-label={`${!current ? "Play" : paused ? "Continue passage" : "Pause passage"} from ${formatClock(start)}`}
+          aria-label={t(
+            !current
+              ? "Play from {time}"
+              : paused
+                ? "Continue passage from {time}"
+                : "Pause passage from {time}",
+            { time: formatClock(start) },
+          )}
           className={cn(
             "group/stamp relative -ml-1.5 h-[26px] self-start justify-self-start rounded-md px-1.5 text-xs text-muted-foreground tabular-nums transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus",
             current && "text-primary hover:text-primary",
@@ -191,18 +205,18 @@ const Block = memo(function Block({
         </button>
       )}
       <div className="max-w-[68ch] min-w-0 text-md">
-        {block.speaker && block.name ? (
+        {block.speaker && name ? (
           naming ? (
             <SpeakerNameButton
               speaker={block.speaker}
-              name={block.name}
+              name={name}
               naming={naming}
               data-accent={tint}
               className={SPEAKER}
             />
           ) : (
             <p data-accent={tint} className={SPEAKER}>
-              {block.name}
+              {name}
             </p>
           )
         ) : null}
