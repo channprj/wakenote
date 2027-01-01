@@ -54,7 +54,7 @@ export function CaptureNotices({
               aria-hidden="true"
               className={cn("size-4 shrink-0", TONE[notice.tone])}
             />
-            <div className="min-w-0 flex-1 compact:flex compact:flex-wrap compact:gap-x-2">
+            <div className="min-w-0 flex-1 break-keep compact:flex compact:flex-wrap compact:gap-x-2">
               <p className="overflow-wrap-anywhere font-medium">
                 {notice.title}
               </p>

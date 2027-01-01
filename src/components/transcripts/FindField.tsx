@@ -57,7 +57,7 @@ export function FindField({
             else onLeave();
           }
         }}
-        className="h-full w-0 min-w-0 flex-1 bg-transparent px-1.5 text-sm outline-none placeholder:text-muted-foreground"
+        className="h-full w-0 min-w-0 flex-1 bg-transparent px-1.5 text-sm text-ellipsis outline-none placeholder:text-muted-foreground"
       />
       {query === "" ? (
         <Kbd className="mr-1 narrow:hidden">⌘F</Kbd>
