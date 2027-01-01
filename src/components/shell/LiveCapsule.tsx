@@ -5,6 +5,7 @@ import {
   type LiveWaveformState,
 } from "@/components/audio/LiveWaveform";
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
 import { isInputRunning } from "@/lib/capture-controls";
 import type { StatusTone } from "@/lib/status-summary";
 import type { AppStatus, DictationStage } from "@/lib/types";
@@ -29,40 +30,40 @@ export function liveCapsuleState(
   sourceLabel: string | null = null,
 ): { label: string; tone: StatusTone; waveform: LiveWaveformState } {
   if (dictation === "recording") {
-    return { label: "Dictating", tone: "primary", waveform: "recording" };
+    return { label: t("Dictating"), tone: "primary", waveform: "recording" };
   }
   if (dictation === "transcribing") {
-    return { label: "Writing dictation", tone: "primary", waveform: "idle" };
+    return { label: t("Writing dictation"), tone: "primary", waveform: "idle" };
   }
   if (meetingRecording) {
     return {
-      label: "Recording meeting",
+      label: t("Recording meeting"),
       tone: "primary",
       waveform: "recording",
     };
   }
   if (sourceLabel) {
     return {
-      label: `Recording ${sourceLabel}`,
+      label: t("Recording {source}", { source: sourceLabel }),
       tone: "primary",
       waveform: "recording",
     };
   }
   if (isInputRunning(status)) {
     return status.tray_state === "recording"
-      ? { label: "Recording", tone: "primary", waveform: "recording" }
-      : { label: "Listening", tone: "success", waveform: "listening" };
+      ? { label: t("Recording|now"), tone: "primary", waveform: "recording" }
+      : { label: t("Listening"), tone: "success", waveform: "listening" };
   }
   if (status.tray_state === "transcribing") {
-    return { label: "Transcribing", tone: "primary", waveform: "idle" };
+    return { label: t("Transcribing"), tone: "primary", waveform: "idle" };
   }
   if (status.tray_state === "paused") {
-    return { label: "Paused", tone: "warning", waveform: "idle" };
+    return { label: t("Paused"), tone: "warning", waveform: "idle" };
   }
   if (status.tray_state === "error" || status.live_input_active) {
-    return { label: "Needs attention", tone: "danger", waveform: "idle" };
+    return { label: t("Needs attention"), tone: "danger", waveform: "idle" };
   }
-  return { label: "Mic off", tone: "neutral", waveform: "idle" };
+  return { label: t("Mic off"), tone: "neutral", waveform: "idle" };
 }
 
 /** How long the result of a dictation stays before the queue count. */
@@ -132,16 +133,24 @@ export function LiveCapsule({
   const live =
     meetingRecording || sourceLabel !== null || isInputRunning(status);
   const stop = meetingRecording
-    ? { label: "Stop and save meeting", run: onStopMeeting }
+    ? { label: t("Stop and save meeting"), run: onStopMeeting }
     : sourceLabel
-      ? { label: `Stop recording ${sourceLabel}`, run: onStopSource }
-      : { label: "Stop input", run: onStop };
+      ? {
+          label: t("Stop recording {source}", { source: sourceLabel }),
+          run: onStopSource,
+        }
+      : { label: t("Stop input"), run: onStop };
   const latest = latestText.trim();
   const freshDictation = useFreshDictation(dictating, latest);
   const queueOnly = !live && !dictating && status.tray_state === "transcribing";
   const count =
     waitingCount > 0
-      ? `${waitingCount} ${waitingCount === 1 ? "recording" : "recordings"} left. Mic off.`
+      ? t(
+          waitingCount === 1
+            ? "{count} recording left. Mic off."
+            : "{count} recordings left. Mic off.",
+          { count: waitingCount },
+        )
       : "";
   // Words of a running dictation are not here yet, and a meeting shows none. The
   // last sentence would look like them.
@@ -157,7 +166,7 @@ export function LiveCapsule({
       data-slot="live-capsule"
       data-dictation={dictation}
       data-live={live}
-      aria-label="Recording status"
+      aria-label={t("Recording status")}
       className="mb-2 overflow-hidden rounded-xl bg-card shadow-raised ring-1 ring-border"
     >
       {/* The sidebar holds the bottom edge still, so what grows goes above the
@@ -195,7 +204,12 @@ export function LiveCapsule({
       <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-3 max-[900px]:group-data-[rail=true]/sidebar:flex-col max-[900px]:group-data-[rail=true]/sidebar:gap-0.5 max-[900px]:group-data-[rail=true]/sidebar:p-1.5">
         <button
           type="button"
-          aria-label={`${state.label}. Open ${meetingRecording ? "Meetings" : "Capture"}`}
+          aria-label={t(
+            meetingRecording
+              ? "{state}. Open Meetings"
+              : "{state}. Open Capture",
+            { state: state.label },
+          )}
           title={state.label}
           onClick={meetingRecording ? onOpenMeetings : onOpenCapture}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-focus max-[900px]:group-data-[rail=true]/sidebar:size-6 max-[900px]:group-data-[rail=true]/sidebar:flex-none max-[900px]:group-data-[rail=true]/sidebar:justify-center"
@@ -215,8 +229,8 @@ export function LiveCapsule({
         {/* Listening and Recording alternate with every pause in speech. A
             screen reader that said so would talk over the speaker. */}
         <span role="status" className="sr-only">
-          {state.waveform === "listening" || state.label === "Recording"
-            ? "Input is on"
+          {state.waveform === "listening" || state.label === t("Recording|now")
+            ? t("Input is on")
             : state.label}
         </span>
         {dictating ? (
@@ -224,8 +238,8 @@ export function LiveCapsule({
             type="button"
             size="icon-sm"
             variant="ghost"
-            aria-label="Cancel Dictation"
-            title="Cancel dictation (Esc)"
+            aria-label={t("Cancel Dictation")}
+            title={t("Cancel dictation (Esc)")}
             onClick={onCancelDictation}
           >
             <XIcon />
@@ -247,8 +261,8 @@ export function LiveCapsule({
             type="button"
             size="icon-sm"
             variant="secondary"
-            aria-label="Start input"
-            title={startDisabledReason ?? "Start input"}
+            aria-label={t("Start input")}
+            title={startDisabledReason ?? t("Start input")}
             disabled={busy || startDisabledReason !== null}
             onClick={onStart}
           >

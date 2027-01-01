@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { formatDate, t, tx } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { dayLabel } from "@/lib/day-label";
 import { newestLiveTranscriptEntries } from "@/lib/live-transcripts";
 import { formatLocalTimestamp } from "@/lib/transcript-history";
@@ -12,26 +14,20 @@ import type {
 } from "@/lib/transcript-log";
 import { cn } from "@/lib/utils";
 
-const PROGRESS_LABEL: Record<
-  Exclude<TranscriptEntryStatus, "final">,
-  string
-> = {
-  listening: "Recording",
+const PROGRESS_LABEL = {
+  listening: "Recording|now",
   partial: "Live",
   queued: "Refining",
   failed: "Needs review",
-};
+} as const satisfies Record<Exclude<TranscriptEntryStatus, "final">, string>;
 
-const PLACEHOLDER: Partial<Record<TranscriptEntryStatus, string>> = {
+const PLACEHOLDER = {
   listening: "Text appears here",
   failed: "This recording has no transcript yet.",
-};
+} as const satisfies Partial<Record<TranscriptEntryStatus, string>>;
 
 /** Fits the narrow column of compact rows. The tooltip has the whole date. */
-const MONTH_DAY = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-});
+const MONTH_DAY = { month: "short", day: "numeric" } as const;
 
 const recordedAt = (entry: TranscriptEntry) =>
   formatLocalTimestamp(entry.recorded_at || entry.started_at);
@@ -64,25 +60,27 @@ export function LiveTranscriptList({
     return (
       <EmptyState
         icon={AudioLinesIcon}
-        title={liveActive ? "Listening for speech" : "No transcripts yet"}
+        title={liveActive ? t("Listening for speech") : t("No transcripts yet")}
         description={
           liveActive
-            ? "What you say appears here."
-            : "Start input and speak. The text appears here."
+            ? t("What you say appears here.")
+            : t("Start input and speak. The text appears here.")
         }
         action={
           !liveActive && onSetUpDictation ? (
             <p className="text-muted-foreground">
-              To type by voice in any app,{" "}
-              <Button
-                type="button"
-                variant="link"
-                className="h-auto p-0"
-                onClick={onSetUpDictation}
-              >
-                turn on dictation
-              </Button>
-              .
+              {tx("To type by voice in any app, {link}.", {
+                link: (
+                  <Button
+                    type="button"
+                    variant="link"
+                    className="h-auto p-0"
+                    onClick={onSetUpDictation}
+                  >
+                    {t("turn on dictation")}
+                  </Button>
+                ),
+              })}
             </p>
           ) : undefined
         }
@@ -99,7 +97,7 @@ export function LiveTranscriptList({
     (entry) => recordedAt(entry).slice(0, 10) !== today,
   );
   return (
-    <ol aria-label="Latest transcripts" className="grid">
+    <ol aria-label={t("Latest transcripts")} className="grid">
       {rows.map((entry, index) => (
         <TranscriptRow
           key={
@@ -190,7 +188,10 @@ function TranscriptRow({
                         {dayLabel(day, today).title}{" "}
                       </span>
                       <span className="hidden compact:inline">
-                        {MONTH_DAY.format(new Date(`${day}T12:00:00`))}{" "}
+                        {formatDate(
+                          new Date(`${day}T12:00:00`),
+                          MONTH_DAY,
+                        )}{" "}
                       </span>
                     </>
                   )}
@@ -199,9 +200,9 @@ function TranscriptRow({
               ) : (
                 <span
                   className={cn(entry.status === "failed" && "text-warning")}
-                  title={entry.error ?? undefined}
+                  title={entry.error ? backendText(entry.error) : undefined}
                 >
-                  {PROGRESS_LABEL[entry.status]}
+                  {t(PROGRESS_LABEL[entry.status])}
                 </span>
               )}
               {showSource && entry.source_label ? (
@@ -217,7 +218,10 @@ function TranscriptRow({
                 entry.status === "partial" && text && "text-foreground",
               )}
             >
-              {text || PLACEHOLDER[entry.status]}
+              {text ||
+                (entry.status === "listening" || entry.status === "failed"
+                  ? t(PLACEHOLDER[entry.status])
+                  : null)}
             </p>
           </div>
           {text ? (
@@ -225,7 +229,9 @@ function TranscriptRow({
               iconOnly
               size="icon-sm"
               text={text}
-              label={`Copy transcript from ${recorded.slice(11, 16)}`}
+              label={t("Copy transcript from {time}", {
+                time: recorded.slice(11, 16),
+              })}
               className="opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 compact:-my-0.5 compact:size-6 compact:focus-visible:ring-inset"
             />
           ) : null}

@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import type { ActivityAttention } from "./activity-attention";
 import type { AppSnapshot } from "./types";
 
@@ -45,7 +46,13 @@ export function captureWarning(
   if (silenceWarning) {
     return {
       key: `silence:${silenceWarning.device_label}:${silenceWarning.seconds}`,
-      message: `No input detected from microphone '${silenceWarning.device_label}' for ${silenceWarning.seconds}s. Check your microphone settings.`,
+      message: t(
+        "No input detected from microphone '{device}' for {seconds}s. Check your microphone settings.",
+        {
+          device: silenceWarning.device_label,
+          seconds: silenceWarning.seconds,
+        },
+      ),
       tone: "warning",
     };
   }

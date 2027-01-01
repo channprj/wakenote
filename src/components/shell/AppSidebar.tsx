@@ -17,6 +17,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { t } from "@/i18n";
 import { PRIMARY_NAV, type PrimaryRoute } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { AppUpdateButton } from "./AppUpdates";
@@ -63,7 +64,7 @@ export function AppSidebar({
   const { listRef, pillRef } = useNavHighlight<HTMLElement>(activeRoute);
   return (
     <Sidebar
-      label="Sidebar"
+      label={t("Sidebar")}
       footer={
         <>
           {capsule}
@@ -73,17 +74,19 @@ export function AppSidebar({
     >
       <button
         type="button"
-        aria-label="Search and commands"
+        aria-label={t("Search and commands")}
         onClick={onOpenCommands}
         className="mb-3 flex h-8 shrink-0 items-center gap-2.5 rounded-md bg-foreground/5 px-2.5 text-sm text-muted-foreground transition-colors outline-none select-none hover:bg-foreground/8 hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus max-[900px]:justify-center max-[900px]:px-0"
       >
         <SearchIcon className="size-4 shrink-0" aria-hidden="true" />
-        <span className={cn("flex-1 text-left", railHiddenClass)}>Search</span>
+        <span className={cn("flex-1 text-left", railHiddenClass)}>
+          {t("Search")}
+        </span>
         <Kbd className={cn("bg-transparent px-0", railHiddenClass)}>⌘K</Kbd>
       </button>
       <nav
         ref={listRef}
-        aria-label="Primary navigation"
+        aria-label={t("Primary navigation")}
         className="relative flex flex-1 flex-col gap-0.5"
       >
         <NavHighlight ref={pillRef} />
@@ -101,11 +104,14 @@ export function AppSidebar({
                         ? Settings2Icon
                         : NAV_ICONS[item.id]
                     }
-                    label={item.label}
+                    label={t(item.label)}
                     aria-label={
                       attention
-                        ? `${item.label}, ${attentionCountLabel(queueAttentionCount)} need attention`
-                        : item.label
+                        ? t("{page}, {count} need attention", {
+                            page: t(item.label),
+                            count: attentionCountLabel(queueAttentionCount),
+                          })
+                        : t(item.label)
                     }
                     active={active}
                     data-route={item.id}
@@ -141,9 +147,11 @@ export function AppSidebar({
                   />
                 </TooltipTrigger>
                 <TooltipContent side="right" sideOffset={8}>
-                  {item.label}
+                  {t(item.label)}
                   {attention
-                    ? ` · ${attentionCountLabel(queueAttentionCount)} need attention`
+                    ? t(" · {count} need attention", {
+                        count: attentionCountLabel(queueAttentionCount),
+                      })
                     : null}
                   <span className="opacity-60">
                     {settings ? "⌘," : `⌘${index + 1}`}

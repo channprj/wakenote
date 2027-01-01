@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { translate } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { loadSourceCaptureStatus } from "@/lib/tauri-client";
 import type { SourceCaptureStatus, SourcePayload } from "@/lib/types";
 
@@ -13,7 +15,10 @@ export function useSourceCapture() {
     capturing: false,
   });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{
+    summary: string;
+    caught: unknown;
+  } | null>(null);
   // Counts loads and events, so an older answer never replaces a newer one.
   const revision = useRef(0);
 
@@ -24,9 +29,10 @@ export function useSourceCapture() {
       if (revision.current === current) setStatus(next);
     } catch (caught) {
       if (revision.current === current) {
-        setError(
-          failure("Could not check which apps are playing sound.", caught),
-        );
+        setError({
+          summary: "Could not check which apps are playing sound.",
+          caught,
+        });
       }
     }
   }, []);
@@ -58,12 +64,10 @@ export function useSourceCapture() {
       "source-capture-error": (payload) => {
         // A failed request can name an app other than the one being recorded.
         void load();
-        setError(
-          failure(
-            "The capture stopped.",
-            (payload as { error?: string } | null)?.error,
-          ),
-        );
+        setError({
+          summary: "The capture stopped.",
+          caught: (payload as { error?: string } | null)?.error,
+        });
       },
     };
     void (async () => {
@@ -78,7 +82,10 @@ export function useSourceCapture() {
       await load();
     })().catch((caught: unknown) => {
       if (!cancelled) {
-        setError(failure("Could not watch for apps that play sound.", caught));
+        setError({
+          summary: "Could not watch for apps that play sound.",
+          caught,
+        });
       }
     });
     return () => {
@@ -94,7 +101,7 @@ export function useSourceCapture() {
       await action();
       await load();
     } catch (caught) {
-      setError(failure(failed, caught));
+      setError({ summary: failed, caught });
     } finally {
       setBusy(false);
     }
@@ -105,10 +112,16 @@ export function useSourceCapture() {
     void load();
   };
 
-  return { ...status, busy, error, retry, act };
+  return {
+    ...status,
+    busy,
+    error: error && failure(error.summary, error.caught),
+    retry,
+    act,
+  };
 }
 
 function failure(summary: string, caught: unknown): string {
   const detail = caught instanceof Error ? caught.message : (caught ?? "");
-  return `${summary} ${String(detail)}`.trim();
+  return `${translate(summary)} ${backendText(String(detail))}`.trim();
 }

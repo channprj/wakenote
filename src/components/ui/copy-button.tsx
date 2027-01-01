@@ -1,6 +1,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { IconButton } from "./icon-button";
@@ -16,7 +17,7 @@ export function useCopy() {
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      toast.error("Could not copy to the clipboard");
+      toast.error(t("Could not copy to the clipboard"));
       return false;
     }
     window.clearTimeout(timer.current);
@@ -43,7 +44,7 @@ function CopyGlyph({ copied }: { copied: boolean }) {
 /** Copy control whose icon turns into a check. `text` may be built on demand. */
 export function CopyButton({
   text,
-  label = "Copy",
+  label = t("Copy"),
   iconOnly = false,
   ...props
 }: Omit<ComponentProps<typeof Button>, "onClick" | "children"> & {
@@ -55,7 +56,7 @@ export function CopyButton({
   const onClick = () => void copy(typeof text === "string" ? text : text());
   const announcement = (
     <span role="status" className="sr-only">
-      {copied ? "Copied" : ""}
+      {copied ? t("Copied") : ""}
     </span>
   );
   return iconOnly ? (

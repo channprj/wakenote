@@ -1,3 +1,5 @@
+import { currentLanguage, t, translate } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import type { ActivityAttention } from "./activity-attention";
 import { inputAvailability } from "./capture-controls";
 import { isModelBusy, modelProvider } from "./model-choice";
@@ -47,9 +49,9 @@ export function captureNotices(
       key: detail ? `runtime:${detail}` : warning.key,
       tone: warning.tone,
       title: waitingFor
-        ? "Recordings are waiting for a model"
+        ? t("Recordings are waiting for a model")
         : warningTitle(warning.key),
-      detail: detail ?? warning.message,
+      detail: detail ?? backendText(warning.message),
       ...(detail ? { raw: warning.message } : null),
       target: waitingFor ? "models" : "audio",
     });
@@ -59,7 +61,7 @@ export function captureNotices(
     notices.push({
       key: "setup:microphone",
       tone: "danger",
-      title: "Microphone unavailable",
+      title: t("Microphone unavailable"),
       detail: input.warning,
       target: "audio",
     });
@@ -70,9 +72,9 @@ export function captureNotices(
       key: "setup:save-root",
       tone: "neutral",
       title: folder
-        ? `Recordings are saved in ${folder}`
-        : "Choose where recordings are saved",
-      detail: "Transcripts and reports go there too.",
+        ? t("Recordings are saved in {folder}", { folder })
+        : t("Choose where recordings are saved"),
+      detail: t("Transcripts and reports go there too."),
       target: folder ? "folder" : "storage",
     });
   }
@@ -87,10 +89,15 @@ export function captureNotices(
     notices.push({
       key: "setup:model",
       tone: fallback ? "neutral" : "warning",
-      title: `${model.display_name} is not connected`,
+      title: t("{model} is not connected", { model: model.display_name }),
       detail: fallback
-        ? `${fallback.display_name} transcribes until you set up ${provider.needs}.`
-        : `Transcription needs ${provider.needs}. Audio is still saved.`,
+        ? t("{model} transcribes until you set up {needs}.", {
+            model: fallback.display_name,
+            needs: translate(provider.needs),
+          })
+        : t("Transcription needs {needs}. Audio is still saved.", {
+            needs: translate(provider.needs),
+          }),
       target: "integrations",
     });
   } else if (!waitingFor && (!model || !isUsableModel(model))) {
@@ -98,11 +105,13 @@ export function captureNotices(
     notices.push({
       key: "setup:model",
       tone: "neutral",
-      title: "Install a transcription model",
+      title: t("Install a transcription model"),
       detail:
         fallback && !isInstalling
-          ? `${fallback.display_name} transcribes until the selected model is ready.`
-          : "Recordings wait as audio until the selected model is ready.",
+          ? t("{model} transcribes until the selected model is ready.", {
+              model: fallback.display_name,
+            })
+          : t("Recordings wait as audio until the selected model is ready."),
       target: "models",
     });
   }
@@ -115,31 +124,45 @@ function waitingDetail(modelIds: string[], models: ModelDescriptor[]): string {
       !models.some((model) => model.id === id && isModelBusy(model.status)),
   );
   const ids = missing.length > 0 ? missing : modelIds;
-  const names = ids.map((id) => formatModelLabel(id, models)).join(" and ");
+  const names = ids
+    .map((id) => formatModelLabel(id, models))
+    .join(currentLanguage() === "ko" ? ", " : " and ");
   const one = ids.length === 1;
   return missing.length > 0
-    ? `${names} ${one ? "is" : "are"} not installed. Install ${one ? "it" : "them"} or choose a fallback model.`
-    : `${names} ${one ? "is" : "are"} still downloading. Transcription starts when the download is done.`;
+    ? t(
+        one
+          ? "{names} is not installed. Install it or choose a fallback model."
+          : "{names} are not installed. Install them or choose a fallback model.",
+        { names },
+      )
+    : t(
+        one
+          ? "{names} is still downloading. Transcription starts when the download is done."
+          : "{names} are still downloading. Transcription starts when the download is done.",
+        { names },
+      );
 }
 
 function inputProblem(message: string): string | null {
   if (message.startsWith("Live input stream error:")) {
-    return "The microphone was disconnected or stopped responding.";
+    return t("The microphone was disconnected or stopped responding.");
   }
   if (message.startsWith("Live input dropped ")) {
-    return "Your Mac was too busy to keep up, so short parts of the recording are missing.";
+    return t(
+      "Your Mac was too busy to keep up, so short parts of the recording are missing.",
+    );
   }
   return null;
 }
 
 function warningTitle(key: string): string {
-  if (key.startsWith("microphone:")) return "Microphone unavailable";
-  if (key.startsWith("silence:")) return "No sound from the microphone";
+  if (key.startsWith("microphone:")) return t("Microphone unavailable");
+  if (key.startsWith("silence:")) return t("No sound from the microphone");
   if (key.startsWith("runtime:Live input stream error:")) {
-    return "Input stopped unexpectedly";
+    return t("Input stopped unexpectedly");
   }
   if (key.startsWith("runtime:Live input dropped ")) {
-    return "Some audio was missed";
+    return t("Some audio was missed");
   }
-  return "Recording problem";
+  return t("Recording problem");
 }

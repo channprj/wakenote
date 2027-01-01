@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
 import { calibrationMessage, useCalibration } from "@/hooks/use-calibration";
+import { t } from "@/i18n";
 import { calibrationSettingsPatch } from "@/lib/calibration";
 import type { AppSettings, AppStatus } from "@/lib/types";
 
@@ -37,17 +38,25 @@ export function SensitivityPopover({
           type="button"
           size="sm"
           variant="ghost"
-          aria-label={`Sensitivity: ${formatDbfs(thresholdDbfs)}`}
+          aria-label={t("Sensitivity: {value}", {
+            value: formatDbfs(thresholdDbfs),
+          })}
         >
           <SlidersHorizontalIcon data-icon="inline-start" />
-          {measuring ? "Measuring…" : "Sensitivity"}
+          {measuring ? t("Measuring…") : t("Sensitivity")}
           <ChevronDownIcon className="size-3! opacity-60" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" aria-label="Sensitivity" className="w-88">
-        <h2 className="font-medium">Sensitivity</h2>
+      <PopoverContent
+        align="start"
+        aria-label={t("Sensitivity")}
+        className="w-88"
+      >
+        <h2 className="font-medium">{t("Sensitivity")}</h2>
         <p className="mt-0.5 mb-3 text-xs text-muted-foreground">
-          Place the line above the noise of the room and below your voice.
+          {t(
+            "Place the line above the noise of the room and below your voice.",
+          )}
         </p>
         <ThresholdSlider
           value={thresholdDbfs}
@@ -57,24 +66,24 @@ export function SensitivityPopover({
         <p role="status" className="mt-4 text-xs text-muted-foreground">
           {calibrationMessage(calibration, thresholdDbfs) ??
             (status.live_input_active
-              ? "Calibrate measures the room for 10 quiet seconds."
-              : "Start input to calibrate or see your level.")}
+              ? t("Calibrate measures the room for 10 quiet seconds.")
+              : t("Start input to calibrate or see your level."))}
         </p>
         <div className="mt-2.5 flex items-center gap-3">
           {measuring ? (
             <>
               <Progress
-                aria-label="Calibration progress"
+                aria-label={t("Calibration progress")}
                 className="w-28"
                 value={calibration.percent}
               />
               <Button type="button" size="sm" variant="ghost" onClick={cancel}>
-                Cancel
+                {t("Cancel")}
               </Button>
             </>
           ) : status.live_input_active ? (
             <Button type="button" size="sm" onClick={start}>
-              Calibrate
+              {t("Calibrate")}
             </Button>
           ) : null}
           <Button
@@ -84,7 +93,7 @@ export function SensitivityPopover({
             className="-mr-2.5 ml-auto"
             onClick={onManage}
           >
-            More settings
+            {t("More settings")}
           </Button>
         </div>
       </PopoverContent>

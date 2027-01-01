@@ -2,6 +2,7 @@ import { CheckIcon } from "lucide-react";
 import { memo } from "react";
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { t, useLanguage } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 const TYPOGRAPHY = [
@@ -46,7 +47,7 @@ const COMPONENTS: Components = {
   table: ({ node: _node, ...props }) => (
     <div
       role="region"
-      aria-label="Table"
+      aria-label={t("Table")}
       tabIndex={0}
       data-slot="markdown-table"
       className={TABLE}
@@ -64,7 +65,7 @@ const COMPONENTS: Components = {
       role="checkbox"
       aria-checked={Boolean(checked)}
       aria-disabled="true"
-      aria-label={checked ? "Done" : "To do"}
+      aria-label={checked ? t("Done") : t("To do")}
       className={cn(
         "absolute top-[5px] left-0 grid size-4 place-items-center rounded-[4px] border",
         checked
@@ -124,6 +125,7 @@ export const MarkdownDocument = memo(function MarkdownDocument({
   /** Shows each `[4:16]` in the text. */
   time?: Components["time"];
 } & Omit<React.ComponentProps<"div">, "children">) {
+  useLanguage();
   return (
     <div
       data-slot="markdown-document"

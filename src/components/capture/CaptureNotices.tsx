@@ -1,5 +1,7 @@
 import { CircleAlertIcon, CircleDashedIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import type { CaptureNotice } from "@/lib/capture-notices";
 import { cn } from "@/lib/utils";
 
@@ -11,13 +13,13 @@ const TONE: Record<CaptureNotice["tone"], string> = {
 
 type Screen = Exclude<CaptureNotice["target"], "folder">;
 
-const ACTION: Record<Screen, string> = {
+const ACTION = {
   audio: "Audio settings",
   storage: "Choose folder",
   models: "Choose model",
   integrations: "Open Integrations",
   activity: "Open Activity",
-};
+} as const satisfies Record<Screen, string>;
 
 /** Problems and unfinished setup, each with the button that resolves it. */
 export function CaptureNotices({
@@ -34,7 +36,7 @@ export function CaptureNotices({
   if (notices.length === 0) return null;
   return (
     <ul
-      aria-label="Needs your attention"
+      aria-label={t("Needs your attention")}
       className="mb-8 divide-y rounded-xl bg-card ring-1 ring-border compact:mb-2 compact:rounded-lg"
     >
       {notices.map((notice) => {
@@ -58,7 +60,7 @@ export function CaptureNotices({
               </p>
               {notice.detail ? (
                 <p
-                  title={notice.raw}
+                  title={notice.raw && backendText(notice.raw)}
                   className="overflow-wrap-anywhere text-muted-foreground"
                 >
                   {notice.detail}
@@ -67,12 +69,14 @@ export function CaptureNotices({
             </div>
             {target === "folder" ? (
               <div className="flex shrink-0 gap-2">
-                <NoticeButton onClick={onChangeFolder}>Change…</NoticeButton>
-                <NoticeButton onClick={onKeepFolder}>Keep</NoticeButton>
+                <NoticeButton onClick={onChangeFolder}>
+                  {t("Change…")}
+                </NoticeButton>
+                <NoticeButton onClick={onKeepFolder}>{t("Keep")}</NoticeButton>
               </div>
             ) : (
               <NoticeButton onClick={() => onOpen(target)}>
-                {ACTION[target]}
+                {t(ACTION[target])}
               </NoticeButton>
             )}
           </li>
