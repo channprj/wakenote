@@ -154,11 +154,13 @@ export function ModelMenu({
         onValueChange={(selected_model) => onPatch({ selected_model })}
       >
         {groupModelsByLocation(models.filter(isUsableModel)).map((group) => (
-          <div key={group.kind} role="group" aria-label={group.label}>
-            <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
+          <div key={group.kind} role="group" aria-label={t(group.label)}>
+            <DropdownMenuLabel>{t(group.label)}</DropdownMenuLabel>
             {group.models.map((model) => (
               <DropdownMenuRadioItem key={model.id} value={model.id}>
-                <span className="truncate">{model.display_name}</span>
+                <span className="truncate">
+                  {formatModelLabel(model.id, models)}
+                </span>
               </DropdownMenuRadioItem>
             ))}
           </div>

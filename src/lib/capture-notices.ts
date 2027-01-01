@@ -89,10 +89,10 @@ export function captureNotices(
     notices.push({
       key: "setup:model",
       tone: fallback ? "neutral" : "warning",
-      title: t("{model} is not connected", { model: model.display_name }),
+      title: t("{model} is not connected", { model: translate(model.display_name) }),
       detail: fallback
         ? t("{model} transcribes until you set up {needs}.", {
-            model: fallback.display_name,
+            model: translate(fallback.display_name),
             needs: translate(provider.needs),
           })
         : t("Transcription needs {needs}. Audio is still saved.", {
@@ -109,7 +109,7 @@ export function captureNotices(
       detail:
         fallback && !isInstalling
           ? t("{model} transcribes until the selected model is ready.", {
-              model: fallback.display_name,
+              model: translate(fallback.display_name),
             })
           : t("Recordings wait as audio until the selected model is ready."),
       target: "models",

@@ -1,4 +1,4 @@
-import { t } from "@/i18n";
+import { t, translate } from "@/i18n";
 import { groupModelsByLocation } from "@/lib/models";
 import type { ModelDescriptor } from "@/lib/types";
 import { SelectGroup, SelectItem, SelectLabel } from "./ui/select";
@@ -13,7 +13,7 @@ export function ModelSelectGroups({
       <SelectLabel>{t(group.label)}</SelectLabel>
       {group.models.map((model) => (
         <SelectItem key={model.id} value={model.id}>
-          {model.display_name}
+          {translate(model.display_name)}
         </SelectItem>
       ))}
     </SelectGroup>

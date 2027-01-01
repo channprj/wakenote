@@ -1,3 +1,4 @@
+import { translate } from "@/i18n";
 import type {
   ModelDescriptor,
   TranscriptionContext,
@@ -33,10 +34,7 @@ export function formatModelLabel(
 ): string {
   const match = models.find((model) => model.id === modelId);
   const displayName = match?.display_name?.trim();
-  if (displayName) {
-    return displayName;
-  }
-  return modelId;
+  return displayName ? translate(displayName) : modelId;
 }
 
 const USABLE_STATUSES: readonly string[] = ["ready", "installed", "unloaded"];

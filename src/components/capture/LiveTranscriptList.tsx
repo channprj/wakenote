@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { formatDate, t, tx } from "@/i18n";
+import { formatDate, t, translate, tx } from "@/i18n";
 import { backendText } from "@/i18n/backend";
 import { dayLabel } from "@/lib/day-label";
 import { newestLiveTranscriptEntries } from "@/lib/live-transcripts";
@@ -206,8 +206,11 @@ function TranscriptRow({
                 </span>
               )}
               {showSource && entry.source_label ? (
-                <span className="truncate" title={entry.source_label}>
-                  {entry.source_label}
+                <span
+                  className="truncate"
+                  title={translate(entry.source_label)}
+                >
+                  {translate(entry.source_label)}
                 </span>
               ) : null}
             </p>

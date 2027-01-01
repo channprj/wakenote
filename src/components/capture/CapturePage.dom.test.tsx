@@ -11,6 +11,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLanguage } from "@/i18n";
 import { mockSnapshot } from "@/lib/app-state";
 import { publishLiveLevels } from "@/lib/live-levels";
 import type { TranscriptEntry } from "@/lib/transcript-log";
@@ -22,6 +23,7 @@ import { CapturePage } from "./CapturePage";
 beforeEach(installSettingsDom);
 afterEach(() => {
   cleanup();
+  act(() => setLanguage("en"));
   publishLiveLevels(null);
   vi.useRealTimers();
 });
@@ -431,6 +433,19 @@ describe("latest transcripts", () => {
     });
     expect(rows()[0]).toContain("Wireless");
     expect(rows()[1]).toContain("Wired");
+  });
+
+  it("names the source in the language of the app", () => {
+    setLanguage("ko");
+    capture({
+      transcriptEntries: [
+        { ...transcript, source_key: "a", source_label: "Dictation" },
+        { ...transcript, source_key: "b", source_label: "Wired" },
+      ],
+    });
+    const shown = screen.getByRole("list", { name: "최근 전사문" }).textContent;
+    expect(shown).toContain("받아쓰기");
+    expect(shown).toContain("Wired");
   });
 
   it("keeps the last preview when the final pass failed", () => {
