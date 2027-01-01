@@ -2,7 +2,7 @@ use crate::dictionary::DictionaryContext;
 use crate::llm::{
     ChatClient, ChatTarget, ReqwestChatClient, build_chat_request_body, parse_chat_content,
 };
-use crate::output_modes::OutputMode;
+use crate::output_modes::{CLEAN_MODE, OutputMode};
 use crate::recorder::TypedDictation;
 use crate::settings::{AppSettings, TranscriptionLanguage};
 use serde::{Deserialize, Serialize};
@@ -94,7 +94,7 @@ fn rewrite_prompt(
         parts.push(WRITTEN_LANGUAGE_WINS.into());
     }
     parts.push(mode.prompt.clone());
-    if settings.dictation_natural_wording {
+    if settings.dictation_natural_wording && mode.id != CLEAN_MODE {
         parts.push(NATURAL_WORDING.into());
     }
     if let Some(language) = target_language {

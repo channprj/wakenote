@@ -137,8 +137,8 @@ export const dictation = {
   "Press the new keys, with a main key such as M. Esc cancels.":
     "M 같은 일반 키를 넣어 새 단축키를 누르세요. Esc를 누르면 취소돼요.",
   "Natural wording": "자연스러운 표현",
-  "Simplifies stiff or repetitive phrasing. Applies to every mode except As spoken, in dictation and in Transcript mode.":
-    "딱딱하거나 반복되는 표현을 쉽게 바꿔요. 받아쓰기와 전사문 모드에서 '말한 그대로'를 뺀 모든 모드에 적용돼요.",
+  "Simplifies stiff or repetitive phrasing. Applies to every mode except As spoken and Clean up, in dictation and in Transcript mode.":
+    "딱딱하거나 반복되는 표현을 쉽게 바꿔요. 받아쓰기와 전사문 모드에서 '말한 그대로'와 '다듬기'를 뺀 모든 모드에 적용돼요.",
   "Delete “{name}”?": "“{name}” 모드를 삭제할까요?",
   "Its instructions and shortcut are removed. Anything set to this mode goes back to As spoken. This cannot be undone.":
     "지시문과 단축키가 함께 지워져요. 이 모드를 쓰던 곳은 '말한 그대로'로 돌아가요. 되돌릴 수 없어요.",

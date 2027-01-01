@@ -13,7 +13,8 @@ use crate::settings::{AppSettings, SettingsPatch, default_mode_cycle_shortcut};
 /// Types the words as they were said, without a language model.
 pub const AS_SPOKEN_MODE: &str = "standard";
 pub const PROMPT_MODE: &str = "prompt";
-const CLEAN_MODE: &str = "clean";
+/// Takes fillers and repetition away, and leaves the wording alone.
+pub const CLEAN_MODE: &str = "clean";
 /// The one custom style that writing styles had.
 const LEGACY_CUSTOM_MODE: &str = "custom";
 

@@ -641,7 +641,7 @@ A fresh install uses **As spoken** and **Keep as transcribed**, which call no mo
 | Mode | Result |
 | --- | --- |
 | **As spoken** | Your words, unchanged. |
-| **Clean up** | Your own wording without the filler. |
+| **Clean up** | Your own words without fillers and repetition. Sentence endings stay as you said them, so 반말 stays 반말. |
 | **Business** | A courteous message to a client or a senior, in 합니다체 for Korean. |
 | **Casual** | A relaxed message to a colleague, in 해요체 for Korean. |
 | **Friend** | A warm chat message to a friend, in 반말 for Korean. |
@@ -655,7 +655,7 @@ A fresh install uses **As spoken** and **Keep as transcribed**, which call no mo
 
 **Make a mode your own.** **Edit…** opens a mode's instructions, and **Reset to default** brings the original back. **Add mode** creates one from your own instructions, such as "Rewrite the text as short meeting notes." The **⋯** menu also duplicates a mode, moves it up or down, and deletes one you added. Whatever the instructions say, WakeNote tells the model to treat your words as text to rewrite rather than answer, and to keep names, code, numbers, and the languages you mixed. Instructions that name a language, such as "Write in English", decide the language, so one mode can write in another language while the rest keep yours.
 
-**Natural wording** is off by default. Turn it on to simplify stiff phrases and remove unnecessary introductions and closing summaries. It applies to every mode except **As spoken**, in dictation and in **Transcript mode**. When **Translate dictation** is on as well, WakeNote combines the instructions in one request, and the translation language takes priority for dictation only.
+**Natural wording** is off by default. Turn it on to simplify stiff phrases and remove unnecessary introductions and closing summaries. It applies to every mode except **As spoken** and **Clean up**, which keep your wording, in dictation and in **Transcript mode**. When **Translate dictation** is on as well, WakeNote combines the instructions in one request, and the translation language takes priority for dictation only.
 
 **Try a mode** lets you test a mode without enabling shortcuts or recording audio. Pick the mode, enter **Sample text**, then select **Run preview**. WakeNote applies the shared Dictionary and sends the corrected sample to the model shown in the panel. It displays the result without typing it, copying it to the clipboard or adding a transcript. **Cancel preview** stops the request.
 

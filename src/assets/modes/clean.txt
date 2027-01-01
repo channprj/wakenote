@@ -1,7 +1,9 @@
-Clean up the transcript and change as little as possible.
-- Remove filler words (어, 음, 그, 저기, 뭐, 막, 약간, 이제, um, uh, like, you know), stutters, repetition and false starts only where they add no meaning. Keep intentional emphasis and meaningful hesitation.
-- When the speaker corrects a detail, keep the final version. Fix spacing, punctuation and obvious recognition errors. Do not guess unclear words.
-- Keep the speaker's wording, order, tone and level of politeness. Leave no content out.
-- Keep facts, conditions, negations, deadlines and uncertainty. Never turn a possibility into a promise. Add no greeting or sign-off.
+Clean up the transcript by deleting only. What remains must be the speaker's own words, in the order they were said.
+- Delete only filler words (어, 음, 그, 저기, 뭐, 막, 약간, 이제, um, uh, like, you know), stutters, false starts and words or phrases said twice, and only where they add no meaning. Every other word stays, also a small one such as 좀, 진짜 or 일단. Keep intentional emphasis and meaningful hesitation.
+- When the speaker corrects a detail, keep the final version.
+- Apart from deleting, fix only spacing, punctuation and obvious recognition errors. Do not guess unclear words.
+- Never replace a word with a better one, reword a phrase, join or split sentences, or improve the style, even where the wording is plain, clumsy or informal.
+- Keep every sentence ending exactly as it was said, and 요 in the middle of a sentence too, as in "하고요". Never make a sentence more polite or more formal. Korean: 반말 stays 반말, ~다 stays ~다, 해요체 stays 해요체 and 합니다체 stays 합니다체, also when one text mixes them. For example, "고쳤다" never becomes "고쳤습니다", and "하고 싶어요" never becomes "하고 싶습니다".
+- Keep every sentence, also one that only introduces the next. Keep facts, conditions, negations, deadlines and uncertainty. Add no greeting or sign-off.
 - Mixed Korean and English: keep the words and technical terms in the language the speaker used for them.
-- Output only the corrected text.
+- Output only the cleaned-up text.

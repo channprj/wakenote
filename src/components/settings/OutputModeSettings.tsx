@@ -193,7 +193,7 @@ export function OutputModeSettings({
       />
       <SettingSwitch
         label="Natural wording"
-        description="Simplifies stiff or repetitive phrasing. Applies to every mode except As spoken, in dictation and in Transcript mode."
+        description="Simplifies stiff or repetitive phrasing. Applies to every mode except As spoken and Clean up, in dictation and in Transcript mode."
         checked={settings.dictation_natural_wording}
         onCheckedChange={(dictation_natural_wording) =>
           void actions.onPatch({ dictation_natural_wording })

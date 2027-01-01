@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 use wakenote::llm::{ChatClient, ChatTarget};
-use wakenote::output_modes::{AS_SPOKEN_MODE, OutputMode, PROMPT_MODE};
+use wakenote::output_modes::{AS_SPOKEN_MODE, CLEAN_MODE, OutputMode, PROMPT_MODE};
 use wakenote::settings::{AppSettings, DictionaryEntry, SettingsPatch, TranscriptionLanguage};
 use wakenote::text_transform::{
     TextTransformKind, TextTransformRequest, dictation_not_typed_notice, dictation_rewrite_message,
@@ -502,11 +502,14 @@ async fn natural_wording_adds_to_a_mode_but_never_starts_one() {
         ..Default::default()
     };
     assert!(dictation_transform_request(&settings, "text").is_none());
-    for mode in ["clean", "writing", PROMPT_MODE] {
+    for mode in ["business", "writing", PROMPT_MODE] {
         settings.dictation_mode = mode.into();
         let prompt = system_prompt_for(&settings).await;
         assert_eq!(prompt.matches("Use natural wording").count(), 1);
     }
+    settings.dictation_mode = CLEAN_MODE.into();
+    let clean = system_prompt_for(&settings).await;
+    assert!(!clean.contains("Use natural wording"));
     settings.dictation_mode = AS_SPOKEN_MODE.into();
     settings.dictation_enhance_prompt = true;
     let shortcut = system_prompt_for(&settings).await;
