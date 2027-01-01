@@ -1,6 +1,6 @@
 [package]
 name = "wakenote"
-version = "1.2653.13"
+version = "1.2653.14"
 edition = "2024"
 
 [lib]
