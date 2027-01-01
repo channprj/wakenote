@@ -1,6 +1,6 @@
 import { EllipsisIcon, PlusIcon } from "lucide-react";
 import { RadioGroup } from "radix-ui";
-import { useId, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import type { HotkeyRecorder } from "@/hooks/use-hotkey-recorder";
-import { t, type Text, translate } from "@/i18n";
+import { type Shown, t, type Text, translate } from "@/i18n";
 import {
   AS_SPOKEN_MODE,
   defaultModePrompt,
@@ -31,8 +31,12 @@ import { neighborFocus } from "./focus-neighbor";
 import type { ModeEditorTarget } from "./ModeEditor";
 import { OutputModePreview } from "./OutputModePreview";
 import { settingId } from "./setting-id";
-import { ProviderNotice } from "./SettingNotice";
-import { SettingsGroup, SettingSwitch } from "./settings-controls";
+import { OpenSettingButton, ProviderNotice } from "./SettingNotice";
+import {
+  SettingsDisclosure,
+  SettingsGroup,
+  SettingSwitch,
+} from "./settings-controls";
 import type { SettingsActions } from "./types";
 
 const SPOKEN =
@@ -120,46 +124,36 @@ export function OutputModeSettings({
           : "How AI rewrites what you say before it is typed. Every mode except As spoken sends your words to OpenRouter; provider charges may apply. If that fails, the original text is typed, unless translation is on.",
       )}
     >
-      <div
-        data-setting={settingId("Output mode")}
-        className="scroll-mt-24 py-2 data-[flash=true]:animate-flash"
+      <ModeList
+        label="Output mode"
+        value={selected.id}
+        disabled={off}
+        onValueChange={(dictation_mode) =>
+          void actions.onPatch({ dictation_mode })
+        }
       >
-        <p className="grid grid-cols-[1rem_1fr] gap-x-3 px-4 pb-2 text-sm text-muted-foreground prose-text">
-          <span className="col-start-2">
-            {t("You say: “{sentence}”", { sentence: t(SPOKEN) })}
-          </span>
-        </p>
-        <RadioGroup.Root
-          aria-label={t("Output mode")}
-          value={selected.id}
-          disabled={off}
-          onValueChange={(dictation_mode) =>
-            void actions.onPatch({ dictation_mode })
-          }
-        >
-          {modes.map((mode, index) => (
-            <ModeRow
-              key={mode.id}
-              mode={mode}
-              shortcut={settings.mode_shortcuts[mode.id]}
-              first={index === 0}
-              last={index === modes.length - 1}
-              onEdit={(opener) => onEdit({ id: mode.id, opener })}
-              onDuplicate={() =>
-                void actions.onPatch(duplicateMode(settings, mode.id))
-              }
-              onMove={(offset) =>
-                void actions.onPatch(moveMode(settings, mode.id, offset))
-              }
-              onDelete={(opener) => {
-                deleting.current = { mode, opener };
-                focusNeighbor.current = null;
-                setConfirming(true);
-              }}
-            />
-          ))}
-        </RadioGroup.Root>
-      </div>
+        {modes.map((mode, index) => (
+          <ModeRow
+            key={mode.id}
+            mode={mode}
+            shortcut={settings.mode_shortcuts[mode.id]}
+            first={index === 0}
+            last={index === modes.length - 1}
+            onEdit={(opener) => onEdit({ id: mode.id, opener })}
+            onDuplicate={() =>
+              void actions.onPatch(duplicateMode(settings, mode.id))
+            }
+            onMove={(offset) =>
+              void actions.onPatch(moveMode(settings, mode.id, offset))
+            }
+            onDelete={(opener) => {
+              deleting.current = { mode, opener };
+              focusNeighbor.current = null;
+              setConfirming(true);
+            }}
+          />
+        ))}
+      </ModeList>
       {selected.id !== AS_SPOKEN_MODE && route.blockedReason ? (
         <ProviderNotice
           feature={t("{mode} mode", { mode: modeName(selected) })}
@@ -193,7 +187,7 @@ export function OutputModeSettings({
       />
       <SettingSwitch
         label="Natural wording"
-        description="Simplifies stiff or repetitive phrasing. Applies to every mode except As spoken and Clean up, in dictation and in Transcript mode."
+        description="Simplifies stiff or repetitive phrasing. Applies to every mode except As spoken and Clean up, in dictation and in Transcript output mode."
         checked={settings.dictation_natural_wording}
         onCheckedChange={(dictation_natural_wording) =>
           void actions.onPatch({ dictation_natural_wording })
@@ -225,6 +219,101 @@ export function OutputModeSettings({
   );
 }
 
+/** The mode of saved transcripts, on the Transcription page. */
+export function TranscriptModeSetting({
+  snapshot,
+  onPatch,
+}: {
+  snapshot: AppSnapshot;
+  onPatch: SettingsActions["onPatch"];
+}) {
+  const { settings } = snapshot;
+  const route = textRoute(snapshot, "text_transform");
+  const selected = findMode(settings, settings.transcription_mode);
+  const nameOf = (mode: OutputMode) =>
+    mode.id === AS_SPOKEN_MODE ? t("Keep as transcribed") : modeName(mode);
+
+  return (
+    <>
+      <SettingsDisclosure
+        title="Transcript output mode"
+        description="AI edits final recordings and imported files in this mode. If editing fails, the original text is kept."
+        value={nameOf(selected)}
+      >
+        <ModeList
+          label="Transcript output mode"
+          value={selected.id}
+          onValueChange={(transcription_mode) =>
+            void onPatch({ transcription_mode })
+          }
+        >
+          {outputModes(settings).map((mode) => (
+            <ModeOption
+              key={mode.id}
+              mode={mode}
+              name={nameOf(mode)}
+              description={
+                mode.id === AS_SPOKEN_MODE
+                  ? "Saved without AI editing."
+                  : BUILT_INS[mode.id]?.description
+              }
+            />
+          ))}
+        </ModeList>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
+          <OpenSettingButton section="dictation" setting="Output mode">
+            {t("Edit modes")}
+          </OpenSettingButton>
+          <p className="min-w-60 flex-1 text-xs text-muted-foreground prose-text">
+            {t("Modes are added and edited in Dictation.")}
+          </p>
+        </div>
+      </SettingsDisclosure>
+      {selected.id !== AS_SPOKEN_MODE && route.blockedReason ? (
+        <ProviderNotice
+          feature={t("{mode} mode", { mode: modeName(selected) })}
+          reason={translate(route.blockedReason)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function ModeList({
+  label,
+  value,
+  disabled,
+  onValueChange,
+  children,
+}: {
+  label: Text;
+  value: string;
+  disabled?: boolean;
+  onValueChange: (id: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      data-setting={settingId(label)}
+      className="scroll-mt-24 py-2 data-[flash=true]:animate-flash"
+    >
+      <p className="grid grid-cols-[1rem_1fr] gap-x-3 px-4 pb-2 text-sm text-muted-foreground prose-text">
+        <span className="col-start-2">
+          {t("You say: “{sentence}”", { sentence: t(SPOKEN) })}
+        </span>
+      </p>
+      <RadioGroup.Root
+        aria-label={translate(label)}
+        value={value}
+        disabled={disabled}
+        onValueChange={onValueChange}
+      >
+        {children}
+      </RadioGroup.Root>
+    </div>
+  );
+}
+
 function ModeRow({
   mode,
   shortcut,
@@ -244,62 +333,20 @@ function ModeRow({
   onMove: (offset: -1 | 1) => void;
   onDelete: (opener: HTMLElement | null) => void;
 }) {
-  const id = useId();
   const menuRef = useRef<HTMLButtonElement>(null);
   /** A dialog opened from the menu keeps the focus it takes. */
   const handedOff = useRef(false);
   const builtIn = isBuiltInMode(mode.id);
   const standard = mode.id === AS_SPOKEN_MODE;
-  const edited = builtIn && mode.prompt !== defaultModePrompt(mode.id);
-  const { description, example } = BUILT_INS[mode.id] ?? {};
-  const line = !builtIn
-    ? mode.prompt || t("No instructions yet.")
-    : edited
-      ? t("Uses your edited instructions.")
-      : example && translate(example);
   const name = modeName(mode);
 
   return (
-    <div
-      data-mode={mode.id}
-      className="flex items-start pr-3 transition-colors hover:bg-accent"
+    <ModeOption
+      mode={mode}
+      name={name}
+      description={BUILT_INS[mode.id]?.description}
+      shortcut={shortcut}
     >
-      <RadioGroup.Item
-        value={mode.id}
-        aria-labelledby={`${id}-name`}
-        aria-describedby={`${id}-detail`}
-        className="group grid min-w-0 flex-1 grid-cols-[1rem_1fr] items-start gap-x-3 py-2 pr-2 pl-4 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-55"
-      >
-        <span
-          aria-hidden="true"
-          className="mt-0.5 grid size-4 place-items-center rounded-full border border-control transition-colors group-data-[state=checked]:border-primary group-data-[state=checked]:bg-primary"
-        >
-          <RadioGroup.Indicator className="size-1.5 rounded-full bg-primary-foreground" />
-        </span>
-        <span className="flex min-w-0 items-center gap-3">
-          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-            <span
-              id={`${id}-name`}
-              title={name}
-              className="max-w-full truncate font-medium"
-            >
-              {name}
-            </span>
-            {description ? (
-              <span className="text-xs text-muted-foreground">
-                {translate(description)}
-              </span>
-            ) : null}
-          </span>
-          {shortcut ? <KeyCaps shortcut={shortcut} small /> : null}
-        </span>
-        <span
-          id={`${id}-detail`}
-          className="col-start-2 line-clamp-2 text-muted-foreground transition-colors prose-text group-data-[state=checked]:text-foreground empty:hidden"
-        >
-          {line}
-        </span>
-      </RadioGroup.Item>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <IconButton
@@ -307,7 +354,7 @@ function ModeRow({
             data-mode-menu
             label={t("{name} actions", { name })}
             tooltip={t("Actions")}
-            className="mt-1.5"
+            className="mt-1.5 mr-3"
           >
             <EllipsisIcon />
           </IconButton>
@@ -355,6 +402,75 @@ function ModeRow({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+    </ModeOption>
+  );
+}
+
+/** One choice of a `ModeList`, with what the mode makes of the sentence. */
+function ModeOption({
+  mode,
+  name,
+  description,
+  shortcut,
+  children,
+}: {
+  mode: OutputMode;
+  name: Shown;
+  description?: Text;
+  shortcut?: string;
+  children?: ReactNode;
+}) {
+  const id = useId();
+  const builtIn = isBuiltInMode(mode.id);
+  const example = BUILT_INS[mode.id]?.example;
+  const line = !builtIn
+    ? mode.prompt || t("No instructions yet.")
+    : mode.prompt !== defaultModePrompt(mode.id)
+      ? t("Uses your edited instructions.")
+      : example && translate(example);
+
+  return (
+    <div
+      data-mode={mode.id}
+      className="flex items-start transition-colors hover:bg-accent"
+    >
+      <RadioGroup.Item
+        value={mode.id}
+        aria-labelledby={`${id}-name`}
+        aria-describedby={`${id}-detail`}
+        className="group grid min-w-0 flex-1 grid-cols-[1rem_1fr] items-start gap-x-3 py-2 pr-2 pl-4 text-left text-sm outline-none last:pr-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-55"
+      >
+        <span
+          aria-hidden="true"
+          className="mt-0.5 grid size-4 place-items-center rounded-full border border-control transition-colors group-data-[state=checked]:border-primary group-data-[state=checked]:bg-primary"
+        >
+          <RadioGroup.Indicator className="size-1.5 rounded-full bg-primary-foreground" />
+        </span>
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+            <span
+              id={`${id}-name`}
+              title={name}
+              className="max-w-full truncate font-medium"
+            >
+              {name}
+            </span>
+            {description ? (
+              <span className="text-xs text-muted-foreground">
+                {translate(description)}
+              </span>
+            ) : null}
+          </span>
+          {shortcut ? <KeyCaps shortcut={shortcut} small /> : null}
+        </span>
+        <span
+          id={`${id}-detail`}
+          className="col-start-2 line-clamp-2 text-muted-foreground transition-colors prose-text group-data-[state=checked]:text-foreground empty:hidden"
+        >
+          {line}
+        </span>
+      </RadioGroup.Item>
+      {children}
     </div>
   );
 }

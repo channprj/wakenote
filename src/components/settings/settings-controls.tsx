@@ -99,11 +99,14 @@ export function SettingsGroup({
 export function SettingsDisclosure({
   title,
   description,
+  value,
   children,
   defaultOpen = false,
 }: {
   title: Label;
   description?: Content;
+  /** The current choice, readable while the rows are folded. */
+  value?: Shown;
   children: ReactNode;
   defaultOpen?: boolean;
 }) {
@@ -144,6 +147,14 @@ export function SettingsDisclosure({
             </span>
           ) : null}
         </span>
+        {value ? (
+          <span
+            title={value}
+            className="max-w-[40%] shrink-0 truncate text-sm text-muted-foreground"
+          >
+            {value}
+          </span>
+        ) : null}
         <ChevronRightIcon
           aria-hidden="true"
           className={cn(

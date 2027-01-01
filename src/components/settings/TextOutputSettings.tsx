@@ -66,7 +66,7 @@ export function TextOutputSettings({
         label="Type final transcripts only"
         description={
           editing
-            ? "On, because Transcript mode edits the text before it is typed."
+            ? "On, because Transcript output mode edits the text before it is typed."
             : "Waits until Capture shows a phrase as final. Uses the transcription model."
         }
         checked={finalOnly}

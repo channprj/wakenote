@@ -132,30 +132,39 @@ describe("Transcription settings", () => {
       />
     );
     const { rerender } = render(page());
-    const select = () =>
-      screen.getByRole("combobox", { name: "Transcript mode" });
-    expect(select().textContent).toBe("Keep as transcribed");
+    const toggle = screen.getByRole("button", {
+      name: /^Transcript output mode/,
+    });
+    const modes = within(
+      screen.getByRole("radiogroup", { name: "Transcript output mode" }),
+    );
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.textContent).toContain("Keep as transcribed");
     expect(screen.queryByText(/mode is on but cannot run/)).toBeNull();
 
-    await userEvent.click(select());
-    expect(screen.queryByRole("option", { name: "As spoken" })).toBeNull();
-    await userEvent.click(screen.getByRole("option", { name: "Haiku" }));
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(modes.queryByRole("radio", { name: "As spoken" })).toBeNull();
+    modes.getByText("Courteous writing for work.");
+    modes.getByText(/^Could you please send me the Q3 report/);
+    await userEvent.click(modes.getByRole("radio", { name: "Haiku" }));
     expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith({
       transcription_mode: "haiku",
     });
 
     snapshot.settings.transcription_mode = "haiku";
     rerender(page());
-    expect(select().textContent).toBe("Haiku");
+    expect(toggle.textContent).toContain("Haiku");
     expect(screen.getByText(/Haiku mode is on/)).toBeTruthy();
 
-    await userEvent.click(select());
     await userEvent.click(
-      screen.getByRole("option", { name: "Keep as transcribed" }),
+      modes.getByRole("radio", { name: "Keep as transcribed" }),
     );
     expect(actions.onPatch).toHaveBeenLastCalledWith({
       transcription_mode: "standard",
     });
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("goes to the provider in Integrations when a model needs a key", async () => {
@@ -290,14 +299,19 @@ describe("Transcription settings", () => {
     screen.getByText("No model can transcribe meetings yet.");
   });
 
-  it("says where the modes of Transcript mode are edited", () => {
+  it("leads to the modes in Dictation to edit them", async () => {
+    const actions = makeActions();
     render(
       <SettingsPage
         section="models"
         snapshot={mockSnapshot()}
-        actions={makeActions()}
+        actions={actions}
       />,
     );
-    screen.getByText(/Modes are described and edited in Dictation\./);
+    await userEvent.click(screen.getByRole("button", { name: "Edit modes" }));
+    expect(actions.onOpenSetting).toHaveBeenCalledExactlyOnceWith(
+      "dictation",
+      "Output mode",
+    );
   });
 });

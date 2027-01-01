@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { type ModelActions, ModelManager } from "@/components/ModelManager";
 import { Button } from "@/components/ui/button";
-import { t, translate, verbatim } from "@/i18n";
+import { t, translate } from "@/i18n";
 import { withConnections } from "@/lib/model-choice";
 import {
   formatModelLabel,
@@ -10,16 +10,9 @@ import {
   modelSupportsMultipleLanguageHints,
   resolveMeetingModelId,
 } from "@/lib/models";
-import {
-  AS_SPOKEN_MODE,
-  findMode,
-  modeName,
-  outputModes,
-} from "@/lib/output-modes";
-import { textRoute } from "@/lib/text-route";
 import type { AppSettings, AppSnapshot, ModelDescriptor } from "@/lib/types";
 import { LanguageHintsRow } from "./LanguageHintsRow";
-import { ProviderNotice } from "./SettingNotice";
+import { TranscriptModeSetting } from "./OutputModeSettings";
 import { settingId } from "./setting-id";
 import { SettingTextInput } from "./SettingTextInput";
 import {
@@ -45,8 +38,6 @@ export function ModelsSettings({
   actions: SettingsActions;
 }) {
   const { settings, models } = snapshot;
-  const editing = textRoute(snapshot, "text_transform");
-  const transcriptMode = findMode(settings, settings.transcription_mode);
   const usesSoniox = modelSupportsMultipleLanguageHints(
     settings.selected_model,
   );
@@ -135,26 +126,10 @@ export function ModelsSettings({
       </SettingsGroup>
 
       <SettingsGroup title="Editing and filtering">
-        <SettingSelect
-          label="Transcript mode"
-          description="AI edits final recordings and imported files in this mode. Modes are described and edited in Dictation. If editing fails, the original text is kept."
-          value={transcriptMode.id}
-          options={[
-            { value: AS_SPOKEN_MODE, label: "Keep as transcribed" },
-            ...outputModes(settings)
-              .filter((mode) => mode.id !== AS_SPOKEN_MODE)
-              .map((mode) => ({ value: mode.id, label: modeName(mode) })),
-          ]}
-          onValueChange={(transcription_mode) =>
-            void actions.onPatch({ transcription_mode })
-          }
+        <TranscriptModeSetting
+          snapshot={snapshot}
+          onPatch={actions.onPatch}
         />
-        {transcriptMode.id !== AS_SPOKEN_MODE && editing.blockedReason ? (
-          <ProviderNotice
-            feature={t("{name} mode", { name: modeName(transcriptMode) })}
-            reason={verbatim(editing.blockedReason)}
-          />
-        ) : null}
         <SettingSwitch
           label="Hide low-confidence transcripts"
           description="Leaves out text the model was unsure about, such as phrases it hears in background noise."

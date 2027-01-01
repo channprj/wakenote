@@ -142,8 +142,8 @@ export const dictation = {
   "Press the new keys, with a main key such as M. Esc cancels.":
     "M 같은 일반 키를 넣어 새 단축키를 누르세요. Esc를 누르면 취소돼요.",
   "Natural wording": "자연스러운 표현",
-  "Simplifies stiff or repetitive phrasing. Applies to every mode except As spoken and Clean up, in dictation and in Transcript mode.":
-    "딱딱하거나 반복되는 표현을 쉽게 바꿔요. 받아쓰기와 전사문 모드에서 '말한 그대로'와 '다듬기'를 뺀 모든 모드에 적용돼요.",
+  "Simplifies stiff or repetitive phrasing. Applies to every mode except As spoken and Clean up, in dictation and in Transcript output mode.":
+    "딱딱하거나 반복되는 표현을 쉽게 바꿔요. 받아쓰기와 전사문 출력 모드에서 '말한 그대로'와 '다듬기'를 뺀 모든 모드에 적용돼요.",
   "Delete “{name}”?": "“{name}” 모드를 삭제할까요?",
   "Its instructions and shortcut are removed. Anything set to this mode goes back to As spoken. This cannot be undone.":
     "지시문과 단축키가 함께 지워져요. 이 모드를 쓰던 곳은 '말한 그대로'로 돌아가요. 되돌릴 수 없어요.",
@@ -222,8 +222,8 @@ export const dictation = {
   "Uses Primary or merged microphones, never app audio or imported files.":
     "기본 마이크나 합친 마이크만 쓰고, 앱 소리나 가져온 파일은 쓰지 않아요.",
   "Type final transcripts only": "확정된 전사문만 입력",
-  "On, because Transcript mode edits the text before it is typed.":
-    "전사문 모드가 입력하기 전에 글을 고치기 때문에 켜져 있어요.",
+  "On, because Transcript output mode edits the text before it is typed.":
+    "전사문 출력 모드가 입력하기 전에 글을 고치기 때문에 켜져 있어요.",
   "Waits until Capture shows a phrase as final. Uses the transcription model.":
     "캡처에서 문구가 확정될 때까지 기다려요. 전사 모델을 써요.",
   "Auto-type model": "자동 입력 모델",

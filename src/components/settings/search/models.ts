@@ -35,7 +35,7 @@ export const modelsEntries: readonly SettingEntry[] = [
       "target 번역 언어 english korean japanese chinese vietnamese 한국어 영어 일본어 베트남어",
   },
   {
-    label: "Transcript mode",
+    label: "Transcript output mode",
     keywords:
       "output mode edit clean up ai 모드 프롬프트 자동 편집 교정 다듬기 문장 전사 filler fillers remove post-processing",
   },

@@ -163,11 +163,14 @@ export const models = {
   "Used when Soniox or Tiny ASR detects the language of a recording, a meeting, or dictation.":
     "Soniox나 Tiny ASR이 녹음, 회의, 받아쓰기의 언어를 감지할 때 써요.",
   "Editing and filtering": "편집과 필터",
-  "Transcript mode": "전사문 모드",
-  "AI edits final recordings and imported files in this mode. Modes are described and edited in Dictation. If editing fails, the original text is kept.":
-    "완성된 녹음과 가져온 파일의 전사문을 AI가 이 모드로 다듬어요. 모드 설명과 수정은 받아쓰기 설정에 있어요. 다듬지 못하면 원래 글을 그대로 둬요.",
+  "Transcript output mode": "전사문 출력 모드",
+  "AI edits final recordings and imported files in this mode. If editing fails, the original text is kept.":
+    "완성된 녹음과 가져온 파일의 전사문을 AI가 이 모드로 다듬어요. 다듬지 못하면 원래 글을 그대로 둬요.",
   "Keep as transcribed": "전사한 그대로",
-  "{name} mode": "{name} 모드",
+  "Saved without AI editing.": "AI로 고치지 않고 그대로 저장해요.",
+  "Edit modes": "모드 편집",
+  "Modes are added and edited in Dictation.":
+    "모드 추가와 편집은 받아쓰기 설정에서 해요.",
   "Hide low-confidence transcripts": "신뢰도 낮은 전사문 숨기기",
   "Leaves out text the model was unsure about, such as phrases it hears in background noise.":
     "주변 소음에서 들은 말처럼, 모델이 확신하지 못한 글은 빼요.",
