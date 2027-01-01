@@ -599,6 +599,46 @@ fn priority_audio_preserves_every_sample_despite_callback_timestamp_jitter() {
 }
 
 #[test]
+fn a_device_clock_that_runs_off_does_not_cut_the_recording() {
+    const SAMPLE_RATE: u32 = 8_000;
+    let active = [MicrophoneSlot::Primary, MicrophoneSlot::Secondary];
+    // Microseconds for 10 ms of samples by the clock of the primary.
+    for buffer_us in [10_010_i64, 9_990] {
+        let base_time = Utc.timestamp_millis_opt(0).unwrap();
+        let mut mixer =
+            MicrophoneMixer::with_mode(SAMPLE_RATE, base_time, MicrophoneMixMode::Priority);
+        let mut output = Vec::new();
+        for chunk in 0..3_000 {
+            let tone = (0..80)
+                .map(|index| 0.3 * ((chunk * 80 + index) as f32 * 0.1).sin())
+                .collect::<Vec<_>>();
+            for (slot, samples, buffer_us) in [
+                (MicrophoneSlot::Primary, tone, buffer_us),
+                (MicrophoneSlot::Secondary, vec![-0.05; 80], 10_000),
+            ] {
+                let mut frame = frame(samples, 10, 0);
+                frame.captured_at +=
+                    chrono::Duration::microseconds((i64::from(chunk) + 1) * buffer_us);
+                let frames = mixer.push_frame(slot, SAMPLE_RATE, frame, &active);
+                output.extend(frames.into_iter().flat_map(|frame| frame.samples));
+            }
+        }
+
+        // The tone moves by 0.03 from one sample to the next at most.
+        let jumps = output
+            .windows(2)
+            .enumerate()
+            .filter(|(_, near)| (near[1] - near[0]).abs() > 0.035)
+            .map(|(index, _)| index / 8)
+            .collect::<Vec<_>>();
+        assert!(
+            jumps.is_empty(),
+            "{buffer_us} us for 10 ms: cuts at {jumps:?} ms"
+        );
+    }
+}
+
+#[test]
 fn priority_audio_resampling_does_not_depend_on_callback_buffer_size() {
     let source = (0..48_000)
         .map(|index| 0.6 * (std::f32::consts::TAU * 1_000.0 * index as f32 / 48_000.0).sin())

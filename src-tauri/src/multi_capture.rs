@@ -54,6 +54,8 @@ const PRIORITY_SPEECH_RATIO: f32 = 0.4;
 /// a long pause, background noise comes to count as well.
 const PRIORITY_SPEECH_DECAY: f32 = 0.988_6;
 const TIMELINE_JITTER_TOLERANCE_MS: u64 = 20;
+/// Callbacks come this much early or late without the clocks running apart.
+const TIMELINE_DRIFT_TOLERANCE_MS: u64 = 4;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum MicrophoneMixMode {
@@ -486,21 +488,37 @@ impl MicrophoneMixer {
         let previous_end = self.latest_end_by_slot.get(&slot).copied();
         let input_samples = (frame.samples.len() as u128 * self.target_sample_rate as u128
             / input_sample_rate as u128) as i64;
-        let cursor_tolerance =
-            ((jitter_us as u64 * u64::from(self.target_sample_rate)).div_ceil(1_000_000)) as i64;
+        let drift = previous_end.map_or(0, |end| observed_end - input_samples - end);
+        let limit = |milliseconds| duration_samples(self.target_sample_rate, milliseconds) as i64;
         let contiguous = previous_capture.is_some_and(|end| {
             (frame.captured_at - input_duration - end).abs() <= jitter_tolerance
-        }) && previous_end
-            .is_none_or(|end| (observed_end - input_samples - end).abs() <= cursor_tolerance);
+        }) && drift.abs() <= limit(TIMELINE_JITTER_TOLERANCE_MS);
+        let drifted = contiguous && drift.abs() > limit(TIMELINE_DRIFT_TOLERANCE_MS);
         let resampler = self.resamplers.entry(slot).or_default();
         if !contiguous {
             resampler.reset();
         }
-        let samples = resampler.process(&frame.samples, input_sample_rate, self.target_sample_rate);
+        let mut samples =
+            resampler.process(&frame.samples, input_sample_rate, self.target_sample_rate);
         self.latest_capture_at_by_slot
             .insert(slot, frame.captured_at);
         if samples.is_empty() {
             return self.drain(active_slots);
+        }
+        // The clock of a device runs a little faster or slower than the timeline.
+        // Following it in one jump would cut the recording, so a single sample is
+        // repeated or left out where the sound moves least.
+        if drifted {
+            let steps = samples.windows(2).map(|pair| (pair[1] - pair[0]).abs());
+            let flattest = steps
+                .enumerate()
+                .min_by(|left, right| left.1.total_cmp(&right.1))
+                .map_or(0, |(index, _)| index);
+            if drift > 0 {
+                samples.insert(flattest, samples[flattest]);
+            } else {
+                samples.remove(flattest);
+            }
         }
 
         // Callback scheduling jitter is not a hole in the captured PCM. Place
