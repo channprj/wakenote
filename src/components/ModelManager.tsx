@@ -11,6 +11,8 @@ import { ConfirmDialog } from "@/components/settings/ConfirmDialog";
 import { SettingNotice } from "@/components/settings/SettingNotice";
 import { SettingsGroup } from "@/components/settings/settings-controls";
 import { settingId } from "@/components/settings/setting-id";
+import { t, translate, useLanguage } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import {
   accuracyWord,
   formatModelSize,
@@ -142,9 +144,12 @@ export function ModelManager({
         }
         action={
           <Segmented
-            label="Where models run"
+            label={t("Where models run")}
             value={location}
-            options={LOCATIONS}
+            options={LOCATIONS.map((choice) => ({
+              ...choice,
+              label: t(choice.label),
+            }))}
             onChange={setLocation}
           />
         }
@@ -153,7 +158,7 @@ export function ModelManager({
         <ColumnTitles location={location} />
         <ul
           aria-label={
-            location === "local" ? "Models on this Mac" : "Cloud models"
+            location === "local" ? t("Models on this Mac") : t("Cloud models")
           }
           className="divide-y"
         >
@@ -166,7 +171,11 @@ export function ModelManager({
                 selected={model.id === settings.selected_model}
                 connected={isConnected(model)}
                 server={server}
-                uses={joinWords(modelUses(settings, (id) => id === model.id))}
+                uses={joinWords(
+                  modelUses(settings, (id) => id === model.id).map((feature) =>
+                    translate(feature),
+                  ),
+                )}
                 actions={actions}
                 onDelete={askToDelete}
               />
@@ -177,8 +186,11 @@ export function ModelManager({
         <ConfirmDialog
           open={confirming}
           onOpenChange={setConfirming}
-          title={`Delete ${deleting.display_name}?`}
-          description={`This frees ${formatModelSize(deleting.size_mb)} on this Mac. You can download it again.`}
+          title={t("Delete {name}?", { name: deleting.display_name })}
+          description={t(
+            "This frees {size} on this Mac. You can download it again.",
+            { size: formatModelSize(deleting.size_mb) },
+          )}
           action="Delete model"
           onConfirm={() => actions.onDelete(deleting.id)}
         />
@@ -206,10 +218,16 @@ function ModelInUse({
   if (!model) {
     return (
       <SettingNotice>
-        {modelId ? `${modelId} is not available.` : "No model is chosen."}{" "}
-        {fallback
-          ? `Until you choose one below, ${fallback.display_name} transcribes.`
-          : "Choose one below to transcribe."}
+        <>
+          {modelId
+            ? t("{name} is not available.", { name: modelId })
+            : t("No model is chosen.")}{" "}
+          {fallback
+            ? t("Until you choose one below, {fallback} transcribes.", {
+                fallback: fallback.display_name,
+              })
+            : t("Choose one below to transcribe.")}
+        </>
       </SettingNotice>
     );
   }
@@ -218,7 +236,9 @@ function ModelInUse({
   const action = modelAction(model, { selected: true, connected });
   const failure = modelProblem(model);
   const problem =
-    failure?.text ?? (isBuiltInModel(model) ? BUILT_IN_MISSING : null);
+    failure?.text ?? (isBuiltInModel(model) ? t(BUILT_IN_MISSING) : null);
+  const needs = translate(provider?.needs ?? "");
+  const languages = languageSummary(model.languages);
   return (
     <>
       <div
@@ -235,12 +255,17 @@ function ModelInUse({
           <p className="text-base font-semibold">{model.display_name}</p>
           <p className="text-xs text-muted-foreground prose-text">
             {isSpeechServer(model)
-              ? `Sends audio to your speech server${server ? `: ${server}` : ""}.`
-              : `${
-                  provider
-                    ? `Sends audio to ${provider.name}`
-                    : "Runs on this Mac, so audio stays here"
-                }. ${languageSummary(model.languages)}.`}
+              ? server
+                ? t("Sends audio to your speech server: {server}.", { server })
+                : t("Sends audio to your speech server.")
+              : provider
+                ? t("Sends audio to {provider}. {languages}.", {
+                    provider: translate(provider.name),
+                    languages,
+                  })
+                : t("Runs on this Mac, so audio stays here. {languages}.", {
+                    languages,
+                  })}
           </p>
         </div>
         {isSpeechServer(model) ? null : (
@@ -267,20 +292,33 @@ function ModelInUse({
             )
           }
         >
-          <span title={failure?.detail}>
+          <span title={failure?.detail && backendText(failure.detail)}>
             {action === "connect"
               ? fallback
-                ? `Until you set up ${provider?.needs}, ${fallback.display_name} transcribes.`
-                : `Transcription needs ${provider?.needs} to run.`
+                ? t("Until you set up {needs}, {fallback} transcribes.", {
+                    needs,
+                    fallback: fallback.display_name,
+                  })
+                : t("Transcription needs {needs} to run.", { needs })
               : action === "cancel"
-                ? `${modelProgressLabel(model)}. Transcription waits until it is ready.`
+                ? t("{progress}. Transcription waits until it is ready.", {
+                    progress: modelProgressLabel(model),
+                  })
                 : problem
                   ? fallback
-                    ? `${problem} Until this model is ready, ${fallback.display_name} transcribes.`
+                    ? t(
+                        "{problem} Until this model is ready, {fallback} transcribes.",
+                        { problem, fallback: fallback.display_name },
+                      )
                     : problem
                   : fallback
-                    ? `Until this model is downloaded, ${fallback.display_name} transcribes.`
-                    : "This model is not downloaded, so transcription cannot run."}
+                    ? t(
+                        "Until this model is downloaded, {fallback} transcribes.",
+                        { fallback: fallback.display_name },
+                      )
+                    : t(
+                        "This model is not downloaded, so transcription cannot run.",
+                      )}
           </span>
         </SettingNotice>
       )}
@@ -308,10 +346,10 @@ function ColumnTitles({ location }: { location: ModelLocation }) {
         columns(location),
       )}
     >
-      <span>Model</span>
-      <span>Speed</span>
-      <span>Accuracy</span>
-      <span>{location === "local" ? "Size" : ""}</span>
+      <span>{t("Model")}</span>
+      <span>{t("Speed")}</span>
+      <span>{t("Accuracy")}</span>
+      <span>{location === "local" ? t("Size") : ""}</span>
     </div>
   );
 }
@@ -323,7 +361,7 @@ function Meter({
   word,
   compact = false,
 }: {
-  label: string;
+  label: "Speed" | "Accuracy";
   score: number;
   word: (score: number) => string;
   /** The column title names it in a wide list. */
@@ -346,10 +384,10 @@ function Meter({
             !compact && "block",
           )}
         >
-          {label}{" "}
+          {t(label)}{" "}
         </span>
         {word(score)}
-        <span className="sr-only"> ({score} of 10)</span>
+        <span className="sr-only">{` ${t("({score} of 10)", { score })}`}</span>
       </span>
       <span
         aria-hidden="true"
@@ -382,6 +420,7 @@ const ModelRow = memo(function ModelRow({
   actions: ModelActions;
   onDelete: (model: ModelDescriptor) => void;
 }) {
+  useLanguage();
   const action = modelAction(model, { selected, connected });
   const busy = isModelBusy(model.status);
   // For the selected model, "Model in use" says it.
@@ -404,7 +443,7 @@ const ModelRow = memo(function ModelRow({
           title={isServer ? undefined : languageSummary(model.languages)}
         >
           {isServer
-            ? (server ?? "A server you run or choose")
+            ? (server ?? t("A server you run or choose"))
             : [languageSummary(model.languages, 3), ...extras].join(" · ")}
         </p>
       </div>
@@ -425,11 +464,12 @@ const ModelRow = memo(function ModelRow({
           <span className="text-xs text-muted-foreground tabular-nums">
             {builtIn ? (
               <>
-                Included<span className="sr-only"> with WakeNote</span>
+                {t("Included")}
+                <span className="sr-only">{` ${t("with WakeNote")}`}</span>
               </>
             ) : model.offline ? (
               <>
-                <span className="sr-only">Size </span>
+                <span className="sr-only">{`${t("Size")} `}</span>
                 {formatModelSize(model.size_mb)}
               </>
             ) : null}
@@ -440,7 +480,7 @@ const ModelRow = memo(function ModelRow({
         {action === "in_use" ? (
           <span className="flex items-center gap-1 pr-1 text-sm font-medium text-primary">
             <CheckIcon className="size-4" aria-hidden="true" />
-            In use
+            {t("In use")}
           </span>
         ) : action === "none" ? null : (
           <ActionButton action={action} model={model} actions={actions} />
@@ -463,7 +503,7 @@ const ModelRow = memo(function ModelRow({
           {typeof model.download_progress === "number" ? (
             <Progress
               value={model.download_progress}
-              aria-label={`${model.display_name} download`}
+              aria-label={t("{name} download", { name: model.display_name })}
             />
           ) : null}
         </div>
@@ -473,15 +513,17 @@ const ModelRow = memo(function ModelRow({
             "col-span-full text-xs prose-text",
             problem.failed ? "text-destructive" : "text-muted-foreground",
           )}
-          title={problem.detail}
+          title={problem.detail && backendText(problem.detail)}
         >
           {problem.text}
         </p>
       ) : action === "none" && !(builtIn && selected) ? (
         <p className="col-span-full text-xs text-muted-foreground">
           {builtIn
-            ? BUILT_IN_MISSING
-            : "Has no download. Put its file in the model folder, then choose Check files."}
+            ? t(BUILT_IN_MISSING)
+            : t(
+                "Has no download. Put its file in the model folder, then choose Check files.",
+              )}
         </p>
       ) : null}
     </li>
@@ -494,6 +536,16 @@ const ACTION_LABELS = {
   retry: "Retry",
   cancel: "Cancel",
   connect: "Set up key",
+} as const;
+
+/** What a screen reader hears, with the model the button is for. */
+const ACTION_NAMES = {
+  Use: "Use {name}",
+  Download: "Download {name}",
+  Retry: "Retry {name}",
+  Cancel: "Cancel download of {name}",
+  "Set up key": "Set up key {name}",
+  "Set up": "Set up {name}",
 } as const;
 
 function ActionButton({
@@ -522,12 +574,14 @@ function ActionButton({
       ? "Set up"
       : ACTION_LABELS[action];
   return (
-    <Button type="button" size="sm" variant={variant} onClick={run}>
-      {label}{" "}
-      <span className="sr-only">
-        {action === "cancel" ? "download of " : ""}
-        {model.display_name}
-      </span>
+    <Button
+      type="button"
+      size="sm"
+      variant={variant}
+      aria-label={t(ACTION_NAMES[label], { name: model.display_name })}
+      onClick={run}
+    >
+      {t(label)} <span className="sr-only">{model.display_name}</span>
     </Button>
   );
 }
@@ -550,7 +604,7 @@ function ModelMenu({
     items = (
       <DropdownMenuItem onSelect={() => actions.onConnect(provider.name)}>
         <CloudIcon />
-        {provider.name} settings
+        {t("{name} settings", { name: translate(provider.name) })}
       </DropdownMenuItem>
     );
   } else if (!busy) {
@@ -558,7 +612,7 @@ function ModelMenu({
       <>
         <DropdownMenuItem onSelect={() => actions.onVerify(model.id)}>
           <ShieldCheckIcon />
-          Check files
+          {t("Check files")}
         </DropdownMenuItem>
         {model.status === "missing" ? null : (
           <DropdownMenuItem
@@ -567,13 +621,17 @@ function ModelMenu({
             onSelect={() => onDelete(model)}
           >
             <Trash2Icon />
-            Delete…
+            {t("Delete…")}
           </DropdownMenuItem>
         )}
         {model.status !== "missing" && uses ? (
           <p className="px-2 pb-1.5 text-xs text-muted-foreground">
-            {uses} {uses.includes(" ") ? "use" : "uses"} this model, so it
-            cannot be deleted.
+            {t(
+              uses.includes(" ")
+                ? "{features} use this model, so it cannot be deleted."
+                : "{features} uses this model, so it cannot be deleted.",
+              { features: uses },
+            )}
           </p>
         ) : null}
       </>
@@ -586,7 +644,7 @@ function ModelMenu({
           type="button"
           size="icon-sm"
           variant="ghost"
-          aria-label={`More for ${model.display_name}`}
+          aria-label={t("More for {name}", { name: model.display_name })}
         >
           <EllipsisIcon />
         </Button>

@@ -1,3 +1,5 @@
+import { currentLanguage, locale, t, type Text, translate } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import type {
   AppSettings,
   AppSnapshot,
@@ -38,15 +40,15 @@ export function modelsByQuality<T extends ModelDescriptor>(
 }
 
 export function speedWord(score: number): string {
-  if (score >= 9) return "Very fast";
-  if (score >= 7) return "Fast";
-  return score >= 5 ? "Medium" : "Slow";
+  if (score >= 9) return t("Very fast");
+  if (score >= 7) return t("Fast");
+  return score >= 5 ? t("Medium") : t("Slow");
 }
 
 export function accuracyWord(score: number): string {
-  if (score >= 9) return "Very high";
-  if (score >= 8) return "High";
-  return score >= 7 ? "Good" : "Fair";
+  if (score >= 9) return t("Very high");
+  if (score >= 8) return t("High");
+  return score >= 7 ? t("Good") : t("Fair");
 }
 
 export function formatModelSize(sizeMb: number): string {
@@ -54,7 +56,7 @@ export function formatModelSize(sizeMb: number): string {
   return sizeMb >= 1024 ? `${(sizeMb / 1024).toFixed(1)} GB` : `${sizeMb} MB`;
 }
 
-const LANGUAGE_NAMES: Record<string, string> = {
+const LANGUAGE_NAMES: Record<string, Text> = {
   ko: "Korean",
   en: "English",
   ja: "Japanese",
@@ -65,10 +67,8 @@ const LANGUAGE_NAMES: Record<string, string> = {
   de: "German",
 };
 
-const list = new Intl.ListFormat("en", { type: "conjunction" });
-
 export function joinWords(words: readonly string[]): string {
-  return list.format(words);
+  return new Intl.ListFormat(locale(), { type: "conjunction" }).format(words);
 }
 
 /** "Korean, English, and more"; `limit` names at most that many languages. */
@@ -80,21 +80,25 @@ export function languageSummary(
     ...new Set(
       codes
         .filter((code) => code !== "multi")
-        .map((code) => LANGUAGE_NAMES[code] ?? code),
+        .map((code) => translate(LANGUAGE_NAMES[code] ?? code)),
     ),
   ];
   const more = named.length > limit || codes.includes("multi");
-  if (named.length === 0) return more ? "Many languages" : "";
-  return joinWords([...named.slice(0, limit), ...(more ? ["more"] : [])]);
+  if (named.length === 0) return more ? t("Many languages") : "";
+  const shown = named.slice(0, limit);
+  if (!more) return joinWords(shown);
+  return shown.length === 1
+    ? t("{language} and more", { language: shown[0] })
+    : t("{languages}, and more", { languages: shown.join(", ") });
 }
 
 /** What a model can do beyond turning a finished recording into text. */
 export function modelExtras({ capabilities }: ModelDescriptor): string[] {
   return [
-    ...(capabilities.realtime ? ["Live"] : []),
-    ...(capabilities.streaming === "optional" ? ["Streaming"] : []),
-    ...(capabilities.streaming === "required" ? ["Always streams"] : []),
-    ...(capabilities.diarization ? ["Speaker separation"] : []),
+    ...(capabilities.realtime ? [t("Live")] : []),
+    ...(capabilities.streaming === "optional" ? [t("Streaming")] : []),
+    ...(capabilities.streaming === "required" ? [t("Always streams")] : []),
+    ...(capabilities.diarization ? [t("Speaker separation")] : []),
   ];
 }
 
@@ -143,7 +147,7 @@ export function modelAction(
   return model.status === "error" ? "retry" : "download";
 }
 
-const BUSY_LABELS: Partial<Record<ModelStatus, string>> = {
+const BUSY_LABELS: Partial<Record<ModelStatus, Text>> = {
   downloading: "Downloading",
   verifying: "Checking files",
   extracting: "Unpacking",
@@ -152,7 +156,7 @@ const BUSY_LABELS: Partial<Record<ModelStatus, string>> = {
 export function modelProgressLabel(
   model: Pick<ModelDescriptor, "status" | "download_progress">,
 ): string {
-  const label = BUSY_LABELS[model.status] ?? "";
+  const label = translate(BUSY_LABELS[model.status] ?? "");
   return typeof model.download_progress === "number"
     ? `${label} ${Math.round(model.download_progress)}%`
     : `${label}…`;
@@ -202,33 +206,38 @@ function downloadProblem(
   if (sizes) {
     const needed = formatBytes(Number(sizes[1]), Math.ceil);
     const free = formatBytes(Number(sizes[2]), Math.floor);
-    return `Not enough disk space. This model needs ${needed}, and ${free} is free. Free up space, then retry.`;
+    return t(
+      "Not enough disk space. This model needs {needed}, and {free} is free. Free up space, then retry.",
+      { needed, free },
+    );
   }
   if (/no space left on device/i.test(error)) {
-    return "The disk is full. Free up space, then retry.";
+    return t("The disk is full. Free up space, then retry.");
   }
   if (
     /^(model checksum mismatch|model verification failed|extracted archive is missing|(invalid )?model archive)/.test(
       error,
     )
   ) {
-    return "The downloaded file is damaged. Retry to download it again.";
+    return t("The downloaded file is damaged. Retry to download it again.");
   }
   // Already says what to install.
-  if (error.startsWith("Qwen3-ASR setup requires")) return error;
+  if (error.startsWith("Qwen3-ASR setup requires")) return backendText(error);
   // An address can contain any of these words.
   if (NETWORK_ERROR.test(error.replace(/https?:\/\/\S+/g, ""))) {
-    return "The download failed. Check the network, then retry.";
+    return t("The download failed. Check the network, then retry.");
   }
   // The backend reports a broken connection as an input error too.
   if (error.startsWith("io error:")) {
     return DISK_ERROR.test(error)
-      ? "The files could not be saved. Check the model folder under Advanced, then retry."
-      : "The download failed. Check the network, then retry.";
+      ? t(
+          "The files could not be saved. Check the model folder under Advanced, then retry.",
+        )
+      : t("The download failed. Check the network, then retry.");
   }
   return runtime === "qwen3-asr"
-    ? "Setup failed. Retry, or choose another model."
-    : "The download failed. Retry, or choose another model.";
+    ? t("Setup failed. Retry, or choose another model.")
+    : t("The download failed. Retry, or choose another model.");
 }
 
 export interface ModelProblem {
@@ -245,7 +254,7 @@ export function modelProblem(
   >,
 ): ModelProblem | null {
   if (model.download_error === CANCELED) {
-    return { text: "Download canceled.", failed: false };
+    return { text: t("Download canceled."), failed: false };
   }
   if (model.download_error) {
     return {
@@ -255,7 +264,10 @@ export function modelProblem(
     };
   }
   return model.status === "error"
-    ? { text: `${model.display_name} could not be prepared.`, failed: true }
+    ? {
+        text: t("{name} could not be prepared.", { name: model.display_name }),
+        failed: true,
+      }
     : null;
 }
 
@@ -283,14 +295,14 @@ export function serverSummary({
   } catch {
     // Shown as it was saved.
   }
-  return `${model} at ${host}`;
+  return t("{model} at {host}", { model, host });
 }
 
 export interface ModelProvider {
   /** Also the label of its row in Settings › Integrations. */
   name: string;
   /** Completes "Needs …" while it is not connected. */
-  needs: string;
+  needs: Text;
   isConnected: (credentials: ProviderCredentials) => boolean;
 }
 
@@ -361,7 +373,7 @@ type ModelSettings = Pick<
 export function modelUses(
   settings: ModelSettings,
   matches: (modelId: string) => boolean,
-): string[] {
+): Text[] {
   return (
     [
       ["Transcription", settings.selected_model],
@@ -377,7 +389,7 @@ export function modelUses(
 export function providerUses(
   { settings, models }: Pick<AppSnapshot, "settings" | "models">,
   provider: string,
-): { models: string[]; text: string[] } {
+): { models: Text[]; text: Text[] } {
   const textProvider =
     provider === "OpenRouter"
       ? "openrouter"
