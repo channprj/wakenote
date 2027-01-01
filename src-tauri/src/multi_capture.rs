@@ -28,13 +28,12 @@ const DELAY_MIN_STEPS: u32 = 4;
 const DELAY_MAX_GAP_MS: u64 = 100;
 /// The range of a voice, without the hum of a room.
 const VOICE_HZ: (f32, f32) = (200.0, 7_000.0);
-/// How far a delay has to stand out from every other one. In simulated rooms, a
-/// reflection never led by more than 1.77.
+/// How far a delay has to stand out from every other one. In simulated rooms,
+/// nothing but the true delay led by more than 1.6.
 const DELAY_CLEAR_LEAD: f32 = 1.8;
-/// Height of the best delay over the average one. Two people in two rooms stay
-/// below the first value, one voice in any room is above it. Past the second
-/// one, the microphones have something in common after all.
-const SEPARATE_PROMINENCE: (f32, f32) = (5.3, 7.5);
+/// Height of the best delay over the average one. In simulated rooms, one voice
+/// was always above 6.1, and two people in two rooms were below 5.3.
+const SEPARATE_PROMINENCE: f32 = 5.7;
 const BLEND_CROSSFADE_MS: u64 = 20;
 /// Hears a word before it is played, so that its first sound is kept.
 const BLEND_LOOKAHEAD_MS: u64 = 20;
@@ -99,14 +98,14 @@ struct DelayTracker {
 }
 
 /// Compares two sounds at every delay at once. All pitches count the same: the
-/// loud ones of a voice repeat every few milliseconds and look like a delay.
+/// loud ones of a voice repeat every few milliseconds and look like a delay. All
+/// moments count the same too, or the loudest one would decide for seconds.
 #[derive(Debug)]
 struct SharedSpectrum {
     fft: Pffft,
     time: PffftBuffer,
     bins: [PffftBuffer; 2],
     cross: Vec<[f32; 2]>,
-    power: Vec<[f32; 2]>,
 }
 
 impl SharedSpectrum {
@@ -117,7 +116,6 @@ impl SharedSpectrum {
             time: buffer(),
             bins: [buffer(), buffer()],
             cross: vec![[0.0; 2]; DELAY_WINDOW / 2],
-            power: vec![[0.0; 2]; DELAY_WINDOW / 2],
             fft,
         }
     }
@@ -139,11 +137,11 @@ impl SharedSpectrum {
             [&self.bins[0], &self.bins[1]].map(|bins| bins.as_slice().as_chunks::<2>().0);
         let pitches = primary.iter().zip(secondary);
         for (index, (a, b)) in pitches.enumerate().skip(1) {
-            let (cross, power) = (&mut self.cross[index], &mut self.power[index]);
-            cross[0] = cross[0] * keep + a[0] * b[0] + a[1] * b[1];
-            cross[1] = cross[1] * keep + a[0] * b[1] - a[1] * b[0];
-            power[0] = power[0] * keep + a[0] * a[0] + a[1] * a[1];
-            power[1] = power[1] * keep + b[0] * b[0] + b[1] * b[1];
+            let both = [a[0] * b[0] + a[1] * b[1], a[0] * b[1] - a[1] * b[0]];
+            let size = both[0].hypot(both[1]).max(f32::MIN_POSITIVE);
+            for (total, part) in self.cross[index].iter_mut().zip(both) {
+                *total = *total * keep + part / size;
+            }
         }
     }
 
@@ -154,10 +152,8 @@ impl SharedSpectrum {
         bins.fill(0.0);
         for (index, bin) in bins.as_chunks_mut::<2>().0.iter_mut().enumerate().skip(1) {
             let pitch = index as f32 * rate as f32 / DELAY_WINDOW as f32;
-            let scale = (self.power[index][0] * self.power[index][1]).sqrt();
-            if (VOICE_HZ.0..VOICE_HZ.1).contains(&pitch) && scale > 0.0 {
-                bin[0] = self.cross[index][0] / scale;
-                bin[1] = self.cross[index][1] / scale;
+            if (VOICE_HZ.0..VOICE_HZ.1).contains(&pitch) {
+                *bin = self.cross[index];
             }
         }
         self.fft.backward(&self.bins[0], &mut self.time, true);
@@ -256,8 +252,7 @@ impl DelayTracker {
                 }
             }
             _ if clear => self.shared = found,
-            SharedSound::Separate if prominence < SEPARATE_PROMINENCE.1 => {}
-            _ if prominence < SEPARATE_PROMINENCE.0 => self.shared = SharedSound::Separate,
+            _ if prominence < SEPARATE_PROMINENCE => self.shared = SharedSound::Separate,
             // A delay that nobody has any more would be an echo.
             _ => self.shared = SharedSound::Unknown,
         }

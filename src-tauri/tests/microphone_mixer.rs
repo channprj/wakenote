@@ -1084,6 +1084,8 @@ fn blending_keeps_two_people_who_each_wear_a_microphone() {
     let silence = vec![0.0; phrase.len()];
     let first = [&phrase[..], &silence, &phrase, &silence].concat();
     let second = [&silence[..], &other_phrase, &silence, &other_phrase].concat();
+    // Hardly any noise, so the moment of a change is the only one in which
+    // both microphones hear something.
     let primary = heard(&first, 0, 1.0, 0.0005, 7);
     let secondary = heard(&second, 0, 1.0, 0.0005, 11);
 
@@ -1093,7 +1095,7 @@ fn blending_keeps_two_people_who_each_wear_a_microphone() {
         let turn_samples = turn * phrase.len()..(turn + 1) * phrase.len();
         let speaker = if turn % 2 == 0 { &primary } else { &secondary };
         let level = decibels(&output[turn_samples.clone()], &speaker[turn_samples]);
-        assert!(level > -1.5, "turn {turn} was recorded at {level:.1} dB");
+        assert!(level > -0.5, "turn {turn} was recorded at {level:.1} dB");
     }
 }
 
