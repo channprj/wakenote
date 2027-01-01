@@ -11,8 +11,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { t, translate } from "@/i18n";
+import { t } from "@/i18n";
 import {
+  microphoneName,
   normalizeCaptureMicrophones,
   rebindCaptureMicrophones,
 } from "@/lib/capture-controls";
@@ -90,14 +91,11 @@ export function MicrophoneMenu({
     settings.capture_microphones,
     microphones,
   );
-  // The default entry is named by the app, the others by their makers.
-  const shownName = ({ id, label }: { id: string; label: string }) =>
-    id === "default" ? translate(label) : label;
   return (
     <SourceMenu
       name={t("Microphone")}
       icon={<MicIcon data-icon="inline-start" />}
-      value={[primary, ...secondary].map(shownName).join(" + ")}
+      value={[primary, ...secondary].map(microphoneName).join(" + ")}
       onOpen={onOpen}
       onManage={onManage}
       manageLabel={t("Microphone settings…")}
@@ -123,7 +121,7 @@ export function MicrophoneMenu({
             value={device.id}
             disabled={!device.available}
           >
-            <span className="truncate">{shownName(device)}</span>
+            <span className="truncate">{microphoneName(device)}</span>
           </DropdownMenuRadioItem>
         ))}
       </DropdownMenuRadioGroup>

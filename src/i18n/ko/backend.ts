@@ -174,10 +174,6 @@ export const backend = {
     "시스템 설정을 열지 못했어요: {error}",
 
   // Dictation bubble
-  "Starting…": "시작하는 중…",
-  "Listening…": "듣는 중…",
-  "Transcribing…": "전사하는 중…",
-  "Rewriting…": "다듬는 중…",
   "Listening · {details}": "듣는 중 · {details}",
   "Rewriting · {details}": "다듬는 중 · {details}",
   "Listening · To {language}": "듣는 중 · {language} 번역",
@@ -189,9 +185,6 @@ export const backend = {
   "Translating to {language}…": "{language} 번역 중…",
   "Listening · No sound from {names}": "듣는 중 · 소리 없음: {names}",
   "Listening · Next: {name}": "듣는 중 · 다음: {name}",
-  "Next: {name}": "다음: {name}",
-  "Primary mic only": "기본 마이크만",
-  "Secondary mic only": "보조 마이크만",
   "Primary mic only · {mode}": "기본 마이크만 · {mode}",
   "Secondary mic only · {mode}": "보조 마이크만 · {mode}",
   "No speech detected": "말소리가 감지되지 않았어요",
@@ -219,7 +212,6 @@ export const backend = {
   "Translation is not set up": "번역 설정이 필요해요",
   "Canceled · kept in Activity": "취소됨 · 활동에 보관",
   "Copied last dictation": "마지막 받아쓰기를 복사했어요",
-  "No dictation yet": "아직 받아쓰기가 없어요",
   "Could not copy the last dictation": "마지막 받아쓰기를 복사하지 못했어요",
   "Dictation shortcut unavailable": "받아쓰기 단축키를 사용할 수 없어요",
 

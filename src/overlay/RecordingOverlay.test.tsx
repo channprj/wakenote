@@ -595,13 +595,13 @@ describe("dictation capsule in Korean", () => {
     [
       "recording",
       "Listening · Primary mic only · Weekly status update, to English",
-      ["기본만", "Weekly status update", "· 영어로"],
+      ["기본 마이크만", "Weekly status update", "· 영어로"],
       "듣는 중 · 기본 마이크만 · Weekly status update · 영어로",
     ],
     [
       "recording",
       "Listening · Secondary mic only, to English",
-      ["보조만", "영어로"],
+      ["보조 마이크만", "영어로"],
       "듣는 중 · 보조 마이크만 · 영어로",
     ],
     [
@@ -616,7 +616,12 @@ describe("dictation capsule in Korean", () => {
       ["번역 중", "영어로…"],
       "영어로 번역 중…",
     ],
-    ["error", "Dictation failed", ["받아쓰기 실패"], "받아쓰기 실패"],
+    [
+      "error",
+      "Dictation failed",
+      ["받아쓰기에 실패했어요"],
+      "받아쓰기에 실패했어요",
+    ],
   ])(
     "splits the English message and draws it in Korean, %s, %s",
     async (state, message, lines, heard) => {

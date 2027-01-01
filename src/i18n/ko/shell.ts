@@ -39,19 +39,17 @@ export const shell = {
   "Nothing matches on this Mac": "이 Mac에는 일치하는 항목이 없어요",
   "Nothing matches": "일치하는 항목이 없어요",
   "Show all {count} meetings": "회의 {count}개 모두 보기",
-  "Show all {count} transcripts": "전사 기록 {count}개 모두 보기",
+  "Show all {count} transcripts": "전사문 {count}개 모두 보기",
   "{count} meeting": "회의 {count}개",
   "{count} meetings": "회의 {count}개",
-  "{count} transcript": "전사 기록 {count}개",
-  "{count} transcripts": "전사 기록 {count}개",
   "{count} meeting is in iCloud and was not searched":
     "iCloud에 있는 회의 {count}개는 검색하지 않았어요",
   "{count} meetings are in iCloud and were not searched":
     "iCloud에 있는 회의 {count}개는 검색하지 않았어요",
   "{count} transcript is in iCloud and was not searched":
-    "iCloud에 있는 전사 기록 {count}개는 검색하지 않았어요",
+    "iCloud에 있는 전사문 {count}개는 검색하지 않았어요",
   "{count} transcripts are in iCloud and were not searched":
-    "iCloud에 있는 전사 기록 {count}개는 검색하지 않았어요",
+    "iCloud에 있는 전사문 {count}개는 검색하지 않았어요",
   "{meetings} and {transcripts} are in iCloud and were not searched":
     "iCloud에 있는 {meetings}, {transcripts} 항목은 검색하지 않았어요",
 
@@ -64,11 +62,11 @@ export const shell = {
   "Copied the last dictation": "마지막 받아쓰기를 복사했어요",
   "No dictation yet": "아직 받아쓴 글이 없어요",
   "Show recordings in Finder": "Finder에서 녹음 보기",
-  "Use Light appearance": "라이트 화면 모드 사용",
-  "Use Dark appearance": "다크 화면 모드 사용",
-  "Use System appearance": "시스템 설정에 맞춘 화면 모드 사용",
-  "Use compact layout": "좁은 간격으로 보기",
-  "Use comfortable layout": "넓은 간격으로 보기",
+  "Use Light appearance": "라이트 테마 사용",
+  "Use Dark appearance": "다크 테마 사용",
+  "Use System appearance": "시스템 테마 사용",
+  "Use compact layout": "촘촘하게 보기",
+  "Use comfortable layout": "여유롭게 보기",
   "Show welcome tour": "시작 안내 보기",
 
   // Notices and toasts
@@ -226,7 +224,6 @@ export const shell = {
   "Start input to calibrate or see your level.":
     "보정하거나 입력 레벨을 보려면 입력을 시작하세요.",
   "More settings": "설정 더 보기",
-  "System Default": "시스템 기본값",
   "Microphone settings…": "마이크 설정…",
   "Get more models…": "모델 더 받기…",
 
@@ -248,10 +245,6 @@ export const shell = {
     "{needs} 설정 전까지는 {model} 모델로 전사해요.",
   "Transcription needs {needs}. Audio is still saved.":
     "전사하려면 {needs} 설정이 필요해요. 오디오는 계속 저장해요.",
-  "an OpenRouter API key": "OpenRouter API 키",
-  "an OpenAI API key": "OpenAI API 키",
-  "a Soniox API key": "Soniox API 키",
-  "a speech server": "음성 서버",
   "Install a transcription model": "전사 모델을 설치해 주세요",
   "{model} transcribes until the selected model is ready.":
     "선택한 모델이 준비될 때까지 {model} 모델로 전사해요.",
@@ -295,13 +288,11 @@ export const shell = {
   "to Vietnamese": "베트남어로",
   "to French": "프랑스어로",
   "to German": "독일어로",
-  "Primary only": "기본만",
-  "Secondary only": "보조만",
+  "Secondary only": "보조 마이크만",
   "Primary mic only": "기본 마이크만",
   "Secondary mic only": "보조 마이크만",
   "No sound": "소리 없음",
   "No sound from {name}": "소리 없음: {name}",
-  "Dictation failed": "받아쓰기 실패",
   "1 minute left": "1분 남음",
   "{time} left": "{time} 남음",
 };

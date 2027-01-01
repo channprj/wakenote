@@ -20,6 +20,14 @@ export interface InputAvailability {
   warningTone: "warning" | "danger" | null;
 }
 
+/** The app names the default entry, and makers name the others. */
+export function microphoneName({
+  id,
+  label,
+}: Pick<MicrophoneDevice, "id" | "label">): string {
+  return id === "default" ? translate(label) : label;
+}
+
 export function isLiveInputStreamErrored(
   status: Pick<AppStatus, "runtime_warning">,
 ): boolean {
@@ -172,7 +180,7 @@ export function inputAvailability(
     activeLabel: name || t("No input"),
     warning: t(
       'Primary input "{name}" is unavailable. WakeNote will wait for the same device.',
-      { name: primary?.id === "default" ? translate(name) : name },
+      { name: microphoneName({ id: primary?.id ?? "", label: name }) },
     ),
     warningTone: "danger",
   };
