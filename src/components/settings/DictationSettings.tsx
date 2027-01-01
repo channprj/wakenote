@@ -6,6 +6,7 @@ import {
 } from "@/hooks/use-hotkey-recorder";
 import { t, translate, verbatim } from "@/i18n";
 import { defaultSettings } from "@/lib/app-state";
+import { microphoneName } from "@/lib/capture-controls";
 import {
   formatModelLabel,
   groupModelsByLocation,
@@ -65,8 +66,7 @@ export function dictationMicrophoneSummary(
   return {
     label: t(devices.length > 1 ? "Automatic priority" : "Primary only"),
     description:
-      devices.map((device) => device.label).join(" + ") ||
-      t("No microphone selected"),
+      devices.map(microphoneName).join(" + ") || t("No microphone selected"),
   };
 }
 

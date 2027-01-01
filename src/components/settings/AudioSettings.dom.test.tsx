@@ -13,6 +13,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { settingId } from "@/components/settings/setting-id";
 import type { SettingsActions } from "@/components/settings/types";
+import { setLanguage } from "@/i18n";
 import { mockSnapshot } from "@/lib/app-state";
 import { publishLiveLevels } from "@/lib/live-levels";
 import { resetRecordingSettingsPatch } from "@/lib/recording-settings";
@@ -201,6 +202,23 @@ describe("Audio settings", () => {
         },
       ],
     });
+  });
+
+  it("names the default microphone in the language of the app", () => {
+    setLanguage("ko");
+    render(
+      <SettingsPage
+        section="audio"
+        onSectionChange={() => {}}
+        snapshot={mockSnapshot()}
+        actions={makeActions()}
+      />,
+    );
+    const shown = screen.getByRole("combobox", {
+      name: "기본 마이크",
+    }).textContent;
+    act(() => setLanguage("en"));
+    expect(shown).toBe("시스템 기본값");
   });
 
   it("offers System Default for the Secondary microphone", async () => {

@@ -17,6 +17,7 @@ import {
 import { t } from "@/i18n";
 import { backendText } from "@/i18n/backend";
 import {
+  microphoneName,
   normalizeCaptureMicrophones,
   rebindCaptureMicrophones,
   sameMicrophone,
@@ -218,8 +219,8 @@ function MicrophoneRow({
   const capture = status.microphone_captures.find((item) => item.slot === slot);
   const nameOf = (device: MicrophoneDevice) =>
     device.available
-      ? device.label
-      : t("{name} (Unavailable)", { name: device.label });
+      ? microphoneName(device)
+      : t("{name} (Unavailable)", { name: microphoneName(device) });
   const current = devices.find(({ id }) => id === selected?.id);
   return (
     <SettingRow
@@ -311,7 +312,9 @@ function CaptureState({
   if (!capture?.active) return t("Input is off.");
   return capture.label === selected.label
     ? t("Listening.")
-    : t("Listening to {name}.", { name: capture.label });
+    : t("Listening to {name}.", {
+        name: microphoneName({ id: capture.device_id, label: capture.label }),
+      });
 }
 
 function Warning({ children }: { children: ReactNode }) {
