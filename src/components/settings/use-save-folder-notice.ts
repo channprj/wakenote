@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
+import { t } from "@/i18n";
 import type { AppSettings } from "@/lib/types";
 import { isSameFolder } from "./settings-helpers";
 import type { SettingsActions } from "./types";
@@ -34,13 +35,15 @@ export function useSaveFolderNotice(
     const forget = () => {
       offered.current = null;
     };
-    toast("Save folder changed", {
+    toast(t("Save folder changed"), {
       id: FOLDER_TOAST,
-      description: `Earlier recordings stay in ${before.folder}.`,
+      description: t("Earlier recordings stay in {folder}.", {
+        folder: before.folder,
+      }),
       duration: 15_000,
       closeButton: true,
       action: {
-        label: "Undo",
+        label: t("Undo"),
         onClick: () => void onPatch({ save_root: before.folder }),
       },
       onAutoClose: forget,

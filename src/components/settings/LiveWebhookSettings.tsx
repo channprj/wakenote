@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { t, verbatim } from "@/i18n";
 import { webhookUrlError } from "@/lib/live-webhook";
 import type {
   AppSettings,
@@ -162,14 +163,14 @@ export function LiveWebhookSettings({
   }, [draft, baseline, saving, saveError, composing]);
 
   const status = saving
-    ? "Saving…"
+    ? t("Saving…")
     : saveError
-      ? "Not saved"
+      ? t("Not saved")
       : dirty
         ? urlError
-          ? "Waiting for a valid URL"
-          : "Waiting to save…"
-        : "Saves automatically";
+          ? t("Waiting for a valid URL")
+          : t("Waiting to save…")
+        : t("Saves automatically");
 
   return (
     <SettingsGroup
@@ -194,8 +195,12 @@ export function LiveWebhookSettings({
         description={
           <span id={`${id}-help`}>
             {draft.endpoint_url.trim().toLowerCase().startsWith("http://")
-              ? "HTTP sends transcripts without encryption. Use HTTPS for anything outside your network."
-              : "HTTPS is recommended. HTTP works for servers on your own network."}
+              ? t(
+                  "HTTP sends transcripts without encryption. Use HTTPS for anything outside your network.",
+                )
+              : t(
+                  "HTTPS is recommended. HTTP works for servers on your own network.",
+                )}
           </span>
         }
       >
@@ -237,7 +242,7 @@ export function LiveWebhookSettings({
         value={draft.payload_format}
         options={[
           { value: "text_only", label: "Text only" },
-          { value: "json", label: "JSON" },
+          { value: "json", label: verbatim("JSON") },
         ]}
         onValueChange={(payload_format) => patch({ payload_format })}
         description={
@@ -267,16 +272,16 @@ export function LiveWebhookSettings({
                 setSaveError(false);
               }}
             >
-              Retry saving
+              {t("Retry saving")}
             </Button>
           }
         >
-          Could not save the webhook. Your changes are kept here.
+          {t("Could not save the webhook. Your changes are kept here.")}
         </SettingNotice>
       ) : null}
       {dirty && !sameSettings(settings, baseline) ? (
         <SettingNotice>
-          The webhook was changed somewhere else. What you typed is kept.
+          {t("The webhook was changed somewhere else. What you typed is kept.")}
         </SettingNotice>
       ) : null}
       <SettingsDisclosure
@@ -285,22 +290,26 @@ export function LiveWebhookSettings({
       >
         <ul className="flex list-disc flex-col gap-1.5 py-3 pr-4 pl-8 text-xs text-muted-foreground prose-text marker:text-faint">
           <li>
-            Each request waits up to 15 seconds and is retried up to 3 times.
-            Delivery and order are not guaranteed.
+            {t(
+              "Each request waits up to 15 seconds and is retried up to 3 times. Delivery and order are not guaranteed.",
+            )}
           </li>
           <li>
-            Every request has an X-Transcription-Event-Id header, so your server
-            can ignore duplicates.
+            {t(
+              "Every request has an X-Transcription-Event-Id header, so your server can ignore duplicates.",
+            )}
           </li>
           <li>
-            Turning the webhook off, or changing its URL or format, cancels
-            unfinished deliveries. Sent transcripts cannot be recalled.
+            {t(
+              "Turning the webhook off, or changing its URL or format, cancels unfinished deliveries. Sent transcripts cannot be recalled.",
+            )}
           </li>
           <li>
-            Requests are saved on this Mac, so you can send them again from
-            Webhooks. Automatic deletion never interrupts a delivery.
+            {t(
+              "Requests are saved on this Mac, so you can send them again from Webhooks. Automatic deletion never interrupts a delivery.",
+            )}
           </li>
-          <li>Changing these settings does not send a test request.</li>
+          <li>{t("Changing these settings does not send a test request.")}</li>
         </ul>
       </SettingsDisclosure>
     </SettingsGroup>

@@ -5,6 +5,8 @@ import {
 } from "@/components/settings/settings-controls";
 import { Button } from "@/components/ui/button";
 import { isCallSource, useSourceCapture } from "@/hooks/use-source-capture";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import {
   loadRecognizedSources,
   startSourceCapture,
@@ -84,14 +86,16 @@ export function SystemAudioSettings({
         <SettingRow
           label={
             capturing
-              ? `Capturing ${detected.label}`
-              : `${detected.label} detected`
+              ? t("Capturing {name}", { name: detected.label })
+              : t("{name} detected", { name: detected.label })
           }
           description={
             <span role="status">
               {capturing
-                ? `Recording the sound of ${detected.app_name}.`
-                : `Open in ${detected.app_name}. Its sound is not being recorded.`}
+                ? t("Recording the sound of {app}.", { app: detected.app_name })
+                : t("Open in {app}. Its sound is not being recorded.", {
+                    app: detected.app_name,
+                  })}
             </span>
           }
         >
@@ -106,7 +110,7 @@ export function SystemAudioSettings({
                 : resume())
             }
           >
-            {capturing ? "Pause capture" : "Resume capture"}
+            {capturing ? t("Pause capture") : t("Resume capture")}
           </Button>
         </SettingRow>
       ) : null}
@@ -125,18 +129,21 @@ export function SystemAudioSettings({
             disabled={busy}
             onClick={retry}
           >
-            Check again
+            {t("Check again")}
           </Button>
         </div>
       ) : null}
       {sources.map((source) => (
         <SettingSwitch
           key={source.id}
-          label={`Auto capture ${source.label}`}
+          label={t("Auto capture {name}", { name: source.label })}
           description={
             isCallSource(source.id)
-              ? `${source.description}. Records your microphone too, and saves the call in Meetings.`
-              : source.description
+              ? t(
+                  "{description}. Records your microphone too, and saves the call in Meetings.",
+                  { description: backendText(source.description) },
+                )
+              : backendText(source.description)
           }
           checked={
             settings.source_auto_prompt.find(

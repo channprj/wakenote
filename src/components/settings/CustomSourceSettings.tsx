@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { t } from "@/i18n";
 import { isComposingKey } from "@/lib/composition";
 import type { AppSettings, CustomSourceEntry } from "@/lib/types";
 
@@ -41,10 +42,10 @@ export function CustomSourceSettings({
   const remove = (source: CustomSourceEntry) => {
     const index = latest.current.findIndex(({ id }) => id === source.id);
     save(latest.current.filter(({ id }) => id !== source.id));
-    toast(`Removed ${source.label}`, {
+    toast(t("Removed {name}", { name: source.label }), {
       id: UNDO_TOAST,
       action: {
-        label: "Undo",
+        label: t("Undo"),
         onClick: () =>
           save([
             ...latest.current.slice(0, index),
@@ -63,8 +64,8 @@ export function CustomSourceSettings({
             aria-hidden="true"
             className="flex items-center gap-3 pb-1.5 text-xs text-muted-foreground"
           >
-            <span className="flex-1">Words in the window title</span>
-            <span>Auto capture</span>
+            <span className="flex-1">{t("Words in the window title")}</span>
+            <span>{t("Auto capture")}</span>
             <span className="w-7" />
           </div>
           <ul className="flex flex-col gap-2">
@@ -80,7 +81,7 @@ export function CustomSourceSettings({
               <li className="flex items-center gap-3">
                 <PatternInput
                   autoFocus
-                  label="New custom source"
+                  label={t("New custom source")}
                   text=""
                   onSave={(patch) =>
                     save([
@@ -99,14 +100,16 @@ export function CustomSourceSettings({
             ) : null}
           </ul>
           <p className="mt-2 text-xs text-muted-foreground prose-text">
-            Separate words with commas. The first one is the name shown in
-            transcripts.
+            {t(
+              "Separate words with commas. The first one is the name shown in transcripts.",
+            )}
           </p>
         </>
       ) : (
         <p className="text-xs text-muted-foreground prose-text">
-          Nothing added yet. Add an app or site that is not listed above, such
-          as Slack huddle.
+          {t(
+            "Nothing added yet. Add an app or site that is not listed above, such as Slack huddle.",
+          )}
         </p>
       )}
       <Button
@@ -118,7 +121,7 @@ export function CustomSourceSettings({
         onClick={() => setAdding(true)}
       >
         <PlusIcon data-icon="inline-start" />
-        Add source
+        {t("Add source")}
       </Button>
     </div>
   );
@@ -136,20 +139,20 @@ function CustomSourceRow({
   return (
     <li className="flex items-center gap-3">
       <PatternInput
-        label={`Window title words for ${source.label}`}
+        label={t("Window title words for {name}", { name: source.label })}
         text={customSourceText(source)}
         onSave={onChange}
       />
       <span className="flex w-14 shrink-0 justify-end">
         <Switch
-          aria-label={`Auto capture ${source.label}`}
+          aria-label={t("Auto capture {name}", { name: source.label })}
           checked={source.auto_prompt}
           onCheckedChange={(auto_prompt) => onChange({ auto_prompt })}
         />
       </span>
       <IconButton
-        label={`Remove ${source.label}`}
-        tooltip="Remove"
+        label={t("Remove {name}", { name: source.label })}
+        tooltip={t("Remove")}
         onClick={onRemove}
       >
         <Trash2Icon />

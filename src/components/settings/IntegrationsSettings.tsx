@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { t, translate, verbatim } from "@/i18n";
 import { defaultSettings } from "@/lib/app-state";
 import { CHAT_SERVER } from "@/lib/model-choice";
 import { textRoute, type TextUse } from "@/lib/text-route";
@@ -10,6 +11,7 @@ import { revealSetting, settingId } from "./setting-id";
 import { SettingNotice } from "./SettingNotice";
 import { SettingTextInput } from "./SettingTextInput";
 import {
+  type Label,
   SettingsDisclosure,
   SettingsGroup,
   SettingsStack,
@@ -20,13 +22,11 @@ import { hasSettingsDrafts, SettingsTextEditor } from "./SettingsTextEditor";
 import type { SettingsActions } from "./types";
 
 const TEXT_PROVIDERS = [
-  { value: "openrouter", label: "OpenRouter" },
+  { value: "openrouter", label: verbatim("OpenRouter") },
   { value: "custom", label: "Chat server" },
 ] as const;
 
 const DEFAULTS = defaultSettings();
-const PROMPT_VARIABLES =
-  "Can include {{transcripts}}, {{date_range}}, and {{selected_count}}.";
 
 export function IntegrationsSettings({
   snapshot,
@@ -37,11 +37,7 @@ export function IntegrationsSettings({
 }) {
   const { settings } = snapshot;
   const savePatch = actions.onSavePatch ?? actions.onPatch;
-  const providerSelect = (
-    use: TextUse,
-    label: string,
-    description?: string,
-  ) => {
+  const providerSelect = (use: TextUse, label: Label, description?: Label) => {
     const route = textRoute(snapshot, use);
     return (
       <>
@@ -49,7 +45,7 @@ export function IntegrationsSettings({
           label={label}
           description={
             route.provider === "custom" && route.model
-              ? `Uses ${route.model}.`
+              ? t("Uses {model}.", { model: route.model })
               : route.blockedReason && route.provider === "openrouter"
                 ? "Needs an OpenRouter key. Add it above."
                 : description
@@ -69,11 +65,13 @@ export function IntegrationsSettings({
                 variant="outline"
                 onClick={() => revealSetting(document, CHAT_SERVER)}
               >
-                Show server
+                {t("Show server")}
               </Button>
             }
           >
-            {label} is set to a chat server, but none is set up.
+            {t("{label} is set to a chat server, but none is set up.", {
+              label: translate(label),
+            })}
           </SettingNotice>
         ) : null}
       </>
@@ -98,7 +96,7 @@ export function IntegrationsSettings({
           <SettingTextInput
             label="Text processing model"
             description="A fast model shortens the wait before typing. Leave blank to use the report model."
-            placeholder={settings.openrouter_model}
+            placeholder={verbatim(settings.openrouter_model)}
             value={settings.text_transform_model}
             allowEmpty
             onSave={(text_transform_model) =>
@@ -140,7 +138,7 @@ export function IntegrationsSettings({
           <PromptRow label="Summary prompt">
             <SettingsTextEditor
               label="Summary prompt"
-              description={`${PROMPT_VARIABLES} Used for new summaries.`}
+              description="Can include {{transcripts}}, {{date_range}}, and {{selected_count}}. Used for new summaries."
               value={settings.llm_summary_prompt_template}
               defaultValue={DEFAULTS.llm_summary_prompt_template}
               rows={7}
@@ -152,7 +150,7 @@ export function IntegrationsSettings({
           <PromptRow label="Detailed report prompt">
             <SettingsTextEditor
               label="Detailed report prompt"
-              description={`${PROMPT_VARIABLES} Used for new detailed reports.`}
+              description="Can include {{transcripts}}, {{date_range}}, and {{selected_count}}. Used for new detailed reports."
               value={settings.llm_report_prompt_template}
               defaultValue={DEFAULTS.llm_report_prompt_template}
               rows={9}

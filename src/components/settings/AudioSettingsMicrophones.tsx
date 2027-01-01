@@ -14,6 +14,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import {
   normalizeCaptureMicrophones,
   rebindCaptureMicrophones,
@@ -28,6 +30,7 @@ import type {
   MicrophoneDevice,
 } from "@/lib/types";
 import {
+  type Label,
   SettingRow,
   SettingSelect,
   SettingSlider,
@@ -144,7 +147,9 @@ export function MicrophoneSettings({
       {configured.map((microphone, index) => (
         <InputVolumeRow
           key={`${index}:${microphone.id}`}
-          label={`${index === 0 ? "Primary" : "Secondary"} input volume`}
+          label={
+            index === 0 ? "Primary input volume" : "Secondary input volume"
+          }
           deviceId={microphone.id}
           levels={snapshot.microphone_input_levels}
           onSetVolume={actions.onSetMicrophoneInputVolume}
@@ -204,7 +209,7 @@ function MicrophoneRow({
   devices: readonly MicrophoneDevice[];
   status: AppStatus;
   thresholdDbfs: number;
-  note?: string;
+  note?: Label;
   onOpen?: () => void;
   onSelect: (id: string) => void;
 }) {
@@ -212,7 +217,9 @@ function MicrophoneRow({
     slot === "primary" ? "Primary microphone" : "Secondary microphone";
   const capture = status.microphone_captures.find((item) => item.slot === slot);
   const nameOf = (device: MicrophoneDevice) =>
-    `${device.label}${device.available ? "" : " (Unavailable)"}`;
+    device.available
+      ? device.label
+      : t("{name} (Unavailable)", { name: device.label });
   const current = devices.find(({ id }) => id === selected?.id);
   return (
     <SettingRow
@@ -236,7 +243,11 @@ function MicrophoneRow({
     >
       {selected ? (
         <InputLevel
-          label={`${label} level`}
+          label={
+            slot === "primary"
+              ? t("Primary microphone level")
+              : t("Secondary microphone level")
+          }
           slot={slot}
           status={status}
           thresholdDbfs={thresholdDbfs}
@@ -249,19 +260,21 @@ function MicrophoneRow({
       >
         <SelectTrigger
           className="w-48 max-w-full"
-          aria-label={label}
+          aria-label={t(label)}
           title={current ? nameOf(current) : undefined}
         >
           <SelectValue>
             <span className="truncate">
-              {current ? nameOf(current) : "None"}
+              {current ? nameOf(current) : t("None|microphone")}
             </span>
           </SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
             {slot === "secondary" ? (
-              <SelectItem value={NO_MICROPHONE}>None</SelectItem>
+              <SelectItem value={NO_MICROPHONE}>
+                {t("None|microphone")}
+              </SelectItem>
             ) : null}
             {devices.map((device) => (
               <SelectItem key={device.id} value={device.id}>
@@ -286,15 +299,19 @@ function CaptureState({
 }) {
   if (!connected) {
     return (
-      <Warning>Not connected. WakeNote waits for this microphone.</Warning>
+      <Warning>
+        {t("Not connected. WakeNote waits for this microphone.")}
+      </Warning>
     );
   }
-  if (capture?.warning) return <Warning>{capture.warning}</Warning>;
-  if (capture?.reconnecting) return "Reconnecting…";
-  if (!capture?.active) return "Input is off.";
+  if (capture?.warning) {
+    return <Warning>{backendText(capture.warning)}</Warning>;
+  }
+  if (capture?.reconnecting) return t("Reconnecting…");
+  if (!capture?.active) return t("Input is off.");
   return capture.label === selected.label
-    ? "Listening."
-    : `Listening to ${capture.label}.`;
+    ? t("Listening.")
+    : t("Listening to {name}.", { name: capture.label });
 }
 
 function Warning({ children }: { children: ReactNode }) {
@@ -332,7 +349,7 @@ function InputLevel({
       aria-valuemin={LEVEL_MIN_DBFS}
       aria-valuemax={LEVEL_MAX_DBFS}
       aria-valuenow={Math.max(LEVEL_MIN_DBFS, Math.min(LEVEL_MAX_DBFS, dbfs))}
-      aria-valuetext={capture?.active ? `${dbfs} dBFS` : "Input is off"}
+      aria-valuetext={capture?.active ? `${dbfs} dBFS` : t("Input is off")}
       title={capture?.active ? formatDbfs(dbfs) : undefined}
       className="w-20 shrink-0"
     >
@@ -347,7 +364,7 @@ function InputVolumeRow({
   levels,
   onSetVolume,
 }: {
-  label: string;
+  label: Label;
   deviceId: string;
   levels: AppSnapshot["microphone_input_levels"];
   onSetVolume: SettingsActions["onSetMicrophoneInputVolume"];
@@ -360,7 +377,9 @@ function InputVolumeRow({
       label={label}
       description={
         !available
-          ? (level?.error ?? "This microphone is not connected.")
+          ? level?.error != null
+            ? backendText(level.error)
+            : "This microphone is not connected."
           : !writable
             ? "macOS cannot change the volume of this microphone."
             : "Also changes the input volume in macOS."
@@ -371,7 +390,7 @@ function InputVolumeRow({
       suffix="%"
       disabled={!writable}
       valueLabel={
-        !available ? "Unavailable" : !writable ? "Read-only" : undefined
+        !available ? t("Unavailable") : !writable ? t("Read-only") : undefined
       }
       onValueChange={(percent) => void onSetVolume(deviceId, percent)}
     />

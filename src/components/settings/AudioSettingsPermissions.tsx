@@ -1,6 +1,8 @@
 import { CircleCheckIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import type { AppPermissions } from "@/lib/types";
 import { SettingRow, SettingsGroup } from "./settings-controls";
 import type { SettingsActions } from "./types";
@@ -15,21 +17,21 @@ export function PermissionSettings({
 }) {
   const missing = [
     {
-      label: "Microphone permission",
-      allow: "Allow Microphone",
+      label: "Microphone permission" as const,
+      allow: "Allow Microphone" as const,
       state: permissions.microphone,
       onFix: actions.onRequestMicrophonePermission,
     },
     {
-      label: "Accessibility permission",
+      label: "Accessibility permission" as const,
       // macOS grants this one only in System Settings.
-      allow: "Open System Settings",
+      allow: "Open System Settings" as const,
       state: permissions.accessibility,
       onFix: actions.onRequestAccessibilityPermission,
     },
     {
-      label: "Screen Recording permission",
-      allow: "Allow Screen Recording",
+      label: "Screen Recording permission" as const,
+      allow: "Allow Screen Recording" as const,
       state: permissions.screen_recording,
       onFix: actions.onRequestScreenRecordingPermission,
     },
@@ -45,7 +47,7 @@ export function PermissionSettings({
           aria-hidden="true"
           className="size-3.5 shrink-0 text-success"
         />
-        Microphone, Accessibility, and Screen Recording are allowed.
+        {t("Microphone, Accessibility, and Screen Recording are allowed.")}
       </p>
     );
   }
@@ -59,11 +61,15 @@ export function PermissionSettings({
         description="macOS asks you to allow these before WakeNote can use them."
       >
         {missing.map(({ label, allow, state, onFix }) => (
-          <SettingRow key={label} label={label} description={state.detail}>
-            <StatusBadge tone="warning">{state.label}</StatusBadge>
+          <SettingRow
+            key={label}
+            label={label}
+            description={backendText(state.detail)}
+          >
+            <StatusBadge tone="warning">{backendText(state.label)}</StatusBadge>
             {state.can_request || state.can_open_settings ? (
               <Button type="button" size="sm" variant="outline" onClick={onFix}>
-                {state.can_request ? allow : "Open System Settings"}
+                {state.can_request ? t(allow) : t("Open System Settings")}
               </Button>
             ) : null}
           </SettingRow>

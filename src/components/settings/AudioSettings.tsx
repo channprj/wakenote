@@ -1,5 +1,6 @@
 import { formatDbfs } from "@/components/LevelMeter";
 import { SystemAudioSettings } from "@/components/SystemAudioSettings";
+import { t } from "@/i18n";
 import {
   RECORDING_DEFAULTS,
   type RecordingProfile,
@@ -143,6 +144,9 @@ function TimingRows({
   const atDefaults = (
     Object.keys(RECORDING_DEFAULTS) as Array<keyof RecordingProfile>
   ).every((key) => settings[key] === RECORDING_DEFAULTS[key]);
+  const [longest, longestUnit] = formatChunkDuration(
+    settings.max_chunk_ms,
+  ).split(" ");
   return (
     <>
       {TIMING.map(({ key, label, min, max, description }) => (
@@ -160,11 +164,16 @@ function TimingRows({
       ))}
       <SettingSlider
         label="Longest recording"
-        description={`A longer recording continues in another file. Now ${formatChunkDuration(settings.max_chunk_ms)}.`}
+        description={t(
+          longestUnit === "min"
+            ? "A longer recording continues in another file. Now {count} min."
+            : "A longer recording continues in another file. Now {count} sec.",
+          { count: longest },
+        )}
         value={settings.max_chunk_ms / 1_000}
         min={10}
         max={900}
-        suffix=" sec"
+        suffix={t(" sec")}
         onValueChange={(seconds) =>
           void onPatch({ max_chunk_ms: seconds * 1_000 })
         }
@@ -178,7 +187,10 @@ function TimingRows({
         }
         atDefaults={atDefaults}
         question="Reset the threshold and timing?"
-        consequence={`The threshold goes back to ${formatDbfs(RECORDING_DEFAULTS.threshold_dbfs)} and the seven timing values to their defaults.`}
+        consequence={t(
+          "The threshold goes back to {threshold} and the seven timing values to their defaults.",
+          { threshold: formatDbfs(RECORDING_DEFAULTS.threshold_dbfs) },
+        )}
         onReset={() => void onPatch(resetRecordingSettingsPatch())}
       />
     </>

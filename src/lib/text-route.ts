@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import type { AppSnapshot, TextProvider } from "./types";
 
 /** A text feature with its own provider setting; report kinds match by name. */
@@ -23,11 +24,11 @@ export function textRoute(
   if (settings[`${use}_provider`] === "custom") {
     return {
       provider: "custom",
-      providerLabel: "chat server",
+      providerLabel: t("chat server"),
       model: chat_endpoint?.model ?? "",
       blockedReason: chat_endpoint
         ? null
-        : "Add an OpenAI-compatible chat server in Settings › Integrations",
+        : t("Add an OpenAI-compatible chat server in Settings › Integrations"),
     };
   }
   return {
@@ -38,6 +39,6 @@ export function textRoute(
       settings.openrouter_model,
     blockedReason: snapshot.openrouter_key_configured
       ? null
-      : "Add an OpenRouter API key in Settings › Integrations",
+      : t("Add an OpenRouter API key in Settings › Integrations"),
   };
 }

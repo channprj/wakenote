@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { errorMessage } from "@/hooks/use-app-snapshot";
+import { t, type Text, translate, verbatim } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { isComposingKey } from "@/lib/composition";
 import {
   CHAT_SERVER,
@@ -25,7 +27,7 @@ type FieldValues = Record<FieldName, string>;
 
 interface ConnectionField {
   name: FieldName;
-  label: string;
+  label: "API key" | "Base URL" | "Model";
   placeholder: string;
   required?: boolean;
 }
@@ -45,14 +47,14 @@ export function ProviderConnections({
 }) {
   const keyRow = (
     name: string,
-    description: string,
+    description: Text,
     connected: boolean,
     onSave: (apiKey: string) => void | Promise<void>,
     onRemove: () => void | Promise<void>,
   ) => (
     <ConnectionRow
       name={name}
-      description={description}
+      description={translate(description)}
       connected={connected}
       uses={providerUses(snapshot, name)}
       thing="key"
@@ -61,8 +63,8 @@ export function ProviderConnections({
           name: "apiKey",
           label: "API key",
           placeholder: connected
-            ? "New key, replaces the saved one"
-            : `Paste your ${name} key`,
+            ? t("New key, replaces the saved one")
+            : t("Paste your {name} key", { name }),
           required: true,
         },
       ]}
@@ -72,7 +74,7 @@ export function ProviderConnections({
   );
   const serverRow = (
     name: string,
-    description: string,
+    description: Text,
     modelPlaceholder: string,
     saved: CustomEndpointStatus | null,
     onSave: SettingsActions["onSaveCustomEndpoint"],
@@ -84,13 +86,13 @@ export function ProviderConnections({
       transcription={transcription}
       description={
         saved
-          ? `${serverSummary(saved)} · ${saved.api_key_configured ? "API key saved" : "No API key"}`
-          : description
+          ? `${serverSummary(saved)} · ${saved.api_key_configured ? t("API key saved") : t("No API key")}`
+          : translate(description)
       }
       connected={saved !== null}
       uses={providerUses(snapshot, name)}
       thing="server"
-      hint="Changing to a different server clears the saved key."
+      hint={t("Changing to a different server clears the saved key.")}
       saved={{ baseUrl: saved?.base_url, model: saved?.model }}
       fields={[
         {
@@ -109,8 +111,8 @@ export function ProviderConnections({
           name: "apiKey",
           label: "API key",
           placeholder: saved?.api_key_configured
-            ? "Leave blank to keep the saved key"
-            : "Optional",
+            ? t("Leave blank to keep the saved key")
+            : t("Optional"),
         },
       ]}
       onSave={onSave}
@@ -158,7 +160,7 @@ export function ProviderConnections({
       {serverRow(
         CHAT_SERVER,
         "Text processing and reports on your own server.",
-        "Model ID",
+        t("Model ID"),
         snapshot.chat_endpoint,
         actions.onSaveChatEndpoint,
         actions.onDeleteChatEndpoint,
@@ -249,7 +251,11 @@ function ConnectionRow({
     }
   };
 
+  // The two server names have a Korean one; company names stay.
+  const shownName = translate(name);
   const featuresAtRisk = [...uses.models, ...uses.text];
+  const featureList = (features: readonly Text[]) =>
+    joinWords(features.map((feature) => translate(feature)));
   const openLabel = connected
     ? thing === "key"
       ? "Replace key"
@@ -257,6 +263,12 @@ function ConnectionRow({
     : thing === "key"
       ? "Add key"
       : "Set up";
+  const openName = {
+    "Replace key": "Replace key for {name}",
+    Edit: "Edit for {name}",
+    "Add key": "Add key for {name}",
+    "Set up": "Set up for {name}",
+  } as const;
 
   return (
     <div
@@ -265,7 +277,7 @@ function ConnectionRow({
     >
       <div className="flex min-h-14 items-center gap-4 px-4 py-2.5">
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-medium">{name}</h3>
+          <h3 className="text-sm font-medium">{shownName}</h3>
           <p className="mt-0.5 text-xs text-muted-foreground prose-text">
             {description}
           </p>
@@ -273,7 +285,9 @@ function ConnectionRow({
         {!connected && uses.models.length > 0 ? (
           <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-warning">
             <TriangleAlertIcon className="size-3.5" aria-hidden="true" />
-            Needed for {joinWords(uses.models).toLowerCase()}
+            {t("Needed for {features}", {
+              features: featureList(uses.models).toLowerCase(),
+            })}
           </span>
         ) : connected && transcription && !transcription.inUse ? (
           <Button
@@ -286,17 +300,17 @@ function ConnectionRow({
               openRef.current?.focus();
             }}
           >
-            Use for transcription
+            {t("Use for transcription")}
           </Button>
         ) : (
           <span className="shrink-0 text-xs text-muted-foreground">
             {!connected
-              ? "Not set up"
+              ? t("Not set up")
               : transcription
-                ? "Used for transcription"
+                ? t("Used for transcription")
                 : thing === "key"
-                  ? "Key saved"
-                  : "Server saved"}
+                  ? t("Key saved")
+                  : t("Server saved")}
           </span>
         )}
         <Button
@@ -306,16 +320,17 @@ function ConnectionRow({
           variant="outline"
           aria-expanded={open}
           aria-controls={open ? id : undefined}
+          aria-label={t(openName[openLabel], { name: shownName })}
           onClick={() => (open ? close() : setOpen(true))}
         >
-          {openLabel} <span className="sr-only">for {name}</span>
+          {t(openLabel)}
         </Button>
       </div>
       {open ? (
         <form
           ref={formRef}
           id={id}
-          aria-label={name}
+          aria-label={shownName}
           // Problems with an address are shown in the form, not in a bubble.
           noValidate
           className="flex animate-row-in flex-col gap-3 px-4 pb-4"
@@ -341,7 +356,7 @@ function ConnectionRow({
                     "col-span-full",
                 )}
               >
-                {field.label}
+                {t(field.label)}
                 <Input
                   type={
                     field.name === "apiKey"
@@ -350,7 +365,7 @@ function ConnectionRow({
                         ? "url"
                         : "text"
                   }
-                  aria-label={`${name} ${field.label}`}
+                  aria-label={`${shownName} ${t(field.label)}`}
                   autoComplete="off"
                   spellCheck={false}
                   className="font-normal"
@@ -374,7 +389,11 @@ function ConnectionRow({
           <div className="flex items-center gap-2">
             <Button type="submit" size="sm" disabled={pending || !complete}>
               {pending ? <Spinner data-icon="inline-start" /> : null}
-              {pending ? "Saving…" : `Save ${thing}`}
+              {pending
+                ? t("Saving…")
+                : thing === "key"
+                  ? t("Save key")
+                  : t("Save server")}
             </Button>
             <Button
               type="button"
@@ -383,7 +402,7 @@ function ConnectionRow({
               disabled={pending}
               onClick={close}
             >
-              Cancel
+              {t("Cancel")}
             </Button>
             {connected ? (
               <Button
@@ -394,7 +413,7 @@ function ConnectionRow({
                 disabled={pending}
                 onClick={() => setConfirming(true)}
               >
-                Remove {thing}…
+                {thing === "key" ? t("Remove key…") : t("Remove server…")}
               </Button>
             ) : null}
           </div>
@@ -402,26 +421,38 @@ function ConnectionRow({
       ) : null}
       {error ? (
         <p role="alert" className="px-4 pb-3 text-sm text-destructive">
-          {error}
+          {backendText(error)}
         </p>
       ) : null}
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
         title={
-          thing === "key" ? `Remove the ${name} key?` : `Remove the ${name}?`
-        }
-        description={[
-          featuresAtRisk.length > 0
-            ? `${joinWords(featuresAtRisk)} ${featuresAtRisk.length === 1 && !featuresAtRisk[0].endsWith("s") ? "uses" : "use"} it and will stop working.`
-            : "",
           thing === "key"
-            ? "WakeNote cannot show the key again, so keep a copy if you still need it."
-            : "Its address, model, and key are deleted from this Mac.",
-        ]
-          .filter(Boolean)
-          .join(" ")}
-        action={`Remove ${thing}`}
+            ? t("Remove the {name} key?", { name: shownName })
+            : t("Remove the {name}?", { name: shownName })
+        }
+        description={verbatim(
+          [
+            featuresAtRisk.length > 0
+              ? t(
+                  featuresAtRisk.length === 1 &&
+                    !featuresAtRisk[0].endsWith("s")
+                    ? "{features} uses it and will stop working."
+                    : "{features} use it and will stop working.",
+                  { features: featureList(featuresAtRisk) },
+                )
+              : "",
+            thing === "key"
+              ? t(
+                  "WakeNote cannot show the key again, so keep a copy if you still need it.",
+                )
+              : t("Its address, model, and key are deleted from this Mac."),
+          ]
+            .filter(Boolean)
+            .join(" "),
+        )}
+        action={thing === "key" ? "Remove key" : "Remove server"}
         onConfirm={() => void perform(onRemove)}
       />
     </div>

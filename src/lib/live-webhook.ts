@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import type { LiveTranscriptionWebhookSettings } from "./types";
 
 export function webhookUrlError(
@@ -13,10 +14,10 @@ export function webhookUrlError(
       !["http:", "https:"].includes(url.protocol) ||
       !url.hostname
     ) {
-      return "Enter a valid http:// or https:// webhook URL.";
+      return t("Enter a valid http:// or https:// webhook URL.");
     }
     return null;
   } catch {
-    return "Enter a valid http:// or https:// webhook URL.";
+    return t("Enter a valid http:// or https:// webhook URL.");
   }
 }

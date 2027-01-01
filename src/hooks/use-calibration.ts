@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { t } from "@/i18n";
 import { calibrationProgress, suggestedThresholdValue } from "@/lib/calibration";
 import { liveLevels } from "@/lib/live-levels";
 import type { AppStatus } from "@/lib/types";
@@ -75,14 +76,16 @@ export function calibrationMessage(
 ): string | null {
   switch (calibration.step) {
     case "running":
-      return "Stay quiet while WakeNote measures the room.";
+      return t("Stay quiet while WakeNote measures the room.");
     case "stopped":
-      return "Input stopped, so the threshold did not change.";
+      return t("Input stopped, so the threshold did not change.");
     case "silent":
-      return "No sound came from the microphone, so the threshold did not change.";
+      return t(
+        "No sound came from the microphone, so the threshold did not change.",
+      );
     case "applied":
       return calibration.threshold === thresholdDbfs
-        ? "Done. The threshold fits this room."
+        ? t("Done. The threshold fits this room.")
         : null;
     case "idle":
       return null;
