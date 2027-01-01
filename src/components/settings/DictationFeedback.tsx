@@ -172,7 +172,14 @@ function BubbleExample({
           textShadow: `0 0 1px ${halo}, 0 0 4px ${halo}`,
         }}
       >
-        <span aria-hidden="true" className="flex items-center gap-0.5">
+        <span
+          aria-hidden="true"
+          className="flex items-center gap-0.5"
+          style={{
+            color: `oklch(${white ? 0.51 : 0.82} var(--accent-chroma) var(--accent-hue))`,
+            filter: `drop-shadow(0 0 1px ${halo})`,
+          }}
+        >
           {[...PREVIEW_BARS, ...PREVIEW_BARS].map((height, index) => (
             <span
               key={index}
@@ -279,9 +286,9 @@ export function DictationBubble({ settings, onPatch }: FeedbackProps) {
             {translate(
               BOX_STYLES.find(({ value }) => value === style)?.label ?? "",
             )}
-            {style === "translucent" ? ` ${opacity}%` : null}
             {" · "}
             {t(white ? "White" : "Black")}
+            {style === "translucent" ? ` ${opacity}%` : null}
           </>
         }
       >
@@ -359,7 +366,11 @@ export function DictationBubble({ settings, onPatch }: FeedbackProps) {
           onSave={(dictation_bubble_text_outline_color) =>
             void Promise.resolve(
               onPatch({ dictation_bubble_text_outline_color }),
-            ).finally(() => setPickedColor(null))
+            ).finally(() =>
+              setPickedColor((picked) =>
+                picked === dictation_bubble_text_outline_color ? null : picked,
+              ),
+            )
           }
         />
       </SettingsDisclosure>

@@ -1235,6 +1235,9 @@ describe("Dictation settings", () => {
     const color = () =>
       screen.getByLabelText<HTMLInputElement>("Bubble outline color");
     expect(example().style.background).toContain("88%");
+    expect(
+      screen.getByRole("button", { name: /Bubble appearance/ }).textContent,
+    ).toContain("Translucent · Black 88%");
     expect(time().style.webkitTextStroke).toBe("");
     expect(color().disabled).toBe(true);
 

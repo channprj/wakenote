@@ -244,7 +244,10 @@ function followContentWidth(content: HTMLElement | null) {
     right.style.transform = `translateX(${half}px)`;
   });
   observer.observe(content);
-  return () => observer.disconnect();
+  return () => {
+    observer.disconnect();
+    delete capsule.dataset.morph;
+  };
 }
 
 /** Plain properties rather than variables, for the reason in `Caption.tsx`. */

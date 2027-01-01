@@ -641,6 +641,14 @@ describe("dictation capsule", () => {
     resized();
     expect(shifts()[1]).toBe("translateX(70px)");
     expect(capsule.dataset.morph).toBe("");
+
+    // Another style starts at its width instead of sliding to it.
+    dictation("recording", null, { background_style: "glass" });
+    expect(capsule.dataset.morph).toBeUndefined();
+    resized();
+    expect(
+      capsule.querySelector<HTMLElement>(".overlay-glass")?.style.width,
+    ).toBe("140px");
     width.mockRestore();
   });
 
