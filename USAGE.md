@@ -185,7 +185,11 @@ The shelf follows System Settings and closes when the permission is granted, Sys
 
 **Search** at the top of the sidebar (**Command+K**) opens the command palette. It opens any page or setting, finds meetings by title and both meetings and transcripts by what was said on any day, and runs actions such as **New report**, **Record meeting**, and **Start input** or **Stop input**. Inside Settings, **Search settings** finds a section or an option by its name or by what it is about, in English or Korean, and jumps to it. You can also type what you want to do, such as `change microphone`.
 
-The status at the bottom of the sidebar shows the recording state on every screen, with a button to start or stop input. Outside Capture it also shows the latest text. **Settings › General › Theme** offers **Light**, **Dark**, and **System**, which follows macOS.
+The status at the bottom of the sidebar shows the recording state on every screen, with a button to start or stop input. Outside Capture it also shows the latest text.
+
+To give the page the whole window, hide the sidebar with the button beside the window buttons or with **Control+Command+S**; the same button or keys bring it back. While it is hidden, the recording state and its button stand beside the window buttons. It stays hidden in Settings, at every window width, and the next time WakeNote opens. In a window narrower than 900 points the sidebar shows only icons, and its button is below the window buttons.
+
+**Settings › General › Theme** offers **Light**, **Dark**, and **System**, which follows macOS.
 
 **App language**, at the top of **Settings › General**, switches the whole app between English and Korean: its pages, menus, menu bar menu, dictation bubble, and messages. It applies at once. **System** follows the first language in the macOS settings and uses English when that is neither of the two. What you say, your transcripts and your reports keep their own language, which **Transcription language** and **Dictation language** set. Names in this guide are the English ones. macOS shows its own file dialogs and the items it adds to menus in the language of your Mac.
 
