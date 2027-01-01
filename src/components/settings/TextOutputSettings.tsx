@@ -4,7 +4,7 @@ import {
   SettingSwitch,
   SettingsGroup,
 } from "./settings-controls";
-import { t, verbatim } from "@/i18n";
+import { t, translate, verbatim } from "@/i18n";
 import { isLocalLiveModel } from "@/lib/models";
 import { AS_SPOKEN_MODE } from "@/lib/output-modes";
 import type { AppSettings, ModelDescriptor } from "@/lib/types";
@@ -31,7 +31,7 @@ export function TextOutputSettings({
     { value: "__default__", label: "Same as transcription" },
     ...compatibleModels.map((model) => ({
       value: model.id,
-      label: verbatim(model.display_name),
+      label: translate(model.display_name),
       disabled: !["ready", "installed", "unloaded"].includes(model.status),
     })),
   ];

@@ -38,12 +38,12 @@ export function StreamingSetting({ settings, models, onPatch }: OptionProps) {
       description={
         {
           required: t("{name} always streams.", {
-            name: selected?.display_name ?? "",
+            name: translate(selected?.display_name ?? ""),
           }),
           optional: "Shows text while the provider is still working." as const,
           unsupported: selected
             ? t("{name} does not support streaming.", {
-                name: selected.display_name,
+                name: translate(selected.display_name),
               })
             : t("The model in use does not support streaming."),
         }[streaming]
@@ -84,7 +84,7 @@ export function FallbackModelSetting({
           canLabelSpeakers && fallback && !speakerLabels(fallback)
             ? t(
                 "Transcribes instead when the chosen model can't, for example when its server is unreachable or a budget runs out. Not for meetings with speaker labels, because {name} cannot tell speakers apart.",
-                { name: fallback.display_name },
+                { name: translate(fallback.display_name) },
               )
             : "Transcribes instead when the chosen model can't, for example when its server is unreachable or a budget runs out."
         }
@@ -118,7 +118,7 @@ function fallbackOptions(models: ModelDescriptor[], chosen: string | null) {
     { value: NO_FALLBACK, label: "None, show the error" as const },
     ...usable.map((model) => ({
       value: model.id,
-      label: verbatim(model.display_name),
+      label: translate(model.display_name),
     })),
     ...(chosen && !usable.some((model) => model.id === chosen)
       ? [

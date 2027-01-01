@@ -233,7 +233,7 @@ function TypedText({ snapshot, actions }: SectionProps) {
     ).flatMap((group) =>
       group.models.map((model) => ({
         value: model.id,
-        label: verbatim(model.display_name),
+        label: translate(model.display_name),
         group: group.label,
       })),
     ),

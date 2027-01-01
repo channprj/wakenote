@@ -186,7 +186,9 @@ export function ModelManager({
         <ConfirmDialog
           open={confirming}
           onOpenChange={setConfirming}
-          title={t("Delete {name}?", { name: deleting.display_name })}
+          title={t("Delete {name}?", {
+            name: translate(deleting.display_name),
+          })}
           description={t(
             "This frees {size} on this Mac. You can download it again.",
             { size: formatModelSize(deleting.size_mb) },
@@ -252,7 +254,9 @@ function ModelInUse({
           <Icon className="size-5" />
         </span>
         <div className="-ml-3 min-w-48 flex-1">
-          <p className="text-base font-semibold">{model.display_name}</p>
+          <p className="text-base font-semibold">
+            {translate(model.display_name)}
+          </p>
           <p className="text-xs text-muted-foreground prose-text">
             {isSpeechServer(model)
               ? server
@@ -437,7 +441,7 @@ const ModelRow = memo(function ModelRow({
       )}
     >
       <div className="min-w-0">
-        <p className="text-sm font-medium">{model.display_name}</p>
+        <p className="text-sm font-medium">{translate(model.display_name)}</p>
         <p
           className="text-xs text-muted-foreground prose-text"
           title={isServer ? undefined : languageSummary(model.languages)}
@@ -503,7 +507,9 @@ const ModelRow = memo(function ModelRow({
           {typeof model.download_progress === "number" ? (
             <Progress
               value={model.download_progress}
-              aria-label={t("{name} download", { name: model.display_name })}
+              aria-label={t("{name} download", {
+                name: translate(model.display_name),
+              })}
             />
           ) : null}
         </div>
@@ -578,10 +584,13 @@ function ActionButton({
       type="button"
       size="sm"
       variant={variant}
-      aria-label={t(ACTION_NAMES[label], { name: model.display_name })}
+      aria-label={t(ACTION_NAMES[label], {
+        name: translate(model.display_name),
+      })}
       onClick={run}
     >
-      {t(label)} <span className="sr-only">{model.display_name}</span>
+      {t(label)}{" "}
+      <span className="sr-only">{translate(model.display_name)}</span>
     </Button>
   );
 }
@@ -644,7 +653,9 @@ function ModelMenu({
           type="button"
           size="icon-sm"
           variant="ghost"
-          aria-label={t("More for {name}", { name: model.display_name })}
+          aria-label={t("More for {name}", {
+            name: translate(model.display_name),
+          })}
         >
           <EllipsisIcon />
         </Button>
