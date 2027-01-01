@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import type { TranscriptEntry } from "./transcript-log";
 import { formatModelLabel, isLocalLiveModel, isUsableModel } from "./models";
 import type { ModelDescriptor } from "./types";
@@ -64,7 +65,9 @@ export function livePreviewPresentation(
     return {
       previewModelId: selected.id,
       provisional: false,
-      description: `Live preview and final transcription use ${selectedLabel}.`,
+      description: t("Live preview and final transcription use {model}.", {
+        model: selectedLabel,
+      }),
     };
   }
 
@@ -83,14 +86,23 @@ export function livePreviewPresentation(
     return {
       previewModelId: preview.id,
       provisional: true,
-      description: `Live preview uses ${formatModelLabel(preview.id, [...models])}; final transcription remains ${selectedLabel}.`,
+      description: t(
+        "Live preview uses {preview}; final transcription remains {model}.",
+        {
+          preview: formatModelLabel(preview.id, [...models]),
+          model: selectedLabel,
+        },
+      ),
     };
   }
 
   return {
     previewModelId: null,
     provisional: false,
-    description: `Live preview waits for a compatible model; final transcription uses ${selectedLabel}.`,
+    description: t(
+      "Live preview waits for a compatible model; final transcription uses {model}.",
+      { model: selectedLabel },
+    ),
   };
 }
 

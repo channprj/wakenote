@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "./checkbox";
 
@@ -39,7 +40,7 @@ export function SelectAll({
           checked === true ? onSelectAll() : onClear()
         }
       />
-      Select all
+      {t("Select all")}
     </label>
   );
 }

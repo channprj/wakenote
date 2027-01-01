@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { meetingsPlace } from "@/components/MeetingTranscriptionPanel";
 import { reportsPlace } from "@/components/ReportHistoryPanel";
+import { t } from "@/i18n";
 import { isActiveLlmReportRun } from "@/lib/llm-report-runs";
 import { subscribeMeetingEvents } from "@/lib/meeting-event-subscriptions";
 import type { PrimaryRoute } from "@/lib/navigation";
@@ -69,16 +70,16 @@ export function useFinishedNotices(props: {
         id: `transcribed:${id}`,
         duration: NOTICE_MS,
         action: {
-          label: "Open",
+          label: t("Open"),
           onClick: () => current.current.onOpenMeeting(id),
         },
       };
       if (status === "completed") {
-        toast.success(`${title} is transcribed`, options);
+        toast.success(t("{title} is transcribed", { title }), options);
       } else {
-        toast.error(`${title} could not be transcribed`, {
+        toast.error(t("{title} could not be transcribed", { title }), {
           ...options,
-          description: "Open it to see why and to resume.",
+          description: t("Open it to see why and to resume."),
         });
       }
     };
@@ -97,7 +98,10 @@ export function useFinishedNotices(props: {
       if (!writing.delete(run_id) || status === "cancelled") return;
       if (run_id === ofTranscripts.current || isReportShown(route, run)) return;
       const name = run.meeting
-        ? `${reportKindLabel(run.kind)} of ${run.meeting.title}`
+        ? t("{kind} of {title}", {
+            kind: reportKindLabel(run.kind),
+            title: run.meeting.title,
+          })
         : describeReport(
             run.kind,
             parseReportPeriod(run.date_range),
@@ -107,14 +111,14 @@ export function useFinishedNotices(props: {
         id: `report:${run_id}`,
         duration: NOTICE_MS,
         action: {
-          label: "Open",
+          label: t("Open"),
           onClick: () => current.current.onOpenReport(run_id),
         },
       };
       if (status === "completed") {
-        toast.success(`${name} is ready`, options);
+        toast.success(t("{name} is ready", { name }), options);
       } else {
-        toast.error(`${name} could not be written`, {
+        toast.error(t("{name} could not be written", { name }), {
           ...options,
           description: `${explainReportFailure(run.error).reason}.`,
         });

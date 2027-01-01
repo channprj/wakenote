@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { t, translate } from "@/i18n";
 import {
   normalizeCaptureMicrophones,
   rebindCaptureMicrophones,
@@ -89,16 +90,19 @@ export function MicrophoneMenu({
     settings.capture_microphones,
     microphones,
   );
+  // The default entry is named by the app, the others by their makers.
+  const shownName = ({ id, label }: { id: string; label: string }) =>
+    id === "default" ? translate(label) : label;
   return (
     <SourceMenu
-      name="Microphone"
+      name={t("Microphone")}
       icon={<MicIcon data-icon="inline-start" />}
-      value={[primary, ...secondary].map((entry) => entry.label).join(" + ")}
+      value={[primary, ...secondary].map(shownName).join(" + ")}
       onOpen={onOpen}
       onManage={onManage}
-      manageLabel="Microphone settings…"
+      manageLabel={t("Microphone settings…")}
     >
-      <DropdownMenuLabel>Microphone</DropdownMenuLabel>
+      <DropdownMenuLabel>{t("Microphone")}</DropdownMenuLabel>
       <DropdownMenuRadioGroup
         value={primary.id}
         onValueChange={(id) => {
@@ -119,7 +123,7 @@ export function MicrophoneMenu({
             value={device.id}
             disabled={!device.available}
           >
-            <span className="truncate">{device.label}</span>
+            <span className="truncate">{shownName(device)}</span>
           </DropdownMenuRadioItem>
         ))}
       </DropdownMenuRadioGroup>
@@ -141,11 +145,11 @@ export function ModelMenu({
 }) {
   return (
     <SourceMenu
-      name="Transcription model"
+      name={t("Transcription model")}
       icon={<AudioLinesIcon data-icon="inline-start" />}
       value={formatModelLabel(selectedModelId, models)}
       onManage={onManage}
-      manageLabel="Get more models…"
+      manageLabel={t("Get more models…")}
     >
       <DropdownMenuRadioGroup
         value={selectedModelId}

@@ -37,6 +37,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { currentLanguage, t, tx } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import type { StatusTone } from "@/lib/status-summary";
 import { cn } from "@/lib/utils";
 import { railHiddenClass } from "./Sidebar";
@@ -94,48 +96,48 @@ export function AppUpdates({ children }: { children: ReactNode }) {
     };
   }, [open, update.info, update.installing]);
 
-  let label = "Not checked";
+  let label = t("Not checked");
   let tone: StatusTone = "neutral";
   let Icon = RefreshCwIcon;
-  if (!update.supported) label = "Desktop app";
+  if (!update.supported) label = t("Desktop app");
   else if (update.installing) {
-    label = "Updating";
+    label = t("Updating");
     tone = "primary";
     Icon = LoaderCircleIcon;
   } else if (update.checking) {
-    label = "Checking";
+    label = t("Checking");
     Icon = LoaderCircleIcon;
   } else if (update.checkFailed) {
-    label = "Check failed";
+    label = t("Check failed");
     tone = "warning";
     Icon = CircleAlertIcon;
   } else if (update.info?.status === "available") {
-    label = "Update available";
+    label = t("Update available");
     tone = "primary";
     Icon = ArrowDownToLineIcon;
   } else if (update.info?.status === "up_to_date") {
-    label = "Latest";
+    label = t("Latest");
     tone = "success";
     Icon = CheckIcon;
   } else if (update.info?.status === "ahead") {
-    label = "Latest";
+    label = t("Latest");
     tone = "success";
     Icon = CheckIcon;
-  } else if (update.info?.status === "no_release") label = "No release yet";
+  } else if (update.info?.status === "no_release") label = t("No release yet");
 
   const blocker = readiness?.blocker ?? null;
   const progressLabel =
     update.progress?.phase === "verifying"
-      ? "Verifying update…"
+      ? t("Verifying update…")
       : update.progress?.phase === "stopping_capture"
-        ? "Pausing Capture input…"
+        ? t("Pausing Capture input…")
         : update.progress?.phase === "finishing"
-          ? "Finishing current work…"
+          ? t("Finishing current work…")
           : update.progress?.phase === "restarting"
-            ? "Restarting WakeNote…"
+            ? t("Restarting WakeNote…")
             : update.progress?.total
-              ? "Downloading…"
-              : "Preparing download…";
+              ? t("Downloading…")
+              : t("Preparing download…");
   const percent = update.progress?.total
     ? Math.min(
         100,
@@ -143,20 +145,27 @@ export function AppUpdates({ children }: { children: ReactNode }) {
       )
     : null;
   const explanation = !update.supported
-    ? "Update checks are available in the installed WakeNote desktop app."
+    ? t("Update checks are available in the installed WakeNote desktop app.")
     : update.checking
-      ? "Checking the latest public release on GitHub."
+      ? t("Checking the latest public release on GitHub.")
       : update.checkFailed
-        ? "The latest release could not be confirmed. Check your connection and try again."
+        ? t(
+            "The latest release could not be confirmed. Check your connection and try again.",
+          )
         : update.info?.status === "available"
-          ? `WakeNote ${update.info.latestVersion} is available. Install it to restart with the new version.`
+          ? t(
+              "WakeNote {version} is available. Install it to restart with the new version.",
+              { version: String(update.info.latestVersion) },
+            )
           : update.info?.status === "up_to_date"
-            ? "You're running the latest published version of WakeNote."
+            ? t("You're running the latest published version of WakeNote.")
             : update.info?.status === "ahead"
-              ? "Newer than the latest release."
+              ? t("Newer than the latest release.")
               : update.info?.status === "no_release"
-                ? "No public release is available yet."
-                : "WakeNote automatically checks for new releases once a day.";
+                ? t("No public release is available yet.")
+                : t(
+                    "WakeNote automatically checks for new releases once a day.",
+                  );
 
   const busy = update.checking || update.installing;
   const summary = useMemo(
@@ -175,32 +184,40 @@ export function AppUpdates({ children }: { children: ReactNode }) {
       >
         <DialogContent showCloseButton={!update.installing}>
           <DialogHeader>
-            <DialogTitle>WakeNote updates</DialogTitle>
+            <DialogTitle>{t("WakeNote updates")}</DialogTitle>
             <DialogDescription>{explanation}</DialogDescription>
           </DialogHeader>
           <div className="grid min-h-0 gap-3 overflow-y-auto">
             <div className="flex items-center justify-between gap-3 rounded-lg bg-muted px-3.5 py-2.5">
               <span>
-                Installed{" "}
-                <strong>
-                  v{update.info?.currentVersion ?? __APP_VERSION__}
-                </strong>
+                {tx("Installed {version}", {
+                  version: (
+                    <strong>
+                      v{update.info?.currentVersion ?? __APP_VERSION__}
+                    </strong>
+                  ),
+                })}
               </span>
               <StatusBadge tone={tone}>{label}</StatusBadge>
             </div>
             {update.checkedAt && !update.checkFailed ? (
               <p className="text-muted-foreground">
-                Last checked {new Date(update.checkedAt).toLocaleString()}
+                {t("Last checked {time}", {
+                  // English keeps the date format of the Mac.
+                  time: new Date(update.checkedAt).toLocaleString(
+                    currentLanguage() === "ko" ? "ko-KR" : undefined,
+                  ),
+                })}
               </p>
             ) : null}
             {update.error ? (
               <p role="alert" className="text-destructive">
-                {update.error}
+                {backendText(update.error)}
               </p>
             ) : null}
             {releaseError ? (
               <p role="alert" className="text-destructive">
-                {releaseError}
+                {backendText(releaseError)}
               </p>
             ) : null}
             {update.supported ? (
@@ -215,28 +232,34 @@ export function AppUpdates({ children }: { children: ReactNode }) {
                   ).catch((error) => setReleaseError(updateError(error)));
                 }}
               >
-                View release on GitHub
+                {t("View release on GitHub")}
               </Button>
             ) : null}
             {update.info?.status === "available" ? (
               <>
                 {update.info.installReason ? (
-                  <p>{update.info.installReason}</p>
+                  <p>{backendText(update.info.installReason)}</p>
                 ) : null}
                 {blocker && !update.installing ? (
-                  <p role="status">{blocker}</p>
+                  <p role="status">{backendText(blocker)}</p>
                 ) : null}
                 {!blocker && readiness?.stopsCapture && !update.installing ? (
                   <p className="text-muted-foreground">
                     {readiness.resumesCapture
-                      ? "Capture input pauses during the update and restarts when WakeNote reopens."
-                      : "Capture input stops during the update. Start it again after WakeNote reopens."}
+                      ? t(
+                          "Capture input pauses during the update and restarts when WakeNote reopens.",
+                        )
+                      : t(
+                          "Capture input stops during the update. Start it again after WakeNote reopens.",
+                        )}
                   </p>
                 ) : null}
                 {update.info.notes ? (
                   <details>
                     <summary>
-                      What's new in v{update.info.latestVersion}
+                      {t("What's new in v{version}", {
+                        version: String(update.info.latestVersion),
+                      })}
                     </summary>
                     <pre className="mt-2 max-h-60 overflow-y-auto rounded-lg bg-muted p-3 font-sans text-sm whitespace-pre-wrap">
                       {update.info.notes}
@@ -253,19 +276,22 @@ export function AppUpdates({ children }: { children: ReactNode }) {
                 </p>
                 {percent === null ? null : (
                   <Progress
-                    aria-label="Update download"
+                    aria-label={t("Update download")}
                     value={percent}
                     className="my-3"
                   />
                 )}
                 <p>
-                  WakeNote will reopen automatically. Your recordings and
-                  settings stay in place.
+                  {t(
+                    "WakeNote will reopen automatically. Your recordings and settings stay in place.",
+                  )}
                 </p>
               </div>
             ) : (
               <p className="text-muted-foreground">
-                Checks automatically once a day. Installation restarts the app.
+                {t(
+                  "Checks automatically once a day. Installation restarts the app.",
+                )}
               </p>
             )}
           </div>
@@ -278,7 +304,7 @@ export function AppUpdates({ children }: { children: ReactNode }) {
               onClick={() => void update.check()}
             >
               <RefreshCwIcon aria-hidden="true" />
-              Check again
+              {t("Check again")}
             </Button>
             {update.info?.status === "available" ? (
               <Button
@@ -293,7 +319,7 @@ export function AppUpdates({ children }: { children: ReactNode }) {
                 onClick={() => void update.install()}
               >
                 <ArrowDownToLineIcon aria-hidden="true" />
-                {update.installing ? progressLabel : "Install & restart"}
+                {update.installing ? progressLabel : t("Install & restart")}
               </Button>
             ) : null}
           </DialogFooter>
@@ -315,7 +341,10 @@ export function AppUpdateButton() {
           type="button"
           aria-haspopup="dialog"
           onClick={open}
-          aria-label={`WakeNote v${__APP_VERSION__}: ${label}. Open updates`}
+          aria-label={t("WakeNote v{version}: {label}. Open updates", {
+            version: __APP_VERSION__,
+            label,
+          })}
           className="flex h-7 w-full items-center gap-2 rounded-md px-2.5 text-xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus max-[900px]:group-data-[rail=true]/sidebar:justify-center max-[900px]:group-data-[rail=true]/sidebar:px-0"
         >
           <span className={cn("tabular-nums", railHiddenClass)}>

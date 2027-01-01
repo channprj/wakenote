@@ -68,7 +68,14 @@ import { useBackendEvents } from "./hooks/use-backend-events";
 import { useFinishedNotices } from "./hooks/use-finished-notices";
 import { LAYER, useFocusKeeper, usePageFocus } from "./hooks/use-focus-keeper";
 import { isCallSource, useSourceCapture } from "./hooks/use-source-capture";
-import { resolveLanguage, setLanguage, useLanguage } from "./i18n";
+import {
+  resolveLanguage,
+  setLanguage,
+  t,
+  translate,
+  useLanguage,
+} from "./i18n";
+import { backendText } from "./i18n/backend";
 import { appearanceFromSettings, applyAppearance } from "./lib/appearance";
 import {
   inputAvailability,
@@ -290,9 +297,10 @@ export default function App() {
         navigate("meetings");
       }),
       () =>
-        toast.error("Could not open the meeting", {
-          description:
+        toast.error(t("Could not open the meeting"), {
+          description: t(
             "It may be in the Trash, or the save folder may have changed.",
+          ),
         }),
     );
 
@@ -328,9 +336,14 @@ export default function App() {
       if (!fallbackNoticeDue(shownAt.get(requested_model_id), now)) return;
       shownAt.set(requested_model_id, now);
       toast.warning(
-        `${formatModelLabel(requested_model_id, models)} couldn't transcribe`,
+        t("{model} couldn't transcribe", {
+          model: formatModelLabel(requested_model_id, models),
+        }),
         {
-          description: `${reasonTitle(reason)}. ${formatModelLabel(effective_model_id, models)} took over.`,
+          description: t("{reason}. {model} took over.", {
+            reason: translate(reasonTitle(reason)),
+            model: formatModelLabel(effective_model_id, models),
+          }),
         },
       );
     },
@@ -388,7 +401,7 @@ export default function App() {
 
   const language = resolveLanguage(settings.app_language);
   useLayoutEffect(() => setLanguage(language), [language]);
-  useLanguage();
+  const shownLanguage = useLanguage();
 
   const appearance = appearanceFromSettings(settings);
   useEffect(
@@ -485,11 +498,11 @@ export default function App() {
       reportError(cause);
       return;
     }
-    toast(`Stopped recording ${label}`, {
+    toast(t("Stopped recording {label}", { label }), {
       description: isCallSource(source_id)
-        ? "The call so far is in Meetings."
+        ? t("The call so far is in Meetings.")
         : undefined,
-      action: { label: "Resume", onClick: () => resumeSource(source_id) },
+      action: { label: t("Resume"), onClick: () => resumeSource(source_id) },
     });
   }
 
@@ -517,12 +530,26 @@ export default function App() {
         );
         if (outcome.failures.length > 0) {
           const count = outcome.failures.length;
-          const detail = outcome.failures
-            .slice(0, 3)
+          const failed = outcome.failures.slice(0, 3);
+          const detail = failed
             .map((failure) => `${failure.audio_path}: ${failure.error}`)
             .join("; ");
           reportError(
             `${count} selected ${count === 1 ? "recording was" : "recordings were"} not moved to Trash. ${detail}`,
+            t(
+              count === 1
+                ? "{count} selected recording was not moved to Trash. {detail}"
+                : "{count} selected recordings were not moved to Trash. {detail}",
+              {
+                count,
+                detail: failed
+                  .map(
+                    (failure) =>
+                      `${failure.audio_path}: ${backendText(failure.error)}`,
+                  )
+                  .join("; "),
+              },
+            ),
           );
         }
         return outcome.removed_ids;
@@ -538,7 +565,7 @@ export default function App() {
         ...transcriptEntriesFromRecent(snapshot.recent_transcripts),
         ...transcriptLog,
       ]),
-    [snapshot.recent_transcripts, transcriptLog],
+    [snapshot.recent_transcripts, transcriptLog, shownLanguage],
   );
   const latestText = useMemo(
     () => latestTranscriptText(transcriptEntries),
@@ -715,7 +742,7 @@ export default function App() {
         void navigator.clipboard
           .writeText(latestText)
           .then(
-            () => toast.success("Copied the latest transcript"),
+            () => toast.success(t("Copied the latest transcript")),
             reportError,
           ),
     },
@@ -731,8 +758,8 @@ export default function App() {
           .then(
             (copied) =>
               copied
-                ? toast.success("Copied the last dictation")
-                : toast("No dictation yet"),
+                ? toast.success(t("Copied the last dictation"))
+                : toast(t("No dictation yet")),
             reportError,
           ),
     },
@@ -753,15 +780,15 @@ export default function App() {
     },
     ...(
       [
-        ["light", "Light", SunIcon, "라이트"],
-        ["dark", "Dark", MoonIcon, "다크"],
-        ["system", "System", MonitorIcon, "시스템"],
+        ["light", "Use Light appearance", SunIcon, "라이트"],
+        ["dark", "Use Dark appearance", MoonIcon, "다크"],
+        ["system", "Use System appearance", MonitorIcon, "시스템"],
       ] as const
     )
       .filter(([mode]) => mode !== settings.theme_mode)
       .map(([mode, label, icon, korean]) => ({
         id: `theme-${mode}`,
-        label: `Use ${label} appearance`,
+        label,
         icon,
         keywords: `theme mode ${korean}`,
         behindSettings: mode === "system",
@@ -785,7 +812,10 @@ export default function App() {
       })),
     {
       id: "density",
-      label: `Use ${otherDensity} layout`,
+      label:
+        otherDensity === "compact"
+          ? "Use compact layout"
+          : "Use comfortable layout",
       icon: otherDensity === "compact" ? Rows4Icon : Rows2Icon,
       keywords: "density spacing dense view 컴팩트 콤팩트 밀도 간격 여백",
       run: () => void patchSettings({ interface_density: otherDensity }),

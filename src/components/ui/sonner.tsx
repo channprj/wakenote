@@ -5,6 +5,7 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { t } from "@/i18n";
 
 /** Theme colors come from the tokens, so the toaster needs no theme prop. */
 function Toaster(props: ToasterProps) {
@@ -14,6 +15,7 @@ function Toaster(props: ToasterProps) {
       offset={20}
       gap={8}
       visibleToasts={3}
+      containerAriaLabel={t("Notifications")}
       icons={{
         success: <CheckIcon className="size-4 text-success" />,
         info: <InfoIcon className="size-4 text-info" />,
@@ -22,6 +24,7 @@ function Toaster(props: ToasterProps) {
       }}
       toastOptions={{
         unstyled: true,
+        closeButtonAriaLabel: t("Close toast"),
         // Sonner removes a toast 200 ms after it starts to leave.
         style: {
           transitionDuration: "200ms",

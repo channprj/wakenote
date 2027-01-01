@@ -1,3 +1,4 @@
+import { t, translate } from "@/i18n";
 import type {
   AppSettings,
   AppStatus,
@@ -40,11 +41,11 @@ export function startLiveCaptureDisabledReason(
   canStartWithMicrophone: boolean,
 ): string | null {
   if (isInputRunning(status)) {
-    return "Input is already running";
+    return t("Input is already running");
   }
-  if (settings.pause_all) return "All capture is paused";
-  if (!settings.recording_enabled) return "Recording is disabled";
-  if (!canStartWithMicrophone) return "No microphone available";
+  if (settings.pause_all) return t("All capture is paused");
+  if (!settings.recording_enabled) return t("Recording is disabled");
+  if (!canStartWithMicrophone) return t("No microphone available");
   return null;
 }
 
@@ -165,11 +166,14 @@ export function inputAvailability(
     };
   }
 
+  const name = primary?.label || settings.selected_microphone_label;
   return {
     canStart: false,
-    activeLabel:
-      primary?.label || settings.selected_microphone_label || "No input",
-    warning: `Primary input "${primary?.label || settings.selected_microphone_label}" is unavailable. WakeNote will wait for the same device.`,
+    activeLabel: name || t("No input"),
+    warning: t(
+      'Primary input "{name}" is unavailable. WakeNote will wait for the same device.',
+      { name: primary?.id === "default" ? translate(name) : name },
+    ),
     warningTone: "danger",
   };
 }

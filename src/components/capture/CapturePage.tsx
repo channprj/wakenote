@@ -5,6 +5,7 @@ import { Page } from "@/components/shell/Page";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { isCallSource } from "@/hooks/use-source-capture";
+import { t } from "@/i18n";
 import type { ActivityAttention } from "@/lib/activity-attention";
 import {
   inputAvailability,
@@ -101,7 +102,7 @@ export function CapturePage({
     preview.previewModelId !== settings.selected_model;
 
   return (
-    <Page slot="capture" title="Capture">
+    <Page slot="capture" title={t("Capture")}>
       <CaptureNotices
         notices={captureNotices(snapshot, activityAttention)}
         onOpen={(target) =>
@@ -113,7 +114,7 @@ export function CapturePage({
 
       {source ? (
         <section
-          aria-label={`${source.label} recording`}
+          aria-label={t("{source} recording", { source: source.label })}
           className="mb-8 flex animate-page-in items-center gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border compact:mb-2 compact:rounded-lg compact:py-1 compact:pr-1 compact:pl-3"
         >
           <span
@@ -125,16 +126,25 @@ export function CapturePage({
           />
           <div className="min-w-0 flex-1 compact:flex compact:flex-wrap compact:gap-x-2">
             <p role="status" className="truncate font-medium">
-              {sourceStopped ? "Not recording" : "Recording"} {source.label}
+              {t(
+                sourceStopped ? "Not recording {source}" : "Recording {source}",
+                { source: source.label },
+              )}
             </p>
             <p className="text-muted-foreground">
               {sourceStopped
-                ? "It stays off until you resume it."
+                ? t("It stays off until you resume it.")
                 : !isCallSource(source.source_id)
-                  ? `The sound of ${source.app_name} is being saved.`
+                  ? t("The sound of {app} is being saved.", {
+                      app: source.app_name,
+                    })
                   : running
-                    ? "Your microphone is included. The call is saved in Meetings."
-                    : "Your microphone is off, so only the other side is recorded."}
+                    ? t(
+                        "Your microphone is included. The call is saved in Meetings.",
+                      )
+                    : t(
+                        "Your microphone is off, so only the other side is recorded.",
+                      )}
             </p>
           </div>
           <Button
@@ -143,13 +153,13 @@ export function CapturePage({
             variant="outline"
             onClick={sourceStopped ? onResumeSource : onStopSource}
           >
-            {sourceStopped ? "Resume" : "Stop recording"}
+            {sourceStopped ? t("Resume") : t("Stop recording")}
           </Button>
         </section>
       ) : null}
 
       <section
-        aria-label="Recorder"
+        aria-label={t("Recorder")}
         className="pt-3 compact:grid compact:grid-cols-[auto_minmax(0,1fr)] compact:items-center compact:gap-x-4 compact:pt-1"
       >
         <div className="flex items-start gap-4 compact:col-span-2 compact:items-center">
@@ -184,7 +194,7 @@ export function CapturePage({
               onClick={() => onNavigate("meetings")}
               className="mt-0.5 min-w-34 compact:mt-0 compact:h-8 compact:text-sm"
             >
-              Open Meetings
+              {t("Open Meetings")}
             </Button>
           ) : (
             <Button
@@ -205,7 +215,7 @@ export function CapturePage({
               ) : (
                 <MicIcon data-icon="inline-start" />
               )}
-              {running ? "Stop input" : "Start input"}
+              {running ? t("Stop input") : t("Start input")}
             </Button>
           )}
         </div>
@@ -217,7 +227,7 @@ export function CapturePage({
 
         <div
           role="group"
-          aria-label="Input options"
+          aria-label={t("Input options")}
           className="-mx-2.5 mt-3 flex min-w-0 flex-wrap items-center gap-1 compact:mt-0"
         >
           <MicrophoneMenu
@@ -245,7 +255,7 @@ export function CapturePage({
       <section aria-labelledby="capture-latest" className="mt-8 border-t pt-5 compact:mt-2 compact:pt-1.5">
         <div className="mb-1 flex items-center justify-between gap-3 compact:mb-0">
           <h2 id="capture-latest" className="text-base font-semibold">
-            Latest
+            {t("Latest|transcripts")}
           </h2>
           <Button
             type="button"
@@ -254,7 +264,7 @@ export function CapturePage({
             className="-mr-2.5"
             onClick={() => onNavigate("transcripts")}
           >
-            All transcripts
+            {t("All transcripts")}
             <ArrowRightIcon data-icon="inline-end" />
           </Button>
         </div>
@@ -293,13 +303,13 @@ function otherRecording(
   meetingRecording: boolean,
 ): Guidance | null {
   if (dictation === "recording") {
-    return { text: "What you say goes to the app you are typing in." };
+    return { text: t("What you say goes to the app you are typing in.") };
   }
   if (dictation === "transcribing") {
-    return { text: "The text goes to the app you are typing in." };
+    return { text: t("The text goes to the app you are typing in.") };
   }
   return meetingRecording
-    ? { text: "The microphone is recording a meeting." }
+    ? { text: t("The microphone is recording a meeting.") }
     : null;
 }
 
@@ -310,41 +320,48 @@ function captureGuidance(
 ): Guidance {
   if (settings.pause_all) {
     return {
-      text: "All capture is paused.",
-      fix: { label: "Resume", patch: { pause_all: false } },
+      text: t("All capture is paused."),
+      fix: { label: t("Resume"), patch: { pause_all: false } },
     };
   }
   if (!settings.recording_enabled) {
     return {
-      text: "Recording is turned off.",
-      fix: { label: "Turn on", patch: { recording_enabled: true } },
+      text: t("Recording is turned off."),
+      fix: { label: t("Turn on"), patch: { recording_enabled: true } },
     };
   }
   if (isLiveInputStreamErrored(status)) {
     return {
-      text: "Nothing is being recorded. WakeNote is trying to reconnect the microphone.",
+      text: t(
+        "Nothing is being recorded. WakeNote is trying to reconnect the microphone.",
+      ),
     };
   }
   if (!settings.transcription_enabled) {
     return {
-      text: "Transcription is off, so only audio is saved.",
-      fix: { label: "Turn on", patch: { transcription_enabled: true } },
+      text: t("Transcription is off, so only audio is saved."),
+      fix: { label: t("Turn on"), patch: { transcription_enabled: true } },
     };
   }
   if (isInputRunning(status)) {
     return {
       text:
         status.tray_state === "recording"
-          ? "Recording until the next pause."
-          : "Recording starts when someone speaks.",
+          ? t("Recording until the next pause.")
+          : t("Recording starts when someone speaks."),
     };
   }
   if (startReason) return { text: `${startReason}.` };
   const waiting = queue.pending_count + queue.running_count;
   if (status.tray_state === "transcribing" && waiting > 0) {
     return {
-      text: `${waiting} ${waiting === 1 ? "recording" : "recordings"} left to transcribe.`,
+      text: t(
+        waiting === 1
+          ? "{count} recording left to transcribe."
+          : "{count} recordings left to transcribe.",
+        { count: waiting },
+      ),
     };
   }
-  return { text: "WakeNote records speech and skips the silence." };
+  return { text: t("WakeNote records speech and skips the silence.") };
 }

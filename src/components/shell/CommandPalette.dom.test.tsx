@@ -21,6 +21,7 @@ import {
   vi,
 } from "vitest";
 import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
+import { setLanguage } from "@/i18n";
 import * as client from "@/lib/tauri-client";
 import type { MeetingMatch, RecentTranscript } from "@/lib/types";
 import { transcript } from "../transcripts/test-helpers";
@@ -221,7 +222,11 @@ describe("CommandPalette", () => {
     const run = vi.fn();
     const onOpenSettings = vi.fn();
     render(
-      <Harness onNavigate={vi.fn()} run={run} onOpenSettings={onOpenSettings} />,
+      <Harness
+        onNavigate={vi.fn()}
+        run={run}
+        onOpenSettings={onOpenSettings}
+      />,
     );
     await user.keyboard("{Meta>}[KeyK]{/Meta}");
     const field = screen.getByRole("combobox");
@@ -560,6 +565,22 @@ describe("CommandPalette", () => {
     await user.click(screen.getByText("Start input"));
 
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it("shows Korean names that either language finds", async () => {
+    setLanguage("ko");
+    const user = userEvent.setup();
+    render(<Harness onNavigate={vi.fn()} run={vi.fn()} />);
+
+    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    for (const words of ["Copy latest", "최근 전사문"]) {
+      await user.clear(screen.getByRole("combobox"));
+      await user.type(screen.getByRole("combobox"), words);
+      expect(
+        await screen.findByRole("option", { name: "최근 전사문 복사" }),
+      ).toBeTruthy();
+    }
+    setLanguage("en");
   });
 });
 

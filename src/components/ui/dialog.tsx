@@ -4,6 +4,7 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { XIcon } from "lucide-react"
 
+import { t } from "@/i18n"
 import { isComposingKey } from "@/lib/composition"
 import { cn } from "@/lib/utils"
 
@@ -78,7 +79,7 @@ function DialogContent({
         {showCloseButton ? (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            aria-label="Close"
+            aria-label={t("Close")}
             className="absolute top-4 right-4 grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-focus focus-visible:outline-none [&_svg]:size-4"
           >
             <XIcon />

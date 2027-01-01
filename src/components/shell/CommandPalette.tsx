@@ -32,6 +32,7 @@ import {
 import { keepWhileComposing } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
 import { Spinner } from "@/components/ui/spinner";
+import { t, translate } from "@/i18n";
 import { commandFilter, NAME_END } from "@/lib/command-filter";
 import { isComposingKey } from "@/lib/composition";
 import { shortDay } from "@/lib/day-label";
@@ -116,7 +117,7 @@ export function CommandPalette({
           className="fixed top-[14vh] left-1/2 z-50 w-[calc(100vw-48px)] max-w-[560px] -translate-x-1/2 overflow-hidden rounded-2xl bg-popover text-popover-foreground shadow-pop outline-none"
         >
           <DialogPrimitive.Title className="sr-only">
-            Search and commands
+            {t("Search and commands")}
           </DialogPrimitive.Title>
           <Commands {...commands} onClose={() => onOpenChange(false)} />
         </DialogPrimitive.Content>
@@ -127,6 +128,7 @@ export function CommandPalette({
 
 interface Choice {
   id: string;
+  /** The shown name. The English one is among the keywords. */
   label: string;
   /** Makes the entry unique, since a page and an action can share a name. */
   kind: string;
@@ -168,10 +170,10 @@ function Commands({
     shortcut?: string,
   ): Choice => ({
     id: route,
-    label,
+    label: translate(label),
     kind: "Page",
     icon,
-    keywords: PAGE_KEYWORDS[route].split(" "),
+    keywords: [label, ...PAGE_KEYWORDS[route].split(" ")],
     shortcut,
     run: () => onNavigate(route),
   });
@@ -184,8 +186,9 @@ function Commands({
   ];
   const actionChoices = actions.map((action): Choice => ({
     ...action,
+    label: translate(action.label),
     kind: "Action",
-    keywords: action.keywords?.split(" "),
+    keywords: [action.label, ...(action.keywords?.split(" ") ?? [])],
     detail: action.hint,
   }));
   const setting = (entry: SettingsSearchEntry): Choice => {
@@ -194,11 +197,11 @@ function Commands({
       : settingsSectionLabel(entry.section);
     return {
       id: `${entry.section}:${entry.label}`,
-      label: entry.label,
+      label: translate(entry.label),
       kind: place,
       icon: Settings2Icon,
-      keywords: entry.keywords?.split(" "),
-      detail: place,
+      keywords: [entry.label, ...(entry.keywords?.split(" ") ?? [])],
+      detail: translate(place),
       run: () => onOpenSettings(entry.section, entry.label, entry.fallback),
     };
   };
@@ -272,8 +275,8 @@ function Commands({
       ))}
     </CommandGroup>
   );
-  const pages = group("Go to", pageChoices);
-  const actionEntries = group("Actions", actionChoices);
+  const pages = group(t("Go to"), pageChoices);
+  const actionEntries = group(t("Actions"), actionChoices);
   const best = (choices: readonly Choice[]) =>
     Math.max(
       0,
@@ -291,7 +294,7 @@ function Commands({
   const today = formatLocalDay(new Date());
   return (
     <Command
-      label="Search and commands"
+      label={t("Search and commands")}
       loop
       filter={commandFilter}
       onKeyDown={(event) => {
@@ -322,7 +325,7 @@ function Commands({
         {/* The field shows what is typed; the list follows `listed`. */}
         <input
           value={query}
-          placeholder="Search pages, settings, meetings, and transcripts"
+          placeholder={t("Search pages, settings, meetings, and transcripts")}
         />
       </CommandInput>
       {searching ? (
@@ -341,21 +344,21 @@ function Commands({
       >
         <CommandEmpty>
           {searching
-            ? "Searching…"
+            ? t("Searching…")
             : failed
-              ? "Could not search meetings and transcripts"
+              ? t("Could not search meetings and transcripts")
               : inCloud > 0
-                ? "Nothing matches on this Mac"
-                : "Nothing matches"}
+                ? t("Nothing matches on this Mac")
+                : t("Nothing matches")}
         </CommandEmpty>
         {/* A name typed here means the page first, not an action that starts. */}
         {listed ? pages : null}
         {settingsFirst ? null : actionEntries}
         {listed ? null : pages}
-        {group("Settings", loosely.length > 0 ? loosely : settingChoices)}
+        {group(t("Settings"), loosely.length > 0 ? loosely : settingChoices)}
         {settingsFirst ? actionEntries : null}
         {meetings.length > 0 ? (
-          <CommandGroup heading="Meetings">
+          <CommandGroup heading={t("Meetings")}>
             {meetings.map((meeting) => (
               <CommandItem
                 key={meeting.id}
@@ -381,13 +384,13 @@ function Commands({
                 onSelect={run(() => onOpenMeeting(null, listed))}
               >
                 <ArrowRightIcon aria-hidden="true" />
-                Show all {allMeetings} meetings
+                {t("Show all {count} meetings", { count: allMeetings })}
               </CommandItem>
             ) : null}
           </CommandGroup>
         ) : null}
         {transcripts.length > 0 ? (
-          <CommandGroup heading="Transcripts">
+          <CommandGroup heading={t("Transcripts")}>
             {transcripts.map((entry) => (
               <CommandItem
                 key={entry.transcript_path}
@@ -412,7 +415,7 @@ function Commands({
                 onSelect={run(() => onOpenTranscript(transcripts[0], listed))}
               >
                 <ArrowRightIcon aria-hidden="true" />
-                Show all {allTranscripts} transcripts
+                {t("Show all {count} transcripts", { count: allTranscripts })}
               </CommandItem>
             ) : null}
           </CommandGroup>
@@ -423,22 +426,41 @@ function Commands({
           role="status"
           className="border-t px-4 py-2 text-xs text-muted-foreground"
         >
-          {[
-            countOf(cloudMeetings, "meeting"),
-            countOf(cloudTranscripts, "transcript"),
-          ]
-            .filter(Boolean)
-            .join(" and ")}{" "}
-          {inCloud === 1 ? "is" : "are"} in iCloud and{" "}
-          {inCloud === 1 ? "was" : "were"} not searched
+          {notSearched(cloudMeetings, cloudTranscripts)}
         </p>
       ) : null}
     </Command>
   );
 }
 
-const countOf = (count: number, name: string) =>
-  count === 0 ? "" : `${count} ${name}${count === 1 ? "" : "s"}`;
+/** What was left out, in one whole sentence for each mix of the two. */
+function notSearched(meetings: number, transcripts: number) {
+  if (meetings === 0) {
+    return t(
+      transcripts === 1
+        ? "{count} transcript is in iCloud and was not searched"
+        : "{count} transcripts are in iCloud and were not searched",
+      { count: transcripts },
+    );
+  }
+  if (transcripts === 0) {
+    return t(
+      meetings === 1
+        ? "{count} meeting is in iCloud and was not searched"
+        : "{count} meetings are in iCloud and were not searched",
+      { count: meetings },
+    );
+  }
+  return t("{meetings} and {transcripts} are in iCloud and were not searched", {
+    meetings: t(meetings === 1 ? "{count} meeting" : "{count} meetings", {
+      count: meetings,
+    }),
+    transcripts: t(
+      transcripts === 1 ? "{count} transcript" : "{count} transcripts",
+      { count: transcripts },
+    ),
+  });
+}
 
 /** The name of a found meeting, and what was said in it if that matches. */
 function MeetingText({

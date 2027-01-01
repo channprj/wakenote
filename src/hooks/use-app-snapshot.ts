@@ -6,7 +6,8 @@ import {
   pollPlan,
   settleStatus,
 } from "@/lib/app-state";
-import { currentLanguage } from "@/i18n";
+import { currentLanguage, t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import { publishLiveLevels } from "@/lib/live-levels";
 import { reconcile } from "@/lib/reconcile";
 import {
@@ -24,20 +25,26 @@ export function errorMessage(caught: unknown): string {
   return caught instanceof Error ? caught.message : String(caught);
 }
 
-/** Shows one failure; the same text while it is still visible is not repeated. */
-export function reportError(caught: unknown) {
+/**
+ * Shows one failure; the same text while it is still visible is not repeated.
+ * The log keeps the English message; `text` is shown for one built here.
+ */
+export function reportError(caught: unknown, text?: string) {
   const message = errorMessage(caught);
+  const description = text ?? backendText(message);
   if (
     toast
       .getToasts()
-      .some((shown) => "description" in shown && shown.description === message)
+      .some(
+        (shown) => "description" in shown && shown.description === description,
+      )
   ) {
     return;
   }
   logFrontendError(message);
-  toast.error("That didn't work", {
+  toast.error(t("That didn't work"), {
     id: ERROR_TOAST,
-    description: message,
+    description,
     duration: 12_000,
     closeButton: true,
   });
