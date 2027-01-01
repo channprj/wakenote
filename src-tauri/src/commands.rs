@@ -42,8 +42,8 @@ use crate::recorder::{
     TypedDictation, microphone_output_label,
 };
 use crate::settings::{
-    AppSettings, ChatProvider, MicrophoneSlot, SettingsPatch, TranscriptionLanguage,
-    TranscriptionOptions, expand_user_path, microphone_source_key,
+    AppSettings, CaptureMicrophoneEntry, ChatProvider, MicrophoneSlot, SettingsPatch,
+    TranscriptionLanguage, TranscriptionOptions, expand_user_path, microphone_source_key,
 };
 use crate::storage::copy_uploaded_audio_file;
 use crate::text_transform::{
@@ -2029,6 +2029,18 @@ impl AppBackend {
     /// start (no live capture, but periodic retries pending).
     pub fn mic_recovery_pending(&self) -> bool {
         self.capture.is_none() && self.mic_health.is_awaiting_restart()
+    }
+
+    /// The secondary microphone, while a recording runs that should have it.
+    /// Stop leaves the settings as they are, so a microphone that is open or
+    /// waited for is the only sign of a recording.
+    pub fn secondary_microphone_to_recover(&self) -> Option<CaptureMicrophoneEntry> {
+        let recording = self.active_microphone_id.is_some()
+            || self.active_secondary_microphone_id.is_some()
+            || self.mic_health.is_awaiting_restart();
+        (recording && self.live_capture_should_run())
+            .then(|| self.settings.capture_microphones.get(1).cloned())
+            .flatten()
     }
 
     /// Number of consecutive watchdog escalations since the last non-silent

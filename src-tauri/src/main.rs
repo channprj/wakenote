@@ -9272,12 +9272,10 @@ fn spawn_mic_recovery_watchdog(
                 },
                 None => continue,
             };
-            let secondary_config = backend_state.lock().ok().and_then(|backend| {
-                let settings = backend.settings();
-                (settings.recording_enabled && !settings.pause_all)
-                    .then(|| settings.capture_microphones.get(1).cloned())
-                    .flatten()
-            });
+            let secondary_config = backend_state
+                .lock()
+                .ok()
+                .and_then(|backend| backend.secondary_microphone_to_recover());
             if let Some(configured) = secondary_config {
                 let secondary_healthy = app
                     .try_state::<LiveCaptureState>()

@@ -950,6 +950,69 @@ fn backend_combined_recordings_name_the_microphones_in_use() {
     assert_eq!(metadata.device_id, "input-1-wired+input-3-desk");
 }
 
+fn backend_with_two_microphones(save_root: &std::path::Path, mode: (bool, bool)) -> AppBackend {
+    let entry = |id: &str, label: &str| CaptureMicrophoneEntry {
+        id: id.to_string(),
+        label: label.to_string(),
+        core_audio_uid: None,
+    };
+    let mut backend = AppBackend::default();
+    backend.update_settings(SettingsPatch {
+        capture_microphones: Some(vec![
+            entry("input-1-wired", "Wired"),
+            entry("input-2-wireless", "Wireless"),
+        ]),
+        merge_microphone_inputs: Some(mode.0),
+        priority_microphone_inputs: Some(mode.1),
+        ..wav_settings_patch(save_root)
+    });
+    backend
+}
+
+fn start_microphone(backend: &mut AppBackend, slot: MicrophoneSlot) {
+    let (id, label) = match slot {
+        MicrophoneSlot::Primary => ("input-1-wired", "Wired"),
+        MicrophoneSlot::Secondary => ("input-2-wireless", "Wireless"),
+    };
+    let base_time = chrono::DateTime::<chrono::Utc>::UNIX_EPOCH;
+    backend
+        .start_capture_session_for_slot(slot, 10, base_time, id, label, false)
+        .expect("start microphone");
+}
+
+const MICROPHONE_MODES: [(bool, bool); 3] = [(true, false), (false, true), (false, false)];
+
+#[test]
+fn backend_opens_the_secondary_microphone_again_only_during_a_recording() {
+    for mode in MICROPHONE_MODES {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let mut backend = backend_with_two_microphones(tmp.path(), mode);
+        let wanted = |backend: &AppBackend| {
+            backend
+                .secondary_microphone_to_recover()
+                .map(|microphone| microphone.label)
+        };
+        let wireless = Some("Wireless".to_string());
+        assert_eq!(wanted(&backend), None, "{mode:?}: before the start");
+
+        start_microphone(&mut backend, MicrophoneSlot::Primary);
+        start_microphone(&mut backend, MicrophoneSlot::Secondary);
+        backend
+            .stop_capture_slot(MicrophoneSlot::Secondary)
+            .expect("lose the secondary");
+        assert_eq!(wanted(&backend), wireless, "{mode:?}: secondary lost");
+
+        backend
+            .stop_capture_slot(MicrophoneSlot::Primary)
+            .expect("lose the primary");
+        backend.capture_slot_start_failed(MicrophoneSlot::Primary, "unplugged");
+        assert_eq!(wanted(&backend), wireless, "{mode:?}: both lost");
+
+        backend.stop_capture_session().expect("stop");
+        assert_eq!(wanted(&backend), None, "{mode:?}: after the stop");
+    }
+}
+
 #[test]
 fn backend_keeps_independent_dual_microphone_artifacts_when_merge_is_off() {
     let tmp = tempfile::tempdir().expect("tempdir");
