@@ -7,7 +7,7 @@ import prompt from "../assets/modes/prompt.txt?raw";
 import robot from "../assets/modes/robot.txt?raw";
 import unslop from "../assets/modes/unslop.txt?raw";
 import writing from "../assets/modes/writing.txt?raw";
-import { type Shown, translate, verbatim } from "@/i18n";
+import { type Shown, t, translate, verbatim } from "@/i18n";
 import type { AppSettings, OutputMode } from "./types";
 
 /** Types the words as they were said, without a language model. */
@@ -145,7 +145,8 @@ export function duplicateMode(
 ): Partial<AppSettings> {
   if (id === AS_SPOKEN_MODE) return {};
   const mode = findMode(settings, id);
-  return addMode(settings, `${mode.name} copy`, effectivePrompt(mode), copyId);
+  const name = t("{name} copy", { name: modeName(mode) });
+  return addMode(settings, name, effectivePrompt(mode), copyId);
 }
 
 export function deleteMode(

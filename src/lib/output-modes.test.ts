@@ -183,6 +183,9 @@ it("shows built-in modes in Korean and the names people made as they are", () =>
   expect(modeName({ id: "clean", name: "Clean up" })).toBe("다듬기");
   expect(modeName({ name: "Business" })).toBe("비즈니스");
   expect(modeName({ id: "mine", name: "Business" })).toBe("Business");
+  expect(duplicateMode(settings(), "clean").custom_modes![0].name).toBe(
+    "다듬기 복사본",
+  );
   setLanguage("en");
   vi.unstubAllGlobals();
 });
