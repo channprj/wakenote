@@ -47,6 +47,9 @@ export interface OverlayCaptionSnapshot {
 }
 
 export interface DictationOverlayStyle {
+  text_outline_width_px: number;
+  text_outline_color: string;
+  background_style: OverlayBackgroundStyle;
   background_color: string;
   background_opacity: number;
 }
@@ -107,6 +110,9 @@ const DEFAULT_CAPTION_STYLE: OverlayCaptionStyle = {
 };
 
 const DEFAULT_DICTATION_STYLE: DictationOverlayStyle = {
+  text_outline_width_px: 0,
+  text_outline_color: "#000000",
+  background_style: "translucent",
   background_color: "#000000",
   background_opacity: 88,
 };

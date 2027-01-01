@@ -115,11 +115,17 @@ export function createLevelMeter(): LevelMeter {
     if (moving) schedule();
   }
 
+  const redraw = () => {
+    if (canvas) color = getComputedStyle(canvas).color;
+    schedule();
+  };
+
   return {
     attach(element) {
       canvas = element;
       context = element?.getContext("2d") ?? null;
       rest();
+      redraw();
       return () => {
         stop();
         canvas = null;
@@ -140,9 +146,8 @@ export function createLevelMeter(): LevelMeter {
         delete canvas?.dataset.hearing;
       }
       mode = next;
-      if (canvas) color = getComputedStyle(canvas).color;
       if (mode === "still") stop();
-      schedule();
+      redraw();
     },
   };
 }

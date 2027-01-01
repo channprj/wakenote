@@ -149,6 +149,7 @@ body {
 }
 
 .overlay-dictation[data-tone="light"] {
+  color-scheme: light;
   --foreground-rgb: 0 0 0;
   --background-rgb: 255 255 255;
   --recording: oklch(0.51 var(--accent-chroma, 0.1) var(--accent-hue, 188));
@@ -219,6 +220,15 @@ body {
   right: 100%;
 }
 
+.overlay-dictation > .overlay-dictation__pill {
+  inset: 0;
+  margin-inline: auto;
+}
+
+.overlay-dictation[data-morph] > .overlay-dictation__pill {
+  transition: width 220ms var(--ease-out-soft);
+}
+
 .overlay-dictation__content {
   display: flex;
   flex: none;
@@ -231,7 +241,7 @@ body {
   box-sizing: border-box;
 }
 
-.overlay-dictation[data-morph] .overlay-dictation__pill,
+.overlay-dictation[data-morph] .overlay-dictation__half > *,
 .overlay-dictation[data-morph] .overlay-dictation__content {
   transition: transform 220ms var(--ease-out-soft);
 }
@@ -299,6 +309,8 @@ body {
 
 .overlay-dictation__line {
   display: block;
+  margin: 0 -2px -2px;
+  padding: 0 2px 2px;
   overflow: hidden;
   text-overflow: ellipsis;
 }

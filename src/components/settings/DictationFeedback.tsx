@@ -1,14 +1,22 @@
 import { RadioGroup } from "radix-ui";
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { reportError } from "@/hooks/use-app-snapshot";
 import { t, translate } from "@/i18n";
 import { createCuePlayer, type DictationCue } from "@/lib/dictation-cues";
+import { textOutline } from "@/lib/overlay-box";
 import type {
   AppSettings,
   DictationBubblePosition,
   DictationCueSound,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import {
+  BOX_STYLES,
+  ColorRow,
+  DesktopBackdrop,
+  exampleBox,
+  OPACITY_NOTE,
+} from "./overlay-box-controls";
 import {
   SettingRow,
   SettingSegmented,
@@ -135,10 +143,67 @@ const BUBBLE_POSITIONS = [
 
 const PREVIEW_BARS = ["h-1", "h-2", "h-1.5", "h-2.5", "h-1.5", "h-1"];
 
+/** Drawn like `.overlay-dictation` in `src/overlay/overlay.css`. */
+function BubbleExample({
+  white,
+  box,
+  outline,
+}: {
+  white: boolean;
+  box: CSSProperties;
+  outline: CSSProperties | undefined;
+}) {
+  const color = white ? "#000000" : "#ffffff";
+  const halo = white ? "#ffffff" : "#000000";
+  return (
+    <div
+      role="img"
+      aria-label={t("Bubble example at its real size")}
+      className="relative flex h-24 items-center justify-center overflow-hidden bg-muted"
+    >
+      <DesktopBackdrop />
+      <div
+        data-slot="bubble-example"
+        className="relative flex h-9 items-center gap-2 rounded-full px-3.5 text-[13px] leading-4 font-medium"
+        style={{
+          ...box,
+          color,
+          border: `1px solid color-mix(in srgb, ${color} 16%, transparent)`,
+          textShadow: `0 0 1px ${halo}, 0 0 4px ${halo}`,
+        }}
+      >
+        <span aria-hidden="true" className="flex items-center gap-0.5">
+          {[...PREVIEW_BARS, ...PREVIEW_BARS].map((height, index) => (
+            <span
+              key={index}
+              className={cn("w-0.5 rounded-full bg-current", height)}
+            />
+          ))}
+        </span>
+        <span style={outline}>{t("Clean up")}</span>
+        <span className="tabular-nums" style={outline}>
+          0:12
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function DictationBubble({ settings, onPatch }: FeedbackProps) {
   const disabled = !settings.dictation_enabled;
   const position = settings.dictation_bubble_position;
   const white = settings.dictation_bubble_background_color === "#ffffff";
+  const style = settings.dictation_bubble_background_style;
+  const opacity = settings.dictation_bubble_background_opacity;
+  const box = exampleBox(
+    style,
+    settings.dictation_bubble_background_color,
+    opacity,
+  );
+  const outline = settings.dictation_bubble_text_outline_width_px;
+  const [pickedColor, setPickedColor] = useState<string | null>(null);
+  const outlineColor =
+    pickedColor ?? settings.dictation_bubble_text_outline_color;
   return (
     <SettingsGroup title="Bubble">
       <SettingRow
@@ -191,9 +256,7 @@ export function DictationBubble({ settings, onPatch }: FeedbackProps) {
                     "flex h-5 w-13 items-center justify-center gap-0.5 rounded-full ring-2 ring-primary",
                     white ? "text-black" : "text-white",
                   )}
-                  style={{
-                    backgroundColor: `color-mix(in srgb, ${settings.dictation_bubble_background_color} ${settings.dictation_bubble_background_opacity}%, transparent)`,
-                  }}
+                  style={{ background: box.background }}
                 >
                   {PREVIEW_BARS.map((height, index) => (
                     <span
@@ -211,13 +274,38 @@ export function DictationBubble({ settings, onPatch }: FeedbackProps) {
       </SettingRow>
       <SettingsDisclosure
         title="Bubble appearance"
-        description={t(
-          white ? "White, {opacity}% opaque." : "Black, {opacity}% opaque.",
-          { opacity: settings.dictation_bubble_background_opacity },
-        )}
+        description={
+          <>
+            {translate(
+              BOX_STYLES.find(({ value }) => value === style)?.label ?? "",
+            )}
+            {style === "translucent" ? ` ${opacity}%` : null}
+            {" · "}
+            {t(white ? "White" : "Black")}
+          </>
+        }
       >
+        <BubbleExample
+          white={white}
+          box={box}
+          outline={
+            outline > 0
+              ? { ...textOutline(outline, outlineColor), textShadow: "none" }
+              : undefined
+          }
+        />
+        <SettingSegmented
+          label="Bubble style"
+          value={style}
+          disabled={disabled}
+          options={BOX_STYLES}
+          onValueChange={(dictation_bubble_background_style) =>
+            void onPatch({ dictation_bubble_background_style })
+          }
+        />
         <SettingSegmented
           label="Bubble background"
+          description="Changing it also sets matching text and outline colors."
           value={white ? "#ffffff" : "#000000"}
           disabled={disabled}
           options={[
@@ -225,19 +313,53 @@ export function DictationBubble({ settings, onPatch }: FeedbackProps) {
             { value: "#ffffff", label: "White" },
           ]}
           onValueChange={(dictation_bubble_background_color) =>
-            void onPatch({ dictation_bubble_background_color })
+            void onPatch({
+              dictation_bubble_background_color,
+              dictation_bubble_text_outline_color:
+                dictation_bubble_background_color,
+            })
           }
         />
         <SettingSlider
           label="Bubble background opacity"
-          description="The text and level stay visible even at 0%."
-          value={settings.dictation_bubble_background_opacity}
+          description={
+            style === "translucent"
+              ? "The text and level stay visible even at 0%."
+              : OPACITY_NOTE
+          }
+          value={opacity}
           min={0}
           max={100}
           suffix="%"
-          disabled={disabled}
+          disabled={disabled || style !== "translucent"}
           onValueChange={(dictation_bubble_background_opacity) =>
             void onPatch({ dictation_bubble_background_opacity })
+          }
+        />
+        <SettingSegmented
+          label="Bubble text outline"
+          value={`${outline}`}
+          disabled={disabled}
+          options={[
+            { value: "0", label: "None" },
+            { value: "1", label: "Thin" },
+            { value: "2", label: "Thick" },
+          ]}
+          onValueChange={(width) =>
+            void onPatch({
+              dictation_bubble_text_outline_width_px: Number(width),
+            })
+          }
+        />
+        <ColorRow
+          label="Bubble outline color"
+          disabled={disabled || outline === 0}
+          value={outlineColor}
+          onDraft={setPickedColor}
+          onSave={(dictation_bubble_text_outline_color) =>
+            void Promise.resolve(
+              onPatch({ dictation_bubble_text_outline_color }),
+            ).finally(() => setPickedColor(null))
           }
         />
       </SettingsDisclosure>

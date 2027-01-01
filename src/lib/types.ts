@@ -228,6 +228,9 @@ export interface AppSettings {
   dictation_bubble_position: DictationBubblePosition;
   dictation_bubble_background_color: string;
   dictation_bubble_background_opacity: number;
+  dictation_bubble_background_style: OverlayBackgroundStyle;
+  dictation_bubble_text_outline_width_px: number;
+  dictation_bubble_text_outline_color: string;
   dictation_model: string;
   dictation_copy_to_clipboard: boolean;
   dictation_remove_trailing_space: boolean;

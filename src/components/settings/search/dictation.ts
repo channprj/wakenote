@@ -79,12 +79,25 @@ export const dictationEntries: readonly SettingEntry[] = [
       "overlay 말풍선 위치 버블 플로팅 오버레이 표시 floating window pill indicator",
   },
   {
+    label: "Bubble style",
+    keywords:
+      "translucent opaque liquid glass transparent 말풍선 모양 반투명 불투명 투명 리퀴드 글래스 유리",
+  },
+  {
     label: "Bubble background",
     keywords: "overlay color 말풍선 색상 배경",
   },
   {
     label: "Bubble background opacity",
     keywords: "transparent 투명도",
+  },
+  {
+    label: "Bubble text outline",
+    keywords: "stroke border 말풍선 글자 윤곽선 외곽선 아웃라인 테두리",
+  },
+  {
+    label: "Bubble outline color",
+    keywords: "stroke 말풍선 윤곽선 외곽선 아웃라인 색상",
   },
   {
     label: "Use the Enhanced Prompt shortcut",

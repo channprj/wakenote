@@ -375,7 +375,7 @@ export function SettingSegmented<T extends string>({
       help={help}
       disabled={disabled}
       // Choices never shrink, so in a very narrow page they go underneath.
-      className="max-[680px]:flex-wrap max-[680px]:*:max-w-full max-[680px]:*:flex-initial"
+      className="*:last:max-w-none max-[740px]:flex-wrap max-[740px]:*:max-w-full max-[740px]:*:flex-initial"
     >
       <ToggleGroup.Root
         type="single"
@@ -391,7 +391,7 @@ export function SettingSegmented<T extends string>({
           <ToggleGroup.Item
             key={option.value}
             value={option.value}
-            className="rounded-md px-3 text-sm font-medium text-muted-foreground transition-[color,background-color,box-shadow] duration-120 outline-none not-disabled:hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-45 data-[state=on]:bg-segment data-[state=on]:text-foreground data-[state=on]:shadow-raised contrast-more:data-[state=on]:inset-ring contrast-more:data-[state=on]:inset-ring-control"
+            className="rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-[color,background-color,box-shadow] duration-120 outline-none not-disabled:hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus disabled:opacity-45 data-[state=on]:bg-segment data-[state=on]:text-foreground data-[state=on]:shadow-raised contrast-more:data-[state=on]:inset-ring contrast-more:data-[state=on]:inset-ring-control"
           >
             {translate(option.label)}
           </ToggleGroup.Item>

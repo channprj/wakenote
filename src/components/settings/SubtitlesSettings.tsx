@@ -1,13 +1,13 @@
 import { MonitorUpIcon } from "lucide-react";
 import { ToggleGroup } from "radix-ui";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { t, translate } from "@/i18n";
 import { backendText } from "@/i18n/backend";
 import { defaultSettings } from "@/lib/app-state";
 import type { AppSettings, AppSnapshot } from "@/lib/types";
-import { BOX_STYLES, OPACITY_NOTE } from "./overlay-box-options";
+import { BOX_STYLES, ColorRow, OPACITY_NOTE } from "./overlay-box-controls";
 import { ResetRow } from "./ResetRow";
 import {
   type Label,
@@ -453,64 +453,6 @@ function DraftSlider({
           {suffix}
         </output>
       </div>
-    </SettingRow>
-  );
-}
-
-const COLOR_SAVE_MS = 300;
-
-/**
- * The color panel reports every movement of the pointer, so the color is saved
- * once it rests, or when the row goes away before that.
- */
-function ColorRow({
-  label,
-  disabled,
-  value,
-  onDraft,
-  onSave,
-}: {
-  label: Label;
-  disabled?: boolean;
-  value: string;
-  onDraft: (value: string) => void;
-  onSave: (value: string) => void;
-}) {
-  const timer = useRef(0);
-  const pending = useRef<string | null>(null);
-  const flush = useRef(() => {});
-  flush.current = () => {
-    window.clearTimeout(timer.current);
-    if (pending.current === null) return;
-    const color = pending.current;
-    pending.current = null;
-    onSave(color);
-  };
-  useEffect(() => () => flush.current(), []);
-
-  return (
-    <SettingRow label={label} disabled={disabled}>
-      <span className="text-sm text-muted-foreground uppercase tabular-nums">
-        {value}
-      </span>
-      <input
-        type="color"
-        aria-label={translate(label)}
-        value={value}
-        disabled={disabled}
-        className="h-7 w-10 rounded-md border border-input bg-card p-0.5 outline-none disabled:opacity-45 focus-visible:ring-3 focus-visible:ring-focus [&::-webkit-color-swatch]:rounded-[5px] [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
-        onChange={(event) => {
-          const color = event.currentTarget.value;
-          onDraft(color);
-          pending.current = color;
-          window.clearTimeout(timer.current);
-          timer.current = window.setTimeout(
-            () => flush.current(),
-            COLOR_SAVE_MS,
-          );
-        }}
-        onBlur={() => flush.current()}
-      />
     </SettingRow>
   );
 }

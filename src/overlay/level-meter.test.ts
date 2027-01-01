@@ -72,6 +72,15 @@ describe("level meter", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("draws itself on a new canvas while it listens", () => {
+    const meter = createLevelMeter();
+    meter.attach(document.createElement("canvas"))?.();
+    meter.show("live");
+    meter.attach(canvas);
+    vi.advanceTimersByTime(100);
+    expect(heights()).toEqual(Array(11).fill(3));
+  });
+
   it("starts the next recording from rest", () => {
     const meter = createLevelMeter();
     meter.attach(canvas);

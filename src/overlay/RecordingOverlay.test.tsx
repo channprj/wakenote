@@ -553,6 +553,51 @@ describe("dictation capsule", () => {
     ]);
   });
 
+  it("fills the capsule, or is one piece of glass in it", async () => {
+    await open();
+    const look = (style: Record<string, unknown>) => {
+      dictation("recording", "Listening…", {
+        background_opacity: 20,
+        ...style,
+      });
+      return [
+        ...(status() as HTMLElement).querySelectorAll<HTMLElement>(
+          ".overlay-dictation__pill",
+        ),
+      ].map((pill) => [
+        pill.style.backgroundColor,
+        pill.classList.contains("overlay-glass"),
+      ]);
+    };
+    expect(look({ background_style: "opaque" })).toEqual([
+      ["rgb(0, 0, 0)", false],
+      ["rgb(0, 0, 0)", false],
+    ]);
+    expect(look({ background_style: "glass" })).toEqual([
+      ["rgba(0, 0, 0, 0.35)", true],
+    ]);
+    expect(look({})).toHaveLength(2);
+  });
+
+  it("outlines its text in every state", async () => {
+    await open();
+    for (const [state, message, text] of [
+      ["recording", "Listening · Business", "Business"],
+      ["transcribing", "Transcribing…", "Transcribing…"],
+      ["error", "Dictation failed", "Dictation failed"],
+      ["notice", "Business", "Business"],
+    ]) {
+      dictation(state, message, {
+        text_outline_width_px: 1,
+        text_outline_color: "#12abef",
+      });
+      const labels = screen
+        .getAllByText(text)[0]
+        .closest<HTMLElement>(".overlay-dictation__labels");
+      expect(labels?.style.webkitTextStroke).toBe("2px #12abef");
+    }
+  });
+
   it("slides its halves apart to the width of the content", async () => {
     let resized = () => {};
     vi.stubGlobal(

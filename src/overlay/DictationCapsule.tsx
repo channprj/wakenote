@@ -9,6 +9,7 @@ import {
 import { rememberedLanguage, setLanguage, t, translate } from "@/i18n";
 import { backendText } from "@/i18n/backend";
 import { rememberedAppearance } from "@/lib/appearance";
+import { boxAlpha, textOutline } from "@/lib/overlay-box";
 import {
   type LevelMeter,
   METER_HEIGHT,
@@ -222,7 +223,8 @@ function labelFor(dictation: DictationView, slowStart: boolean): Label {
 
 /**
  * The capsule is drawn as two halves that slide apart, so its width can follow
- * the content with transforms alone.
+ * the content with transforms alone. Glass is one piece with a width, because
+ * each half would show the other one behind it.
  */
 function followContentWidth(content: HTMLElement | null) {
   const capsule = content?.parentElement;
@@ -234,6 +236,10 @@ function followContentWidth(content: HTMLElement | null) {
     const half = Math.ceil(content.offsetWidth / 2);
     if (content.style.transform) capsule.dataset.morph = "";
     content.style.transform = `translateX(${-half}px)`;
+    if (!right) {
+      left.style.width = `${half * 2}px`;
+      return;
+    }
     left.style.transform = `translateX(${-half}px)`;
     right.style.transform = `translateX(${half}px)`;
   });
@@ -244,13 +250,16 @@ function followContentWidth(content: HTMLElement | null) {
 /** Plain properties rather than variables, for the reason in `Caption.tsx`. */
 function pillStyle(
   tone: "light" | "dark",
-  { background_opacity }: DictationView["style"],
+  { background_style, background_opacity }: DictationView["style"],
 ): CSSProperties {
-  const opacity =
-    Math.max(0, Math.min(100, Math.round(background_opacity))) / 100;
+  const opacity = boxAlpha(background_style, background_opacity);
   return {
     backgroundColor: `rgb(${tone === "light" ? "255 255 255" : "0 0 0"} / ${opacity})`,
-    boxShadow: `0 3px 12px rgb(0 0 0 / ${0.28 * opacity})`,
+    // The glass material would fill the shadow as well.
+    boxShadow:
+      background_style === "glass"
+        ? undefined
+        : `0 3px 12px rgb(0 0 0 / ${0.28 * opacity})`,
   };
 }
 
@@ -287,10 +296,15 @@ export function DictationCapsule({
 
   const mode = meterMode(dictation);
   const tone = style.background_color === "#ffffff" ? "light" : "dark";
+  const glass = style.background_style === "glass";
   useLayoutEffect(() => meter.show(mode), [meter, mode, tone]);
   const pill = (
-    <span className="overlay-dictation__pill" style={pillStyle(tone, style)} />
+    <span
+      className={`overlay-dictation__pill${glass ? " overlay-glass" : ""}`}
+      style={pillStyle(tone, style)}
+    />
   );
+  const outline = Math.min(2, style.text_outline_width_px);
 
   return (
     <div
@@ -302,20 +316,41 @@ export function DictationCapsule({
       role="status"
       aria-live={state === "error" ? "assertive" : "polite"}
     >
-      <span className="overlay-dictation__half" data-side="left">
-        {pill}
-      </span>
-      <span className="overlay-dictation__half" data-side="right">
-        {pill}
-      </span>
-      <div className="overlay-dictation__content" ref={followContentWidth}>
+      {glass ? (
+        pill
+      ) : (
+        <>
+          <span className="overlay-dictation__half" data-side="left">
+            {pill}
+          </span>
+          <span className="overlay-dictation__half" data-side="right">
+            {pill}
+          </span>
+        </>
+      )}
+      <div
+        // Another kind of pill has to be measured for again.
+        key={`${glass}`}
+        className="overlay-dictation__content"
+        ref={followContentWidth}
+      >
         <canvas
           ref={meter.attach}
           className="overlay-dictation__meter"
           style={{ width: METER_WIDTH, height: METER_HEIGHT }}
           aria-hidden="true"
         />
-        <span className="overlay-dictation__labels">
+        <span
+          className="overlay-dictation__labels"
+          style={
+            outline > 0
+              ? {
+                  ...textOutline(outline, style.text_outline_color),
+                  textShadow: "none",
+                }
+              : undefined
+          }
+        >
           {previous ? (
             <span
               key={previous.id}

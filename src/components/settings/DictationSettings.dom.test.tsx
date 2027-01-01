@@ -1192,6 +1192,7 @@ describe("Dictation settings", () => {
     await user.click(screen.getByRole("radio", { name: "White" }));
     expect(actions.onPatch).toHaveBeenCalledWith({
       dictation_bubble_background_color: "#ffffff",
+      dictation_bubble_text_outline_color: "#ffffff",
     });
 
     snapshot.settings.dictation_bubble_background_color = "#ffffff";
@@ -1199,6 +1200,7 @@ describe("Dictation settings", () => {
     await user.click(screen.getByRole("radio", { name: "Black" }));
     expect(actions.onPatch).toHaveBeenCalledWith({
       dictation_bubble_background_color: "#000000",
+      dictation_bubble_text_outline_color: "#000000",
     });
 
     const opacity = screen.getByRole("slider", {
@@ -1211,6 +1213,57 @@ describe("Dictation settings", () => {
     fireEvent.keyDown(opacity, { key: "End" });
     expect(actions.onPatch).toHaveBeenCalledWith({
       dictation_bubble_background_opacity: 100,
+    });
+  });
+
+  it("chooses the bubble style and its text outline, and shows both in the example", async () => {
+    const user = userEvent.setup();
+    const actions = makeActions();
+    const snapshot = mockSnapshot();
+    snapshot.settings.dictation_enabled = true;
+    const page = () => (
+      <SettingsPage
+        section="dictation"
+        snapshot={{ ...snapshot }}
+        actions={actions}
+      />
+    );
+    const { container, rerender } = render(page());
+    const example = () =>
+      container.querySelector<HTMLElement>('[data-slot="bubble-example"]')!;
+    const time = () => screen.getByText("0:12");
+    const color = () =>
+      screen.getByLabelText<HTMLInputElement>("Bubble outline color");
+    expect(example().style.background).toContain("88%");
+    expect(time().style.webkitTextStroke).toBe("");
+    expect(color().disabled).toBe(true);
+
+    await user.click(screen.getByRole("radio", { name: "Opaque" }));
+    expect(actions.onPatch).toHaveBeenCalledWith({
+      dictation_bubble_background_style: "opaque",
+    });
+    await user.click(screen.getByRole("radio", { name: "Thick" }));
+    expect(actions.onPatch).toHaveBeenCalledWith({
+      dictation_bubble_text_outline_width_px: 2,
+    });
+
+    snapshot.settings = {
+      ...snapshot.settings,
+      dictation_bubble_background_style: "opaque",
+      dictation_bubble_text_outline_width_px: 2,
+    };
+    rerender(page());
+    expect(example().style.background).toContain("100%");
+    expect(
+      screen
+        .getByRole("slider", { name: "Bubble background opacity" })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
+    fireEvent.change(color(), { target: { value: "#12abef" } });
+    expect(time().style.webkitTextStroke).toBe("4px #12abef");
+    fireEvent.blur(color());
+    expect(actions.onPatch).toHaveBeenCalledWith({
+      dictation_bubble_text_outline_color: "#12abef",
     });
   });
 });

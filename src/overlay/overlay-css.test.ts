@@ -68,8 +68,12 @@ describe("overlay css", () => {
     expect(ruleBody("html,\nbody")).toContain("pointer-events: none");
   });
 
-  it("changes the capsule with opacity and transforms only", () => {
-    const animated = [...css.matchAll(/transition:([^;]*);/g)].flatMap(
+  it("changes the capsule with opacity and transforms only, but glass with its width", () => {
+    const glass =
+      ".overlay-dictation[data-morph] > .overlay-dictation__pill {\n  transition: width 220ms var(--ease-out-soft);\n}";
+    expect(css).toContain(glass);
+    const rest = css.replace(glass, "");
+    const animated = [...rest.matchAll(/transition:([^;]*);/g)].flatMap(
       ([, value]) =>
         value.match(/\b(opacity|transform|width|height|all)\b/g) ?? [],
     );

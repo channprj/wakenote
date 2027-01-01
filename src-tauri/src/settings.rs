@@ -63,6 +63,7 @@ pub const SUBTITLE_PADDING_MAX_PX: u32 = 64;
 pub const SUBTITLE_BORDER_WIDTH_MAX_PX: u32 = 8;
 pub const SUBTITLE_BORDER_RADIUS_MAX_PX: u32 = 48;
 pub const SUBTITLE_TEXT_OUTLINE_MAX_PX: u32 = 6;
+pub const DICTATION_BUBBLE_TEXT_OUTLINE_MAX_PX: u32 = 2;
 pub const SUBTITLE_WIDTH_MAX_PX: u32 = 1_600;
 pub const SUBTITLE_HEIGHT_MAX_PX: u32 = 1_200;
 pub const LLM_MAX_ITERATIONS_MIN: u8 = 1;
@@ -312,6 +313,9 @@ pub struct FloatingOverlayCaptionStyle {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DictationOverlayStyle {
+    pub text_outline_width_px: u32,
+    pub text_outline_color: String,
+    pub background_style: OverlayBackgroundStyle,
     pub background_color: String,
     pub background_opacity: u8,
 }
@@ -365,10 +369,7 @@ impl From<StoredTranscriptionOptions> for TranscriptionOptions {
 
 impl Default for DictationOverlayStyle {
     fn default() -> Self {
-        Self {
-            background_color: default_dictation_bubble_background_color(),
-            background_opacity: default_dictation_bubble_background_opacity(),
-        }
+        AppSettings::default().dictation_overlay_style()
     }
 }
 
@@ -763,6 +764,12 @@ pub struct AppSettings {
     #[serde(default = "default_dictation_bubble_background_opacity")]
     pub dictation_bubble_background_opacity: u8,
     #[serde(default)]
+    pub dictation_bubble_background_style: OverlayBackgroundStyle,
+    #[serde(default)]
+    pub dictation_bubble_text_outline_width_px: u32,
+    #[serde(default = "default_overlay_text_outline_color")]
+    pub dictation_bubble_text_outline_color: String,
+    #[serde(default)]
     pub dictation_model: String,
     #[serde(default = "default_dictation_copy_to_clipboard")]
     pub dictation_copy_to_clipboard: bool,
@@ -936,6 +943,9 @@ pub struct SettingsPatch {
     pub dictation_bubble_position: Option<DictationBubblePosition>,
     pub dictation_bubble_background_color: Option<String>,
     pub dictation_bubble_background_opacity: Option<u8>,
+    pub dictation_bubble_background_style: Option<OverlayBackgroundStyle>,
+    pub dictation_bubble_text_outline_width_px: Option<u32>,
+    pub dictation_bubble_text_outline_color: Option<String>,
     pub dictation_model: Option<String>,
     pub dictation_copy_to_clipboard: Option<bool>,
     pub dictation_remove_trailing_space: Option<bool>,
@@ -1809,6 +1819,17 @@ impl AppSettings {
         if let Some(value) = patch.dictation_bubble_background_color {
             self.dictation_bubble_background_color = normalize_solid_background_color(&value);
         }
+        if let Some(value) = patch.dictation_bubble_background_style {
+            self.dictation_bubble_background_style = value;
+        }
+        if let Some(value) = patch.dictation_bubble_text_outline_width_px {
+            self.dictation_bubble_text_outline_width_px =
+                value.min(DICTATION_BUBBLE_TEXT_OUTLINE_MAX_PX);
+        }
+        if let Some(value) = patch.dictation_bubble_text_outline_color {
+            self.dictation_bubble_text_outline_color =
+                normalize_hex_color(&value, default_overlay_text_outline_color);
+        }
         if let Some(value) = patch.dictation_bubble_background_opacity {
             self.dictation_bubble_background_opacity = value.clamp(
                 FLOATING_OVERLAY_BACKGROUND_OPACITY_MIN,
@@ -2068,6 +2089,9 @@ impl Default for AppSettings {
             dictation_bubble_position: DictationBubblePosition::default(),
             dictation_bubble_background_color: default_dictation_bubble_background_color(),
             dictation_bubble_background_opacity: default_dictation_bubble_background_opacity(),
+            dictation_bubble_background_style: OverlayBackgroundStyle::default(),
+            dictation_bubble_text_outline_width_px: 0,
+            dictation_bubble_text_outline_color: default_overlay_text_outline_color(),
             dictation_model: String::new(),
             dictation_copy_to_clipboard: default_dictation_copy_to_clipboard(),
             dictation_remove_trailing_space: false,
@@ -2253,6 +2277,14 @@ impl AppSettings {
 
     pub fn dictation_overlay_style(&self) -> DictationOverlayStyle {
         DictationOverlayStyle {
+            text_outline_width_px: self
+                .dictation_bubble_text_outline_width_px
+                .min(DICTATION_BUBBLE_TEXT_OUTLINE_MAX_PX),
+            text_outline_color: normalize_hex_color(
+                &self.dictation_bubble_text_outline_color,
+                default_overlay_text_outline_color,
+            ),
+            background_style: self.dictation_bubble_background_style,
             background_color: self.dictation_bubble_background_color.clone(),
             background_opacity: self.dictation_bubble_background_opacity,
         }
@@ -3276,6 +3308,30 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(settings.subtitle_border_color, "#ffffff");
+    }
+
+    #[test]
+    fn bubble_box_and_outline_keep_the_old_look_until_changed() {
+        let mut settings = AppSettings::default();
+        let style = settings.dictation_overlay_style();
+        assert_eq!(style.background_style, OverlayBackgroundStyle::Translucent);
+        assert_eq!(style.text_outline_width_px, 0);
+
+        settings.apply_patch(SettingsPatch {
+            dictation_bubble_background_style: Some(OverlayBackgroundStyle::Opaque),
+            dictation_bubble_text_outline_width_px: Some(99),
+            dictation_bubble_text_outline_color: Some("#12AbEf".into()),
+            ..Default::default()
+        });
+        let style = settings.dictation_overlay_style();
+        assert_eq!(style.background_style, OverlayBackgroundStyle::Opaque);
+        assert_eq!(style.text_outline_width_px, 2);
+        assert_eq!(style.text_outline_color, "#12abef");
+        // The subtitles keep a style of their own.
+        assert_eq!(
+            settings.subtitle_background_style,
+            OverlayBackgroundStyle::Translucent
+        );
     }
 
     #[test]
