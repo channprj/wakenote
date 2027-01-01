@@ -75,6 +75,8 @@ function show(html: string) {
 
 const place = { ...meetingsPlace };
 beforeEach(() => {
+  // A period of another year has the year in its name.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-30T12:00:00") });
   handlers = new Map();
   for (const mock of [
     unlisten,
@@ -96,6 +98,7 @@ beforeEach(() => {
   mocks.meetingDetail.mockResolvedValue(meetingDetailOf(sync));
 });
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   show("");
   Object.assign(meetingsPlace, place);
