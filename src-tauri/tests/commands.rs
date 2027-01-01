@@ -890,6 +890,67 @@ fn backend_merged_capture_continues_when_secondary_stops() {
 }
 
 #[test]
+fn backend_combined_recordings_name_the_microphones_in_use() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let mut backend = AppBackend::default();
+    let microphone = |id: &str, label: &str| CaptureMicrophoneEntry {
+        id: id.to_string(),
+        label: label.to_string(),
+        core_audio_uid: None,
+    };
+    let wired = microphone("input-1-wired", "Wired");
+    let desk = microphone("input-3-desk", "Desk");
+    backend.update_settings(parity_settings_patch(
+        tmp.path(),
+        vec![wired.clone(), microphone("input-2-wireless", "Wireless")],
+        false,
+        true,
+    ));
+    let base_time = chrono::DateTime::<chrono::Utc>::UNIX_EPOCH;
+    for (slot, id, label) in [
+        (MicrophoneSlot::Primary, "input-1-wired", "Wired"),
+        (MicrophoneSlot::Secondary, "input-2-wireless", "Wireless"),
+    ] {
+        backend
+            .start_capture_session_for_slot(slot, 10, base_time, id, label, false)
+            .expect("start microphone");
+    }
+
+    backend
+        .stop_capture_slot(MicrophoneSlot::Secondary)
+        .expect("stop the old microphone");
+    backend.update_settings(SettingsPatch {
+        capture_microphones: Some(vec![wired, desk]),
+        ..SettingsPatch::default()
+    });
+    backend
+        .start_capture_session_for_slot(
+            MicrophoneSlot::Secondary,
+            10,
+            base_time,
+            "input-3-desk",
+            "Desk",
+            false,
+        )
+        .expect("start the new microphone");
+    feed_constant_frames(
+        &mut backend,
+        &[MicrophoneSlot::Primary, MicrophoneSlot::Secondary],
+        0.8,
+        5,
+        5,
+    );
+
+    let snapshot = backend.queue_snapshot();
+    let metadata: ChunkMetadata = serde_json::from_slice(
+        &std::fs::read(snapshot.jobs[0].audio_path.with_extension("json")).expect("metadata"),
+    )
+    .expect("parse metadata");
+    assert_eq!(metadata.device_name, "Wired + Desk");
+    assert_eq!(metadata.device_id, "input-1-wired+input-3-desk");
+}
+
+#[test]
 fn backend_keeps_independent_dual_microphone_artifacts_when_merge_is_off() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let mut backend = AppBackend::default();

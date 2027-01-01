@@ -1202,12 +1202,11 @@ pub fn live_capture_runtime_action_for_patch(
     let capture_microphones_changed = patch.capture_microphones.as_ref().is_some_and(|entries| {
         normalize_capture_microphones(entries.clone()) != settings.capture_microphones
     });
-    let microphone_processing_changed = patch
-        .merge_microphone_inputs
-        .is_some_and(|value| value != settings.merge_microphone_inputs)
-        || patch
-            .priority_microphone_inputs
-            .is_some_and(|value| value != settings.priority_microphone_inputs);
+    let microphone_processing_changed = {
+        let mut next = settings.clone();
+        next.apply_patch(patch.clone());
+        next.microphone_processing() != settings.microphone_processing()
+    };
     let microphone_changed = patch
         .selected_microphone
         .as_ref()
@@ -1226,7 +1225,8 @@ pub fn live_capture_runtime_action_for_patch(
     ) {
         (false, true, _, _, _) => LiveCaptureRuntimeAction::Start,
         (true, false, _, _, _) => LiveCaptureRuntimeAction::Stop,
-        (true, true, _, true, _) | (true, true, _, _, true) => LiveCaptureRuntimeAction::Reconcile,
+        (true, true, _, _, true) => LiveCaptureRuntimeAction::Restart,
+        (true, true, _, true, false) => LiveCaptureRuntimeAction::Reconcile,
         (true, true, true, false, false) => LiveCaptureRuntimeAction::Restart,
         _ => LiveCaptureRuntimeAction::Unchanged,
     }
@@ -1458,6 +1458,15 @@ fn normalize_dictionary(list: Vec<DictionaryEntry>) -> Vec<DictionaryEntry> {
 }
 
 impl AppSettings {
+    /// How two microphones are recorded, as merged and prioritized, or nothing
+    /// with one. A running capture keeps the processing it was started with.
+    fn microphone_processing(&self) -> Option<(bool, bool)> {
+        (self.capture_microphones.len() == 2).then_some((
+            self.merge_microphone_inputs,
+            self.priority_microphone_inputs,
+        ))
+    }
+
     pub fn normalize_capture_microphones(&mut self) {
         if self.capture_microphones.is_empty() {
             self.capture_microphones = vec![CaptureMicrophoneEntry {

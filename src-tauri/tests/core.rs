@@ -385,7 +385,7 @@ fn default_settings_seed_one_system_default_capture_microphone() {
 }
 
 #[test]
-fn priority_microphone_input_patch_is_mutually_exclusive_and_reconciles_capture() {
+fn priority_microphone_input_patch_is_mutually_exclusive_and_restarts_capture() {
     let active = AppSettings {
         capture_microphones: vec![
             CaptureMicrophoneEntry {
@@ -409,7 +409,7 @@ fn priority_microphone_input_patch_is_mutually_exclusive_and_reconciles_capture(
 
     assert_eq!(
         live_capture_runtime_action_for_patch(&active, &patch),
-        LiveCaptureRuntimeAction::Reconcile,
+        LiveCaptureRuntimeAction::Restart,
     );
     let mut updated = active;
     updated.apply_patch(patch);
@@ -925,10 +925,26 @@ fn live_capture_runtime_action_for_patch_table() {
             LiveCaptureRuntimeAction::Restart,
         ),
         (
-            "capture microphones changed",
+            "second microphone added",
             &active,
             SettingsPatch {
                 capture_microphones: Some(two_microphones),
+                ..SettingsPatch::default()
+            },
+            LiveCaptureRuntimeAction::Restart,
+        ),
+        (
+            "second microphone replaced",
+            &dual_microphone,
+            SettingsPatch {
+                capture_microphones: Some(vec![
+                    dual_microphone.capture_microphones[0].clone(),
+                    CaptureMicrophoneEntry {
+                        id: "input-3-desk".to_string(),
+                        label: "Desk".to_string(),
+                        core_audio_uid: None,
+                    },
+                ]),
                 ..SettingsPatch::default()
             },
             LiveCaptureRuntimeAction::Reconcile,
@@ -940,7 +956,16 @@ fn live_capture_runtime_action_for_patch_table() {
                 merge_microphone_inputs: Some(false),
                 ..SettingsPatch::default()
             },
-            LiveCaptureRuntimeAction::Reconcile,
+            LiveCaptureRuntimeAction::Restart,
+        ),
+        (
+            "processing changed with one microphone",
+            &active,
+            SettingsPatch {
+                merge_microphone_inputs: Some(false),
+                ..SettingsPatch::default()
+            },
+            LiveCaptureRuntimeAction::Unchanged,
         ),
     ] {
         assert_eq!(

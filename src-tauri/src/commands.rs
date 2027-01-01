@@ -1749,9 +1749,9 @@ impl AppBackend {
             }
         }
 
+        let merged_device_id = self.merged_microphone_device_id();
+        let merged_device_name = self.merged_microphone_device_name();
         if self.microphone_mixer.is_none() {
-            let merged_device_id = self.merged_microphone_device_id();
-            let merged_device_name = self.merged_microphone_device_name();
             self.clear_suppressed_live_chunks_for_source(&format!("microphone:{merged_device_id}"));
             let mode = if self.settings.priority_microphone_inputs {
                 MicrophoneMixMode::Priority
@@ -1779,6 +1779,8 @@ impl AppBackend {
                 ),
             }));
             self.secondary_capture = None;
+        } else if let Some(capture) = self.capture.as_mut() {
+            capture.set_device(merged_device_id, merged_device_name);
         }
 
         Ok(self.app_status())

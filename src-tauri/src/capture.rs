@@ -171,6 +171,14 @@ impl CaptureController {
         Ok(events)
     }
 
+    /// Names the recordings that end from now on after this device.
+    pub fn set_device(&mut self, device_id: String, device_name: String) {
+        self.config.device_id = device_id;
+        self.config.device_name = device_name;
+        self.processor.config.device_id = self.config.device_id.clone();
+        self.processor.config.device_name = self.config.device_name.clone();
+    }
+
     pub fn flush(&mut self) -> Result<Vec<CaptureControllerEvent>, RecorderError> {
         self.processor.flush()?;
         Ok(self.drain_new_events())
