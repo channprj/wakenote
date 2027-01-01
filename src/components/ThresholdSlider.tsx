@@ -1,5 +1,6 @@
 import { Slider } from "radix-ui";
 import { useSliderDraft } from "@/hooks/use-slider-draft";
+import { t } from "@/i18n";
 import { useLiveStatus } from "@/lib/live-levels";
 import type { AppStatus } from "@/lib/types";
 import {
@@ -33,13 +34,13 @@ export function ThresholdSlider({
           <LiveLevel status={status} thresholdDbfs={draft} />
         </Slider.Track>
         <Slider.Thumb
-          aria-label="Threshold"
+          aria-label={t("Threshold")}
           aria-valuetext={`${draft} dBFS`}
           className="relative block h-10 w-1 rounded-full bg-foreground ring-2 ring-card transition-shadow outline-none after:absolute after:-inset-x-3 after:inset-y-0 hover:shadow-[0_0_0_5px_var(--accent)] focus-visible:ring-3 focus-visible:ring-focus"
         />
       </Slider.Root>
       <div className="relative mt-1.5 flex justify-between text-xs text-muted-foreground">
-        <span>Ignored</span>
+        <span>{t("Ignored")}</span>
         <output
           className="absolute -translate-x-1/2 font-medium whitespace-nowrap text-foreground tabular-nums"
           style={{
@@ -48,7 +49,7 @@ export function ThresholdSlider({
         >
           {formatDbfs(draft)}
         </output>
-        <span>Recorded</span>
+        <span>{t("Recorded|sound")}</span>
       </div>
     </div>
   );

@@ -1,18 +1,19 @@
+import { verbatim } from "@/i18n";
 import type { SettingEntry } from ".";
 
 export const integrationsEntries: readonly SettingEntry[] = [
   {
-    label: "OpenRouter",
+    label: verbatim("OpenRouter"),
     keywords:
       "api key provider llm qwen 키 연결 입력 인증키 계정 token credentials account 오픈라우터",
   },
   {
-    label: "OpenAI",
+    label: verbatim("OpenAI"),
     keywords:
       "api key provider gpt transcribe 키 연결 입력 인증키 계정 token credentials account 오픈ai",
   },
   {
-    label: "Soniox",
+    label: verbatim("Soniox"),
     keywords:
       "api key provider 키 연결 입력 인증키 계정 token credentials account 소니옥스",
   },

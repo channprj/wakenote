@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { type ModelActions, ModelManager } from "@/components/ModelManager";
 import { Button } from "@/components/ui/button";
+import { t, translate, verbatim } from "@/i18n";
 import { withConnections } from "@/lib/model-choice";
 import {
   formatModelLabel,
@@ -9,7 +10,12 @@ import {
   modelSupportsMultipleLanguageHints,
   resolveMeetingModelId,
 } from "@/lib/models";
-import { AS_SPOKEN_MODE, findMode, outputModes } from "@/lib/output-modes";
+import {
+  AS_SPOKEN_MODE,
+  findMode,
+  isBuiltInMode,
+  outputModes,
+} from "@/lib/output-modes";
 import { textRoute } from "@/lib/text-route";
 import type { AppSettings, AppSnapshot, ModelDescriptor } from "@/lib/types";
 import { LanguageHintsRow } from "./LanguageHintsRow";
@@ -41,6 +47,9 @@ export function ModelsSettings({
   const { settings, models } = snapshot;
   const editing = textRoute(snapshot, "text_transform");
   const transcriptMode = findMode(settings, settings.transcription_mode);
+  // A built-in mode has a name in every language; the user's own has one.
+  const modeName = ({ id, name }: { id: string; name: string }) =>
+    isBuiltInMode(id) ? translate(name) : verbatim(name);
   const usesSoniox = modelSupportsMultipleLanguageHints(
     settings.selected_model,
   );
@@ -137,7 +146,7 @@ export function ModelsSettings({
             { value: AS_SPOKEN_MODE, label: "Keep as transcribed" },
             ...outputModes(settings)
               .filter((mode) => mode.id !== AS_SPOKEN_MODE)
-              .map((mode) => ({ value: mode.id, label: mode.name })),
+              .map((mode) => ({ value: mode.id, label: modeName(mode) })),
           ]}
           onValueChange={(transcription_mode) =>
             void actions.onPatch({ transcription_mode })
@@ -145,8 +154,8 @@ export function ModelsSettings({
         />
         {transcriptMode.id !== AS_SPOKEN_MODE && editing.blockedReason ? (
           <ProviderNotice
-            feature={`${transcriptMode.name} mode`}
-            reason={editing.blockedReason}
+            feature={t("{name} mode", { name: modeName(transcriptMode) })}
+            reason={verbatim(editing.blockedReason)}
           />
         ) : null}
         <SettingSwitch
@@ -182,7 +191,7 @@ export function ModelsSettings({
               variant="outline"
               onClick={actions.onChooseModelDirectory}
             >
-              Choose…
+              {t("Choose…")}
             </Button>
           }
         />
@@ -214,7 +223,13 @@ function MeetingModelSetting({
           ? "No model can transcribe meetings yet."
           : configured || followed === selected
             ? "The model offered first for a meeting."
-            : `The model offered first for a meeting. Uses ${formatModelLabel(followed, models)} while ${formatModelLabel(selected, models)} cannot transcribe meetings.`
+            : t(
+                "The model offered first for a meeting. Uses {followed} while {selected} cannot transcribe meetings.",
+                {
+                  followed: formatModelLabel(followed, models),
+                  selected: formatModelLabel(selected, models),
+                },
+              )
       }
       value={
         configured
@@ -227,7 +242,7 @@ function MeetingModelSetting({
           (group) =>
             group.models.map((model) => ({
               value: model.id,
-              label: model.display_name,
+              label: verbatim(model.display_name),
               group: group.label,
             })),
         ),

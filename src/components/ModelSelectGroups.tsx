@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import { groupModelsByLocation } from "@/lib/models";
 import type { ModelDescriptor } from "@/lib/types";
 import { SelectGroup, SelectItem, SelectLabel } from "./ui/select";
@@ -9,7 +10,7 @@ export function ModelSelectGroups({
 }) {
   return groupModelsByLocation(models).map((group) => (
     <SelectGroup key={group.kind} data-model-kind={group.kind}>
-      <SelectLabel>{group.label}</SelectLabel>
+      <SelectLabel>{t(group.label)}</SelectLabel>
       {group.models.map((model) => (
         <SelectItem key={model.id} value={model.id}>
           {model.display_name}

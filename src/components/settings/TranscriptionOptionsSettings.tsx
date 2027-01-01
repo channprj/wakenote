@@ -1,3 +1,4 @@
+import { t, translate, verbatim } from "@/i18n";
 import {
   isBuiltInModel,
   isModelBusy,
@@ -36,9 +37,15 @@ export function StreamingSetting({ settings, models, onPatch }: OptionProps) {
       label="Streaming"
       description={
         {
-          required: `${selected?.display_name} always streams.`,
-          optional: "Shows text while the provider is still working.",
-          unsupported: `${selected?.display_name ?? "The model in use"} does not support streaming.`,
+          required: t("{name} always streams.", {
+            name: selected?.display_name ?? "",
+          }),
+          optional: "Shows text while the provider is still working." as const,
+          unsupported: selected
+            ? t("{name} does not support streaming.", {
+                name: selected.display_name,
+              })
+            : t("The model in use does not support streaming."),
         }[streaming]
       }
       checked={
@@ -73,11 +80,14 @@ export function FallbackModelSetting({
     <>
       <SettingSelect
         label="Fallback model"
-        description={`Transcribes instead when the chosen model can't, for example when its server is unreachable or a budget runs out.${
+        description={
           canLabelSpeakers && fallback && !speakerLabels(fallback)
-            ? ` Not for meetings with speaker labels, because ${fallback.display_name} cannot tell speakers apart.`
-            : ""
-        }`}
+            ? t(
+                "Transcribes instead when the chosen model can't, for example when its server is unreachable or a budget runs out. Not for meetings with speaker labels, because {name} cannot tell speakers apart.",
+                { name: fallback.display_name },
+              )
+            : "Transcribes instead when the chosen model can't, for example when its server is unreachable or a budget runs out."
+        }
         value={chosen ?? NO_FALLBACK}
         options={fallbackOptions(models, chosen)}
         onValueChange={(choice) =>
@@ -105,13 +115,18 @@ function fallbackOptions(models: ModelDescriptor[], chosen: string | null) {
     ),
   ).flatMap((group) => group.models);
   return [
-    { value: NO_FALLBACK, label: "None, show the error" },
-    ...usable.map((model) => ({ value: model.id, label: model.display_name })),
+    { value: NO_FALLBACK, label: "None, show the error" as const },
+    ...usable.map((model) => ({
+      value: model.id,
+      label: verbatim(model.display_name),
+    })),
     ...(chosen && !usable.some((model) => model.id === chosen)
       ? [
           {
             value: chosen,
-            label: `${formatModelLabel(chosen, models)} (unavailable)`,
+            label: t("{name} (unavailable)", {
+              name: formatModelLabel(chosen, models),
+            }),
           },
         ]
       : []),
@@ -131,16 +146,18 @@ function FallbackNotices({
   const inUse = settings.selected_model;
   const fallbackId = settings.transcription_options.fallback_model_id;
   if (!fallbackId) return null;
+  const featureList = (names: readonly ("dictation" | "meetings")[]) =>
+    joinWords(names.map((name) => t(name)));
   const problemFor = (primaryId: string, feature?: string) =>
     fallbackProblem(primaryId, fallbackId, models, credentials, feature);
   const main = problemFor(inUse);
   // Dictation and meetings add to this only with a cloud model of their own.
-  const features = new Map<string, string[]>();
+  const features = new Map<string, ("dictation" | "meetings")[]>();
   for (const [feature, id] of [
     ...(settings.dictation_enabled
-      ? [["dictation", settings.dictation_model]]
+      ? [["dictation", settings.dictation_model] as const]
       : []),
-    ["meetings", settings.meeting_model],
+    ["meetings", settings.meeting_model] as const,
   ]) {
     const cloud = models.find((model) => model.id === id)?.offline === false;
     if (cloud && id !== inUse) {
@@ -150,7 +167,7 @@ function FallbackNotices({
   const others = [...features].map(([id, names]) => ({
     id,
     names,
-    problem: problemFor(id, joinWords(names)),
+    problem: problemFor(id, featureList(names)),
   }));
   // A problem with the fallback itself needs saying only once.
   const blocked = others.filter(({ problem }) => problem?.ofFallback);
@@ -163,7 +180,7 @@ function FallbackNotices({
       ? null
       : problemFor(
           blocked[0].id,
-          joinWords(blocked.flatMap(({ names }) => names)),
+          featureList(blocked.flatMap(({ names }) => names)),
         ),
   ];
   return problems.map((problem) =>
@@ -172,13 +189,16 @@ function FallbackNotices({
         key={problem.text}
         action={
           problem.setUp ? (
-            <OpenSettingButton section="integrations" setting={problem.setUp}>
-              Set up
+            <OpenSettingButton
+              section="integrations"
+              setting={verbatim(problem.setUp)}
+            >
+              {t("Set up")}
             </OpenSettingButton>
           ) : null
         }
       >
-        {problem.text}
+        {verbatim(problem.text)}
       </SettingNotice>
     ) : null,
   );
@@ -197,17 +217,27 @@ function fallbackProblem(
   const fallback = models.find((model) => model.id === fallbackId);
   const name = formatModelLabel(fallbackId, models);
   const primaryName = formatModelLabel(primaryId, models);
-  const forFeature = feature ? ` for ${feature}` : "";
   // Reasons that downloading or connecting would not change come first.
   if (fallback && !fallback.offline) {
     if (!primary || primary.offline) {
       return {
-        text: `Audio for ${primaryName} stays on this Mac, so ${name} does not take over for it.`,
+        text: t(
+          "Audio for {primaryName} stays on this Mac, so {name} does not take over for it.",
+          { primaryName, name },
+        ),
       };
     }
     if (billingProvider(fallback) === billingProvider(primary)) {
       return {
-        text: `${name} and ${primaryName} use the same account, so ${name} does not take over for ${feature ?? "it"}.`,
+        text: feature
+          ? t(
+              "{name} and {primaryName} use the same account, so {name} does not take over for {feature}.",
+              { name, primaryName, feature },
+            )
+          : t(
+              "{name} and {primaryName} use the same account, so {name} does not take over for it.",
+              { name, primaryName },
+            ),
       };
     }
   }
@@ -217,13 +247,23 @@ function fallbackProblem(
     !speakerLabels(fallback)
   ) {
     return {
-      text: `${name} cannot tell speakers apart, so it does not take over for meetings with speaker labels.`,
+      text: t(
+        "{name} cannot tell speakers apart, so it does not take over for meetings with speaker labels.",
+        { name },
+      ),
     };
   }
   const provider = fallback && modelProvider(fallback);
   if (provider && !provider.isConnected(credentials)) {
+    const needs = translate(provider.needs);
     return {
-      text: `${name} needs ${provider.needs} to take over${forFeature}.`,
+      text: feature
+        ? t("{name} needs {needs} to take over for {feature}.", {
+            name,
+            needs,
+            feature,
+          })
+        : t("{name} needs {needs} to take over.", { name, needs }),
       setUp: provider.name,
       ofFallback: true,
     };
@@ -231,13 +271,27 @@ function fallbackProblem(
   if (fallback && canTakeOver(primary, fallback)) return null;
   if (fallback && isModelBusy(fallback.status)) {
     return {
-      text: `${name} takes over${forFeature} once it is downloaded.`,
+      text: feature
+        ? t("{name} takes over for {feature} once it is downloaded.", {
+            name,
+            feature,
+          })
+        : t("{name} takes over once it is downloaded.", { name }),
       ofFallback: true,
     };
   }
   if (fallback && isBuiltInModel(fallback)) {
+    const missing = feature
+      ? t(
+          "{name} is missing from the app, so nothing takes over for {feature}.",
+          {
+            name,
+            feature,
+          },
+        )
+      : t("{name} is missing from the app, so nothing takes over.", { name });
     return {
-      text: `${name} is missing from the app, so nothing takes over${forFeature}. Install WakeNote again or choose another model.`,
+      text: `${missing} ${t("Install WakeNote again or choose another model.")}`,
       ofFallback: true,
     };
   }
@@ -245,10 +299,16 @@ function fallbackProblem(
     fallback && modelAction(fallback, { selected: false, connected: true });
   const remedy =
     action === "download" || action === "retry"
-      ? "Download it or choose another model."
-      : "Choose another model.";
+      ? t("Download it or choose another model.")
+      : t("Choose another model.");
+  const unavailable = feature
+    ? t("{name} is not available, so nothing takes over for {feature}.", {
+        name,
+        feature,
+      })
+    : t("{name} is not available, so nothing takes over.", { name });
   return {
-    text: `${name} is not available, so nothing takes over${forFeature}. ${remedy}`,
+    text: `${unavailable} ${remedy}`,
     ofFallback: true,
   };
 }

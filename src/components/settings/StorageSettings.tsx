@@ -2,6 +2,7 @@ import { TriangleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { t, type Text, tx, verbatim } from "@/i18n";
 import { isComposingKey } from "@/lib/composition";
 import type { AppSettings } from "@/lib/types";
 import {
@@ -15,7 +16,7 @@ import {
 import { confirmSaveRootDisabledReason } from "./settings-helpers";
 import type { SettingsActions } from "./types";
 
-const FORMAT_EFFECT: Record<AppSettings["audio_format"], string> = {
+const FORMAT_EFFECT: Record<AppSettings["audio_format"], Text> = {
   m4a: "Small files that play on Apple devices and in most apps.",
   mp3: "Small files that play almost anywhere.",
   wav: "Uncompressed and much larger: about 350 MB for an hour of recording.",
@@ -46,8 +47,8 @@ export function StorageSettings({
           value={format}
           options={[
             { value: "m4a", label: "M4A (recommended)" },
-            { value: "mp3", label: "MP3" },
-            { value: "wav", label: "WAV" },
+            { value: "mp3", label: verbatim("MP3") },
+            { value: "wav", label: verbatim("WAV") },
           ]}
           onValueChange={(audio_format) =>
             void actions.onPatch({ audio_format })
@@ -57,15 +58,18 @@ export function StorageSettings({
           label="Compressed bitrate"
           description={
             compressed
-              ? `About ${megabytesPerHour} MB for an hour of recording. Higher sounds better.`
+              ? t(
+                  "About {size} MB for an hour of recording. Higher sounds better.",
+                  { size: megabytesPerHour },
+                )
               : "WAV files are not compressed, so this has no effect."
           }
           value={String(bitrate)}
           disabled={!compressed}
           options={[
-            { value: "64", label: "64 kbps" },
-            { value: "96", label: "96 kbps" },
-            { value: "128", label: "128 kbps" },
+            { value: "64", label: verbatim("64 kbps") },
+            { value: "96", label: verbatim("96 kbps") },
+            { value: "128", label: verbatim("128 kbps") },
           ]}
           onValueChange={(audio_bitrate_kbps) =>
             void actions.onPatch({
@@ -89,10 +93,11 @@ export function StorageSettings({
           label="Diagnostic logs"
           description={
             <>
-              Writes errors and events to a file, for finding the cause of a
-              problem.
+              {t(
+                "Writes errors and events to a file, for finding the cause of a problem.",
+              )}
               <span className="mt-0.5 block font-mono text-2xs overflow-wrap-anywhere">
-                {settings.save_root || "Save folder"}/logs/{logPath(today)}
+                {settings.save_root || t("Save folder")}/logs/{logPath(today)}
               </span>
             </>
           }
@@ -148,7 +153,7 @@ function SaveFolderRow({
           className="w-auto min-w-52 flex-1"
           value={draft}
           title={draft || undefined}
-          placeholder="Choose a folder"
+          placeholder={t("Choose a folder")}
           spellCheck={false}
           onFocus={() => {
             editing.current = true;
@@ -168,7 +173,7 @@ function SaveFolderRow({
           variant="outline"
           onClick={actions.onChooseSaveRoot}
         >
-          Change…
+          {t("Change…")}
         </Button>
         {missing ? null : (
           <Button
@@ -176,14 +181,14 @@ function SaveFolderRow({
             variant="ghost"
             onClick={actions.onRevealSaveFolder}
           >
-            Show in Finder
+            {t("Show in Finder")}
           </Button>
         )}
       </div>
       {missing ? (
         <p className="mt-2.5 flex items-center gap-1.5 text-xs text-warning">
           <TriangleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
-          Choose a folder first. Recordings need a place to go.
+          {t("Choose a folder first. Recordings need a place to go.")}
         </p>
       ) : settings.save_root_confirmed ? null : (
         <div className="mt-2.5 flex items-center justify-between gap-4">
@@ -192,20 +197,23 @@ function SaveFolderRow({
               aria-hidden="true"
               className="size-3.5 shrink-0"
             />
-            WakeNote picked this folder. Keep it, or change it first.
+            {t("WakeNote picked this folder. Keep it, or change it first.")}
           </p>
           <Button type="button" size="sm" onClick={save}>
-            Use this folder
+            {t("Use this folder")}
           </Button>
         </div>
       )}
       {settings.save_root ? (
         <p className="mt-2.5 text-xs text-muted-foreground overflow-wrap-anywhere">
-          Example:{" "}
-          <span className="font-mono text-2xs">
-            {settings.save_root}/{recordingPath(today)}.{settings.audio_format}
-          </span>
-          , with its transcript in .txt and .json
+          {tx("Example: {path}, with its transcript in .txt and .json", {
+            path: (
+              <span className="font-mono text-2xs">
+                {settings.save_root}/{recordingPath(today)}.
+                {settings.audio_format}
+              </span>
+            ),
+          })}
         </p>
       ) : null}
     </SettingRow>

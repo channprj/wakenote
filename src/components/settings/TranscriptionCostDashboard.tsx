@@ -1,12 +1,13 @@
 import { ChevronRightIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTranscriptionCostSummary } from "@/hooks/use-transcription-cost-details";
+import { t } from "@/i18n";
+import { backendText } from "@/i18n/backend";
 import {
   type CostSummary,
   type CostTotals,
   displayedCost,
   formatCostDuration,
-  plural,
   referenceNote,
 } from "@/lib/transcription-costs";
 import { settingId } from "./setting-id";
@@ -60,7 +61,7 @@ export function TranscriptionCostDashboardView({
             className="-mr-1.5"
             onClick={onDetails}
           >
-            View usage
+            {t("View usage")}
             <ChevronRightIcon data-icon="inline-end" />
           </Button>
         ) : null
@@ -100,11 +101,11 @@ export function TranscriptionCostDashboardView({
               variant="outline"
               onClick={onRefresh}
             >
-              Refresh
+              {t("Refresh")}
             </Button>
           }
         >
-          {error}
+          {backendText(error)}
         </SettingNotice>
       ) : null}
     </SettingsGroup>
@@ -116,31 +117,38 @@ function CostPeriod({
   total,
   pending,
 }: {
-  label: string;
+  label: "Today" | "This week" | "This month";
   total: CostTotals | undefined;
   pending: boolean;
 }) {
   return (
-    <section className="min-w-0 px-4 py-3" aria-label={label}>
-      <h3 className="text-xs text-muted-foreground">{label}</h3>
+    <section className="min-w-0 px-4 py-3" aria-label={t(label)}>
+      <h3 className="text-xs text-muted-foreground">{t(label)}</h3>
       <p className="mt-0.5 text-lg font-semibold">
         {total ? displayedCost(total) : "—"}
       </p>
       <p className="text-xs text-muted-foreground tabular-nums">
         {!total
           ? pending
-            ? "Loading…"
-            : "Not loaded"
+            ? t("Loading…")
+            : t("Not loaded")
           : total.requests === 0
-            ? "No requests"
+            ? t("No requests")
             : [
                 formatCostDuration(total.duration),
-                plural(total.requests, "request"),
+                t(
+                  total.requests === 1 ? "{count} request" : "{count} requests",
+                  {
+                    count: total.requests.toLocaleString("en-US"),
+                  },
+                ),
               ].join(" · ")}
       </p>
       {total && total.unpriced > 0 ? (
         <p className="text-xs text-muted-foreground tabular-nums">
-          {total.unpriced.toLocaleString()} without a price
+          {t("{count} without a price", {
+            count: total.unpriced.toLocaleString(),
+          })}
         </p>
       ) : null}
     </section>

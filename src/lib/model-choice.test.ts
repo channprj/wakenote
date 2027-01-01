@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { setLanguage } from "@/i18n";
 import { defaultSettings, mockModels, mockSnapshot } from "./app-state";
 import {
   accuracyWord,
@@ -315,5 +316,20 @@ describe("providers", () => {
       (id) => id === "whisper-medium",
     );
     expect(joinWords(uses)).toBe("Transcription and Meetings");
+  });
+});
+
+describe("in Korean", () => {
+  it("ends a shortened list of languages with 등", () => {
+    // Setting the language also marks the page with it.
+    vi.stubGlobal("document", { documentElement: {} });
+    setLanguage("ko");
+    try {
+      expect(languageSummary(["ko", "en", "ja"], 2)).toBe("한국어, 영어 등");
+      expect(languageSummary(["ko", "multi"])).toBe("한국어 등");
+    } finally {
+      setLanguage("en");
+      vi.unstubAllGlobals();
+    }
   });
 });
