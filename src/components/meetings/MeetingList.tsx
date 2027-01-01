@@ -46,7 +46,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useFindShortcut } from "@/hooks/use-find-shortcut";
 import { useKeptScroll } from "@/hooks/use-kept-scroll";
-import { t, useLanguage } from "@/i18n";
+import { t, translate, useLanguage } from "@/i18n";
 import { isComposingKey } from "@/lib/composition";
 import { groupMeetingsByDay } from "@/lib/meeting-days";
 import {
@@ -718,7 +718,7 @@ function DefaultModelMenu({
                 <DropdownMenuLabel>{t(group.label)}</DropdownMenuLabel>
                 {group.models.map((model) => (
                   <DropdownMenuRadioItem key={model.id} value={model.id}>
-                    {model.display_name}
+                    {translate(model.display_name)}
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuGroup>

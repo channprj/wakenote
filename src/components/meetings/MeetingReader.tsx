@@ -427,7 +427,7 @@ export function MeetingReader({
             path={detail.audio_path}
             label={t("Meeting recording")}
             title={t("Recording")}
-            detail={record.source_filename}
+            detail={backendText(record.source_filename)}
             paused={paused}
             playKey="K"
             seek={seek}
