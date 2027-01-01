@@ -2026,9 +2026,9 @@ impl AppBackend {
     }
 
     /// True iff the watchdog is in the middle of recovering from a failed
-    /// start (no live capture, but periodic retries pending).
+    /// start of the primary microphone. The secondary may be recording.
     pub fn mic_recovery_pending(&self) -> bool {
-        self.capture.is_none() && self.mic_health.is_awaiting_restart()
+        self.active_microphone_id.is_none() && self.mic_health.is_awaiting_restart()
     }
 
     /// The secondary microphone, while a recording runs that should have it.

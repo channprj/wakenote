@@ -1014,6 +1014,24 @@ fn backend_opens_the_secondary_microphone_again_only_during_a_recording() {
 }
 
 #[test]
+fn backend_waits_for_the_primary_microphone_while_the_secondary_records() {
+    for mode in MICROPHONE_MODES {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let mut backend = backend_with_two_microphones(tmp.path(), mode);
+        backend.capture_slot_start_failed(MicrophoneSlot::Primary, "unplugged");
+        start_microphone(&mut backend, MicrophoneSlot::Secondary);
+        assert!(backend.mic_recovery_pending(), "{mode:?}: not waited for");
+
+        start_microphone(&mut backend, MicrophoneSlot::Primary);
+        assert!(!backend.mic_recovery_pending(), "{mode:?}: it is back");
+        assert!(
+            backend.capture_slot_active(MicrophoneSlot::Secondary),
+            "{mode:?}: the secondary stopped",
+        );
+    }
+}
+
+#[test]
 fn backend_keeps_independent_dual_microphone_artifacts_when_merge_is_off() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let mut backend = AppBackend::default();
