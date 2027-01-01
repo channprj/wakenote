@@ -1248,6 +1248,53 @@ describe("playing", () => {
     ).toBeTruthy();
   });
 
+  it("follows one of two separate microphones and names it", () => {
+    const heard = (
+      clock: string,
+      text: string,
+      microphone_slot: "primary" | "secondary",
+      device_name: string,
+    ) =>
+      at(clock, text, {
+        microphone_slot,
+        source_label: `mic-${microphone_slot}-${device_name}`,
+        device_name,
+      });
+    const meet = { source: "system", source_label: "meet" } as const;
+    render(
+      <TranscriptsView
+        {...viewProps({
+          [DAY]: [
+            heard("09:00", "first, desk", "primary", "Desk"),
+            heard("09:01", "first, lapel", "secondary", "Lapel"),
+            at("09:02", "from the call", meet),
+            heard("09:03", "second, desk", "primary", "Desk"),
+            heard("09:04", "second, lapel", "secondary", "Lapel"),
+          ],
+        })}
+        initialPlace={{ order: "oldest" }}
+        autoPlayNext
+      />,
+    );
+    expect(within(row("first, desk")).getByText("Desk")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Play recording from 09:01" }),
+    );
+    const plays = (text: string, title: string) => {
+      expect(within(player()).getByText(text)).toBeTruthy();
+      expect(within(player()).getByText(title)).toBeTruthy();
+    };
+    const end = () =>
+      act(() => {
+        fireEvent.ended(player().querySelector("audio") as HTMLAudioElement);
+      });
+    plays("first, lapel", "09:01 · Lapel");
+    end();
+    plays("from the call", "09:02 · Meet");
+    end();
+    plays("second, lapel", "09:04 · Lapel");
+  });
+
   it("keeps playing while the hidden list is shown", async () => {
     const user = userEvent.setup();
     render(

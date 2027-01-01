@@ -1,11 +1,11 @@
 import type { HistorySortOrder } from "@/components/DatePagePicker";
-import { t, translate } from "@/i18n";
+import { type Text, t, translate } from "@/i18n";
 import {
   formatLocalTimestamp,
   isDictationTranscript,
   transcriptSourceLabel,
 } from "./transcript-history";
-import type { RecentTranscript } from "./types";
+import type { MicrophoneSlot, RecentTranscript } from "./types";
 
 type Entries = readonly RecentTranscript[];
 type SourceLabels = Readonly<Record<string, string>>;
@@ -35,6 +35,43 @@ export interface TranscriptSourceOption {
   count: number;
 }
 
+/** How the settings screen calls the ways to combine two microphones. */
+export const COMBINED_MICROPHONES: Readonly<Record<string, Text>> = {
+  "mic-merged": "Blend both",
+  "mic-priority": "Use the clearest",
+};
+
+/** Recordings that are closer together than this are of the same words. */
+const SAME_WORDS_MS = 5_000;
+
+/**
+ * Adds a label with the slot for each name that both slots recorded at once:
+ * two microphones of one kind, or one chosen twice. A microphone that only
+ * moved to the other slot keeps its name.
+ */
+export function withMicrophoneSlots(
+  entries: Entries,
+  sourceLabels: SourceLabels = {},
+): SourceLabels {
+  const labels: Record<string, string> = {};
+  const before = new Map<string, { slot: MicrophoneSlot; time: number }>();
+  for (const entry of orderTranscripts(entries, "oldest")) {
+    const { microphone_slot: slot, device_name: name } = entry;
+    if (!slot || !name) continue;
+    const time = Date.parse(entry.recorded_at);
+    const last = before.get(name);
+    if (last && last.slot !== slot && time - last.time < SAME_WORDS_MS) {
+      labels[`mic-primary-${name}`] = `${t("Primary microphone")} · ${name}`;
+      labels[`mic-secondary-${name}`] =
+        `${t("Secondary microphone")} · ${name}`;
+    }
+    before.set(name, { slot, time });
+  }
+  return Object.keys(labels).length > 0
+    ? { ...sourceLabels, ...labels }
+    : sourceLabels;
+}
+
 /** A source label as shown. Device names and the user's own labels stay. */
 export function shownSourceLabel(
   entry: RecentTranscript,
@@ -54,12 +91,12 @@ export function transcriptSourceOptions(
 ): TranscriptSourceOption[] {
   const byId = new Map<string, TranscriptSourceOption>();
   for (const entry of entries) {
-    const id = transcriptSourceId(entry);
+    const id = transcriptSourceId(entry, sourceLabels);
     const existing = byId.get(id);
     if (existing) {
       existing.count += 1;
     } else {
-      const label = transcriptSourceLabel(entry, sourceLabels);
+      const { label } = transcriptSource(entry, sourceLabels);
       const shown = shownSourceLabel(entry, label, sourceLabels);
       byId.set(id, { id, label: shown, count: 1 });
     }
@@ -80,16 +117,28 @@ export function transcriptSourceOptions(
 export function filterTranscriptsBySource(
   entries: Entries,
   source: string,
+  sourceLabels: SourceLabels = {},
 ): RecentTranscript[] {
   return source === ALL_SOURCES
     ? [...entries]
-    : entries.filter((entry) => transcriptSourceId(entry) === source);
+    : entries.filter(
+        (entry) => transcriptSourceId(entry, sourceLabels) === source,
+      );
 }
 
-function transcriptSourceId(entry: RecentTranscript): string {
+/** Without `device_id`, which changes when macOS lists the devices again. */
+function transcriptSourceId(
+  entry: RecentTranscript,
+  sourceLabels: SourceLabels,
+): string {
   if (isDictationTranscript(entry)) return "dictation";
   if ((entry.source ?? "microphone") !== "system") {
-    return entry.device_id ? `microphone:${entry.device_id}` : "microphone";
+    const label = entry.source_label ?? "";
+    const name =
+      COMBINED_MICROPHONES[label] || sourceLabels[label]
+        ? label
+        : entry.device_name?.trim();
+    return name ? `microphone:${name}` : "microphone";
   }
   return `system:${entry.source_label ?? ""}`;
 }
@@ -112,14 +161,19 @@ export function transcriptSource(
   if (isDictationTranscript(entry)) {
     return { kind: "dictation", label: "Dictation", title: t("Dictation") };
   }
-  const label = transcriptSourceLabel(entry, sourceLabels);
+  const sourceLabel = entry.source_label ?? "";
+  const microphone = (entry.source ?? "microphone") !== "system";
+  const label =
+    (microphone &&
+      (COMBINED_MICROPHONES[sourceLabel] || sourceLabels[sourceLabel])) ||
+    transcriptSourceLabel(entry, sourceLabels);
   const shown = shownSourceLabel(entry, label, sourceLabels);
-  if ((entry.source ?? "microphone") !== "system") {
+  if (microphone) {
     const device = entry.device_name?.trim();
     return {
       kind: "microphone",
       label,
-      title: device && device !== label ? `${shown} · ${device}` : shown,
+      title: device && !label.endsWith(device) ? `${shown} · ${device}` : shown,
     };
   }
   const kind =
@@ -244,16 +298,35 @@ export function extendPathSelection(
   return next;
 }
 
-/** The next entry with audio after `currentPath` in list order. */
+/** Names the microphone of an entry that was saved apart from the other one. */
+export function separateMicrophone(
+  entry: RecentTranscript,
+  sourceLabels: SourceLabels = {},
+): string | null {
+  return entry.microphone_slot ? transcriptSourceId(entry, sourceLabels) : null;
+}
+
+/**
+ * The next entry with audio after `currentPath` in list order. Two microphones
+ * kept separate hear the same words, so the one that was `heard` goes on
+ * without the other.
+ */
 export function nextPlayableTranscript(
   entries: Entries,
   currentPath: string,
+  heard: string | null = null,
+  sourceLabels: SourceLabels = {},
 ): RecentTranscript | null {
   const index = entries.findIndex(
     (entry) => entry.transcript_path === currentPath,
   );
   if (index < 0) return null;
-  return entries.slice(index + 1).find((entry) => entry.audio_path) ?? null;
+  return (
+    entries.slice(index + 1).find((entry) => {
+      const microphone = separateMicrophone(entry, sourceLabels);
+      return entry.audio_path && (!heard || !microphone || microphone === heard);
+    }) ?? null
+  );
 }
 
 /**

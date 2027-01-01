@@ -730,7 +730,7 @@ The browser fixture includes captures, reports, runs, queue outcomes, and instal
 2. Choose **Keep separate** under **Microphone processing**.
 3. Record normally.
 
-WakeNote writes separate source-labelled files and interleaves their transcript entries chronologically. **Monitor input audio** still plays Primary only.
+Each microphone gets its own recordings and transcripts. In **Transcripts**, every entry names its microphone, and the source filter shows one microphone alone. Playback that goes on to the next entry stays with the microphone it started on, so you do not hear each sentence twice. **Monitor input audio** still plays Primary only.
 
 ### Import and transcribe a meeting
 

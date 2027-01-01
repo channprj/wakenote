@@ -15,6 +15,7 @@ import type {
   LlmReportHistoryDetail,
   LlmReportRunSnapshot,
   MeetingDetail,
+  MicrophoneSlot,
   ModelDescriptor,
   QueueJob,
   QueueSnapshot,
@@ -50,8 +51,19 @@ interface CaptureSeed {
   text: string;
   source?: "microphone" | "system";
   sourceLabel?: string | null;
+  device?: string;
+  slot?: MicrophoneSlot;
   typed?: TypedDictation;
 }
+
+/** What one of two microphones that are kept separate heard. */
+const heardBy = (slot: MicrophoneSlot, device: string) => ({
+  slot,
+  device,
+  sourceLabel: `mic-${slot}-${device}`,
+});
+const deskMic = heardBy("primary", "Desk Mic");
+const lapelMic = heardBy("secondary", "Lapel Mic");
 
 const captureSeeds: readonly CaptureSeed[] = [
   {
@@ -131,6 +143,50 @@ const captureSeeds: readonly CaptureSeed[] = [
     daysAgo: 3,
     time: [16, 48, 30],
     text: "검색이 없어서 예전 녹음을 찾을 방법이 사실상 없습니다. 날짜를 정확히 기억해야만 찾을 수 있어요. 이건 우선순위 올려야 합니다.",
+  },
+  {
+    daysAgo: 3,
+    time: [17, 10, 4],
+    text: "The plants by the window need water twice a week. I can do it on Mondays.",
+    ...deskMic,
+  },
+  {
+    daysAgo: 3,
+    time: [17, 10, 5],
+    text: "The plants by the window need water twice a week.",
+    ...lapelMic,
+  },
+  {
+    daysAgo: 3,
+    time: [17, 10, 31],
+    text: "그럼 목요일은 제가 맡을게요. 물뿌리개는 창고에 있어요.",
+    ...lapelMic,
+  },
+  {
+    daysAgo: 3,
+    time: [17, 10, 48],
+    text: "좋아요. 달력에 적어 둘게요.",
+    ...deskMic,
+  },
+  {
+    daysAgo: 3,
+    time: [17, 11, 20],
+    text: "Should we move the big one away from the heater?",
+    ...lapelMic,
+  },
+  {
+    daysAgo: 3,
+    time: [17, 24, 12],
+    text: "The new chairs arrive on Friday, so the old ones can go to the second floor.",
+    sourceLabel: "mic-merged",
+    device: "Desk Mic + Lapel Mic",
+  },
+  {
+    daysAgo: 3,
+    time: [17, 25, 40],
+    text: "의자는 모두 여섯 개예요. 엘리베이터로 두 번이면 옮길 수 있어요.",
+    sourceLabel: "mic-priority",
+    device: "Desk Mic + Lapel Mic",
   },
   {
     daysAgo: 4,
@@ -382,6 +438,8 @@ function transcriptFromSeed(now: Date, seed: CaptureSeed): RecentTranscript {
     text: seed.text,
     source: seed.source ?? "microphone",
     source_label: seed.sourceLabel ?? null,
+    device_name: seed.device,
+    microphone_slot: seed.slot,
     typed: seed.typed,
   };
 }

@@ -22,8 +22,6 @@ export const transcripts = {
   // Sources
   Mic: "마이크",
   Dict: "받아쓰기",
-  "Merged Mic": "합친 마이크",
-  "Priority Mic": "우선 마이크",
   "All sources": "모든 소스",
   Dictations: "받아쓰기",
   "{source} · system audio": "{source} · 시스템 오디오",

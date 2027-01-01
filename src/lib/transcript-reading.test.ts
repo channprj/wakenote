@@ -8,8 +8,10 @@ import {
   mergeTranscripts,
   nextPlayableTranscript,
   orderTranscripts,
+  separateMicrophone,
   transcriptSource,
   transcriptSourceOptions,
+  withMicrophoneSlots,
 } from "./transcript-reading";
 import type { RecentTranscript } from "./types";
 
@@ -29,6 +31,18 @@ function at(
 }
 const meet = { source: "system", source_label: "meet" } as const;
 const dictation = { source_label: "dictation" } as const;
+const primary = (device_name: string) =>
+  ({
+    source_label: `mic-primary-${device_name}`,
+    microphone_slot: "primary",
+    device_name,
+  }) as const;
+const secondary = (device_name: string) =>
+  ({
+    source_label: `mic-secondary-${device_name}`,
+    microphone_slot: "secondary",
+    device_name,
+  }) as const;
 
 describe("ordering", () => {
   it("orders by time, then by path", () => {
@@ -64,8 +78,8 @@ describe("sources", () => {
     ).toEqual([
       { id: "all", label: "All sources", count: 5 },
       { id: "dictation", label: "Dictations", count: 1 },
-      { id: "microphone:wired", label: "Wired", count: 1 },
-      { id: "microphone:wired+usb", label: "Merged Mic", count: 1 },
+      { id: "microphone:Wired", label: "Wired", count: 1 },
+      { id: "microphone:mic-merged", label: "Blend both", count: 1 },
       { id: "system:custom-source-2", label: "Spotify", count: 1 },
       { id: "system:youtube", label: "YouTube", count: 1 },
     ]);
@@ -80,13 +94,102 @@ describe("sources", () => {
       filterTranscriptsBySource(entries, source).map((entry) => entry.text);
     expect(texts("all")).toHaveLength(5);
     expect(texts("dictation")).toEqual(["09:02:00"]);
-    expect(texts("microphone:wired")).toEqual(["09:01:00"]);
+    expect(texts("microphone:Wired")).toEqual(["09:01:00"]);
     expect(texts("system:youtube")).toEqual(["09:04:00"]);
   });
 
   it("names the devices behind merged microphones", () => {
-    expect(transcriptSource(entries[3]).title).toBe("Merged Mic · Wired + USB");
+    expect(transcriptSource(entries[3]).title).toBe("Blend both · Wired + USB");
     expect(transcriptSource(entries[2]).label).toBe("Dictation");
+  });
+
+  it("lists a microphone and a combined mode once when macOS renumbers them", () => {
+    const renumbered = [
+      at("09:00:00", { device_id: "input-1-desk", device_name: "Desk" }),
+      at("09:01:00", { ...primary("Desk"), device_id: "input-3-desk" }),
+      ...["input-1-desk+input-2-room", "input-3-desk+input-1-room"].flatMap(
+        (device_id, index) =>
+          ["mic-merged", "mic-priority"].map((source_label) =>
+            at(`10:0${index}:00`, {
+              source_label,
+              device_id,
+              device_name: "Desk + Room",
+            }),
+          ),
+      ),
+    ];
+    const options = transcriptSourceOptions(renumbered).slice(2);
+    expect(options.map(({ label, count }) => [label, count])).toEqual([
+      ["Desk", 2],
+      ["Blend both", 2],
+      ["Use the clearest", 2],
+    ]);
+    for (const { id, count } of options) {
+      expect(filterTranscriptsBySource(renumbered, id)).toHaveLength(count);
+    }
+  });
+
+  it("tells a microphone in both slots apart by its slot", () => {
+    const twice = [
+      at("09:00:00", primary("Desk")),
+      at("09:00:01", secondary("Desk")),
+      at("09:01:00", primary("Room")),
+    ];
+    const labels = withMicrophoneSlots(twice);
+    const options = transcriptSourceOptions(twice, labels).slice(2);
+    expect(options.map(({ label }) => label)).toEqual([
+      "Primary microphone · Desk",
+      "Secondary microphone · Desk",
+      "Room",
+    ]);
+    expect(
+      options.map(({ id }) =>
+        filterTranscriptsBySource(twice, id, labels).map(({ text }) => text),
+      ),
+    ).toEqual([["09:00:00"], ["09:00:01"], ["09:01:00"]]);
+    expect(transcriptSource(twice[1], labels).title).toBe(
+      "Secondary microphone · Desk",
+    );
+    expect(
+      layoutTranscripts(twice, labels).map((line) => line.namesSource),
+    ).toEqual([true, true, true]);
+  });
+
+  it("keeps one name for a microphone that moved to the other slot", () => {
+    const swapped = [
+      at("09:00:00", primary("Desk")),
+      at("09:00:01", secondary("Room")),
+      at("12:00:00", secondary("Desk")),
+      at("12:00:01", primary("Room")),
+    ];
+    const labels = withMicrophoneSlots(swapped);
+    expect(
+      transcriptSourceOptions(swapped, labels)
+        .slice(2)
+        .map(({ label, count }) => [label, count]),
+    ).toEqual([
+      ["Desk", 2],
+      ["Room", 2],
+    ]);
+    const heard = separateMicrophone(swapped[0], labels);
+    expect(
+      nextPlayableTranscript(
+        swapped,
+        swapped[0].transcript_path,
+        heard,
+        labels,
+      )?.text,
+    ).toBe("12:00:00");
+  });
+
+  it("leaves the names alone when each slot has a microphone of its own", () => {
+    const labels = { "custom-source-2": "Spotify" };
+    expect(
+      withMicrophoneSlots(
+        [at("09:00:00", primary("Desk")), at("09:00:01", secondary("Room"))],
+        labels,
+      ),
+    ).toBe(labels);
   });
 });
 
@@ -215,6 +318,24 @@ describe("nextPlayableTranscript", () => {
     expect(next("09:00:00")).toBe("09:02:00");
     expect(next("09:02:00")).toBeNull();
     expect(next("10:00:00")).toBeNull();
+  });
+
+  it("stays with one of two microphones that are kept separate", () => {
+    const entries = [
+      at("09:00:00", primary("Desk")),
+      at("09:00:01", secondary("Room")),
+      at("09:01:00", meet),
+      at("09:02:00", secondary("Room")),
+      at("09:02:01", primary("Desk")),
+    ];
+    const [desk, room] = entries.map((entry) => separateMicrophone(entry));
+    const next = (clock: string, heard: string | null) =>
+      nextPlayableTranscript(entries, `/day/${clock}.txt`, heard)?.text ?? null;
+    expect(next("09:00:00", desk)).toBe("09:01:00");
+    expect(next("09:00:01", room)).toBe("09:01:00");
+    expect(next("09:01:00", null)).toBe("09:02:00");
+    expect(next("09:01:00", desk)).toBe("09:02:01");
+    expect(next("09:02:00", room)).toBeNull();
   });
 });
 

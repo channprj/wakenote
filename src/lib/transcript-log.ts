@@ -9,6 +9,7 @@
  */
 
 import { transcriptSourceLabel } from "./transcript-history";
+import { COMBINED_MICROPHONES } from "./transcript-reading";
 
 export type TranscriptEntryStatus =
   "listening" | "partial" | "queued" | "final" | "failed";
@@ -269,9 +270,16 @@ function sourceIdentity(event: SourceIdentity): SourceIdentity {
     source_label:
       sourceKey(event) === "system"
         ? transcriptSourceLabel({ ...event, source: "system" })
-        : (event.source_label ?? "Mic"),
+        : microphoneLabel(event.source_label ?? "Mic"),
     microphone_slot: event.microphone_slot ?? null,
   };
+}
+
+/** The name that the saved transcript of a live event will have. */
+function microphoneLabel(label: string): string {
+  return (
+    COMBINED_MICROPHONES[label] ?? label.replace(/^mic-(primary|secondary)-/, "")
+  );
 }
 
 function sameChunk(

@@ -91,6 +91,25 @@ describe("reduceTranscriptLog", () => {
     ]);
   });
 
+  it("names live microphones as their saved transcripts do", () => {
+    const entries = apply(
+      ["mic-merged", "mic-priority", "mic-secondary-Desk Mic"].map(
+        (source_label, chunk_id) => ({
+          type: "started",
+          source_key: source_label,
+          source_label,
+          chunk_id,
+          started_at: "2026-05-12T12:00:00+09:00",
+        }),
+      ),
+    );
+    expect(entries.map((entry) => entry.source_label)).toEqual([
+      "Blend both",
+      "Use the clearest",
+      "Desk Mic",
+    ]);
+  });
+
   it("creates a listening entry on started and upgrades through partial -> queued -> final", () => {
     const entries = apply([
       { type: "started", chunk_id: 1, started_at: "2026-05-09T08:00:00Z" },

@@ -37,6 +37,7 @@ import type { TranslationPreferences } from "@/lib/text-translation";
 import {
   formatLocalTimestamp,
   formatTranscriptsForCopy,
+  transcriptDay,
 } from "@/lib/transcript-history";
 import {
   ALL_SOURCES,
@@ -47,9 +48,11 @@ import {
   nextPlayableTranscript,
   orderTranscripts,
   shownSourceLabel,
+  separateMicrophone,
   TRANSCRIPT_PAGE_SIZE,
   transcriptSource,
   transcriptSourceOptions,
+  withMicrophoneSlots,
 } from "@/lib/transcript-reading";
 import type {
   LlmReportKind,
@@ -234,6 +237,8 @@ export function TranscriptsView({
   const [playback, setPlayback] = useState<{
     entry: RecentTranscript;
     paused: boolean;
+    /** The separate microphone that was heard before `entry`. */
+    microphone?: string | null;
   } | null>(null);
   const [query, setQuery] = useState(initialFind?.query ?? "");
   const [cursor, setCursor] = useState<{ path: string; start: number } | null>(
@@ -321,17 +326,26 @@ export function TranscriptsView({
     () => orderTranscripts(dayEntries, order),
     [dayEntries, order],
   );
+  const labelsOf = (of: string) =>
+    withMicrophoneSlots(
+      [...(visibleByDay.get(of) ?? []), ...(hiddenByDay?.get(of) ?? [])],
+      sourceLabels,
+    );
+  const labels = useMemo(
+    () => labelsOf(day),
+    [visibleByDay, hiddenByDay, day, sourceLabels, language],
+  );
   const sources = useMemo(
-    () => transcriptSourceOptions(ordered, sourceLabels),
-    [ordered, sourceLabels, language],
+    () => transcriptSourceOptions(ordered, labels),
+    [ordered, labels, language],
   );
   const source = sources.some((option) => option.id === chosenSource)
     ? chosenSource
     : ALL_SOURCES;
   const filtered = source !== ALL_SOURCES;
   const entries = useMemo(
-    () => filterTranscriptsBySource(ordered, source),
-    [ordered, source],
+    () => filterTranscriptsBySource(ordered, source, labels),
+    [ordered, source, labels],
   );
   const list = [day, mode, source, order, pageSize].join("|");
   const page = useSteadyList({
@@ -347,8 +361,8 @@ export function TranscriptsView({
   });
   const pageEntries = page.items;
   const lines = useMemo(
-    () => layoutTranscripts(pageEntries, sourceLabels),
-    [pageEntries, sourceLabels],
+    () => layoutTranscripts(pageEntries, labels),
+    [pageEntries, labels],
   );
 
   const leave = useRef(() => {});
@@ -455,11 +469,19 @@ export function TranscriptsView({
       current && current.paused !== paused ? { ...current, paused } : current,
     );
   const playNext = () => {
-    const next =
-      autoPlayNext && playback
-        ? nextPlayableTranscript(entries, playback.entry.transcript_path)
-        : null;
-    if (next) setPlayback({ entry: next, paused: false });
+    if (!playback) return;
+    const { entry } = playback;
+    const microphone =
+      separateMicrophone(entry, labels) ?? playback.microphone ?? null;
+    const next = autoPlayNext
+      ? nextPlayableTranscript(
+          entries,
+          entry.transcript_path,
+          microphone,
+          labels,
+        )
+      : null;
+    if (next) setPlayback({ entry: next, paused: false, microphone });
     else setPaused(true);
   };
 
@@ -920,7 +942,7 @@ export function TranscriptsView({
                     playback.entry,
                     day,
                     todayDay,
-                    sourceLabels,
+                    labelsOf(transcriptDay(playback.entry)),
                   )}
                   detail={playback.entry.text}
                   paused={playback.paused}
@@ -1023,7 +1045,7 @@ export function TranscriptsView({
                     <TranscriptRow
                       key={path}
                       {...line}
-                      sourceLabels={sourceLabels}
+                      sourceLabels={labels}
                       selected={selection.selected.has(path)}
                       selectable={!visibilityBusy}
                       playback={
