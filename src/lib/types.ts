@@ -9,6 +9,7 @@ export type FloatingOverlayPosition =
   | "bottom"
   | "bottom_right";
 export type SubtitleAnimation = "instant" | "fade" | "dissolve";
+export type OverlayBackgroundStyle = "translucent" | "opaque" | "glass";
 export type SubtitleSourceMode = "live_transcription" | "dictation" | "both";
 export type DictationCueSound = "original" | "alternative";
 export type DictationCueVolume = "muted" | "small" | "medium" | "large";
@@ -30,15 +31,7 @@ export type InterfaceDensity = "comfortable" | "compact";
 export type AppLanguage = "system" | "en" | "ko";
 export type TrayClickAction = "toggle_pause" | "open_menu";
 export type TranscriptionLanguage =
-  | "auto"
-  | "ko"
-  | "en"
-  | "ja"
-  | "zh"
-  | "es"
-  | "vi"
-  | "fr"
-  | "de";
+  "auto" | "ko" | "en" | "ja" | "zh" | "es" | "vi" | "fr" | "de";
 
 export type AppMode =
   | "recording_and_transcription"
@@ -47,12 +40,7 @@ export type AppMode =
   | "paused";
 
 export type TrayState =
-  | "idle"
-  | "listening"
-  | "recording"
-  | "transcribing"
-  | "paused"
-  | "error";
+  "idle" | "listening" | "recording" | "transcribing" | "paused" | "error";
 
 export type ModelStatus =
   | "installed"
@@ -66,14 +54,9 @@ export type ModelStatus =
 
 export type StreamingCapability = "unsupported" | "optional" | "required";
 export type CostReportingCapability =
-  | "none"
-  | "provider_actual"
-  | "duration_estimate";
+  "none" | "provider_actual" | "duration_estimate";
 export type TranscriptionContext =
-  | "file"
-  | "realtime"
-  | "dictation"
-  | "meeting";
+  "file" | "realtime" | "dictation" | "meeting";
 
 export interface ModelCapabilities {
   file_transcription: boolean;
@@ -92,18 +75,10 @@ export interface TranscriptionOptions {
 }
 
 export type QueueJobStatus =
-  | "pending"
-  | "running"
-  | "completed"
-  | "failed"
-  | "cancelled"
-  | "skipped";
+  "pending" | "running" | "completed" | "failed" | "cancelled" | "skipped";
 
 export type QueueActivityKind =
-  | "dictation"
-  | "live_transcription"
-  | "imported_audio"
-  | "other";
+  "dictation" | "live_transcription" | "imported_audio" | "other";
 
 export type QueueIssueSeverity = "warning" | "error";
 
@@ -269,6 +244,9 @@ export interface AppSettings {
   floating_overlay_text_color: string;
   floating_overlay_background_color: string;
   floating_overlay_background_opacity: number;
+  subtitle_background_style: OverlayBackgroundStyle;
+  subtitle_text_outline_width_px: number;
+  subtitle_text_outline_color: string;
   subtitle_duration_seconds: number;
   subtitle_animation: SubtitleAnimation;
   subtitle_padding_horizontal_px: number;
@@ -444,10 +422,7 @@ export interface TrashMeetingsResult {
 }
 
 export type ListVisibilityKind =
-  | "meeting"
-  | "transcript"
-  | "report_run"
-  | "legacy_report";
+  "meeting" | "transcript" | "report_run" | "legacy_report";
 
 export interface ListVisibilityTarget {
   kind: ListVisibilityKind;
@@ -499,11 +474,7 @@ export interface MergeAudioRequest {
 }
 
 export type AudioMergeStage =
-  | "preparing"
-  | "converting"
-  | "combining"
-  | "encoding"
-  | "saved";
+  "preparing" | "converting" | "combining" | "encoding" | "saved";
 
 export interface AudioMergeProgress {
   operation_id: string;
@@ -524,9 +495,7 @@ export interface AudioMergeResult {
 export type LlmReportKind = "summary" | "detailed_report";
 
 export type LlmCompletionReason =
-  | "success_criteria_met"
-  | "max_iterations_reached"
-  | "stopped_early";
+  "success_criteria_met" | "max_iterations_reached" | "stopped_early";
 
 export type LlmProgressStage =
   | "preparing"
@@ -563,12 +532,7 @@ export interface LlmProgressEvent {
 }
 
 export type LlmReportRunStatus =
-  | "queued"
-  | "running"
-  | "stopping"
-  | "cancelled"
-  | "failed"
-  | "completed";
+  "queued" | "running" | "stopping" | "cancelled" | "failed" | "completed";
 
 export interface LlmReportRunSnapshot {
   run_id: string;
@@ -649,28 +613,17 @@ export interface TranscriptExportResult {
 // --- Long-form meeting transcription -------------------------------------
 
 export type MeetingStatus =
-  | "recorded"
-  | "pending"
-  | "processing"
-  | "completed"
-  | "failed"
-  | "canceled";
+  "recorded" | "pending" | "processing" | "completed" | "failed" | "canceled";
 
 export type MeetingSegmentStatus = "pending" | "completed" | "failed";
 
 export type MeetingPhase =
-  | "preparing_audio"
-  | "splitting_audio"
-  | "transcribing"
-  | "finalizing";
+  "preparing_audio" | "splitting_audio" | "transcribing" | "finalizing";
 
 export type ManualMeetingRecordingPhase = "off" | "recording" | "error";
 
 export type ManualMeetingStopReason =
-  | "manual"
-  | "maximum_duration"
-  | "application_quit"
-  | "error";
+  "manual" | "maximum_duration" | "application_quit" | "error";
 
 export interface ManualMeetingRecordingStatus {
   generation: number;

@@ -6,8 +6,8 @@ use wakenote::persistence::{
 };
 use wakenote::queue::{QueueIssueCode, QueueIssueSeverity, QueueJobStatus, TranscriptionQueue};
 use wakenote::settings::{
-    AppSettings, DictionaryEntry, FloatingOverlayPosition, SettingsPatch, SubtitleAnimation,
-    ThemeMode,
+    AppSettings, DictionaryEntry, FloatingOverlayPosition, OverlayBackgroundStyle, SettingsPatch,
+    SubtitleAnimation, ThemeMode,
 };
 
 #[test]
@@ -244,6 +244,11 @@ fn persistence_migrates_legacy_settings_with_missing_fields() {
     assert_eq!(loaded.theme_primary_color, "#000");
     assert_eq!(loaded.floating_overlay_background_color, "#000000");
     assert_eq!(loaded.floating_overlay_background_opacity, 68);
+    assert_eq!(
+        loaded.subtitle_background_style,
+        OverlayBackgroundStyle::Translucent
+    );
+    assert_eq!(loaded.subtitle_text_outline_width_px, 0);
     assert_eq!(loaded.dictation_bubble_background_color, "#ffffff");
     assert_eq!(loaded.dictation_bubble_background_opacity, 41);
     assert_eq!(

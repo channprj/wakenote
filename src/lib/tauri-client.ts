@@ -245,11 +245,21 @@ function normalizeSubtitlePatch(
       safePatch[key] = clampInteger(safePatch[key], 1_200);
     }
   }
-  if (typeof safePatch.subtitle_border_color === "string") {
-    const color = safePatch.subtitle_border_color.trim();
-    safePatch.subtitle_border_color = /^#[0-9a-fA-F]{6}$/.test(color)
+  if (typeof safePatch.subtitle_text_outline_width_px === "number") {
+    safePatch.subtitle_text_outline_width_px = clampInteger(
+      safePatch.subtitle_text_outline_width_px,
+      6,
+    );
+  }
+  for (const [key, fallback] of [
+    ["subtitle_border_color", "#ffffff"],
+    ["subtitle_text_outline_color", "#000000"],
+  ] as const) {
+    const color = safePatch[key]?.trim();
+    if (color === undefined) continue;
+    safePatch[key] = /^#[0-9a-fA-F]{6}$/.test(color)
       ? color.toLowerCase()
-      : "#ffffff";
+      : fallback;
   }
   if (
     typeof safePatch.subtitle_min_height_px === "number" &&

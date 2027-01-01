@@ -19,6 +19,11 @@ export const subtitlesEntries: readonly SettingEntry[] = [
       "text 자막 글자 크기 larger bigger smaller 크게 작게 폰트 글씨 caption",
   },
   {
+    label: "Subtitle box style",
+    keywords:
+      "translucent opaque liquid glass transparent 자막 상자 반투명 불투명 투명 리퀴드 글래스 유리",
+  },
+  {
     label: "Subtitle background",
     keywords: "color 자막 배경 색상",
   },
@@ -29,6 +34,14 @@ export const subtitlesEntries: readonly SettingEntry[] = [
   {
     label: "Subtitle text color",
     keywords: "font 자막 글자 색상",
+  },
+  {
+    label: "Subtitle text outline",
+    keywords: "stroke border 자막 글자 윤곽선 외곽선 아웃라인 테두리",
+  },
+  {
+    label: "Subtitle outline color",
+    keywords: "stroke 자막 윤곽선 외곽선 아웃라인 색상",
   },
   {
     label: "Minimum subtitle duration",

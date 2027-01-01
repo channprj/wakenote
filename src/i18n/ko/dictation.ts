@@ -305,11 +305,18 @@ export const dictation = {
     "긴 글은 읽을 수 있을 때까지, 최대 30초 동안 남아요.",
   Style: "스타일",
   "Subtitle font size": "자막 글자 크기",
+  "Subtitle box style": "자막 상자 스타일",
+  Translucent: "반투명",
+  Opaque: "불투명",
+  "Liquid Glass": "리퀴드 글래스",
   "Subtitle background": "자막 배경",
-  "Changing it also sets the text to the opposite color.":
-    "바꾸면 글자 색도 반대 색으로 바뀌어요.",
+  "Changing it also sets matching text and outline colors.":
+    "바꾸면 글자와 윤곽선 색도 배경에 맞게 바뀌어요.",
   "Subtitle background opacity": "자막 배경 불투명도",
+  "For the translucent style.": "반투명 스타일에만 쓰여요.",
   "Subtitle text color": "자막 글자 색",
+  "Subtitle text outline": "자막 글자 윤곽선",
+  "Subtitle outline color": "자막 윤곽선 색",
   "Subtitle animation": "자막 애니메이션",
   Instant: "바로",
   Fade: "페이드",
@@ -330,8 +337,8 @@ export const dictation = {
     "스타일의 모든 값이 기본값이에요.",
   "Restores everything under Style.": "스타일의 모든 값을 되돌려요.",
   "Reset the subtitle style?": "자막 스타일을 되돌릴까요?",
-  "Size, colors, opacity, animation, padding, border, corners, and size limits go back to their defaults.":
-    "크기, 색, 불투명도, 애니메이션, 여백, 테두리, 모서리, 크기 제한이 기본값으로 돌아가요.",
+  "Size, box style, colors, opacity, outline, animation, padding, border, corners, and size limits go back to their defaults.":
+    "크기, 상자 스타일, 색, 불투명도, 윤곽선, 애니메이션, 여백, 테두리, 모서리, 크기 제한이 기본값으로 돌아가요.",
   "Real size. Changes also appear on your screen for a moment.":
     "실제 크기예요. 바꾼 내용은 화면에도 잠시 나타나요.",
   "Subtitles are off. This is how they will look.":

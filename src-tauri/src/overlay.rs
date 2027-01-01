@@ -136,6 +136,7 @@ pub fn create_overlay_window(app: &AppHandle) -> tauri::Result<()> {
         return Ok(());
     }
 
+    use objc2_app_kit::{NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua};
     use tauri::{Size, WebviewUrl};
     use tauri_nspanel::{PanelBuilder, PanelLevel};
 
@@ -177,9 +178,34 @@ pub fn create_overlay_window(app: &AppHandle) -> tauri::Result<()> {
 
     // Dictation and captions keep working while the app is hidden.
     panel.as_panel().setCanHide(false);
+    // In a dark window, WebKit draws dark glass even where the page asks for light.
+    // SAFETY: the name is a constant of AppKit.
+    let light = NSAppearance::appearanceNamed(unsafe { NSAppearanceNameAqua });
+    panel.as_panel().setAppearance(light.as_deref());
     panel.hide();
+    if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
+        window.with_webview(enable_glass_material)?;
+    }
 
     Ok(())
+}
+
+/// Lets `overlay.css` use `-apple-visual-effect`, the only way to draw Liquid
+/// Glass inside a web page. It is private to WebKit, so the page also has a look
+/// for a system without it.
+#[cfg(target_os = "macos")]
+fn enable_glass_material(webview: tauri::webview::PlatformWebview) {
+    use objc2::{msg_send, runtime::AnyObject, sel};
+
+    // SAFETY: tauri hands over its live WKWebView on the main thread, and the
+    // setter, which takes one BOOL, is called only where it exists.
+    unsafe {
+        let webview = &*webview.inner().cast::<AnyObject>();
+        let setter = sel!(_setUseSystemAppearance:);
+        if msg_send![webview, respondsToSelector: setter] {
+            let _: () = msg_send![webview, _setUseSystemAppearance: true];
+        }
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -881,7 +907,10 @@ mod tests {
             style.font_size_px = font_size_px;
             style.max_width_px = max_width_px;
             let expected = max_width_px as f64 + OVERLAY_CAPTION_HORIZONTAL_WINDOW_INSET_LOGICAL;
-            for text in ["짧은 자막", "짧은 자막이 단어마다 길어져도 첫 글자는 그대로"] {
+            for text in [
+                "짧은 자막",
+                "짧은 자막이 단어마다 길어져도 첫 글자는 그대로",
+            ] {
                 let size = caption_overlay_size_for_monitor(monitor, text, &style);
                 assert_eq!(size.0, expected, "{font_size_px}px {text}");
             }

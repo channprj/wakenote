@@ -1,3 +1,5 @@
+import type { OverlayBackgroundStyle } from "@/lib/types";
+
 export type OverlayCaptionPhase = "idle" | "partial" | "refining" | "final";
 export type OverlayCaptionSource =
   "live_transcription" | "dictation" | "preview";
@@ -14,6 +16,9 @@ export type SubtitleAnimation = "instant" | "fade" | "dissolve";
 export interface OverlayCaptionStyle {
   font_size_px: number;
   text_color: string;
+  text_outline_width_px: number;
+  text_outline_color: string;
+  background_style: OverlayBackgroundStyle;
   background_color: string;
   background_opacity: number;
   animation: SubtitleAnimation;
@@ -84,6 +89,9 @@ export type OverlayAction =
 const DEFAULT_CAPTION_STYLE: OverlayCaptionStyle = {
   font_size_px: 24,
   text_color: "#ffffff",
+  text_outline_width_px: 0,
+  text_outline_color: "#000000",
+  background_style: "translucent",
   background_color: "#000000",
   background_opacity: 82,
   animation: "fade",

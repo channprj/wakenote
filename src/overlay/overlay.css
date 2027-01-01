@@ -33,10 +33,28 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  position: relative;
+  isolation: isolate;
   width: fit-content;
   border-style: solid;
   box-sizing: border-box;
   text-align: center;
+}
+
+/* The material bends the screen behind the window and follows `color-scheme`.
+   Both need the setup in `overlay.rs`. Where WebKit does not know the material,
+   the blur stands in. */
+.overlay-glass {
+  -webkit-backdrop-filter: blur(14px) saturate(1.6);
+  backdrop-filter: blur(14px) saturate(1.6);
+}
+
+@supports (-apple-visual-effect: -apple-system-glass-material) {
+  .overlay-glass {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    -apple-visual-effect: -apple-system-glass-material;
+  }
 }
 
 /* The window is as wide as a caption can get, plus 12px on each side. */
@@ -79,6 +97,14 @@ body {
 
 .overlay-caption[data-animation="dissolve"][data-visibility="exiting"] {
   animation: subtitle-dissolve-out 240ms ease-in both;
+}
+
+/* The material fills whatever its element paints, shadows too, so it gets one
+   of its own. */
+.overlay-caption__glass {
+  position: absolute;
+  z-index: -1;
+  border-radius: inherit;
 }
 
 .overlay-caption__text {

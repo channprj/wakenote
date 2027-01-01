@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { boxAlpha, textOutline } from "@/lib/overlay-box";
 import type {
   OverlayCaptionSnapshot,
   OverlayCaptionStyle,
@@ -13,6 +14,11 @@ function rgbTriplet(hex: string): string {
   if (!match) return "0 0 0";
   const value = Number.parseInt(match[1], 16);
   return [value >> 16, (value >> 8) & 255, value & 255].join(" ");
+}
+
+function captionBackground(style: OverlayCaptionStyle): string {
+  const alpha = boxAlpha(style.background_style, style.background_opacity);
+  return `rgb(${rgbTriplet(style.background_color)} / ${alpha})`;
 }
 
 /**
@@ -30,7 +36,7 @@ function captionStyle(style: OverlayCaptionStyle): CSSProperties {
     minHeight,
     1_200,
   );
-  const opacity = clamp(style.background_opacity, 0, 100) / 100;
+  const opacity = boxAlpha(style.background_style, style.background_opacity);
   return {
     maxWidth: `min(${clamp(style.max_width_px, 0, 1_600)}px, calc(100vw - 24px))`,
     minHeight: `min(${minHeight}px, calc(100vh - 16px))`,
@@ -39,11 +45,34 @@ function captionStyle(style: OverlayCaptionStyle): CSSProperties {
     borderWidth: `${clamp(style.border_width_px, 0, 8)}px`,
     borderColor: `rgb(${rgbTriplet(style.border_color)} / 0.16)`,
     borderRadius: `${clamp(style.border_radius_px, 0, 48)}px`,
-    backgroundColor: `rgb(${rgbTriplet(style.background_color)} / ${opacity})`,
+    backgroundColor:
+      style.background_style === "glass" ? undefined : captionBackground(style),
     // The window ends 8px above and below the caption.
     boxShadow: `0 2px 6px rgb(0 0 0 / ${0.34 * opacity})`,
     color: style.text_color,
     fontSize: `${clamp(style.font_size_px, 10, 48)}px`,
+  };
+}
+
+/** The tint lies on the glass; under it, the glass would wash it out. */
+function glassStyle(style: OverlayCaptionStyle): CSSProperties {
+  return {
+    inset: -clamp(style.border_width_px, 0, 8),
+    backgroundColor: captionBackground(style),
+    colorScheme: style.background_color === "#ffffff" ? "light" : "dark",
+  };
+}
+
+function captionTextStyle(
+  style: OverlayCaptionStyle,
+): CSSProperties | undefined {
+  const width = clamp(style.text_outline_width_px, 0, 6);
+  if (width === 0) return undefined;
+  return {
+    ...textOutline(width, style.text_outline_color),
+    // Keeps the outline inside the clipped box.
+    margin: -width,
+    padding: width,
   };
 }
 
@@ -56,6 +85,7 @@ export function Caption({
   exiting: boolean;
   growing: boolean;
 }) {
+  const { style } = caption;
   return (
     <div
       className="overlay-caption"
@@ -63,13 +93,21 @@ export function Caption({
       data-status={caption.phase}
       data-position={caption.position}
       data-growing={growing ? "" : undefined}
-      data-animation={caption.style.animation}
+      data-animation={style.animation}
       data-visibility={exiting ? "exiting" : "visible"}
       role="status"
       aria-live="polite"
-      style={captionStyle(caption.style)}
+      style={captionStyle(style)}
     >
-      <span className="overlay-caption__text">{caption.text}</span>
+      {style.background_style === "glass" ? (
+        <span
+          className="overlay-caption__glass overlay-glass"
+          style={glassStyle(style)}
+        />
+      ) : null}
+      <span className="overlay-caption__text" style={captionTextStyle(style)}>
+        {caption.text}
+      </span>
     </div>
   );
 }

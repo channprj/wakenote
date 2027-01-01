@@ -62,6 +62,7 @@ pub const SUBTITLE_DURATION_MAX_SECONDS: u8 = 10;
 pub const SUBTITLE_PADDING_MAX_PX: u32 = 64;
 pub const SUBTITLE_BORDER_WIDTH_MAX_PX: u32 = 8;
 pub const SUBTITLE_BORDER_RADIUS_MAX_PX: u32 = 48;
+pub const SUBTITLE_TEXT_OUTLINE_MAX_PX: u32 = 6;
 pub const SUBTITLE_WIDTH_MAX_PX: u32 = 1_600;
 pub const SUBTITLE_HEIGHT_MAX_PX: u32 = 1_200;
 pub const LLM_MAX_ITERATIONS_MIN: u8 = 1;
@@ -140,7 +141,11 @@ fn normalize_solid_background_color(value: &str) -> String {
     }
 }
 
-fn normalize_subtitle_border_color(value: &str) -> String {
+pub fn default_overlay_text_outline_color() -> String {
+    "#000000".to_string()
+}
+
+fn normalize_hex_color(value: &str, fallback: fn() -> String) -> String {
     let value = value.trim();
     if value.len() == 7
         && value.starts_with('#')
@@ -148,7 +153,7 @@ fn normalize_subtitle_border_color(value: &str) -> String {
     {
         value.to_ascii_lowercase()
     } else {
-        default_subtitle_border_color()
+        fallback()
     }
 }
 
@@ -273,10 +278,24 @@ pub fn default_llm_report_prompt_template() -> String {
     .join("\n")
 }
 
+/// What an overlay box is made of. `Glass` takes only its tone from the
+/// background color, and the opacity belongs to `Translucent`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OverlayBackgroundStyle {
+    #[default]
+    Translucent,
+    Opaque,
+    Glass,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FloatingOverlayCaptionStyle {
     pub font_size_px: u32,
     pub text_color: String,
+    pub text_outline_width_px: u32,
+    pub text_outline_color: String,
+    pub background_style: OverlayBackgroundStyle,
     pub background_color: String,
     pub background_opacity: u8,
     pub animation: SubtitleAnimation,
@@ -775,6 +794,12 @@ pub struct AppSettings {
     pub floating_overlay_background_color: String,
     #[serde(default = "default_floating_overlay_background_opacity")]
     pub floating_overlay_background_opacity: u8,
+    #[serde(default)]
+    pub subtitle_background_style: OverlayBackgroundStyle,
+    #[serde(default)]
+    pub subtitle_text_outline_width_px: u32,
+    #[serde(default = "default_overlay_text_outline_color")]
+    pub subtitle_text_outline_color: String,
     #[serde(default = "default_subtitle_duration_seconds")]
     pub subtitle_duration_seconds: u8,
     #[serde(default)]
@@ -927,6 +952,9 @@ pub struct SettingsPatch {
     pub floating_overlay_text_color: Option<String>,
     pub floating_overlay_background_color: Option<String>,
     pub floating_overlay_background_opacity: Option<u8>,
+    pub subtitle_background_style: Option<OverlayBackgroundStyle>,
+    pub subtitle_text_outline_width_px: Option<u32>,
+    pub subtitle_text_outline_color: Option<String>,
     pub subtitle_duration_seconds: Option<u8>,
     pub subtitle_animation: Option<SubtitleAnimation>,
     pub subtitle_padding_horizontal_px: Option<u32>,
@@ -1841,6 +1869,16 @@ impl AppSettings {
                 FLOATING_OVERLAY_BACKGROUND_OPACITY_MAX,
             );
         }
+        if let Some(value) = patch.subtitle_background_style {
+            self.subtitle_background_style = value;
+        }
+        if let Some(value) = patch.subtitle_text_outline_width_px {
+            self.subtitle_text_outline_width_px = value.min(SUBTITLE_TEXT_OUTLINE_MAX_PX);
+        }
+        if let Some(value) = patch.subtitle_text_outline_color {
+            self.subtitle_text_outline_color =
+                normalize_hex_color(&value, default_overlay_text_outline_color);
+        }
         if let Some(value) = patch.subtitle_duration_seconds {
             self.subtitle_duration_seconds =
                 value.clamp(SUBTITLE_DURATION_MIN_SECONDS, SUBTITLE_DURATION_MAX_SECONDS);
@@ -1858,7 +1896,7 @@ impl AppSettings {
             self.subtitle_border_width_px = value.min(SUBTITLE_BORDER_WIDTH_MAX_PX);
         }
         if let Some(value) = patch.subtitle_border_color {
-            self.subtitle_border_color = normalize_subtitle_border_color(&value);
+            self.subtitle_border_color = normalize_hex_color(&value, default_subtitle_border_color);
         }
         if let Some(value) = patch.subtitle_border_radius_px {
             self.subtitle_border_radius_px = value.min(SUBTITLE_BORDER_RADIUS_MAX_PX);
@@ -2046,6 +2084,9 @@ impl Default for AppSettings {
             floating_overlay_text_color: default_floating_overlay_text_color(),
             floating_overlay_background_color: default_floating_overlay_background_color(),
             floating_overlay_background_opacity: default_floating_overlay_background_opacity(),
+            subtitle_background_style: OverlayBackgroundStyle::default(),
+            subtitle_text_outline_width_px: 0,
+            subtitle_text_outline_color: default_overlay_text_outline_color(),
             subtitle_duration_seconds: default_subtitle_duration_seconds(),
             subtitle_animation: SubtitleAnimation::default(),
             subtitle_padding_horizontal_px: default_subtitle_padding_horizontal_px(),
@@ -2176,6 +2217,14 @@ impl AppSettings {
         FloatingOverlayCaptionStyle {
             font_size_px: self.floating_overlay_font_size_px,
             text_color: self.floating_overlay_text_color.clone(),
+            text_outline_width_px: self
+                .subtitle_text_outline_width_px
+                .min(SUBTITLE_TEXT_OUTLINE_MAX_PX),
+            text_outline_color: normalize_hex_color(
+                &self.subtitle_text_outline_color,
+                default_overlay_text_outline_color,
+            ),
+            background_style: self.subtitle_background_style,
             background_color: self.floating_overlay_background_color.clone(),
             background_opacity: self.floating_overlay_background_opacity,
             animation: self.subtitle_animation,
@@ -2189,7 +2238,10 @@ impl AppSettings {
             border_width_px: self
                 .subtitle_border_width_px
                 .min(SUBTITLE_BORDER_WIDTH_MAX_PX),
-            border_color: normalize_subtitle_border_color(&self.subtitle_border_color),
+            border_color: normalize_hex_color(
+                &self.subtitle_border_color,
+                default_subtitle_border_color,
+            ),
             border_radius_px: self
                 .subtitle_border_radius_px
                 .min(SUBTITLE_BORDER_RADIUS_MAX_PX),
@@ -3224,6 +3276,36 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(settings.subtitle_border_color, "#ffffff");
+    }
+
+    #[test]
+    fn subtitle_box_and_outline_keep_the_old_look_until_changed() {
+        let mut settings = AppSettings::default();
+        let style = settings.floating_overlay_caption_style();
+        assert_eq!(style.background_style, OverlayBackgroundStyle::Translucent);
+        assert_eq!(style.text_outline_width_px, 0);
+
+        settings.apply_patch(SettingsPatch {
+            subtitle_background_style: Some(OverlayBackgroundStyle::Glass),
+            subtitle_text_outline_width_px: Some(99),
+            subtitle_text_outline_color: Some("#12AbEf".into()),
+            ..Default::default()
+        });
+        let style = settings.floating_overlay_caption_style();
+        assert_eq!(style.background_style, OverlayBackgroundStyle::Glass);
+        assert_eq!(style.text_outline_width_px, 6);
+        assert_eq!(style.text_outline_color, "#12abef");
+        assert_eq!(style.background_opacity, 82);
+        assert_eq!(
+            serde_json::to_value(&style).expect("style")["background_style"],
+            "glass"
+        );
+
+        settings.apply_patch(SettingsPatch {
+            subtitle_text_outline_color: Some("not-a-color".into()),
+            ..Default::default()
+        });
+        assert_eq!(settings.subtitle_text_outline_color, "#000000");
     }
 
     #[test]

@@ -1,10 +1,18 @@
 import { useEffect, useRef } from "react";
 import { t, type Text } from "@/i18n";
+import { boxAlpha, textOutline } from "@/lib/overlay-box";
 import type { AppSettings } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /** The text of the backend's on-screen preview. */
 const SAMPLE_TEXT = "Subtitle preview · 자막 미리보기";
+
+/** Only the overlay window can draw the real material. */
+const GLASS_EXAMPLE = {
+  backdropFilter: "blur(6px) saturate(1.6)",
+  boxShadow:
+    "inset 0 1px 1px rgb(255 255 255 / 0.45), inset 0 -1px 1px rgb(255 255 255 / 0.2), var(--shadow-pop)",
+} as const;
 
 /**
  * A piece of the screen with a live caption on it at its real size. The caption
@@ -13,7 +21,8 @@ const SAMPLE_TEXT = "Subtitle preview · 자막 미리보기";
 export function SubtitlePreviewStage({ settings }: { settings: AppSettings }) {
   const captionRef = useRef<HTMLDivElement>(null);
   const position = settings.floating_overlay_position;
-  const opacity = settings.floating_overlay_background_opacity;
+  const style = settings.subtitle_background_style;
+  const outline = settings.subtitle_text_outline_width_px;
   const animation = settings.subtitle_animation;
   // The overlay accepts the two heights in either order.
   const heights = [
@@ -68,8 +77,9 @@ export function SubtitlePreviewStage({ settings }: { settings: AppSettings }) {
           border: `${settings.subtitle_border_width_px}px solid ${withAlpha(settings.subtitle_border_color, 16)}`,
           background: withAlpha(
             settings.floating_overlay_background_color,
-            opacity,
+            100 * boxAlpha(style, settings.floating_overlay_background_opacity),
           ),
+          ...(style === "glass" && GLASS_EXAMPLE),
         }}
       >
         <span
@@ -83,6 +93,12 @@ export function SubtitlePreviewStage({ settings }: { settings: AppSettings }) {
             maxHeight: "3.75em",
             textShadow:
               "0 1px 2px rgb(0 0 0 / 0.9), 0 0 18px rgb(0 0 0 / 0.55)",
+            ...(outline > 0 && {
+              ...textOutline(outline, settings.subtitle_text_outline_color),
+              boxSizing: "content-box",
+              margin: -outline,
+              padding: outline,
+            }),
           }}
         >
           {SAMPLE_TEXT}

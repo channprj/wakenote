@@ -225,6 +225,39 @@ describe("captions", () => {
     expect(dataset.animation).toBe("dissolve");
   });
 
+  it("covers, shows, or bends what is behind the caption", async () => {
+    await open();
+    const look = (style: Partial<OverlayCaptionStyle>) => {
+      caption("box", { style: { background_opacity: 20, ...style } });
+      const box = status() as HTMLElement;
+      const glass = box.querySelector<HTMLElement>(".overlay-glass");
+      return [box.style.backgroundColor, glass?.style.backgroundColor];
+    };
+    expect(look({})).toEqual(["rgba(0, 0, 0, 0.2)", undefined]);
+    expect(look({ background_style: "opaque" })).toEqual([
+      "rgb(0, 0, 0)",
+      undefined,
+    ]);
+    // The tint of glass does not follow the opacity setting.
+    expect(look({ background_style: "glass" })).toEqual([
+      "",
+      "rgba(0, 0, 0, 0.35)",
+    ]);
+  });
+
+  it("outlines the letters without moving them", async () => {
+    await open();
+    caption("plain");
+    const text = () => screen.getByText(/plain|outlined/);
+    expect(text().getAttribute("style")).toBeNull();
+    caption("outlined", {
+      style: { text_outline_width_px: 3, text_outline_color: "#12abef" },
+    });
+    expect(text().style.webkitTextStroke).toBe("6px #12abef");
+    expect(text().style.margin).toBe("-3px");
+    expect(text().style.padding).toBe("3px");
+  });
+
   it("clamps settings, swaps inverted heights, and fills missing ones", async () => {
     await open();
     caption("clamped", {

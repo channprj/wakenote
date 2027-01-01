@@ -94,11 +94,14 @@ describe("Subtitles settings", () => {
     const defaults = defaultSettings();
     expect(actions.onPatch).toHaveBeenCalledExactlyOnceWith({
       floating_overlay_font_size_px: defaults.floating_overlay_font_size_px,
+      subtitle_background_style: defaults.subtitle_background_style,
       floating_overlay_background_color:
         defaults.floating_overlay_background_color,
       floating_overlay_background_opacity:
         defaults.floating_overlay_background_opacity,
       floating_overlay_text_color: defaults.floating_overlay_text_color,
+      subtitle_text_outline_width_px: defaults.subtitle_text_outline_width_px,
+      subtitle_text_outline_color: defaults.subtitle_text_outline_color,
       subtitle_animation: defaults.subtitle_animation,
       subtitle_padding_horizontal_px: defaults.subtitle_padding_horizontal_px,
       subtitle_padding_vertical_px: defaults.subtitle_padding_vertical_px,
@@ -136,6 +139,7 @@ describe("Subtitles settings", () => {
     expect(actions.onPatch).toHaveBeenCalledWith({
       floating_overlay_background_color: "#ffffff",
       floating_overlay_text_color: "#000000",
+      subtitle_text_outline_color: "#ffffff",
     });
 
     snapshot.settings.floating_overlay_background_color = "#ffffff";
@@ -151,6 +155,7 @@ describe("Subtitles settings", () => {
     expect(actions.onPatch).toHaveBeenCalledWith({
       floating_overlay_background_color: "#000000",
       floating_overlay_text_color: "#ffffff",
+      subtitle_text_outline_color: "#000000",
     });
 
     const opacity = screen.getByRole("slider", {
@@ -169,6 +174,53 @@ describe("Subtitles settings", () => {
         floating_overlay_background_opacity: 100,
       }),
     );
+  });
+
+  it("chooses the box style and the text outline, and shows both in the example", async () => {
+    const user = userEvent.setup();
+    const actions = makeActions();
+    const snapshot = mockSnapshot();
+    const page = () => (
+      <SettingsPage section="subtitles" snapshot={snapshot} actions={actions} />
+    );
+    const { container, rerender } = render(page());
+    const sample = () =>
+      container.querySelector<HTMLElement>('[data-slot="subtitle-sample"]')!;
+    const disabled = (role: string, name: string) =>
+      screen.getByRole(role, { name }).getAttribute("aria-disabled") === "true";
+    const outlineColor = () =>
+      screen.getByLabelText<HTMLInputElement>("Subtitle outline color");
+    expect(disabled("slider", "Subtitle background opacity")).toBe(false);
+    expect(outlineColor().disabled).toBe(true);
+
+    await user.click(screen.getByRole("radio", { name: "Liquid Glass" }));
+    expect(actions.onPatch).toHaveBeenCalledWith({
+      subtitle_background_style: "glass",
+    });
+    fireEvent.keyDown(
+      screen.getByRole("slider", { name: "Subtitle text outline" }),
+      { key: "End" },
+    );
+    expect(actions.onPatch).toHaveBeenCalledWith({
+      subtitle_text_outline_width_px: 6,
+    });
+
+    snapshot.settings = {
+      ...snapshot.settings,
+      subtitle_background_style: "glass",
+      subtitle_text_outline_width_px: 2,
+      subtitle_text_outline_color: "#12abef",
+    };
+    rerender(page());
+    await waitFor(() =>
+      expect(sample().style.background).toContain("rgb(0, 0, 0) 35%"),
+    );
+    expect(
+      screen.getByText("Subtitle preview · 자막 미리보기").style
+        .webkitTextStroke,
+    ).toBe("4px #12abef");
+    expect(disabled("slider", "Subtitle background opacity")).toBe(true);
+    expect(outlineColor().disabled).toBe(false);
   });
 
   it("configures all subtitle positions, 10px type, duration, animation, and live preview", async () => {

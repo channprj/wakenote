@@ -7,6 +7,7 @@ import { t, translate } from "@/i18n";
 import { backendText } from "@/i18n/backend";
 import { defaultSettings } from "@/lib/app-state";
 import type { AppSettings, AppSnapshot } from "@/lib/types";
+import { BOX_STYLES, OPACITY_NOTE } from "./overlay-box-options";
 import { ResetRow } from "./ResetRow";
 import {
   type Label,
@@ -49,9 +50,12 @@ const LAYOUT = [
 /** Everything under Style. */
 const STYLE_KEYS = [
   "floating_overlay_font_size_px",
+  "subtitle_background_style",
   "floating_overlay_background_color",
   "floating_overlay_background_opacity",
   "floating_overlay_text_color",
+  "subtitle_text_outline_width_px",
+  "subtitle_text_outline_color",
   "subtitle_animation",
   ...LAYOUT.map(([key]) => key),
   "subtitle_border_color",
@@ -197,8 +201,16 @@ export function SubtitlesSettings({
             onSave={save}
           />
           <SettingSegmented
+            label="Subtitle box style"
+            value={settings.subtitle_background_style}
+            options={BOX_STYLES}
+            onValueChange={(subtitle_background_style) =>
+              void save({ subtitle_background_style })
+            }
+          />
+          <SettingSegmented
             label="Subtitle background"
-            description="Changing it also sets the text to the opposite color."
+            description="Changing it also sets matching text and outline colors."
             value={settings.floating_overlay_background_color}
             options={[
               { value: "#000000", label: "Black" },
@@ -211,11 +223,14 @@ export function SubtitlesSettings({
                   floating_overlay_background_color === "#ffffff"
                     ? "#000000"
                     : "#ffffff",
+                subtitle_text_outline_color: floating_overlay_background_color,
               })
             }
           />
           <DraftSlider
             label="Subtitle background opacity"
+            description={OPACITY_NOTE}
+            disabled={settings.subtitle_background_style !== "translucent"}
             setting="floating_overlay_background_opacity"
             settings={settings}
             saved={snapshot.settings}
@@ -234,6 +249,29 @@ export function SubtitlesSettings({
             }
             onSave={(floating_overlay_text_color) =>
               void save({ floating_overlay_text_color })
+            }
+          />
+          <DraftSlider
+            label="Subtitle text outline"
+            setting="subtitle_text_outline_width_px"
+            settings={settings}
+            saved={snapshot.settings}
+            min={0}
+            max={6}
+            suffix=" px"
+            onDraft={change}
+            onCancel={settle}
+            onSave={save}
+          />
+          <ColorRow
+            label="Subtitle outline color"
+            disabled={settings.subtitle_text_outline_width_px === 0}
+            value={settings.subtitle_text_outline_color}
+            onDraft={(subtitle_text_outline_color) =>
+              change({ subtitle_text_outline_color })
+            }
+            onSave={(subtitle_text_outline_color) =>
+              void save({ subtitle_text_outline_color })
             }
           />
           <SettingSegmented
@@ -311,7 +349,7 @@ function ResetStyleRow({
       }
       atDefaults={atDefaults}
       question="Reset the subtitle style?"
-      consequence="Size, colors, opacity, animation, padding, border, corners, and size limits go back to their defaults."
+      consequence="Size, box style, colors, opacity, outline, animation, padding, border, corners, and size limits go back to their defaults."
       onReset={() =>
         onReset(
           Object.fromEntries(STYLE_KEYS.map((key) => [key, defaults[key]])),
@@ -360,12 +398,14 @@ function PositionRow({
 type NumberSetting =
   | "subtitle_duration_seconds"
   | "floating_overlay_font_size_px"
-  | "floating_overlay_background_opacity";
+  | "floating_overlay_background_opacity"
+  | "subtitle_text_outline_width_px";
 
 /** Like `SettingSlider`, but the example follows while the thumb is dragged. */
 function DraftSlider({
   label,
   description,
+  disabled,
   setting,
   settings,
   saved,
@@ -378,6 +418,7 @@ function DraftSlider({
 }: {
   label: Label;
   description?: Label;
+  disabled?: boolean;
   setting: NumberSetting;
   settings: AppSettings;
   saved: AppSettings;
@@ -390,10 +431,12 @@ function DraftSlider({
 }) {
   const value = settings[setting];
   return (
-    <SettingRow label={label} description={description}>
+    <SettingRow label={label} description={description} disabled={disabled}>
       <div className="flex w-64 max-w-full items-center gap-3">
         <Slider
           aria-label={translate(label)}
+          aria-disabled={disabled}
+          disabled={disabled}
           value={[value]}
           min={min}
           max={max}
@@ -422,11 +465,13 @@ const COLOR_SAVE_MS = 300;
  */
 function ColorRow({
   label,
+  disabled,
   value,
   onDraft,
   onSave,
 }: {
   label: Label;
+  disabled?: boolean;
   value: string;
   onDraft: (value: string) => void;
   onSave: (value: string) => void;
@@ -444,7 +489,7 @@ function ColorRow({
   useEffect(() => () => flush.current(), []);
 
   return (
-    <SettingRow label={label}>
+    <SettingRow label={label} disabled={disabled}>
       <span className="text-sm text-muted-foreground uppercase tabular-nums">
         {value}
       </span>
@@ -452,7 +497,8 @@ function ColorRow({
         type="color"
         aria-label={translate(label)}
         value={value}
-        className="h-7 w-10 rounded-md border border-input bg-card p-0.5 outline-none focus-visible:ring-3 focus-visible:ring-focus [&::-webkit-color-swatch]:rounded-[5px] [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
+        disabled={disabled}
+        className="h-7 w-10 rounded-md border border-input bg-card p-0.5 outline-none disabled:opacity-45 focus-visible:ring-3 focus-visible:ring-focus [&::-webkit-color-swatch]:rounded-[5px] [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
         onChange={(event) => {
           const color = event.currentTarget.value;
           onDraft(color);

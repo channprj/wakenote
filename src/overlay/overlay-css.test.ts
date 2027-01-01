@@ -57,6 +57,13 @@ describe("overlay css", () => {
     expect(ruleBody("#overlay-root")).toContain("box-sizing: border-box");
   });
 
+  it("draws glass with the system material, or with a blur without it", () => {
+    expect(ruleBody(".overlay-glass")).toContain("backdrop-filter: blur(");
+    expect(css).toMatch(
+      /@supports \(-apple-visual-effect: -apple-system-glass-material\) \{\s*\.overlay-glass \{[^}]*backdrop-filter: none;[^}]*-apple-visual-effect: -apple-system-glass-material;/,
+    );
+  });
+
   it("lets every click through to the app below", () => {
     expect(ruleBody("html,\nbody")).toContain("pointer-events: none");
   });
