@@ -30,6 +30,8 @@
       "resources/dictation-start.wav": "dictation-start.wav",
       "resources/dictation-stop.wav": "dictation-stop.wav",
       "resources/tinyasr/*": "tinyasr/",
+      "resources/windows/ffmpeg.exe": "./ffmpeg.exe",
+      "resources/windows/FFMPEG-LICENSE.txt": "./FFMPEG-LICENSE.txt",
       "resources/windows/sherpa-onnx-c-api.dll": "./sherpa-onnx-c-api.dll",
       "resources/windows/sherpa-onnx-cxx-api.dll": "./sherpa-onnx-cxx-api.dll",
       "resources/windows/onnxruntime.dll": "./onnxruntime.dll",

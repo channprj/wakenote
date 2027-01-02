@@ -40,4 +40,10 @@ if (missing.length > 0) {
   process.exit(1);
 }
 
+const ffmpeg = path.join(destination, 'ffmpeg.exe');
+if (!fs.existsSync(ffmpeg)) {
+  console.error('error: Windows bundle is missing resources/windows/ffmpeg.exe');
+  process.exit(1);
+}
+
 console.log('==> Staged Windows runtime DLLs');

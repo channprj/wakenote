@@ -32,7 +32,7 @@ The rest of this section covers building from source.
 - Visual Studio Build Tools with the C++ workload, LLVM (`libclang`), and CMake for a Windows build.
 - CMake for compiling the bundled Whisper runtime (`brew install cmake` on macOS).
 - A network connection for the first app build. `pnpm native:preflight`, which `pnpm tauri dev` and app builds run, downloads the Tiny ASR model files that go into the app (about 282 MB), checks their SHA-256, and caches them in `~/.cache/wakenote/tinyasr`.
-- `ffmpeg` when recording MP3 or M4A, or when processing imported media that needs conversion. On macOS, WakeNote checks common Homebrew and `~/.local/bin` locations before `PATH`. On Windows it also checks Scoop's `ffmpeg.exe`, then `PATH`. Windows has no `afconvert`, so M4A encoding and imported-media decoding use `ffmpeg`.
+- `ffmpeg` when recording MP3 or M4A, or when processing imported media that needs conversion. On macOS, WakeNote checks common Homebrew and `~/.local/bin` locations before `PATH`. The Windows installers include an LGPL `ffmpeg.exe` beside `wakenote.exe`, and WakeNote uses that copy before Scoop or `PATH`. Windows has no `afconvert`, so M4A encoding and imported-media decoding use `ffmpeg`.
 - Microphone permission for live microphone capture.
 - Screen Recording permission when system-audio capture is enabled on macOS. Windows records the default output mix and does not use a separate Screen Recording grant.
 - Accessibility permission when WakeNote must type dictation or automatic transcripts into the focused application on macOS. Windows types into the focused window without that grant.
@@ -41,7 +41,7 @@ Qwen3-ASR setup additionally needs `uv` or Python 3.10+ and enough disk space fo
 
 ### Windows
 
-Install the Microsoft Edge WebView2 Runtime if it is not already present, then install Node.js, `pnpm`, the MSVC Rust toolchain, Visual Studio Build Tools with the Desktop development with C++ workload, LLVM, CMake, and `ffmpeg`.
+To build from source, install Node.js, `pnpm`, the MSVC Rust toolchain, Visual Studio Build Tools with the Desktop development with C++ workload, LLVM, and CMake. The Windows build downloads the LGPL ffmpeg that the installers ship. A packaged install does not need a separate ffmpeg, and the installers place the Visual C++ runtime DLLs beside `wakenote.exe`. Install the Microsoft Edge WebView2 Runtime if the installer cannot download it.
 
 ```powershell
 pnpm install
@@ -54,7 +54,7 @@ pnpm tauri dev
 pnpm tauri build
 ```
 
-The NSIS installer is written under `src-tauri/target/release/bundle/nsis/`. The MSI installer is written under `src-tauri/target/release/bundle/msi/`. Models default to `%USERPROFILE%\AppData\Roaming\WakeNote\models`. Recordings still default to `%USERPROFILE%\Documents\WakeNote`.
+The NSIS installer is written under `src-tauri/target/release/bundle/nsis/`. The MSI installer is written under `src-tauri/target/release/bundle/msi/`. Both installers place `ffmpeg.exe`, the sherpa-onnx and onnxruntime DLLs, and the Visual C++ runtime DLLs in the same folder as `wakenote.exe`. Models default to `%USERPROFILE%\AppData\Roaming\WakeNote\models`. Recordings still default to `%USERPROFILE%\Documents\WakeNote`.
 
 On Windows, **Ctrl** is the primary shortcut modifier, so the command palette opens with **Ctrl+K**. Hold-to-dictate still uses the modifier shortcut from Settings. Liquid Glass overlay styling is macOS-only; Windows draws the translucent overlay without that material. In-app automatic updates remain macOS-only: on Windows, open the GitHub release page and install the new package. Tray level text that macOS draws beside the menu-bar icon is not shown in the Windows notification area; the tray icon and menu still work.
 

@@ -122,6 +122,11 @@ pub fn encode_wav_to_m4a(
 }
 
 pub(crate) fn ffmpeg_command() -> Command {
+    #[cfg(windows)]
+    if let Some(bundled) = bundled_windows_ffmpeg() {
+        return Command::new(bundled);
+    }
+
     for candidate in ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"] {
         if Path::new(candidate).exists() {
             return Command::new(candidate);
@@ -141,6 +146,32 @@ pub(crate) fn ffmpeg_command() -> Command {
         }
     }
     Command::new("ffmpeg")
+}
+
+#[cfg(windows)]
+fn bundled_windows_ffmpeg() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    bundled_ffmpeg_in(exe.parent()?)
+}
+
+#[cfg(windows)]
+fn bundled_ffmpeg_in(dir: &Path) -> Option<std::path::PathBuf> {
+    let candidate = dir.join("ffmpeg.exe");
+    candidate.is_file().then_some(candidate)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::bundled_ffmpeg_in;
+
+    #[test]
+    fn windows_prefers_ffmpeg_beside_the_executable() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        assert!(bundled_ffmpeg_in(dir.path()).is_none());
+        let bundled = dir.path().join("ffmpeg.exe");
+        std::fs::write(&bundled, b"ffmpeg").expect("write bundled ffmpeg");
+        assert_eq!(bundled_ffmpeg_in(dir.path()).as_deref(), Some(bundled.as_path()));
+    }
 }
 
 fn output_succeeded(output: &std::io::Result<Output>, destination_path: &Path) -> bool {
