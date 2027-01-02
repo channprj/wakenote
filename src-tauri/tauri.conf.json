@@ -6,6 +6,7 @@
   "build": {
     "beforeDevCommand": "pnpm native:preflight && pnpm dev",
     "beforeBuildCommand": "pnpm native:preflight && pnpm build",
+    "beforeBundleCommand": "node scripts/stage-windows-runtime.mjs",
     "devUrl": "http://127.0.0.1:1420",
     "frontendDist": "../dist"
   },

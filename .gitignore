@@ -6,6 +6,9 @@ src-tauri/target/
 # Downloaded by scripts/fetch-tinyasr-models.mjs; the licenses beside them are tracked.
 src-tauri/resources/tinyasr/*
 !src-tauri/resources/tinyasr/LICENSE-*.txt
+# Downloaded or staged for the Windows installers.
+src-tauri/resources/windows/*
+!src-tauri/resources/windows/.gitkeep
 .DS_Store
 .worktrees/
 .superpowers/
