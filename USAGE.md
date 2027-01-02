@@ -48,7 +48,7 @@ pnpm install
 pnpm tauri dev
 ```
 
-`tauri.windows.conf.json` turns on the native title bar and builds NSIS and MSI installers. MSI ProductVersion cannot store a HeadVer2 year-week in the minor field, because WiX caps that field at 255, so the MSI uses `head.0.yearweek.patch` (`1.0.2653.17` for app version `1.2653.17`). Update `bundle.windows.wix.version` when the app version changes. A release build is:
+`tauri.windows.conf.json` turns on the native title bar and builds NSIS and MSI installers. MSI ProductVersion cannot store a HeadVer2 year-week in the minor field, because WiX caps that field at 255, so the MSI uses `head.0.yearweek.patch` (`1.0.2653.18` for app version `1.2653.18`). Update `bundle.windows.wix.version` when the app version changes. A release build is:
 
 ```powershell
 pnpm tauri build

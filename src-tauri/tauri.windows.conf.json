@@ -43,7 +43,7 @@
       },
       "bundleVCRuntime": true,
       "wix": {
-        "version": "1.0.2653.17"
+        "version": "1.0.2653.18"
       }
     }
   }
