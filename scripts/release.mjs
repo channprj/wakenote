@@ -49,7 +49,7 @@ function sourceCommit(run) {
 
 function githubRepo(run) {
   const origin = run('git', ['remote', 'get-url', 'origin']);
-  const match = origin.match(/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?$/);
+  const match = origin.match(/^(?:https:\/\/(?:[^/@]+@)?github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?$/);
   if (!match) throw new Error('origin must identify a GitHub repository using HTTPS or SSH.');
   return match[1];
 }

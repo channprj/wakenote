@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { forgetScroll } from "@/hooks/use-kept-scroll";
+import { primaryModifierEventInit, shortcutHint } from "@/lib/primary-modifier";
 import {
   applyListVisibilityRequest,
   emptyListVisibilityState,
@@ -830,7 +831,7 @@ describe("reading a report", () => {
 
 describe("finding text", () => {
   const pressFind = () =>
-    fireEvent.keyDown(document.body, { code: "KeyF", metaKey: true });
+    fireEvent.keyDown(document.body, { code: "KeyF", ...primaryModifierEventInit() });
   const openReport = async (content: string) => {
     reports = [report("a", `# Standup notes\n\n${content}`)];
     const view = await renderPanel();
@@ -852,11 +853,11 @@ describe("finding text", () => {
   it("goes to the search field of the list", async () => {
     reports = [report("a", "# Standup notes")];
     await renderPanel();
-    expect(screen.getByText("⌘F")).toBeTruthy();
+    expect(screen.getByText(shortcutHint("F"))).toBeTruthy();
     pressFind();
     expect(document.activeElement).toBe(screen.getByRole("searchbox"));
     await userEvent.keyboard("standup");
-    expect(screen.queryByText("⌘F")).toBeNull();
+    expect(screen.queryByText(shortcutHint("F"))).toBeNull();
     // Escape belongs to the input method until its word is done.
     const search = screen.getByRole<HTMLInputElement>("searchbox");
     fireEvent.keyDown(search, { key: "Escape", isComposing: true });
@@ -894,7 +895,7 @@ describe("finding text", () => {
     await userEvent.keyboard("{Enter}");
     expect(marked("report-match-current")).toEqual(["Ship\nFriday"]);
     expect(scrollTo).toHaveBeenCalledOnce();
-    fireEvent.keyDown(window, { code: "KeyG", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { code: "KeyG", ...primaryModifierEventInit(), shiftKey: true });
     expect(screen.getByText("1 of 2")).toBeTruthy();
     expect(screen.getByRole("article").innerHTML).toBe(before);
 

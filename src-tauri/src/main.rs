@@ -1,6 +1,7 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::mpsc;
 use std::sync::{
     Arc, Condvar, Mutex, PoisonError,
@@ -1935,15 +1936,8 @@ fn play_dictation_cue(
             BaseDirectory::Resource,
         )
         .map_err(|error| error.to_string())?;
-    let status = Command::new("/usr/bin/afplay")
-        .args(["-v", volume])
-        .arg(path)
-        .status()
-        .map_err(|error| error.to_string())?;
-    status
-        .success()
-        .then_some(())
-        .ok_or_else(|| format!("afplay exited with {status}"))
+    let volume = volume.parse::<f32>().unwrap_or(1.0);
+    wakenote::host::play_audio_file(&path, volume)
 }
 
 fn spawn_dictation_cue_task(task: impl FnOnce() + Send + 'static) -> Result<(), String> {
@@ -2276,7 +2270,13 @@ fn current_pressed_modifier_shortcut() -> Option<String> {
     .canonical_string()
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn current_pressed_modifier_shortcut() -> Option<String> {
+    let (control, alt, shift, command) = windows_modifier_flags();
+    ModifierShortcut::new(control, alt, shift, command).canonical_string()
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn current_pressed_modifier_shortcut() -> Option<String> {
     None
 }
@@ -2361,7 +2361,71 @@ fn install_modifier_shortcut_monitors(
         .map_err(|error| format!("could not start the modifier shortcut monitor: {error}"))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn handle_windows_modifier_shortcut_event(app: &AppHandle, runtime: &ModifierShortcutState) {
+    let (control, alt, shift, command) = windows_modifier_flags();
+    let logical = ModifierShortcut::new(control, alt, shift, command);
+    let physical = [
+        (PhysicalModifierKey::LeftControl, 0xA2_i32),
+        (PhysicalModifierKey::RightControl, 0xA3_i32),
+        (PhysicalModifierKey::LeftAlt, 0xA4_i32),
+        (PhysicalModifierKey::RightAlt, 0xA5_i32),
+        (PhysicalModifierKey::LeftShift, 0xA0_i32),
+        (PhysicalModifierKey::RightShift, 0xA1_i32),
+        (PhysicalModifierKey::LeftCommand, 0x5B_i32),
+        (PhysicalModifierKey::RightCommand, 0x5C_i32),
+    ]
+    .into_iter()
+    .filter_map(|(key, vk)| windows_key_down(vk).then_some(key))
+    .collect::<Vec<_>>();
+    let pressed = match physical.as_slice() {
+        [key] => ModifierShortcut::Physical(*key),
+        _ => logical,
+    };
+    let events = runtime
+        .lock()
+        .map(|mut runtime| runtime.handle_modifiers(pressed))
+        .unwrap_or_default();
+    for (event, mode) in events {
+        debug_log::event(format!("[dictation] modifier shortcut event={event:?}"));
+        dispatch_dictation_shortcut_event(app, event, ShortcutAction::Dictate(mode));
+    }
+}
+
+#[cfg(windows)]
+fn windows_modifier_flags() -> (bool, bool, bool, bool) {
+    (
+        windows_key_down(0x11),
+        windows_key_down(0x12),
+        windows_key_down(0x10),
+        windows_key_down(0x5B) || windows_key_down(0x5C),
+    )
+}
+
+#[cfg(windows)]
+fn windows_key_down(vk: i32) -> bool {
+    unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(vk) as u16 & 0x8000 != 0 }
+}
+
+#[cfg(windows)]
+fn install_modifier_shortcut_monitors(
+    app: &AppHandle,
+    runtime: ModifierShortcutState,
+) -> Result<(), String> {
+    let app = app.clone();
+    thread::Builder::new()
+        .name("dictation-modifier-shortcut".to_string())
+        .spawn(move || {
+            loop {
+                handle_windows_modifier_shortcut_event(&app, &runtime);
+                thread::sleep(Duration::from_millis(15));
+            }
+        })
+        .map(|_| ())
+        .map_err(|error| format!("could not start the modifier shortcut monitor: {error}"))
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn install_modifier_shortcut_monitors(
     _app: &AppHandle,
     _runtime: ModifierShortcutState,
@@ -5619,12 +5683,7 @@ fn move_recording_bundle_to_trash_and_refresh(path: &Path) -> Result<(), String>
 #[tauri::command]
 fn open_transcript_folder(path: String) -> Result<(), String> {
     let request = open_containing_folder_request(PathBuf::from(path))?;
-    let mut command = Command::new(request.program);
-    if request.reveal {
-        command.arg("-R");
-    }
-    command
-        .arg(request.path)
+    wakenote::host::reveal_path_command(&request.path, request.reveal)
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())
@@ -5692,8 +5751,7 @@ fn reveal_save_folder(state: State<'_, BackendState>) -> Result<(), String> {
         let backend = state.lock().map_err(|error| error.to_string())?;
         reveal_save_folder_request(&backend.settings())
     };
-    Command::new(request.program)
-        .arg(request.path)
+    wakenote::host::reveal_path_command(&request.path, request.reveal)
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())
@@ -9841,6 +9899,8 @@ fn ensure_main_window_visible(app: &AppHandle, show_dock_icon: bool) -> tauri::R
         apply_dock_icon_visibility(app, show_dock_icon)?;
         app.show()?;
     }
+    #[cfg(not(target_os = "macos"))]
+    let _ = show_dock_icon;
 
     let window = if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
         window
@@ -10078,7 +10138,7 @@ fn main() {
         default_panic_hook(info);
     }));
 
-    let mut builder = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             schedule_settings_window_for_reopen(app, "single-instance launch");
         }))
@@ -10087,9 +10147,7 @@ fn main() {
         .plugin(tauri_plugin_notification::init());
 
     #[cfg(target_os = "macos")]
-    {
-        builder = builder.plugin(tauri_nspanel::init());
-    }
+    let builder = builder.plugin(tauri_nspanel::init());
 
     builder
         .menu(|app| build_app_menu(app, Language::of_system()))
@@ -10511,8 +10569,8 @@ fn main() {
                     service.shutdown();
                 }
             }
-            #[cfg(target_os = "macos")]
             match event {
+                #[cfg(target_os = "macos")]
                 tauri::RunEvent::Reopen { .. } => {
                     schedule_settings_window_for_reopen(app, "macOS reopen");
                 }
@@ -10563,6 +10621,7 @@ fn main() {
                 // destructors entirely with `_exit`: the kernel reclaims the
                 // GPU resources anyway, and all durable state (settings,
                 // transcription queue) is already persisted on write.
+                #[cfg(target_os = "macos")]
                 tauri::RunEvent::Exit => {
                     debug_log::event("[app] exit");
                     debug_log::flush(Duration::from_millis(500));
@@ -10570,9 +10629,6 @@ fn main() {
                 }
                 _ => {}
             }
-
-            #[cfg(not(target_os = "macos"))]
-            let _ = (app, event);
         });
 }
 
@@ -10955,7 +11011,10 @@ fn apply_tray_level_title(app: &tauri::AppHandle) {
     #[cfg(target_os = "macos")]
     wakenote::menu_bar_icon::set_menu_bar_icon_title(&tray, title.as_deref(), color);
     #[cfg(not(target_os = "macos"))]
-    let _ = tray.set_title(title.as_deref());
+    {
+        let _ = color;
+        let _ = tray.set_title(title.as_deref());
+    }
 }
 
 fn tray_show_menu_on_left_click(settings: &AppSettings) -> bool {
@@ -11037,7 +11096,7 @@ fn handle_tray_menu(app: &tauri::AppHandle, id: &str) {
                 .map(|backend| reveal_save_folder_request(&backend.settings()))
                 .ok();
             if let Some(request) = request {
-                let _ = Command::new(request.program).arg(request.path).spawn();
+                let _ = wakenote::host::reveal_path_command(&request.path, request.reveal).spawn();
             }
         }
         "cancel-current-operation" => {

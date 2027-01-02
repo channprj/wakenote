@@ -52,6 +52,7 @@ import { useKeptScroll } from "@/hooks/use-kept-scroll";
 import { t, translate } from "@/i18n";
 import { backendText } from "@/i18n/backend";
 import { isComposingKey } from "@/lib/composition";
+import { shortcutHint, showInFileManagerLabel } from "@/lib/primary-modifier";
 import { dayLabel } from "@/lib/day-label";
 import { meetingTime } from "@/lib/meeting-days";
 import {
@@ -358,7 +359,7 @@ export function MeetingReader({
                   <DropdownMenuItem onSelect={find.show}>
                     <SearchIcon />
                     {t("Find in transcript")}
-                    <DropdownMenuShortcut>⌘F</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{shortcutHint("F")}</DropdownMenuShortcut>
                   </DropdownMenuItem>
                 ) : null}
                 {lines.length > 0 && lines[0].startMs !== null ? (
@@ -388,7 +389,7 @@ export function MeetingReader({
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={onOpenFolder}>
                   <FolderOpenIcon />
-                  {t("Show in Finder")}
+                  {t(showInFileManagerLabel())}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => onSetHidden(!hidden)}>
                   {hidden ? <EyeIcon /> : <EyeOffIcon />}

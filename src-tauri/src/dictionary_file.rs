@@ -277,9 +277,7 @@ impl DictionaryFileStore {
     }
 
     pub fn editor_command(&self) -> Command {
-        let mut command = Command::new("/usr/bin/open");
-        command.arg(&self.path);
-        command
+        crate::host::open_path_command(&self.path)
     }
 
     pub fn open_in_default_editor(&self) -> Result<(), DictionaryFileError> {
@@ -576,7 +574,10 @@ mod tests {
         let store = DictionaryFileStore::new(path.clone());
         let command = store.editor_command();
 
-        assert_eq!(command.get_program(), "/usr/bin/open");
+        assert_eq!(
+            command.get_program(),
+            crate::host::file_manager_program().as_os_str()
+        );
         assert_eq!(
             command.get_args().collect::<Vec<_>>(),
             vec![path.as_os_str()]

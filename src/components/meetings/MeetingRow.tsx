@@ -25,6 +25,7 @@ import {
 import { IconButton } from "@/components/ui/icon-button";
 import { Progress } from "@/components/ui/progress";
 import { t, useLanguage } from "@/i18n";
+import { showInFileManagerLabel } from "@/lib/primary-modifier";
 import { meetingTime } from "@/lib/meeting-days";
 import {
   canResumeMeeting,
@@ -438,7 +439,7 @@ function MeetingMenu({
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => actions.onOpenFolder(id)}>
           <FolderOpenIcon />
-          {t("Show in Finder")}
+          {t(showInFileManagerLabel())}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => actions.onSetHidden([id], !hidden)}>
           {hidden ? <EyeIcon /> : <EyeOffIcon />}

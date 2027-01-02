@@ -673,7 +673,7 @@ fn whisper_transcriber_reports_missing_model_with_resolved_path() {
     // An existing but undecodable file pins the model check ahead of decoding.
     let invalid_audio_path = tmp.path().join("sample.wav");
     std::fs::write(&invalid_audio_path, b"wav bytes").expect("audio");
-    let home = std::env::var_os("HOME").expect("HOME should be set");
+    let home = wakenote::host::user_home_dir().expect("a home directory should be set");
 
     for (model_directory, audio_path, model_id, expected_path) in [
         (

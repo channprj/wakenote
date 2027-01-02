@@ -31,6 +31,7 @@ import { useFindShortcut } from "@/hooks/use-find-shortcut";
 import { t, useLanguage } from "@/i18n";
 import { backendText } from "@/i18n/backend";
 import { isComposingKey } from "@/lib/composition";
+import { isPrimaryModifier } from "@/lib/primary-modifier";
 import { dayLabel } from "@/lib/day-label";
 import { formatModelLabel } from "@/lib/models";
 import type { TranslationPreferences } from "@/lib/text-translation";
@@ -558,8 +559,7 @@ export function TranscriptsView({
 
   const handleKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || isComposingKey(event)) return;
-    const command =
-      event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+    const command = isPrimaryModifier(event) && !event.altKey && !event.shiftKey;
     if (event.target instanceof Element && event.target.closest(TYPING_TARGETS))
       return;
     // Physical keys: with a Korean layout `event.key` is a Hangul letter.

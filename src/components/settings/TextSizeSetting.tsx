@@ -4,6 +4,7 @@ import { Slider } from "@/components/ui/slider";
 import { t } from "@/i18n";
 import { INTERFACE_ZOOM } from "@/lib/appearance";
 import { useWidestZoom } from "@/lib/page-zoom";
+import { shortcutHint, textSizeShortcutHint } from "@/lib/primary-modifier";
 import { SettingRow } from "./settings-controls";
 
 const { min, max, step } = INTERFACE_ZOOM;
@@ -69,7 +70,7 @@ export function TextSizeSetting({
               "This window has room for {widest}%. Make it wider to see {chosen}%.",
               { widest, chosen: draft },
             )
-          : "Scales everything in the window. ⌘+, ⌘− and ⌘0 do the same."
+          : textSizeShortcutHint()
       }
     >
       <div
@@ -80,7 +81,7 @@ export function TextSizeSetting({
       >
         <IconButton
           label={t("Smaller text")}
-          shortcut="⌘−"
+          shortcut={shortcutHint("−")}
           aria-disabled={draft <= min}
           onClick={() => choose((Math.ceil(draft / step) - 1) * step)}
         >
@@ -109,7 +110,7 @@ export function TextSizeSetting({
         </div>
         <IconButton
           label={t("Larger text")}
-          shortcut="⌘+"
+          shortcut={shortcutHint("+")}
           aria-disabled={draft >= max}
           onClick={() => choose((Math.floor(draft / step) + 1) * step)}
         >
@@ -120,7 +121,7 @@ export function TextSizeSetting({
         <IconButton
           label={t("{size}%, back to 100%", { size: draft })}
           tooltip={t("Actual size")}
-          shortcut="⌘0"
+          shortcut={shortcutHint("0")}
           size="sm"
           className="-mr-2 w-14 justify-end px-2 tabular-nums aria-disabled:pointer-events-none aria-disabled:opacity-100"
           aria-disabled={draft === 100}

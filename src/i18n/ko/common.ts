@@ -73,6 +73,7 @@ export const common = {
   Show: "보기",
   "Show all": "모두 보기",
   "Show in Finder": "Finder에서 보기",
+  "Show in File Explorer": "파일 탐색기에서 보기",
   Summarize: "요약하기",
   "Create detailed report": "상세 보고서 만들기",
   "Transcribe again with": "다른 모델로 다시 전사",

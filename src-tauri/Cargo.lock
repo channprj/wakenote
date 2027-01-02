@@ -5426,7 +5426,7 @@ dependencies = [
 
 [[package]]
 name = "wakenote"
-version = "1.2653.17"
+version = "1.2653.18"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -5474,6 +5474,7 @@ dependencies = [
  "tokio-util",
  "ureq",
  "whisper-rs",
+ "windows 0.61.3",
 ]
 
 [[package]]

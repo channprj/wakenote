@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>말하면 깨어나는 노트.</strong><br>
-  말을 시작하면 녹음하고, 멈추면 글로 남기는 macOS 앱입니다.
+  말을 시작하면 녹음하고, 멈추면 글로 남기는 macOS·Windows 앱입니다.
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <sub>무료 오픈소스 · macOS 15.5 이상 · Apple Silicon</sub>
+  <sub>무료 오픈소스 · macOS 15.5 이상 · Apple Silicon · Windows 11</sub>
 </p>
 
 <p>
@@ -48,7 +48,7 @@
   </picture>
 </p>
 
-**전사 기록**에는 한 말이 날짜별로 쌓입니다. 언제 말했는지 몰라도 **⌘K**로 말한 내용을 찾고, 원래 목소리로 다시 듣고, 하루치를 한꺼번에 내보낼 수 있습니다.
+**전사 기록**에는 한 말이 날짜별로 쌓입니다. 언제 말했는지 몰라도 **⌘K**(Windows에서는 **Ctrl+K**)로 말한 내용을 찾고, 원래 목소리로 다시 듣고, 하루치를 한꺼번에 내보낼 수 있습니다.
 
 ## 회의는 한 파일로 남깁니다
 
@@ -145,8 +145,8 @@
 | [실시간 입력](USAGE.md#realtime-auto-type) | 단축키를 누르지 않아도 전사문을 커서에 이어서 입력합니다. |
 | [사전](USAGE.md#shared-dictionary) | 이름이나 전문 용어를 자주 틀리는 표기와 함께 등록해 두면, 전사할 때 올바른 표기로 바꿉니다. |
 | [웹훅](USAGE.md#live-transcription-webhook) | 새 전사문을 정해 둔 주소로 보냅니다. |
-| [Command+K](USAGE.md#workspace) | 페이지와 설정을 바로 열고 회의 녹음, 노트 작성을 시작합니다. |
-| [휴지통](USAGE.md#history-navigation-and-trash) | 녹음과 글, 메타데이터를 묶어서 macOS 휴지통으로 옮깁니다. |
+| [Command+K](USAGE.md#workspace) | 페이지와 설정을 바로 열고 회의 녹음, 노트 작성을 시작합니다. Windows에서는 **Ctrl+K**입니다. |
+| [휴지통](USAGE.md#history-navigation-and-trash) | 녹음과 글, 메타데이터를 묶어서 macOS 휴지통 또는 Windows 휴지통으로 옮깁니다. |
 
 ## 설치
 
@@ -159,6 +159,8 @@ xattr -dr com.apple.quarantine /Applications/WakeNote.app
 ```
 
 macOS는 웹 브라우저로 내려받은 앱에 표시를 남기고, Apple 공증을 받지 않은 앱이면 첫 실행을 막습니다. WakeNote는 ad-hoc 서명만 되어 있고 공증을 받지 않아서, 위 명령으로 이 표시를 지워야 열립니다. 앱 안에서 업데이트할 때는 다시 실행하지 않아도 됩니다. 내려받은 파일을 체크섬으로 확인하려면 [릴리스 설치 절차](USAGE.md#install-a-published-release)를 참고하세요.
+
+Windows 11에서는 소스에서 빌드한 NSIS 또는 MSI 설치 파일을 사용합니다. 빌드 방법은 [사용법의 Windows 절](USAGE.md#windows)에 있습니다.
 
 ## 빠른 시작
 
@@ -181,7 +183,7 @@ Tauri 2와 Rust로 녹음, 저장, 전사를 처리하고 화면은 React 19와 
 
 <br>
 
-Node.js 20.19 이상 또는 22.12 이상, `pnpm` 10, stable Rust, Xcode Command Line Tools, CMake가 필요합니다. CMake는 `brew install cmake`로 설치할 수 있습니다.
+macOS에서는 Node.js 20.19 이상 또는 22.12 이상, `pnpm` 10, stable Rust, Xcode Command Line Tools, CMake가 필요합니다. CMake는 `brew install cmake`로 설치할 수 있습니다. Windows 11에서는 같은 Node.js와 `pnpm`, MSVC Rust, Visual Studio Build Tools의 C++ 워크로드, LLVM, CMake, WebView2가 필요합니다.
 
 ```bash
 pnpm install

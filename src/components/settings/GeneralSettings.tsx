@@ -1,7 +1,7 @@
 import { ToggleGroup } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { ACCENTS, accentFromColor } from "@/lib/appearance";
-import { resolveLanguage, t, verbatim } from "@/i18n";
+import { resolveLanguage, t } from "@/i18n";
 import type { AppSettings } from "@/lib/types";
 import {
   SettingRow,

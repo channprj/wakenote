@@ -1774,6 +1774,27 @@ pub struct ExternalCommandTranscriber {
     model_directory: PathBuf,
 }
 
+fn external_shell_command(command: &str) -> Command {
+    #[cfg(windows)]
+    {
+        let git_bash = PathBuf::from(r"C:\Program Files\Git\bin\bash.exe");
+        if git_bash.is_file() {
+            let mut process = Command::new(git_bash);
+            process.arg("-lc").arg(command);
+            return process;
+        }
+        let mut process = Command::new("cmd");
+        process.args(["/C", command]);
+        process
+    }
+    #[cfg(not(windows))]
+    {
+        let mut process = Command::new("/bin/sh");
+        process.arg("-lc").arg(command);
+        process
+    }
+}
+
 impl ExternalCommandTranscriber {
     pub fn new(model_directory: impl AsRef<Path>) -> Self {
         Self {
@@ -1803,9 +1824,7 @@ impl Transcriber for ExternalCommandTranscriber {
             )));
         }
 
-        let output = Command::new("/bin/sh")
-            .arg("-lc")
-            .arg(command)
+        let output = external_shell_command(command)
             .env("WAKENOTE_AUDIO_PATH", request.audio_path)
             .env("WAKENOTE_MODEL_ID", request.model_id)
             .env("WAKENOTE_MODEL_DIRECTORY", &self.model_directory)
@@ -1947,7 +1966,8 @@ pub(crate) fn configure_whisper_language(
 unsafe extern "C" fn whisper_log_trampoline(
     // `ggml_log_level` is a `c_uint` typedef; naming the sys type would require
     // whisper-rs's `raw-api` feature, so we use the transparent alias directly.
-    level: c_uint,
+    #[cfg(windows)] level: i32,
+    #[cfg(not(windows))] level: c_uint,
     text: *const c_char,
     _user_data: *mut c_void,
 ) {
@@ -1963,7 +1983,7 @@ unsafe extern "C" fn whisper_log_trampoline(
     if message.is_empty() {
         return;
     }
-    match level {
+    match level as c_uint {
         GGML_LOG_LEVEL_ERROR => crate::log_error!("[wakenote] whisper: {message}"),
         GGML_LOG_LEVEL_WARN => crate::log_event!("[wakenote] whisper: {message}"),
         _ => eprintln!("[wakenote] whisper: {message}"),

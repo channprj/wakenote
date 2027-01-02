@@ -461,12 +461,27 @@ async fn send(
                 // reading the body, including a body that never finishes.
                 Ok(Ok(response)) => AttemptResult::Http(response.status().as_u16()),
                 Ok(Err(error)) => AttemptResult::Error(if error.is_timeout() { "timeout" }
-                    else if error.is_connect() { "connect" } else { "transport" }),
+                    else if webhook_connect_failed(&error) { "connect" } else { "transport" }),
                 Err(_) => AttemptResult::Error("timeout"),
             }
         }
     };
     (event, result, started.elapsed())
+}
+
+fn webhook_connect_failed(error: &reqwest::Error) -> bool {
+    if error.is_connect() {
+        return true;
+    }
+    let mut source = std::error::Error::source(error);
+    while let Some(err) = source {
+        let message = err.to_string().to_ascii_lowercase();
+        if message.contains("refused") || message.contains("actively refused") {
+            return true;
+        }
+        source = err.source();
+    }
+    false
 }
 
 fn complete(inner: &Inner, mut event: Event, result: AttemptResult, elapsed: Duration) {

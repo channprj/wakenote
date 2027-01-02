@@ -9,6 +9,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Kbd } from "@/components/ui/kbd";
 import { t } from "@/i18n";
 import { isComposingKey } from "@/lib/composition";
+import { shortcutHint } from "@/lib/primary-modifier";
 
 /** Finds text in the shown day and steps through the matches. */
 export function FindField({
@@ -60,7 +61,7 @@ export function FindField({
         className="h-full w-0 min-w-0 flex-1 bg-transparent px-1.5 text-sm text-ellipsis outline-none placeholder:text-muted-foreground"
       />
       {query === "" ? (
-        <Kbd className="mr-1 narrow:hidden">⌘F</Kbd>
+        <Kbd className="mr-1 narrow:hidden">{shortcutHint("F")}</Kbd>
       ) : (
         <>
           <span

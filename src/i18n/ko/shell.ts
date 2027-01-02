@@ -64,6 +64,7 @@ export const shell = {
   "Copied the last dictation": "마지막 받아쓰기를 복사했어요",
   "No dictation yet": "아직 받아쓴 글이 없어요",
   "Show recordings in Finder": "Finder에서 녹음 보기",
+  "Show recordings in File Explorer": "파일 탐색기에서 녹음 보기",
   "Use Light appearance": "라이트 테마 사용",
   "Use Dark appearance": "다크 테마 사용",
   "Use System appearance": "시스템 테마 사용",

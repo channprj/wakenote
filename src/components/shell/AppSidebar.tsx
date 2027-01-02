@@ -18,6 +18,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { t } from "@/i18n";
+import { shortcutHint } from "@/lib/primary-modifier";
 import { PRIMARY_NAV, type PrimaryRoute } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { AppUpdateButton } from "./AppUpdates";
@@ -74,7 +75,7 @@ export function AppSidebar({
       >
         <SearchIcon className="size-4 shrink-0" aria-hidden="true" />
         <span className="flex-1 text-left rail:hidden">{t("Search")}</span>
-        <Kbd className="bg-transparent px-0 rail:hidden">⌘K</Kbd>
+        <Kbd className="bg-transparent px-0 rail:hidden">{shortcutHint("K")}</Kbd>
       </button>
       <nav
         ref={listRef}
@@ -143,7 +144,7 @@ export function AppSidebar({
                       })
                     : null}
                   <span className="opacity-60">
-                    {settings ? "⌘," : `⌘${index + 1}`}
+                    {settings ? shortcutHint(",") : shortcutHint(String(index + 1))}
                   </span>
                 </TooltipContent>
               </Tooltip>

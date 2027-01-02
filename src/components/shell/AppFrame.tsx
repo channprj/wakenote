@@ -7,6 +7,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { t } from "@/i18n";
+import { sidebarShortcutHint } from "@/lib/primary-modifier";
 import { cn } from "@/lib/utils";
 
 /**
@@ -52,7 +53,7 @@ export function AppFrame({
           </TooltipTrigger>
           <TooltipContent>
             {label}
-            <span className="opacity-60">⌃⌘S</span>
+            <span className="opacity-60">{sidebarShortcutHint()}</span>
           </TooltipContent>
         </Tooltip>
         {sidebarHidden ? capsule : null}

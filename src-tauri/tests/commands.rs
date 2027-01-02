@@ -370,10 +370,12 @@ fn backend_transcript_sidecars_include_recording_metadata_for_ui_links() {
     let transcripts = backend.recent_transcripts(1);
 
     assert_eq!(transcripts[0].text, "linked transcript");
-    let audio_path_text = audio_path.to_string_lossy().to_string();
     assert_eq!(
-        transcripts[0].audio_path.as_deref(),
-        Some(audio_path_text.as_str())
+        transcripts[0]
+            .audio_path
+            .as_deref()
+            .map(|path| path.replace('\\', "/")),
+        Some(audio_path.to_string_lossy().replace('\\', "/"))
     );
     assert!(
         transcripts[0]
@@ -2590,7 +2592,9 @@ fn backend_logs_backfilled_jobs_when_enqueueing_backlog() {
     assert!(log.contains("[queue] state=backfilled"));
     assert!(log.contains("job_id=1"));
     assert!(log.contains("model=tiny-asr"));
-    assert!(log.contains("20260506/230709.wav"));
+    assert!(
+        log.contains("20260506/230709.wav") || log.contains("20260506\\230709.wav")
+    );
 }
 
 #[test]
@@ -4233,7 +4237,7 @@ fn tray_cancel_names_what_it_stops_and_is_disabled_without_work() {
 #[test]
 fn reveal_save_folder_request_uses_current_save_root() {
     let tmp = tempfile::tempdir().expect("tempdir");
-    let home = std::env::var_os("HOME").expect("HOME should be set for path expansion tests");
+    let home = wakenote::host::user_home_dir().expect("a home directory should be set for path expansion tests");
     let mut backend = AppBackend::default();
     backend.update_settings(SettingsPatch {
         save_root: Some(tmp.path().to_string_lossy().to_string()),
@@ -4242,7 +4246,7 @@ fn reveal_save_folder_request_uses_current_save_root() {
 
     let request = reveal_save_folder_request(&backend.settings());
 
-    assert_eq!(request.program, PathBuf::from("/usr/bin/open"));
+    assert_eq!(request.program, wakenote::host::file_manager_program());
     assert_eq!(request.path, tmp.path());
 
     backend.update_settings(SettingsPatch {
@@ -4264,7 +4268,7 @@ fn open_containing_folder_request_reveals_an_existing_file_in_finder() {
 
     let request = open_containing_folder_request(&transcript_path).expect("folder request");
 
-    assert_eq!(request.program, PathBuf::from("/usr/bin/open"));
+    assert_eq!(request.program, wakenote::host::file_manager_program());
     assert_eq!(request.path, transcript_path);
     assert!(request.reveal);
 }

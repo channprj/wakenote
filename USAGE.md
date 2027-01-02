@@ -24,18 +24,39 @@ The rest of this section covers building from source.
 
 ### Requirements
 
-- macOS 15.5 or later for app bundles built with `pnpm build` or `pnpm release:build`, which bundle a prebuilt ONNX Runtime that targets macOS 15.5. A development build (`pnpm tauri dev`) links ScreenCaptureKit and needs macOS 12.3 or later. System-audio capture needs macOS 13 or later. The bundle configuration and native capture paths are macOS-specific.
+- macOS 15.5 or later for app bundles built with `pnpm build` or `pnpm release:build`, which bundle a prebuilt ONNX Runtime that targets macOS 15.5. A development build (`pnpm tauri dev`) links ScreenCaptureKit and needs macOS 12.3 or later. System-audio capture needs macOS 13 or later.
+- Windows 11 for a source build of the Windows app. The Windows build uses WASAPI for microphones and system audio, the Recycle Bin for deleted recordings, and WebView2 for the window.
 - Node.js 20+ and `pnpm` 10. The repository pins `pnpm@10.33.4` in `package.json`.
 - The stable Rust toolchain; the crate uses Rust edition 2024.
-- Xcode Command Line Tools for Tauri builds and the native `/usr/bin/afconvert` M4A encoder.
+- Xcode Command Line Tools for macOS Tauri builds and the native `/usr/bin/afconvert` M4A encoder.
+- Visual Studio Build Tools with the C++ workload, LLVM (`libclang`), and CMake for a Windows build.
 - CMake for compiling the bundled Whisper runtime (`brew install cmake` on macOS).
 - A network connection for the first app build. `pnpm native:preflight`, which `pnpm tauri dev` and app builds run, downloads the Tiny ASR model files that go into the app (about 282 MB), checks their SHA-256, and caches them in `~/.cache/wakenote/tinyasr`.
-- `ffmpeg` when recording MP3 or processing imported media that needs conversion. WakeNote checks common Homebrew and `~/.local/bin` locations before `PATH`.
+- `ffmpeg` when recording MP3 or M4A, or when processing imported media that needs conversion. On macOS, WakeNote checks common Homebrew and `~/.local/bin` locations before `PATH`. The Windows installers include an LGPL `ffmpeg.exe` beside `wakenote.exe`, and WakeNote uses that copy before Scoop or `PATH`. Windows has no `afconvert`, so M4A encoding and imported-media decoding use `ffmpeg`.
 - Microphone permission for live microphone capture.
-- Screen Recording permission when system-audio capture is enabled.
-- Accessibility permission when WakeNote must type dictation or automatic transcripts into the focused application.
+- Screen Recording permission when system-audio capture is enabled on macOS. Windows records the default output mix and does not use a separate Screen Recording grant.
+- Accessibility permission when WakeNote must type dictation or automatic transcripts into the focused application on macOS. Windows types into the focused window without that grant.
 
 Qwen3-ASR setup additionally needs `uv` or Python 3.10+ and enough disk space for PyTorch plus the selected model. WakeNote's built-in Tiny ASR and its bundled Whisper and sherpa-onnx paths do not need an external Python environment.
+
+### Windows
+
+To build from source, install Node.js, `pnpm`, the MSVC Rust toolchain, Visual Studio Build Tools with the Desktop development with C++ workload, LLVM, and CMake. The Windows build downloads the LGPL ffmpeg that the installers ship. A packaged install does not need a separate ffmpeg, and the installers place the Visual C++ runtime DLLs beside `wakenote.exe`. Install the Microsoft Edge WebView2 Runtime if the installer cannot download it.
+
+```powershell
+pnpm install
+pnpm tauri dev
+```
+
+`tauri.windows.conf.json` turns on the native title bar and builds NSIS and MSI installers. MSI ProductVersion cannot store a HeadVer2 year-week in the minor field, because WiX caps that field at 255, so the MSI uses `head.0.yearweek.patch` (`1.0.2653.18` for app version `1.2653.18`). Update `bundle.windows.wix.version` when the app version changes. A release build is:
+
+```powershell
+pnpm tauri build
+```
+
+The NSIS installer is written under `src-tauri/target/release/bundle/nsis/`. The MSI installer is written under `src-tauri/target/release/bundle/msi/`. Both installers place `ffmpeg.exe`, the sherpa-onnx and onnxruntime DLLs, and the Visual C++ runtime DLLs in the same folder as `wakenote.exe`. Models default to `%USERPROFILE%\AppData\Roaming\WakeNote\models`. Recordings still default to `%USERPROFILE%\Documents\WakeNote`.
+
+On Windows, **Ctrl** is the primary shortcut modifier, so the command palette opens with **Ctrl+K**. Hold-to-dictate still uses the modifier shortcut from Settings. Liquid Glass overlay styling is macOS-only; Windows draws the translucent overlay without that material. In-app automatic updates remain macOS-only: on Windows, open the GitHub release page and install the new package. Tray level text that macOS draws beside the menu-bar icon is not shown in the Windows notification area; the tray icon and menu still work.
 
 ### Install dependencies
 

@@ -10,6 +10,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { showInFileManagerLabel } from "@/lib/primary-modifier";
 import * as client from "@/lib/tauri-client";
 import type { LlmReportRunSnapshot, RecentTranscript } from "@/lib/types";
 import { TranscriptsPanel } from "./TranscriptsPanel";
@@ -172,7 +173,7 @@ describe("progress and results", () => {
         transcript_count: 3,
       }),
     );
-    await user.click(screen.getByRole("button", { name: "Show in Finder" }));
+    await user.click(screen.getByRole("button", { name: showInFileManagerLabel() }));
     expect(api.openTranscriptFolder).toHaveBeenCalledWith("/tmp/day.txt");
 
     api.exportTranscriptDay.mockRejectedValueOnce(new Error("Disk is full"));

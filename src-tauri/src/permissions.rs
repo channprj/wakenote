@@ -129,10 +129,20 @@ pub fn open_accessibility_permission_settings() -> Result<(), String> {
 }
 
 pub fn accessibility_permission_settings_request() -> PermissionSettingsRequest {
-    PermissionSettingsRequest {
-        program: PathBuf::from("/usr/bin/open"),
-        target: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-            .to_string(),
+    #[cfg(windows)]
+    {
+        PermissionSettingsRequest {
+            program: crate::host::file_manager_program(),
+            target: "ms-settings:easeofaccess".to_string(),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        PermissionSettingsRequest {
+            program: PathBuf::from("/usr/bin/open"),
+            target: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+                .to_string(),
+        }
     }
 }
 
@@ -185,7 +195,12 @@ fn accessibility_permission_status() -> PermissionGrantStatus {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn accessibility_permission_status() -> PermissionGrantStatus {
+    PermissionGrantStatus::Granted
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn accessibility_permission_status() -> PermissionGrantStatus {
     PermissionGrantStatus::Unsupported
 }
@@ -199,7 +214,12 @@ fn request_accessibility_access_if_needed() -> PermissionGrantStatus {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn request_accessibility_access_if_needed() -> PermissionGrantStatus {
+    PermissionGrantStatus::Granted
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn request_accessibility_access_if_needed() -> PermissionGrantStatus {
     PermissionGrantStatus::Unsupported
 }
@@ -259,10 +279,20 @@ pub fn open_screen_recording_permission_settings() -> Result<(), String> {
 }
 
 pub fn screen_recording_permission_settings_request() -> PermissionSettingsRequest {
-    PermissionSettingsRequest {
-        program: PathBuf::from("/usr/bin/open"),
-        target: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
-            .to_string(),
+    #[cfg(windows)]
+    {
+        PermissionSettingsRequest {
+            program: crate::host::file_manager_program(),
+            target: "ms-settings:privacy".to_string(),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        PermissionSettingsRequest {
+            program: PathBuf::from("/usr/bin/open"),
+            target: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+                .to_string(),
+        }
     }
 }
 
@@ -338,10 +368,20 @@ pub fn open_microphone_permission_settings() -> Result<(), String> {
 }
 
 pub fn microphone_permission_settings_request() -> PermissionSettingsRequest {
-    PermissionSettingsRequest {
-        program: PathBuf::from("/usr/bin/open"),
-        target: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
-            .to_string(),
+    #[cfg(windows)]
+    {
+        PermissionSettingsRequest {
+            program: crate::host::file_manager_program(),
+            target: "ms-settings:privacy-microphone".to_string(),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        PermissionSettingsRequest {
+            program: PathBuf::from("/usr/bin/open"),
+            target: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
+                .to_string(),
+        }
     }
 }
 
@@ -414,7 +454,12 @@ fn microphone_permission_status() -> PermissionGrantStatus {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn microphone_permission_status() -> PermissionGrantStatus {
+    windows_microphone_consent()
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn microphone_permission_status() -> PermissionGrantStatus {
     PermissionGrantStatus::Unsupported
 }
@@ -450,7 +495,19 @@ fn request_microphone_access_if_needed() -> PermissionGrantStatus {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn request_microphone_access_if_needed() -> PermissionGrantStatus {
+    let status = windows_microphone_consent();
+    if matches!(
+        status,
+        PermissionGrantStatus::Denied | PermissionGrantStatus::Restricted
+    ) {
+        let _ = open_microphone_permission_settings();
+    }
+    windows_microphone_consent()
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn request_microphone_access_if_needed() -> PermissionGrantStatus {
     PermissionGrantStatus::Unsupported
 }
@@ -469,7 +526,14 @@ fn screen_recording_permission_status() -> PermissionGrantStatus {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn screen_recording_permission_status() -> PermissionGrantStatus {
+    // WASAPI loopback records the output mix and does not use a separate
+    // Screen Recording grant.
+    PermissionGrantStatus::Granted
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn screen_recording_permission_status() -> PermissionGrantStatus {
     PermissionGrantStatus::Unsupported
 }
@@ -487,7 +551,74 @@ fn request_screen_recording_access() -> PermissionGrantStatus {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn request_screen_recording_access() -> PermissionGrantStatus {
+    PermissionGrantStatus::Granted
+}
+
+#[cfg(windows)]
+fn windows_microphone_consent() -> PermissionGrantStatus {
+    let hkcu = windows_registry_consent(
+        "HKCU",
+        r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone",
+    );
+    if hkcu != PermissionGrantStatus::Unknown {
+        return hkcu;
+    }
+    PermissionGrantStatus::Granted
+}
+
+#[cfg(windows)]
+fn windows_registry_consent(root: &str, path: &str) -> PermissionGrantStatus {
+    use std::os::windows::ffi::OsStrExt;
+
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::{
+        HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_SZ, RegCloseKey, RegOpenKeyExW,
+        RegQueryValueExW,
+    };
+    use windows::core::PCWSTR;
+
+    let hkey = if root == "HKLM" {
+        HKEY_LOCAL_MACHINE
+    } else {
+        HKEY_CURRENT_USER
+    };
+    let mut wide: Vec<u16> = std::ffi::OsStr::new(path).encode_wide().collect();
+    wide.push(0);
+    unsafe {
+        let mut key = HKEY::default();
+        if RegOpenKeyExW(hkey, PCWSTR(wide.as_ptr()), Some(0), KEY_READ, &mut key) != ERROR_SUCCESS {
+            return PermissionGrantStatus::Unknown;
+        }
+        let mut value_name: Vec<u16> = std::ffi::OsStr::new("Value").encode_wide().collect();
+        value_name.push(0);
+        let mut kind = REG_SZ;
+        let mut buffer = [0u16; 64];
+        let mut size = (buffer.len() * 2) as u32;
+        let status = RegQueryValueExW(
+            key,
+            PCWSTR(value_name.as_ptr()),
+            None,
+            Some(&mut kind),
+            Some(buffer.as_mut_ptr() as *mut u8),
+            Some(&mut size),
+        );
+        let _ = RegCloseKey(key);
+        if status != ERROR_SUCCESS {
+            return PermissionGrantStatus::Unknown;
+        }
+        let len = (size as usize / 2).saturating_sub(1);
+        let value = String::from_utf16_lossy(&buffer[..len.min(buffer.len())]);
+        match value.trim() {
+            "Allow" => PermissionGrantStatus::Granted,
+            "Deny" => PermissionGrantStatus::Denied,
+            _ => PermissionGrantStatus::Unknown,
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn request_screen_recording_access() -> PermissionGrantStatus {
     PermissionGrantStatus::Unsupported
 }
@@ -534,6 +665,7 @@ mod tests {
 
     #[test]
     fn settings_links_target_their_own_privacy_panes() {
+        #[cfg(target_os = "macos")]
         for (request, pane) in [
             (
                 screen_recording_permission_settings_request(),
@@ -545,6 +677,14 @@ mod tests {
             ),
         ] {
             assert!(request.target.contains(pane), "{pane}");
+        }
+        #[cfg(windows)]
+        {
+            assert!(
+                microphone_permission_settings_request()
+                    .target
+                    .contains("privacy-microphone")
+            );
         }
     }
 

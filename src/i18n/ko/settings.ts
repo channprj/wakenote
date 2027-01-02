@@ -17,6 +17,8 @@ export const settings = {
   "Text size": "글자 크기",
   "Scales everything in the window. ⌘+, ⌘− and ⌘0 do the same.":
     "창 안의 모든 것을 줄이거나 키워요. ⌘+, ⌘−, ⌘0으로도 바꿀 수 있어요.",
+  "Scales everything in the window. Ctrl++, Ctrl+− and Ctrl+0 do the same.":
+    "창 안의 모든 것을 줄이거나 키워요. Ctrl++, Ctrl+−, Ctrl+0으로도 바꿀 수 있어요.",
   "This window has room for {widest}%. Make it wider to see {chosen}%.":
     "이 창에는 {widest}%까지 들어가요. 창을 넓히면 {chosen}%로 보여요.",
   "Smaller text": "글자 작게",

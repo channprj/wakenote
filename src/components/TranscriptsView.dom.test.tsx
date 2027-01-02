@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { primaryModifierKeyboard, shortcutHint, showInFileManagerLabel, usesMetaModifier } from "@/lib/primary-modifier";
 import * as client from "@/lib/tauri-client";
 import type { RecentTranscript } from "@/lib/types";
 import { CorrectWordContext } from "./dictionary/CorrectWord";
@@ -550,9 +551,13 @@ describe("find in the day", () => {
   it("leaves full screen and the cursor keys of macOS alone", () => {
     render(<TranscriptsView {...viewProps({ [DAY]: threeEntries })} />);
     for (const init of [
-      { ctrlKey: true, code: "KeyF" },
+      usesMetaModifier()
+        ? { ctrlKey: true, code: "KeyF" }
+        : { metaKey: true, code: "KeyF" },
       { ctrlKey: true, metaKey: true, code: "KeyF" },
-      { ctrlKey: true, code: "KeyA" },
+      usesMetaModifier()
+        ? { ctrlKey: true, code: "KeyA" }
+        : { metaKey: true, code: "KeyA" },
     ]) {
       expect(fireEvent.keyDown(document.body, init)).toBe(true);
     }
@@ -571,7 +576,7 @@ describe("find in the day", () => {
       }),
     );
     render(<TranscriptsView {...viewProps({ [DAY]: entries })} />);
-    await user.keyboard("{Meta>}f{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("f"));
     const field = screen.getByRole("textbox", { name: "Find in this day" });
     expect(document.activeElement).toBe(field);
     await user.type(field, "needle");
@@ -833,7 +838,7 @@ describe("selecting", () => {
     expect(checked()).toEqual([true, true, true]);
     await user.keyboard("{Escape}");
     expect(checked()).toEqual([false, false, false]);
-    await user.keyboard("{Meta>}a{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("a"));
     expect(checked()).toEqual([true, true, true]);
   });
 
@@ -878,11 +883,11 @@ describe("selecting", () => {
       value: { writeText },
     });
     render(<TranscriptsView {...viewProps({ [DAY]: threeEntries })} />);
-    await user.keyboard("{Meta>}c{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("c"));
     expect(writeText).not.toHaveBeenCalled();
     await user.click(checkbox("09:00"));
     await user.click(checkbox("12:00"));
-    await user.keyboard("{Meta>}c{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("c"));
     expect(writeText).toHaveBeenCalledWith(
       `${DAY} 12:00:00 [Dict] - noon notes\n${DAY} 09:00:00 [Mic] - morning notes`,
     );
@@ -891,7 +896,7 @@ describe("selecting", () => {
 
     writeText.mockClear();
     screen.getByRole("textbox", { name: "Find in this day" }).focus();
-    await user.keyboard("{Meta>}c{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("c"));
     expect(writeText).not.toHaveBeenCalled();
   });
 
@@ -988,7 +993,7 @@ describe("menus", () => {
     await user.click(
       screen.getByRole("button", { name: "More actions for 18:00" }),
     );
-    await user.click(screen.getByRole("menuitem", { name: "Show in Finder" }));
+    await user.click(screen.getByRole("menuitem", { name: showInFileManagerLabel() }));
     expect(props.onOpenFolder).toHaveBeenCalledWith(evening.audio_path);
 
     await user.click(

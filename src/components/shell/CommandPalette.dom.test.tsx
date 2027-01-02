@@ -20,6 +20,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { primaryModifierKeyboard, shortcutHint, usesMetaModifier } from "@/lib/primary-modifier";
 import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
 import { setLanguage } from "@/i18n";
 import * as client from "@/lib/tauri-client";
@@ -141,9 +142,9 @@ describe("CommandPalette", () => {
     const onZoomIn = vi.fn();
     render(<Harness onNavigate={vi.fn()} run={vi.fn()} onZoomIn={onZoomIn} />);
 
-    await user.keyboard("{Meta>}{Shift>}[Equal]{/Shift}{/Meta}");
+    await user.keyboard(usesMetaModifier() ? "{Meta>}{Shift>}[Equal]{/Shift}{/Meta}" : "{Control>}{Shift>}[Equal]{/Shift}{/Control}");
     expect(onZoomIn).not.toHaveBeenCalled();
-    await user.keyboard("{Meta>}[Equal]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[Equal]"));
     expect(onZoomIn).toHaveBeenCalledTimes(1);
   });
 
@@ -152,7 +153,7 @@ describe("CommandPalette", () => {
     const run = vi.fn();
     render(<Harness onNavigate={vi.fn()} run={run} />);
 
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     await user.type(screen.getByRole("combobox"), "녹음");
     expect(screen.getAllByRole("option")[0].textContent).toBe("Start input");
     await user.keyboard("{Enter}");
@@ -166,7 +167,7 @@ describe("CommandPalette", () => {
     const onNavigate = vi.fn();
     render(<Harness onNavigate={onNavigate} run={vi.fn()} />);
 
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     await user.type(screen.getByRole("combobox"), "meet");
     await user.keyboard("{Enter}");
 
@@ -191,7 +192,7 @@ describe("CommandPalette", () => {
     const run = vi.fn();
     render(<Harness onNavigate={onNavigate} run={run} />);
 
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     await user.type(screen.getByRole("combobox"), `${word}{Enter}`);
 
     expect(onNavigate).toHaveBeenCalledWith(route);
@@ -204,7 +205,7 @@ describe("CommandPalette", () => {
     render(<Harness onNavigate={vi.fn()} run={run} />);
     const first = () => screen.getAllByRole("option")[0];
 
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     const field = screen.getByRole("combobox");
     await user.type(field, "micro");
     expect(first().textContent).toBe("Primary microphoneAudio");
@@ -229,7 +230,7 @@ describe("CommandPalette", () => {
         onOpenSettings={onOpenSettings}
       />,
     );
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     const field = screen.getByRole("combobox");
     await user.type(field, "받아쓰기");
     screen.getByRole("option", { name: "Copy last dictation" });
@@ -254,7 +255,7 @@ describe("CommandPalette", () => {
       />,
     );
 
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     await user.click(screen.getByRole("combobox"));
     await user.paste("렌더링 마무리");
     const option = await screen.findByRole("option", { name: /렌더링/ });
@@ -282,7 +283,7 @@ describe("CommandPalette", () => {
         onOpenSettings={onOpenSettings}
       />,
     );
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     await user.click(screen.getByRole("combobox"));
     await user.paste("change the model");
     const said = await screen.findByRole("option", { name: /on Friday/ });
@@ -305,7 +306,7 @@ describe("CommandPalette", () => {
     const user = userEvent.setup();
     render(<Harness onNavigate={vi.fn()} run={vi.fn()} />);
 
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     await user.type(screen.getByRole("combobox"), "zzqq");
     expect(screen.queryByText("Nothing matches")).toBeNull();
     expect(await screen.findByText("Nothing matches")).toBeTruthy();
@@ -319,7 +320,7 @@ describe("CommandPalette", () => {
       answer(said.text.includes(words) ? [said] : []),
     );
     render(<Harness onNavigate={onNavigate} run={vi.fn()} />);
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     const field = screen.getByRole("combobox") as HTMLInputElement;
     const compose = (value: string) =>
       fireEvent.change(field, { target: { value } });
@@ -329,7 +330,7 @@ describe("CommandPalette", () => {
     compose("회의");
     await screen.findByRole("option", { name: /회의록/ });
     const listed = options();
-    expect(listed[0]).toBe("Meetings⌘3");
+    expect(listed[0]).toBe(`Meetings${shortcutHint("3")}`);
 
     compose("회읠");
     expect(field.value).toBe("회읠");
@@ -365,7 +366,7 @@ describe("CommandPalette", () => {
         onOpenTranscript={onOpenTranscript}
       />,
     );
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     await user.type(screen.getByRole("combobox"), "roadmap");
     const all = await screen.findByRole("option", {
       name: "Show all 30 transcripts",
@@ -392,7 +393,7 @@ describe("CommandPalette", () => {
       />,
     );
 
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     await user.type(screen.getByRole("combobox"), "recording pipeline");
     const group = await screen.findByRole("group", { name: "Meetings" });
     const [option] = within(group).getAllByRole("option");
@@ -423,7 +424,7 @@ describe("CommandPalette", () => {
         onOpenMeeting={onOpenMeeting}
       />,
     );
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     await user.type(screen.getByRole("combobox"), "quarterly");
     await user.click(
       await screen.findByRole("option", { name: /Quarterly planning/ }),
@@ -446,7 +447,7 @@ describe("CommandPalette", () => {
         onOpenMeeting={onOpenMeeting}
       />,
     );
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     await user.type(screen.getByRole("combobox"), "pipeline");
     await user.click(
       await screen.findByRole("option", { name: "Show all 9 meetings" }),
@@ -466,7 +467,7 @@ describe("CommandPalette", () => {
         onOpenTranscript={onOpenTranscript}
       />,
     );
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     await user.type(screen.getByRole("combobox"), "Thursday{Enter}");
     expect(onOpenTranscript).not.toHaveBeenCalled();
 
@@ -490,7 +491,7 @@ describe("CommandPalette", () => {
         onOpenTranscript={onOpenTranscript}
       />,
     );
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     await user.type(screen.getByRole("combobox"), "Thursday{Enter}{ArrowLeft}");
     await screen.findByRole("option", { name: /Thursday/ });
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -504,7 +505,7 @@ describe("CommandPalette", () => {
     searchMeetings.mockResolvedValue(meetingAnswer([], 1));
     render(<Harness onNavigate={vi.fn()} run={vi.fn()} />);
 
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     await user.type(screen.getByRole("combobox"), "roadmap");
 
     expect(await screen.findByText("Nothing matches on this Mac")).toBeTruthy();
@@ -518,7 +519,7 @@ describe("CommandPalette", () => {
     searchTranscripts.mockRejectedValue(new Error("no folder"));
     render(<Harness onNavigate={vi.fn()} run={vi.fn()} />);
 
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     await user.type(screen.getByRole("combobox"), "roadmap");
 
     expect(
@@ -530,7 +531,7 @@ describe("CommandPalette", () => {
     const user = userEvent.setup();
     render(<Harness onNavigate={vi.fn()} run={vi.fn()} />);
 
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     await user.type(screen.getByRole("combobox"), "summarize");
     await waitFor(() => expect(screen.queryAllByRole("option")).toEqual([]));
     await user.clear(screen.getByRole("combobox"));
@@ -543,7 +544,7 @@ describe("CommandPalette", () => {
   it("keeps the highlighted entry when the list moves under the pointer", async () => {
     const user = userEvent.setup();
     render(<Harness onNavigate={vi.fn()} run={vi.fn()} />);
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     const [first, second] = screen.getAllByRole("option");
     const move = (movementX: number) =>
       fireEvent(
@@ -562,7 +563,7 @@ describe("CommandPalette", () => {
     const run = vi.fn();
     render(<Harness onNavigate={vi.fn()} run={run} disabled />);
 
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     await user.click(screen.getByText("Start input"));
 
     expect(run).not.toHaveBeenCalled();
@@ -573,7 +574,7 @@ describe("CommandPalette", () => {
     const user = userEvent.setup();
     render(<Harness onNavigate={vi.fn()} run={vi.fn()} />);
 
-    await user.keyboard("{Meta>}[KeyK]{/Meta}");
+    await user.keyboard(primaryModifierKeyboard("[KeyK]"));
     for (const words of ["Copy latest", "최근 전사문"]) {
       await user.clear(screen.getByRole("combobox"));
       await user.type(screen.getByRole("combobox"), words);
@@ -591,8 +592,8 @@ describe("useAppShortcuts", () => {
     const onNavigate = vi.fn();
     render(<Harness onNavigate={onNavigate} run={vi.fn()} />);
 
-    await user.keyboard("{Meta>}[Digit2][Comma]{/Meta}");
-    await user.keyboard("{Meta>}{Shift>}[Digit3]{/Shift}{/Meta}[Digit4]");
+    await user.keyboard(primaryModifierKeyboard("[Digit2][Comma]"));
+    await user.keyboard(usesMetaModifier() ? "{Meta>}{Shift>}[Digit3]{/Shift}{/Meta}[Digit4]" : "{Control>}{Shift>}[Digit3]{/Shift}{/Control}[Digit4]");
 
     expect(onNavigate.mock.calls).toEqual([["transcripts"], ["settings"]]);
   });

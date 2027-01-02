@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { primaryModifierEventInit } from "@/lib/primary-modifier";
 import { devFixtures } from "@/lib/dev-fixtures";
 import {
   loadListVisibility,
@@ -119,7 +120,7 @@ describe("times in the report of a meeting", () => {
     openReport("# Pilot\n\nMonday [3:12] and Tuesday [4:16].").show();
     await waitFor(() => expect(times()).toHaveLength(2));
     // jsdom has no highlights, so the step selects what was found.
-    fireEvent.keyDown(window, { code: "KeyF", metaKey: true });
+    fireEvent.keyDown(window, { code: "KeyF", ...primaryModifierEventInit() });
     await userEvent.keyboard("[[3:12] and");
     await waitFor(() => expect(screen.getByText("1 of 1")).toBeTruthy());
     await userEvent.keyboard("{Enter}");

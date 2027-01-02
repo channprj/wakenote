@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { PRIMARY_NAV, type PrimaryRoute } from "@/lib/navigation";
+import { isPrimaryModifier, usesMetaModifier } from "@/lib/primary-modifier";
 
 export interface AppShortcutHandlers {
   onNavigate: (route: PrimaryRoute) => void;
@@ -9,19 +10,26 @@ export interface AppShortcutHandlers {
 }
 
 /** ⌘K commands, ⌃⌘S sidebar, ⌘, settings, ⌘1–⌘6 pages, ⌘= beside the menu's ⌘+. */
+function isSidebarToggle(event: KeyboardEvent): boolean {
+  if (event.code !== "KeyS" || event.shiftKey) return false;
+  if (usesMetaModifier()) {
+    return event.metaKey && event.ctrlKey && !event.altKey;
+  }
+  return event.ctrlKey && event.altKey && !event.metaKey;
+}
+
 export function useAppShortcuts(handlers: AppShortcutHandlers) {
   const current = useRef(handlers);
   current.current = handlers;
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
-      if (!event.metaKey || event.altKey || event.shiftKey) return;
       // Physical keys: with a Korean layout `event.key` is a Hangul letter.
-      if (event.ctrlKey) {
-        if (event.code !== "KeyS") return;
+      if (isSidebarToggle(event)) {
         event.preventDefault();
         if (!event.repeat) current.current.onToggleSidebar();
         return;
       }
+      if (!isPrimaryModifier(event) || event.altKey || event.shiftKey) return;
       const digit = event.code.match(/^Digit([1-9])$/);
       if (event.code === "KeyK") {
         current.current.onToggleCommands();

@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AudioPlayerProps } from "@/components/audio/AudioPlayer";
 import { CorrectWordContext } from "@/components/dictionary/CorrectWord";
 import { mockModels } from "@/lib/app-state";
+import { primaryModifierEventInit, showInFileManagerLabel } from "@/lib/primary-modifier";
 import type { MeetingRecord, MeetingSummary } from "@/lib/types";
 
 const player = vi.hoisted(() => ({
@@ -182,7 +183,7 @@ describe("MeetingReader playback", () => {
 
   it("plays from about the clicked word, also between search matches", async () => {
     render(<MeetingReader {...props({ id: "clicked" })} />);
-    fireEvent.keyDown(window, { code: "KeyF", metaKey: true });
+    fireEvent.keyDown(window, { code: "KeyF", ...primaryModifierEventInit() });
     await userEvent.type(screen.getByRole("textbox"), "second");
     const mark = await waitFor(() => document.querySelector("mark")!);
     const line = mark.closest("[data-line]")!;
@@ -412,7 +413,7 @@ describe("MeetingReader coming back", () => {
 
 describe("MeetingReader find", () => {
   const press = (code: string, shiftKey = false) =>
-    fireEvent.keyDown(window, { code, metaKey: true, shiftKey });
+    fireEvent.keyDown(window, { code, ...primaryModifierEventInit(), shiftKey });
   const current = () =>
     document
       .querySelector("[data-current-match]")
@@ -541,7 +542,7 @@ describe("MeetingReader leaving", () => {
   it("returns to the list with Escape after find, a menu, and a word in progress", async () => {
     const reader = props();
     render(<MeetingReader {...reader} />);
-    fireEvent.keyDown(window, { code: "KeyF", metaKey: true });
+    fireEvent.keyDown(window, { code: "KeyF", ...primaryModifierEventInit() });
     // Find closes first, also when the focus has left its field.
     document.querySelector<HTMLElement>("[data-start]")!.focus();
     await userEvent.keyboard("{Escape}");
@@ -890,7 +891,7 @@ describe("MeetingReader states", () => {
     const reader = props();
     render(<MeetingReader {...reader} />);
     for (const [item, spy] of [
-      ["Show in Finder", reader.onOpenFolder],
+      [showInFileManagerLabel(), reader.onOpenFolder],
       ["Hide from list", reader.onSetHidden],
     ] as const) {
       await userEvent.click(

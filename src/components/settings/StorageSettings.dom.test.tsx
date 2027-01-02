@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { defaultSettings } from "@/lib/app-state";
+import { showInFileManagerLabel } from "@/lib/primary-modifier";
 import type { AppSettings } from "@/lib/types";
 import { installSettingsDom } from "@/test-fixtures/settings-harness";
 import { StorageSettings } from "./StorageSettings";
@@ -103,7 +104,7 @@ describe("StorageSettings", () => {
   it("asks for a folder when none is set", () => {
     renderStorage({ save_root: "" });
     expect(screen.getByText(/Choose a folder first/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Show in Finder" })).toBeNull();
+    expect(screen.queryByRole("button", { name: showInFileManagerLabel() })).toBeNull();
   });
 
   it("shows the size of an hour for the chosen quality", async () => {

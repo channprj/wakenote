@@ -1,6 +1,7 @@
 import { MessagesSquareIcon, ScrollTextIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 import { Kbd } from "@/components/ui/kbd";
+import { shortcutHint } from "@/lib/primary-modifier";
 import { Stage } from "./Stage";
 import type { TourCopy } from "./tour-copy";
 
@@ -30,7 +31,7 @@ export function FindDemo({ copy }: { copy: TourCopy["find"] }) {
           onChange={(event) => setQuery(event.target.value)}
           className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
         />
-        <Kbd>⌘K</Kbd>
+        <Kbd>{shortcutHint("K")}</Kbd>
       </div>
       <div className="flex gap-1.5 px-5 pt-3">
         {copy.words.map((word) => (

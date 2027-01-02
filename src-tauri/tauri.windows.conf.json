@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "title": "WakeNote",
+        "width": 1040,
+        "height": 922,
+        "minWidth": 760,
+        "minHeight": 640,
+        "resizable": true,
+        "visible": false,
+        "decorations": true
+      }
+    ]
+  },
+  "bundle": {
+    "targets": ["nsis", "msi"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "resources": {
+      "../src/assets/sounds/dict-end-0.mp3": "dict-end-0.mp3",
+      "../src/assets/sounds/dict-start-0.mp3": "dict-start-0.mp3",
+      "resources/ko.lproj/InfoPlist.strings": "ko.lproj/InfoPlist.strings",
+      "resources/dictation-start.wav": "dictation-start.wav",
+      "resources/dictation-stop.wav": "dictation-stop.wav",
+      "resources/tinyasr/*": "tinyasr/",
+      "resources/windows/ffmpeg.exe": "./ffmpeg.exe",
+      "resources/windows/FFMPEG-LICENSE.txt": "./FFMPEG-LICENSE.txt",
+      "resources/windows/sherpa-onnx-c-api.dll": "./sherpa-onnx-c-api.dll",
+      "resources/windows/sherpa-onnx-cxx-api.dll": "./sherpa-onnx-cxx-api.dll",
+      "resources/windows/onnxruntime.dll": "./onnxruntime.dll",
+      "resources/windows/onnxruntime_providers_shared.dll": "./onnxruntime_providers_shared.dll"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "bundleVCRuntime": true,
+      "wix": {
+        "version": "1.0.2653.18"
+      }
+    }
+  }
+}

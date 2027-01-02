@@ -80,6 +80,10 @@ import {
 import { backendText } from "./i18n/backend";
 import { appearanceFromSettings, applyAppearance } from "./lib/appearance";
 import {
+  showRecordingsInFileManagerLabel,
+  sidebarShortcutHint,
+} from "./lib/primary-modifier";
+import {
   inputAvailability,
   isInputRunning,
   startLiveCaptureDisabledReason,
@@ -780,12 +784,12 @@ export default function App() {
       label: sidebarHidden ? "Show sidebar" : "Hide sidebar",
       icon: PanelLeftIcon,
       keywords: "toggle collapse expand side menu 사이드바 접기 펴기 숨기기 메뉴",
-      shortcut: "⌃⌘S",
+      shortcut: sidebarShortcutHint(),
       run: toggleSidebar,
     },
     {
       id: "reveal",
-      label: "Show recordings in Finder",
+      label: showRecordingsInFileManagerLabel(),
       icon: FolderOpenIcon,
       keywords: "folder save 폴더 파인더",
       run: () => void runAction(backend.revealSaveFolder),

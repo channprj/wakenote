@@ -165,7 +165,11 @@ fn frame_duration_ms(mono_len: usize, sample_rate: u32) -> u64 {
     ms.max(1)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+#[path = "system_audio_windows.rs"]
+mod macos;
+
+#[cfg(not(any(target_os = "macos", windows)))]
 mod macos {
     use super::*;
 
@@ -175,12 +179,12 @@ mod macos {
         _on_frame: Arc<dyn Fn(AudioFrame) + Send + Sync>,
     ) -> Result<Box<dyn AudioStreamHandle>, LiveCaptureError> {
         Err(LiveCaptureError::Cpal(
-            "system-audio capture is only supported on macOS".to_string(),
+            "system-audio capture is only supported on macOS and Windows".to_string(),
         ))
     }
 
     pub(super) fn enumerate_windows() -> Result<Vec<WindowSnapshot>, String> {
-        Err("window enumeration is only supported on macOS".to_string())
+        Err("window enumeration is only supported on macOS and Windows".to_string())
     }
 }
 

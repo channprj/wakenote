@@ -614,7 +614,7 @@ impl ModelStore {
             &archive_path,
             downloaded_bytes,
             final_total,
-            Path::new("/usr/bin/tar"),
+            crate::host::tar_command().as_path(),
         )
         .inspect_err(|error| {
             let _ = std::fs::remove_file(&archive_path);
@@ -712,9 +712,7 @@ impl ModelStore {
             .arg(archive_path)
             .arg("-C")
             .arg(staging.path())
-            .arg("--no-recursion")
-            .arg("--no-same-owner")
-            .arg("--no-same-permissions")
+            .args(crate::host::tar_extract_safety_args())
             .arg("--")
             .args(spec.files.iter().map(|file| format!("{}/{file}", spec.dir)))
             .stdout(Stdio::null())
@@ -1515,6 +1513,55 @@ fn download_error_message(error: &ModelStoreError) -> String {
     }
 }
 
+fn available_disk_space_for(path: &Path) -> Result<u64, ModelStoreError> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+
+        use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+        use windows::core::PCWSTR;
+
+        let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+        wide.push(0);
+        let mut available = 0u64;
+        unsafe {
+            GetDiskFreeSpaceExW(
+                PCWSTR(wide.as_ptr()),
+                Some(&mut available),
+                None,
+                None,
+            )
+            .map_err(|error| ModelStoreError::Download(error.to_string()))?;
+        }
+        Ok(available)
+    }
+    #[cfg(not(windows))]
+    {
+        let output = Command::new("/bin/df")
+            .arg("-Pk")
+            .arg(path)
+            .output()?;
+        if !output.status.success() {
+            return Err(ModelStoreError::Download(
+                String::from_utf8_lossy(&output.stderr).trim().to_string(),
+            ));
+        }
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let line = stdout
+            .lines()
+            .nth(1)
+            .ok_or_else(|| ModelStoreError::Download("unable to parse df output".to_string()))?;
+        let available_kib = line
+            .split_whitespace()
+            .nth(3)
+            .ok_or_else(|| ModelStoreError::Download("unable to parse df output".to_string()))?
+            .parse::<u64>()
+            .map_err(|error| ModelStoreError::Download(error.to_string()))?;
+        Ok(available_kib.saturating_mul(1024))
+    }
+}
+
 fn find_qwen_uv() -> Option<PathBuf> {
     let mut candidates = Vec::new();
     if let Some(path) = std::env::var_os("WAKENOTE_QWEN3_ASR_UV") {
@@ -1524,8 +1571,13 @@ fn find_qwen_uv() -> Option<PathBuf> {
         PathBuf::from("/opt/homebrew/bin/uv"),
         PathBuf::from("/usr/local/bin/uv"),
     ]);
-    if let Some(home) = std::env::var_os("HOME") {
-        candidates.push(PathBuf::from(home).join(".local/bin/uv"));
+    if let Some(home) = crate::host::user_home_dir() {
+        candidates.push(home.join(".local/bin/uv"));
+        #[cfg(windows)]
+        {
+            candidates.push(home.join(".local/bin/uv.exe"));
+            candidates.push(home.join(".cargo/bin/uv.exe"));
+        }
     }
     candidates.push(PathBuf::from("uv"));
 
@@ -1548,6 +1600,7 @@ fn find_qwen_python() -> Option<PathBuf> {
         PathBuf::from("/opt/homebrew/bin/python3"),
         PathBuf::from("/usr/local/bin/python3"),
         PathBuf::from("python3"),
+        PathBuf::from("python"),
     ]);
 
     candidates.into_iter().find(|path| {
@@ -1564,28 +1617,7 @@ fn find_qwen_python() -> Option<PathBuf> {
 impl ModelStore {
     fn available_disk_space(&self) -> Result<u64, ModelStoreError> {
         std::fs::create_dir_all(&self.model_directory)?;
-        let output = Command::new("/bin/df")
-            .arg("-Pk")
-            .arg(&self.model_directory)
-            .output()?;
-        if !output.status.success() {
-            return Err(ModelStoreError::Download(
-                String::from_utf8_lossy(&output.stderr).trim().to_string(),
-            ));
-        }
-
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let line = stdout
-            .lines()
-            .nth(1)
-            .ok_or_else(|| ModelStoreError::Download("unable to parse df output".to_string()))?;
-        let available_kib = line
-            .split_whitespace()
-            .nth(3)
-            .ok_or_else(|| ModelStoreError::Download("unable to parse df output".to_string()))?
-            .parse::<u64>()
-            .map_err(|error| ModelStoreError::Download(error.to_string()))?;
-        Ok(available_kib.saturating_mul(1024))
+        available_disk_space_for(&self.model_directory)
     }
 
     fn is_download_cancelled(&self, model_id: &str) -> Result<bool, ModelStoreError> {

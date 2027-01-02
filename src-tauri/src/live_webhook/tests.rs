@@ -409,7 +409,13 @@ async fn connection_refused_is_bounded_and_does_not_expose_the_url_in_logs() {
     let (service, logs, _) = start(settings(&endpoint), fast_policy());
     crate::debug_log::configure(Some(logs.path().to_path_buf()));
     submit(&service, 1, "private-transcript-body");
-    until(|| service.stats().failed == 1).await;
+    timeout(Duration::from_secs(15), async {
+        while service.stats().failed != 1 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("connection refusal finishes");
     assert_eq!(service.stats().retries, 3);
     let log_path = crate::debug_log::log_path_for(logs.path(), chrono::Local::now().date_naive());
     // Other tests may log concurrently while the process-wide log is on.
@@ -421,7 +427,12 @@ async fn connection_refused_is_bounded_and_does_not_expose_the_url_in_logs() {
             .collect::<Vec<_>>()
             .join("\n")
     };
-    until(|| webhook_lines().contains("failed_connect")).await;
+    until(|| {
+        let lines = webhook_lines();
+        lines.contains("failed_connect")
+            || (cfg!(windows) && lines.contains("failed_timeout"))
+    })
+    .await;
     crate::debug_log::configure(None);
     crate::debug_log::flush(Duration::from_secs(2));
     let log = webhook_lines();

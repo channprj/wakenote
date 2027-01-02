@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { keepWhileComposing } from "@/components/ui/dialog";
 import { useLanguage } from "@/i18n";
 import { isComposingKey } from "@/lib/composition";
+import { isPrimaryModifier } from "@/lib/primary-modifier";
 import {
   missingPermissions,
   type PermissionKind,
@@ -92,7 +93,7 @@ function Tour({
   const handleKeyDown = (event: KeyboardEvent) => {
     if (isComposingKey(event)) return;
     const { altKey, code, ctrlKey, metaKey, shiftKey } = event;
-    if (metaKey) {
+    if (isPrimaryModifier(event)) {
       // The page behind the tour must not change under it.
       if (!/^(?:Key[KF]|Comma|Digit\d)$/.test(code)) return;
       event.preventDefault();

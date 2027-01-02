@@ -8,6 +8,7 @@ import {
 import { useCommandState } from "cmdk";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { shortcutHint } from "@/lib/primary-modifier";
 import { formatLocalDay } from "@/components/DatePagePicker";
 import { MatchPreview } from "@/components/meetings/MatchPreview";
 import {
@@ -179,9 +180,9 @@ function Commands({
   });
   const pageChoices = [
     ...PRIMARY_NAV.map((item, index) =>
-      page(item.id, item.label, NAV_ICONS[item.id], `⌘${index + 1}`),
+      page(item.id, item.label, NAV_ICONS[item.id], shortcutHint(String(index + 1))),
     ),
-    page("settings", "Settings", Settings2Icon, "⌘,"),
+    page("settings", "Settings", Settings2Icon, shortcutHint(",")),
     page("costs", "Cloud usage", ChartColumnIcon),
   ];
   const actionChoices = actions.map((action): Choice => ({

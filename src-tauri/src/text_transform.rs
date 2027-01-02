@@ -78,8 +78,179 @@ fn dominant_language(text: &str) -> Option<String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn dominant_language(_text: &str) -> Option<String> {
-    None
+fn dominant_language(text: &str) -> Option<String> {
+    let mut hangul = 0usize;
+    let mut kana = 0usize;
+    let mut han = 0usize;
+    let mut latin = 0usize;
+    let mut vietnamese = 0usize;
+    let mut spanish = 0usize;
+    let mut traditional = 0usize;
+    let mut simplified = 0usize;
+    for character in text.chars() {
+        if ('\u{ac00}'..='\u{d7a3}').contains(&character)
+            || ('\u{1100}'..='\u{11ff}').contains(&character)
+        {
+            hangul += 1;
+        } else if ('\u{3040}'..='\u{30ff}').contains(&character) {
+            kana += 1;
+        } else if ('\u{4e00}'..='\u{9fff}').contains(&character) {
+            han += 1;
+            if "請幫這份報寄給經理們為與後麼還".contains(character) {
+                traditional += 1;
+            }
+            if "请帮这份报寄给经理们为与后么还".contains(character) {
+                simplified += 1;
+            }
+        } else if is_vietnamese_letter(character) {
+            vietnamese += 1;
+            latin += 1;
+        } else if is_spanish_letter(character) {
+            spanish += 1;
+            latin += 1;
+        } else if character.is_alphabetic() {
+            latin += 1;
+        }
+    }
+    if hangul > 0 {
+        Some("ko".into())
+    } else if kana > 0 {
+        Some("ja".into())
+    } else if han > 0 {
+        if traditional > simplified {
+            Some("zh-Hant".into())
+        } else {
+            Some("zh-Hans".into())
+        }
+    } else if vietnamese > 0 {
+        Some("vi".into())
+    } else if spanish > 0 {
+        Some("es".into())
+    } else if latin >= 8 {
+        Some("en".into())
+    } else {
+        None
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn is_vietnamese_letter(character: char) -> bool {
+    matches!(
+        character,
+        'Ă' | 'ă'
+            | 'Â'
+            | 'â'
+            | 'Ê'
+            | 'ê'
+            | 'Ô'
+            | 'ô'
+            | 'Ơ'
+            | 'ơ'
+            | 'Ư'
+            | 'ư'
+            | 'Đ'
+            | 'đ'
+            | 'Ả'
+            | 'Ã'
+            | 'Ạ'
+            | 'ả'
+            | 'ã'
+            | 'ạ'
+            | 'Ằ' | 'Ắ'
+            | 'Ẳ'
+            | 'Ẵ'
+            | 'Ặ'
+            | 'ằ'
+            | 'ắ'
+            | 'ẳ'
+            | 'ẵ'
+            | 'ặ'
+            | 'Ầ' | 'Ấ'
+            | 'Ẩ'
+            | 'Ẫ'
+            | 'Ậ'
+            | 'ầ'
+            | 'ấ'
+            | 'ẩ'
+            | 'ẫ'
+            | 'ậ'
+            | 'Ẻ'
+            | 'Ẽ'
+            | 'Ẹ'
+            | 'ẻ'
+            | 'ẽ'
+            | 'ẹ'
+            | 'Ề' | 'Ế'
+            | 'Ể'
+            | 'Ễ'
+            | 'Ệ'
+            | 'ề'
+            | 'ế'
+            | 'ể'
+            | 'ễ'
+            | 'ệ'
+            | 'Ỉ'
+            | 'Ĩ'
+            | 'Ị'
+            | 'ỉ'
+            | 'ĩ'
+            | 'ị'
+            | 'Ỏ'
+            | 'Õ'
+            | 'Ọ'
+            | 'ỏ'
+            | 'õ'
+            | 'ọ'
+            | 'Ồ' | 'Ố'
+            | 'Ổ'
+            | 'Ỗ'
+            | 'Ộ'
+            | 'ồ'
+            | 'ố'
+            | 'ổ'
+            | 'ỗ'
+            | 'ộ'
+            | 'Ờ' | 'Ớ'
+            | 'Ở'
+            | 'Ỡ'
+            | 'Ợ'
+            | 'ờ'
+            | 'ớ'
+            | 'ở'
+            | 'ỡ'
+            | 'ợ'
+            | 'Ủ'
+            | 'Ũ'
+            | 'Ụ'
+            | 'ủ'
+            | 'ũ'
+            | 'ụ'
+            | 'Ừ' | 'Ứ'
+            | 'Ử'
+            | 'Ữ'
+            | 'Ự'
+            | 'ừ'
+            | 'ứ'
+            | 'ử'
+            | 'ữ'
+            | 'ự'
+            | 'Ỳ'
+            | 'Ỷ'
+            | 'Ỹ'
+            | 'Ỵ'
+            | 'ỳ'
+            | 'ỷ'
+            | 'ỹ'
+            | 'ỵ'
+    )
+}
+
+#[cfg(not(target_os = "macos"))]
+fn is_spanish_letter(character: char) -> bool {
+    matches!(
+        character,
+        'Á' | 'É' | 'Í' | 'Ó' | 'Ú' | 'Ü' | 'Ñ' | 'á' | 'é' | 'í' | 'ó' | 'ú' | 'ü' | 'ñ'
+    )
 }
 
 fn rewrite_prompt(

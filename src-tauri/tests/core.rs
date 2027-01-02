@@ -16,6 +16,17 @@ use wakenote::settings::{
 };
 use wakenote::storage::{OutputBasename, next_available_output};
 
+fn default_model_directory_for_test() -> &'static str {
+    #[cfg(windows)]
+    {
+        "~/AppData/Roaming/WakeNote/models"
+    }
+    #[cfg(not(windows))]
+    {
+        "~/Library/Application Support/WakeNote/models"
+    }
+}
+
 #[test]
 fn dbfs_conversion_clamps_silence_and_reports_full_scale() {
     assert_eq!(dbfs_from_rms(0.0), -120.0);
@@ -171,7 +182,7 @@ fn output_paths_use_date_time_format_and_collision_suffix() {
 
 #[test]
 fn user_paths_expand_current_home_tilde_without_rewriting_other_paths() {
-    let home = std::env::var_os("HOME").expect("HOME should be set for path expansion tests");
+    let home = wakenote::host::user_home_dir().expect("a home directory should be set for path expansion tests");
 
     assert_eq!(
         expand_user_path("~/Documents/WakeNote"),
@@ -216,7 +227,7 @@ fn default_settings_match_prd_mvp_defaults() {
     assert_eq!(settings.save_root, "~/Documents/WakeNote");
     assert_eq!(
         settings.model_directory,
-        "~/Library/Application Support/WakeNote/models"
+        default_model_directory_for_test()
     );
     assert!(settings.show_dock_icon);
     assert!(settings.show_tray_icon);
